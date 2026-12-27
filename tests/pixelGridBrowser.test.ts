@@ -54,7 +54,7 @@ function stackAt(page: Page, [x, y]: [number, number]) {
       return hits.map((el) =>
         el.hasAttribute('data-pixel-grid')
           ? `grid:${el.getAttribute('data-pixel-grid')}`
-          : el.closest('[title]')?.getAttribute('title')?.startsWith('Tester:')
+          : el.closest('[data-comment-pin]')
             ? 'pin'
             : el.tagName === 'IFRAME'
               ? 'iframe'

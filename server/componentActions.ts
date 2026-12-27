@@ -31,6 +31,7 @@ import {
   alignParts,
   attrOf,
   compactDocument,
+  compactWithPlaces,
   detachedMarkup,
   elementCount,
   findAllMarked,
@@ -269,6 +270,11 @@ export function componentDetail(canvas: Canvas, def: ComponentDef) {
 /** A frame's HTML the way agents read it. */
 export function compactFrameHtml(frame: Frame): string {
   return compactDocument(frame.html, contextFor(frame.canvasId))
+}
+
+/** The same, and where a piece of the frame's own HTML is in it. */
+export function compactFrameWithPlaces(frame: Frame) {
+  return compactWithPlaces(frame.html, contextFor(frame.canvasId))
 }
 
 /** Every instance in a frame: what each is, its props, what it overrides. */

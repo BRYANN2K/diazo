@@ -15,7 +15,8 @@ const CARD_UP = 58
 const PEEK = 14
 const SHRINK = 0.05
 const PEEKS = 2
-const STANDS_ABOVE =
+/** What stands above the bar. */
+export const STANDS_ABOVE =
   '[data-access-note], [data-tool-line], [data-comment-line], [data-runs-more], [data-runs-folded], [data-run-card] > *'
 
 /** From the bottom of the window, and from its right edge. */
@@ -27,7 +28,7 @@ interface Box {
 }
 
 /** Where it stands once it has come in: an entrance moves it on the way. */
-function boxAboveBar(el: HTMLElement, dock: HTMLElement): Box {
+export function boxAboveBar(el: HTMLElement, dock: HTMLElement): Box {
   const { left, bottom } = dock.getBoundingClientRect()
   let [x, y] = [0, 0]
   for (let at: HTMLElement | null = el; at && at !== dock; at = at.offsetParent as HTMLElement | null) {

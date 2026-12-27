@@ -21,8 +21,9 @@ export class EditorRig {
   ) {}
 
   /** `ownTier`: the stub is the server's own model, and each person has this
-   *  many tasks on it; without it, people connect the stub to their account. */
-  static async start({ ownTier }: { ownTier?: number } = {}): Promise<EditorRig> {
+   *  many tasks on it; without it, people connect the stub to their account.
+   *  `env`: what else the server is told. */
+  static async start({ ownTier, env: more }: { ownTier?: number; env?: Record<string, string> } = {}) {
     const port = await freePort()
     const stub = await StubModel.start()
     const web = await serveBuilt({
@@ -35,6 +36,7 @@ export class EditorRig {
       ...(ownTier ? { ...stub.tierEnv(), RESIDENT_TASK_LIMIT: String(ownTier) } : {}),
       PORT: String(port),
       BETTER_AUTH_URL: web.origin,
+      ...more,
     }
     return new EditorRig(stub, web, env, await startServer(env))
   }
@@ -131,7 +133,7 @@ export class EditorPerson {
   async closePages(): Promise<void> {
     const pages = this.pages
     this.pages = []
-    await Promise.all(pages.map((page) => page.close()))
+    await Promise.all(pages.filter((page) => !page.isClosed()).map((page) => page.close()))
   }
 
   close(): Promise<void> {

@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { AGENT_ROLES, mentionedRole, roleHandle, type AgentRole } from '../../shared/agents'
 import {
   AGENT_PICK,
@@ -26,20 +26,25 @@ import { RoleMark } from './RoleMark'
    like its handle. Agents are offered to those who may ask them. */
 
 const MAX_OPTIONS = 6
+/* when there are more, each kind keeps this many places, and what one does not
+   take the other has: people first, and a role is never pushed out by them */
+const EACH_KEEPS = 3
 
 type MentionOption = { kind: 'person'; person: CanvasPerson } | { kind: 'agent'; role: AgentRole }
 
 const handleOf = (o: MentionOption) => (o.kind === 'person' ? o.person.name : roleHandle(o.role))
+/** How a pick is sent (shared/personMentions.ts). */
+const pickId = (o: MentionOption) => (o.kind === 'person' ? o.person.id : `${AGENT_PICK}${roleHandle(o.role)}`)
 const keyOf = (o: MentionOption) => (o.kind === 'person' ? `p:${o.person.id}` : `a:${o.role.id}`)
 
-function optionsFor(query: string, people: CanvasPerson[], roles: readonly AgentRole[]): MentionOption[] {
-  const found: MentionOption[] = [
-    ...people.filter((p) => nameMatches(p.name, query)).map((person) => ({ kind: 'person' as const, person })),
-    ...roles
-      .filter((role) => nameMatches(roleHandle(role), query) || nameMatches(role.name, query))
-      .map((role) => ({ kind: 'agent' as const, role })),
-  ]
-  return found.slice(0, MAX_OPTIONS)
+export function optionsFor(query: string, people: CanvasPerson[], roles: readonly AgentRole[]): MentionOption[] {
+  const named = people.filter((p) => nameMatches(p.name, query)).map((person) => ({ kind: 'person' as const, person }))
+  const asked = roles
+    .filter((role) => nameMatches(roleHandle(role), query) || nameMatches(role.name, query))
+    .map((role) => ({ kind: 'agent' as const, role }))
+  const forPeople = MAX_OPTIONS - Math.min(asked.length, EACH_KEEPS)
+  const shown = named.slice(0, forPeople)
+  return [...shown, ...asked.slice(0, MAX_OPTIONS - shown.length)]
 }
 
 type Field = HTMLTextAreaElement | HTMLInputElement
@@ -69,10 +74,19 @@ export function useMentionPicker({
   value,
   onChange,
   fieldRef,
+  initial,
+  onPicked,
+  above = false,
 }: {
   value: string
   onChange: (text: string) => void
   fieldRef: RefObject<Field | null>
+  /** who was picked in these words before, when they are opened again */
+  initial?: readonly string[]
+  /** a pick, with everybody picked so far, in place of `onChange` */
+  onPicked?: (text: string, picked: string[]) => void
+  /** the list opens over the field: there is no room under it */
+  above?: boolean
 }): MentionPicker {
   const t = useT()
   const whoOf = useWhoIs()
@@ -89,7 +103,9 @@ export function useMentionPicker({
   /* what the list picked in this draft: the latest pick of a name stands for
      it, and an emptied field (a sent comment) starts again */
   const [chosen, setChosen] = useState<MentionOption[]>([])
+  const [before, setBefore] = useState<readonly string[]>(initial ?? [])
   if (!value && chosen.length) setChosen([])
+  if (!value && before.length) setBefore([])
   /* where a pick puts the caret: until the field reports it there, its
      select events still carry the caret from before the pick (React fires
      one on the very keydown that picked) and would reopen the list */
@@ -106,27 +122,45 @@ export function useMentionPicker({
   const index = Math.min(highlight, options.length - 1)
   const optionId = (i: number) => `${id}-option-${i}`
 
+  /** Who is picked and still written in the text: a later pick of a name stands for it. */
+  function pickedIn(text: string, list: readonly MentionOption[]): string[] {
+    const isWritten = (o: MentionOption) => mentionedPeople(text, [{ id: keyOf(o), name: handleOf(o) }]).length > 0
+    const names = new Set(list.map((o) => handleOf(o).toLowerCase()))
+    const known: MentionOption[] = [
+      ...people.map((person) => ({ kind: 'person' as const, person })),
+      ...AGENT_ROLES.map((role) => ({ kind: 'agent' as const, role })),
+    ]
+    const kept = known.filter((o) => before.includes(pickId(o)) && !names.has(handleOf(o).toLowerCase()))
+    return [...kept, ...list].filter(isWritten).map(pickId)
+  }
+
   function pick(option: MentionOption) {
     if (!active || caret === null) return
     const handle = handleOf(option)
     const insert = `@${handle} `
     const next = value.slice(0, active.start) + insert + value.slice(caret)
     const at = active.start + insert.length
-    onChange(next)
+    const name = handle.toLowerCase()
+    const nowChosen = [...chosen.filter((o) => handleOf(o).toLowerCase() !== name), option]
+    if (onPicked) onPicked(next, pickedIn(next, nowChosen))
+    else onChange(next)
     setCaret(at)
     setHighlight(0)
     setClosed({ start: active.start, query: `${handle} ` })
-    const name = handle.toLowerCase()
-    setChosen((list) => [...list.filter((o) => handleOf(o).toLowerCase() !== name), option])
+    setChosen(nowChosen)
     placing.current = at
-    requestAnimationFrame(() => {
-      placing.current = null
-      const el = fieldRef.current
-      if (!el) return
-      el.focus()
-      el.setSelectionRange(at, at)
-    })
   }
+
+  /* in the same step as the words of the pick: a frame later, the caret would jump back
+     before the letters one has typed since */
+  useLayoutEffect(() => {
+    const at = placing.current
+    const el = fieldRef.current
+    if (at === null || !el) return
+    placing.current = null
+    el.focus()
+    el.setSelectionRange(at, at)
+  })
 
   function onKeyDown(e: React.KeyboardEvent<Field>): boolean {
     /* keys that finish an IME composition belong to the composition */
@@ -169,7 +203,10 @@ export function useMentionPicker({
       id={`${id}-list`}
       role="listbox"
       aria-label={t('stage.mentionList')}
-      className="absolute top-full left-0 z-20 mt-1 w-full min-w-[200px] overflow-hidden rounded-menu glass-strong p-1.5"
+      className={cn(
+        'absolute left-0 z-20 w-full min-w-[200px] overflow-hidden rounded-menu glass-strong p-1.5',
+        above ? 'bottom-full mb-1' : 'top-full mt-1',
+      )}
       /* a press on the list must not blur the field */
       onMouseDown={(e) => e.preventDefault()}
     >
@@ -228,10 +265,7 @@ export function useMentionPicker({
       ...(open ? { 'aria-controls': `${id}-list`, 'aria-activedescendant': optionId(index) } : {}),
     },
     list,
-    picked: (text) =>
-      chosen
-        .filter((o) => mentionedPeople(text, [{ id: keyOf(o), name: handleOf(o) }]).length > 0)
-        .map((o) => (o.kind === 'person' ? o.person.id : `${AGENT_PICK}${roleHandle(o.role)}`)),
+    picked: (text) => pickedIn(text, chosen),
   }
 }
 

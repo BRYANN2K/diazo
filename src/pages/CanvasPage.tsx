@@ -2,7 +2,8 @@ import { CAPTURE_PREFIX, pasteWebCapture } from '../lib/webCapture'
 import { DialogFamilyProvider, DialogFamilyTabs } from '../components/DialogFamily'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { canEditOpenCanvas, roleOf, useStore, type AskView } from '../lib/store'
+import { canEditOpenCanvas, roleOf, useStore, type AskView, type NoticeAction } from '../lib/store'
+import { toolTakesEscape } from '../lib/escapeTurn'
 import { MOD_KEY, isControlTarget, isTypingTarget } from '../lib/keys'
 import { enterSelection, exitSelection, selectSibling } from '../lib/selectionKeys'
 import { dispatchActionKey, setActionHost, type ActionHost } from '../lib/actions/registry'
@@ -95,6 +96,7 @@ import { Field } from '../components/ui/field'
 import { MOTION_TIMELINE_H, MotionTimeline } from '../components/motion/MotionTimeline'
 import { FailureLine } from '../components/FailureLine'
 import { Checkbox, CheckboxCard } from '../components/ui/checkbox'
+import { LeaveUnsaved } from '../components/LeaveUnsaved'
 import { ControlScale } from '../components/ui/control-scale'
 import { Toast, ToastAction, ToastSpinner, ToastStack } from '../components/ui/toast'
 import { Note } from '../components/ui/note'
@@ -413,7 +415,8 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
         return
       }
       if (e.key === 'Escape') {
-        select(null)
+        /* one thing at a time: the tool, then what is picked */
+        if (!toolTakesEscape(e)) select(null)
         useStore.getState().setFollowing(null)
       }
     }
@@ -944,7 +947,8 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
 
       {/* the canvas fills the window, whatever lies over it; the floating chrome
           gets its own layer, so every offset below is measured from the window */}
-      <div className="absolute inset-0 overflow-hidden" style={chromeVars}>
+      {/* `clip` cannot be scrolled: the keyboard on a pin out of sight moves the view, not the box */}
+      <div className="absolute inset-0 overflow-hidden supports-[overflow:clip]:overflow-clip" style={chromeVars}>
         {find && !presenting && !uiHidden && <FindBar mode={find} step={findStep} onClose={() => setFind(null)} />}
         {!presenting && !uiHidden && <InsertedBlockBox />}
         <Stage
@@ -1305,6 +1309,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
             <Toast key="notice" tone={storeNotice.busy ? 'agent' : undefined}>
               {storeNotice.busy && <ToastSpinner />}
               {storeNotice.text}
+              {storeNotice.action && <NoticeWord {...storeNotice.action} />}
             </Toast>
           )}
           {toast && <Toast key="toast">{toast}</Toast>}
@@ -1317,7 +1322,37 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
         </ToastStack>,
         document.body,
       )}
+      <LeaveUnsaved />
     </div>
+  )
+}
+
+/** The word of a notice. While nothing else has the keyboard, the first Tab goes to
+ *  it: it is the last thing of the page, and leaves after a while. */
+function NoticeWord({ label, run }: NoticeAction) {
+  const word = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== 'Tab' || e.shiftKey || document.activeElement !== document.body) return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      word.current?.focus()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [])
+  return (
+    <span data-notice-action="" className="flex">
+      <ToastAction
+        ref={word}
+        onClick={() => {
+          useStore.setState({ notice: null })
+          run()
+        }}
+      >
+        {label}
+      </ToastAction>
+    </span>
   )
 }
 

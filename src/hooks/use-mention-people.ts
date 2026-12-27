@@ -13,6 +13,9 @@ const inFlight = new Map<string, Promise<CanvasPerson[] | null>>()
 const listeners = new Set<() => void>()
 const NOBODY: CanvasPerson[] = []
 
+/** Who may be mentioned on a canvas, as far as a field asked already. */
+export const lastKnownPeople = (canvasId: string): readonly CanvasPerson[] => lastKnown.get(canvasId) ?? NOBODY
+
 function subscribe(listener: () => void) {
   listeners.add(listener)
   return () => {

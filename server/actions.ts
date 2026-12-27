@@ -1,11 +1,13 @@
 import type { LibraryInfo } from '../shared/library.ts'
 import type { ResolvedMentions } from '../shared/personMentions.ts'
+import { createHash } from 'node:crypto'
 import { nanoid } from 'nanoid'
 import { MAX_DECISION_CHARS } from '../shared/designDecisions.ts'
 import { prepareChunk, prepareFrameHtml, referencesComponent } from './components.ts'
 import { COMPONENT_ATTR, type ComponentDef, type ComponentIssue } from '../shared/components.ts'
 import { maxPages, PageLimitError, store } from './store.ts'
 import * as persist from './db/persist.ts'
+import { giveBackResidentTask } from './allowance.ts'
 import * as runLifecycle from './runLifecycle.ts'
 import * as externalRuns from './externalRuns.ts'
 import * as runFrames from './runFrames.ts'
@@ -46,9 +48,15 @@ import {
 import { dropRenderJobs } from './motionJobs.ts'
 import {
   FRAME_COMMENT_SELECTOR,
+  FRAME_WAS_GONE_REASON,
+  commentsOnCanvas,
   drawingLock,
   isCanvasComment,
+  isOnCanvas,
+  isTaken,
   keptComments,
+  wasAsked,
+  type CanvasNow,
   type CommentAnchorInput,
   type DrawingLock,
 } from '../shared/comments.ts'
@@ -62,6 +70,7 @@ import {
   type Review,
   type ReviewMark,
 } from '../shared/reviewInk.ts'
+import { settledInk } from '../shared/commentPlace.ts'
 import { isElementId } from '../shared/elementId.ts'
 import {
   changesRequestedStatus,
@@ -113,7 +122,19 @@ import {
   type TokenResult,
   type TokenType,
 } from '../shared/designTokens.ts'
+import { env } from './env.ts'
 import { emitCanvasEvent } from './events.ts'
+import {
+  alreadyTold,
+  changed,
+  interrupted,
+  lives,
+  named,
+  requestAfter,
+  untold,
+  type CommentLife,
+  type Leaves,
+} from './commentLife.ts'
 import {
   CHAT_LOG_CAP,
   MAX_CHAT_TEXT_CHARS,
@@ -199,6 +220,8 @@ export function hydrateLogs(data: {
   tasks: Map<string, AgentTask[]>
   feedback: Map<string, TaskFeedback[]>
   comments: Map<string, ElementComment[]>
+  /** what the rows keep of the comments whose words may change (server/commentLife.ts) */
+  commentLives?: Map<string, CommentLife>
   chat?: Map<string, ChatMessage[]>
   activity: Map<string, ActivityItem[]>
   decisions: Map<string, DesignDecision[]>
@@ -208,7 +231,15 @@ export function hydrateLogs(data: {
   for (const [canvasId, list] of data.reviews ?? []) reviewLog.set(canvasId, list)
   for (const [canvasId, list] of data.tasks) taskLog.set(canvasId, list)
   for (const [canvasId, list] of data.feedback) feedbackLog.set(canvasId, list)
-  for (const [canvasId, list] of data.comments) commentLog.set(canvasId, list)
+  for (const [canvasId, list] of data.comments) {
+    commentLog.set(canvasId, list)
+    list.forEach(settleDrawing)
+  }
+  for (const [commentId, life] of data.commentLives ?? []) {
+    lives.set(commentId, life)
+    /* the server stopped before its words were told: two minutes again, from now */
+    if (life.waiting) startRest(commentId)
+  }
   for (const [canvasId, list] of data.chat ?? []) {
     chatLog.set(canvasId, list)
     for (const m of list) chatById.set(m.id, m)
@@ -371,9 +402,7 @@ export function pendingWorkAgents(canvasId: string): string[] {
   for (const f of [...(feedbackLog.get(canvasId) ?? [])].reverse()) {
     if (!f.deliveredAt && !f.failedAt) add(f.targetAgent ?? roleName(DEFAULT_ROLE_ID))
   }
-  for (const c of [...(commentLog.get(canvasId) ?? [])].reverse()) {
-    if (c.forAgent && !c.claimedBy && !c.failedAt && !c.resolvedAt) add(c.targetAgent ?? roleName(DEFAULT_ROLE_ID))
-  }
+  for (const c of waitingRequests(canvasId).reverse()) add(c.targetAgent ?? roleName(DEFAULT_ROLE_ID))
   for (const m of [...(chatLog.get(canvasId) ?? [])].reverse()) {
     if (m.forAgent && !m.claimedBy && !m.failedAt && !m.answeredAt) add(m.targetAgent ?? roleName(DEFAULT_ROLE_ID))
   }
@@ -464,16 +493,8 @@ function oldestWork(canvasId: string, agentName: string, passOver: (work: NextWo
       consider(card.startedAt, card.queuedByUserId, card.runner)
     }
   }
-  for (const c of commentLog.get(canvasId) ?? []) {
-    if (
-      c.forAgent &&
-      !c.claimedBy &&
-      !c.failedAt &&
-      !c.resolvedAt &&
-      (c.targetAgent ?? roleName(DEFAULT_ROLE_ID)) === agentName
-    ) {
-      consider(c.at, c.fromUserId, undefined)
-    }
+  for (const c of waitingRequests(canvasId)) {
+    if ((c.targetAgent ?? roleName(DEFAULT_ROLE_ID)) === agentName) consider(c.at, c.fromUserId, undefined)
   }
   for (const f of feedbackLog.get(canvasId) ?? []) {
     if (!f.deliveredAt && !f.failedAt && (!f.targetAgent || f.targetAgent === agentName)) {
@@ -741,9 +762,31 @@ const commentLog = new Map<string, ElementComment[]>() // canvasId -> entries (n
 const chatLog = new Map<string, ChatMessage[]>() // canvasId -> messages (newest first)
 const chatById = new Map<string, ChatMessage>() // message id -> the row, across canvases
 
+/** Every comment of a canvas, those of a deleted frame included: they are kept,
+ *  to come back with it. What is given to anybody goes through `getComments`. */
+const allComments = (canvasId: string): ElementComment[] => commentLog.get(canvasId) ?? []
+
+const canvasNow = (canvasId: string): CanvasNow => ({
+  hasFrame: (frameId) => store.getFrame(frameId)?.canvasId === canvasId,
+  comment: findComment,
+})
+
+/** The comments on the canvas now, newest first: what a room, an agent and a
+ *  count get. */
 export function getComments(canvasId: string): ElementComment[] {
-  return commentLog.get(canvasId) ?? []
+  return commentsOnCanvas(allComments(canvasId), canvasNow(canvasId).hasFrame)
 }
+
+/** Whether a comment is on its canvas now, for what leaves later than it was written. */
+export function isCommentShown(comment: ElementComment): boolean {
+  return isOnCanvas(comment, canvasNow(comment.canvasId))
+}
+
+/** A request that no agent has begun. */
+const isWaiting = (c: ElementComment) => Boolean(c.forAgent) && !c.claimedBy && !c.failedAt && !c.resolvedAt
+
+/** The requests an agent may begin now, newest first. */
+const waitingRequests = (canvasId: string) => getComments(canvasId).filter(isWaiting)
 
 /** Look a comment up by id (it carries its canvasId) for access checks. */
 export function findComment(commentId: string): ElementComment | undefined {
@@ -798,9 +841,10 @@ function drawnVersion(frameId: string, seen: number): number {
   return stamped?.from.has(seen) ? stamped.to : seen
 }
 
-/** An element was given its id: the frame has a new version and the same design.
- *  The open drawings made on the one before go along, so that none of them says
- *  the frame changed. Returns them: their rows are written after the frame's. */
+/** The frame has a new version and the same design: an element was given its id, or the
+ *  frame was moved, turned, renamed or given a status. The open drawings made on the one
+ *  before go along, so that none of them says the frame changed. Returns them: their rows
+ *  are written after the frame's. */
 function carryDrawings(frame: Frame, before: number): string[] {
   const known = stampedVersions.get(frame.id)
   stampedVersions.set(frame.id, {
@@ -808,12 +852,17 @@ function carryDrawings(frame: Frame, before: number): string[] {
     to: frame.updatedAt,
   })
   const carried: string[] = []
-  for (const c of getComments(frame.canvasId)) {
+  for (const c of allComments(frame.canvasId)) {
     if (!isMark(c) || c.resolvedAt || c.ink.frameId !== frame.id || c.ink.frameVersion !== before) continue
     c.ink = { ...c.ink, frameVersion: frame.updatedAt }
     carried.push(c.id)
   }
   return carried
+}
+
+/** The same, with the rows written. A design is its HTML and its size. */
+function keepDrawings(frame: Frame, before: number) {
+  for (const id of carryDrawings(frame, before)) persist.saveComment(findComment(id)!)
 }
 
 /** Resolves true once `id` is in a stored copy of the frame: at once for an
@@ -882,8 +931,9 @@ export async function commitElementStamps(
        rest see their id already carried and return at once */
     if (!(await stampSaved(frame.id, id))) return undefined
   }
-  /* deleted meanwhile: an update now would put it back on every screen */
-  if (!store.getFrame(frame.id)) return undefined
+  /* deleted meanwhile: an update now would put it back on every screen, or the
+     old one over the one that came back since */
+  if (store.getFrame(frame.id) !== next) return undefined
   broadcast(next.canvasId, { type: 'frame:updated', frame: next, actor: resolveActor({ name: by, kind }) })
   return next
 }
@@ -958,7 +1008,7 @@ async function frameAnchor(frame: Frame, input: FrameAnchorInput, by: string): P
 
 export async function addElementComment(
   frameId: string,
-  input: FrameAnchorInput & { text: string; mentions?: ResolvedMentions },
+  input: FrameAnchorInput & { text: string } & ArrivingWords,
   from: string,
   fromUserId?: string,
   kind: ActorKind = 'user',
@@ -973,6 +1023,8 @@ export async function addElementComment(
     from,
     fromUserId,
     kind,
+    id: input.id,
+    unfinished: input.unfinished,
     mentions: input.mentions,
   })
 }
@@ -1129,6 +1181,8 @@ export async function moveComment(
     persist.saveComment(next)
     broadcast(root.canvasId, { type: 'comment', comment: next })
   })
+  /* a comment nobody was told of yet is not said to have moved: its one line comes with its words */
+  if (!lifeOf(root).created) return moved
   const frame = 'frame' in anchor ? anchor.frame : undefined
   logActivity(
     root.canvasId,
@@ -1151,8 +1205,7 @@ export function addCanvasComment(
     text: string
     timeStart?: number
     timeEnd?: number
-    mentions?: ResolvedMentions
-  },
+  } & ArrivingWords,
   from: string,
   fromUserId?: string,
 ): ElementComment | undefined {
@@ -1184,7 +1237,7 @@ export function addCanvasComment(
       ...(input.timeStart !== undefined ? { timeStart: input.timeStart } : {}),
       ...(input.timeEnd !== undefined ? { timeEnd: input.timeEnd } : {}),
     },
-    { text: input.text, from, fromUserId, mentions: input.mentions },
+    { text: input.text, from, fromUserId, id: input.id, unfinished: input.unfinished, mentions: input.mentions },
   )
 }
 
@@ -1202,7 +1255,8 @@ export function replyToComment(
   const open = openThread(commentId)
   if (!open) return undefined
   const anchor = replyAnchor(open)
-  if (!anchor) return undefined
+  if (!anchor || !text.trim()) return undefined
+  endWait(open.root)
   return postComment(open.root.canvasId, anchor, { text, from, fromUserId, kind, parentId: open.root.id, mentions })
 }
 
@@ -1228,46 +1282,62 @@ export function openThread(commentId: string): { root: ElementComment; frame?: F
   const parent = findComment(commentId)
   if (!parent) return undefined
   const root = parent.parentId ? findComment(parent.parentId) : parent
-  if (!root || root.resolvedAt) return undefined
+  if (!root || root.resolvedAt || !isCommentShown(root)) return undefined
   if (isCanvasComment(root)) return { root }
   const frame = root.frameId ? store.getFrame(root.frameId) : undefined
   if (!frame) return undefined
   return { root, frame }
 }
 
-interface NewComment {
+/** How the words of a comment come. */
+interface ArrivingWords {
+  /** chosen by the browser, and free (server/commentWords.ts, `once`) */
+  id?: string
+  /** they may still change: nothing leaves before `tellWords`. `picked` is who
+   *  their author chose in the list of names */
+  unfinished?: { picked: readonly string[] }
+  /** the people the text @mentions, read by the caller (server/canvasPeople.ts) */
+  mentions?: ResolvedMentions
+}
+
+interface NewComment extends ArrivingWords {
   text: string
   from: string
   fromUserId?: string
   kind?: ActorKind
   parentId?: string
-  /** the people the text @mentions, read by the caller (server/canvasPeople.ts) */
-  mentions?: ResolvedMentions
   /** what was drawn: such a comment may have no words */
-  drawn?: { id?: string; ink: MarkInk; targets: MarkTarget[]; refs: MarkRef[] }
+  drawn?: { ink: MarkInk; targets: MarkTarget[]; refs: MarkRef[] }
+}
+
+/* The moments of a canvas's comments, each later than the one before: when one
+   was left, or when a role was asked. Thread order is read from `at` after a
+   restart, and `diazo wait` wakes only for what is later than what it saw. */
+const lastMoment = new Map<string, number>()
+
+function nextMoment(canvasId: string): number {
+  const at = Math.max(Date.now(), (allComments(canvasId)[0]?.at ?? 0) + 1, (lastMoment.get(canvasId) ?? 0) + 1)
+  lastMoment.set(canvasId, at)
+  return at
 }
 
 /** The one way in for a comment, clicked, drawn or an answer. */
 function postComment(
   canvasId: string,
   anchor: CommentAnchor,
-  { text, from, fromUserId, kind = 'user', parentId, mentions, drawn }: NewComment,
+  { id, text, from, fromUserId, kind = 'user', parentId, mentions, unfinished, drawn }: NewComment,
 ): ElementComment | undefined {
   const clean = text.trim()
   if (!clean && !drawn) return undefined
   /* @Diazo, @brand, @a11y… — whichever resident agent is mentioned picks it
      up; a person's name (`@Brand Smith`) is not an agent's */
-  const mentioned = mentionedRole(mentions?.roleText ?? clean)
+  const mentioned = unfinished ? undefined : mentionedRole(mentions?.roleText ?? clean)
   const list = commentLog.get(canvasId) ?? []
-  /* strictly increasing per canvas: thread order is reconstructed from `at`
-     after a restart, so two messages must never share a timestamp */
-  const at = Math.max(Date.now(), (list[0]?.at ?? 0) + 1)
-  const frameId = 'frame' in anchor ? anchor.frame.id : drawn?.ink.frameId
-  const frame = frameId ? store.getFrame(frameId) : undefined
+  const at = nextMoment(canvasId)
   /* a reply in a mark's thread belongs to its review, so it stays in memory as long as the review */
   const reviewId = parentId ? findComment(parentId)?.reviewId : undefined
   const comment: ElementComment = {
-    id: drawn?.id ?? nanoid(8),
+    id: id ?? nanoid(8),
     canvasId,
     ...anchorFields(anchor),
     from,
@@ -1277,21 +1347,35 @@ function postComment(
     ...(mentioned ? { forAgent: true, targetAgent: mentioned.name } : {}),
     ...(parentId ? { parentId } : {}),
     ...(reviewId ? { reviewId } : {}),
-    ...(drawn ? { ink: drawn.ink, targets: drawn.targets, refs: drawn.refs } : {}),
+    ...(drawn ? { ink: drawn.ink, targets: drawn.targets, refs: drawn.refs } : unfinished ? { changes: true } : {}),
   }
   commentLog.set(canvasId, trimCommentLog([comment, ...list]))
+  if (unfinished) {
+    lives.set(comment.id, untold(unfinished.picked))
+    startRest(comment.id)
+  }
   persist.saveComment(comment)
   broadcast(canvasId, { type: 'comment', comment })
-  const excerpt = clean.length > 80 ? clean.slice(0, 77) + '…' : clean
+  if (!unfinished) announce(comment, kind, mentions?.ids)
+  return comment
+}
+
+/** What leaves once for a comment: its line in the activity, its request to a
+ *  role, and its event, which the emails and the webhooks follow. */
+function announce(comment: ElementComment, kind: ActorKind, people: readonly string[] = []) {
+  const { canvasId, text, parentId, ink } = comment
+  const frameId = commentFrameId(comment)
+  const frame = frameId ? store.getFrame(frameId) : undefined
+  const excerpt = text.length > 80 ? text.slice(0, 77) + '…' : text
   const where = frame ? `in “${frame.name}”` : 'on the canvas'
   const did = parentId
     ? `replied to a comment ${where}`
-    : drawn
+    : ink
       ? `drew on ${frame ? `“${frame.name}”` : 'the canvas'}`
       : frame
         ? `commented on an element in “${frame.name}”`
         : 'commented on the canvas'
-  logActivity(canvasId, resolveActor({ name: from, kind }), excerpt ? `${did}: “${excerpt}”` : did, frame?.id)
+  logActivity(canvasId, resolveActor({ name: comment.from, kind }), excerpt ? `${did}: “${excerpt}”` : did, frame?.id)
   if (comment.forAgent) {
     /* @Doop mention: the resident agent picks it up instantly (no-op without
        an API key) */
@@ -1302,9 +1386,8 @@ function postComment(
     comment,
     frame,
     actorKind: kind,
-    ...(mentions?.ids.length ? { mentions: mentions.ids } : {}),
+    ...(people.length ? { mentions: [...people] } : {}),
   })
-  return comment
 }
 
 /** The whole conversation a comment belongs to, oldest first. */
@@ -1323,12 +1406,8 @@ export function commentThread(comment: ElementComment): ElementComment[] {
  *  or unset). */
 function openCommentsFor(canvasId: string, agentName: string, payer?: string, runner?: string): ElementComment[] {
   if (runner) return []
-  return (commentLog.get(canvasId) ?? []).filter(
+  return waitingRequests(canvasId).filter(
     (c) =>
-      c.forAgent &&
-      !c.claimedBy &&
-      !c.failedAt &&
-      !c.resolvedAt &&
       (c.targetAgent ?? roleName(DEFAULT_ROLE_ID)) === agentName &&
       (payer === undefined || (c.fromUserId ?? '') === payer),
   )
@@ -1343,6 +1422,8 @@ export function takeAgentCommentsFor(
 ): ElementComment[] {
   const pending = openCommentsFor(canvasId, agentName, payer, runner)
   for (const c of pending) {
+    endWait(c)
+    takenFor.delete(c.id)
     c.claimedBy = agentName
     c.claimedAt = Date.now()
     heldTasks.delete(c.id)
@@ -1370,6 +1451,11 @@ export function retryComment(commentId: string, by: string): ElementComment | un
     const comment = list.find((c) => c.id === commentId)
     if (!comment || comment.resolvedAt) continue
     if (!comment.failedAt) return comment
+    /* an agent had taken it without a request in its words: now it is one, for Diazo */
+    if (!comment.forAgent) {
+      comment.forAgent = true
+      askedAt.set(comment.id, nextMoment(canvasId))
+    }
     delete comment.claimedBy
     delete comment.claimedAt
     delete comment.failedAt
@@ -1418,6 +1504,7 @@ export function resolveComment(commentId: string, by: string, statusBy?: StatusB
     /* resolving the root closes its whole thread: an open reply under a
        resolved pin would be invisible yet still queued for an agent */
     const closing = c.parentId ? [c] : list.filter((x) => x.id === c.id || (x.parentId === c.id && !x.resolvedAt))
+    endWait(c)
     for (const item of closing) {
       item.resolvedBy = by
       item.resolvedAt = Date.now()
@@ -1427,7 +1514,7 @@ export function resolveComment(commentId: string, by: string, statusBy?: StatusB
       /* a resolved @agent comment was an instruction that got carried out —
          capture it as a decision (plain human-to-human notes are not; nor
          is a mark with no note, whose words are its ink) */
-      if (item.forAgent && item.text.trim()) {
+      if (wasAsked(item) && item.text.trim()) {
         captureDecision(canvasId, {
           text: item.text,
           source: 'comment',
@@ -1476,20 +1563,26 @@ export function findReview(reviewId: string): Review | undefined {
   return undefined
 }
 
-/** The marks of a review, in the order they were drawn. */
+/** The marks of a review that are on the canvas now, in the order they were drawn. */
 export function reviewMarks(review: Review): ElementComment[] {
-  return getComments(review.canvasId)
-    .filter((c) => isReviewMark(c) && c.reviewId === review.id)
-    .sort((a, b) => a.at - b.at)
+  return marksOf(review, getComments(review.canvasId))
+}
+
+function marksOf(review: Review, comments: readonly ElementComment[]): ElementComment[] {
+  return comments.filter((c) => isReviewMark(c) && c.reviewId === review.id).sort((a, b) => a.at - b.at)
 }
 
 export interface DrawingInput {
   /** chosen by the browser, so that a save made twice is one comment */
   id?: string
+  /** its words are on their way (`ArrivingWords`) */
+  unfinished?: { picked: readonly string[] }
   pageId: string
   ink: MarkInk
   targets: MarkTarget[]
   refs: MarkRef[]
+  /** the words it already has, when its page closes */
+  text?: string
   /** the excerpt of the first thing under the ink, as the browser saw it */
   like?: string
 }
@@ -1499,28 +1592,33 @@ function markPin(ink: MarkInk): { x: number; y: number } {
   return { x: Math.round(ink.bbox.x), y: Math.round(ink.bbox.y) }
 }
 
-/* drawings being saved, by the id their browser chose */
-const drawing = new Map<string, Promise<ElementComment | undefined>>()
+/* the drawings from before December 2026 that were given the turn of their frame
+   (shared/commentPlace.ts) and whose rows do not have it yet */
+const unsavedTurns = new Set<string>()
 
-/** Save what a person drew as one open comment on its page. Its words come later
- *  (`rewordDrawing`). Undefined when the page is gone, or when the id is somebody
- *  else's. The same id again gives the comment it made the first time. */
-export function addDrawnComment(
-  canvasId: string,
-  input: DrawingInput,
-  from: string,
-  fromUserId?: string,
-): Promise<ElementComment | undefined> {
-  const { id } = input
-  if (!id) return saveDrawing(canvasId, input, from, fromUserId)
-  const saving = drawing.get(id) ?? saveDrawing(canvasId, input, from, fromUserId)
-  drawing.set(id, saving)
-  return saving
-    .finally(() => drawing.delete(id))
-    .then((made) => (made?.canvasId === canvasId && made.fromUserId === fromUserId ? made : undefined))
+/** Let an old drawing follow its frame. Its row is written the day the frame is
+ *  turned or resized: until then a start of the server finds the same turn again. */
+function settleDrawing(comment: ElementComment) {
+  const frame = comment.ink?.frameId ? store.getFrame(comment.ink.frameId) : undefined
+  const ink = frame && comment.ink && settledInk(comment.ink, frame)
+  if (!ink) return
+  comment.ink = ink
+  unsavedTurns.add(comment.id)
 }
 
-async function saveDrawing(
+/** The frame is about to be turned or resized: what was drawn on it is written with
+ *  the turn it had, which nothing could find again. */
+function saveTurns(frame: Frame, patch: Partial<Pick<Frame, 'width' | 'height' | 'rotation'>>) {
+  if (!unsavedTurns.size) return
+  if (patch.width === undefined && patch.height === undefined && !('rotation' in patch)) return
+  for (const comment of commentsOfFrame(frame)) {
+    if (unsavedTurns.delete(comment.id)) persist.saveComment(comment)
+  }
+}
+
+/** Save what a person drew as one open comment on its page. Its words come later
+ *  (`writeWords`). Undefined when the page is gone. */
+export async function addDrawnComment(
   canvasId: string,
   input: DrawingInput,
   from: string,
@@ -1531,8 +1629,6 @@ async function saveDrawing(
     return !!canvas && canvasPages(canvas).some((page) => page.id === input.pageId)
   }
   if (!hasPage()) return undefined
-  const made = input.id ? findComment(input.id) : undefined
-  if (made) return made.ink ? made : undefined
   const targets = await nameFirstTarget(input, from)
   if (!hasPage()) return undefined
   const { ink } = input
@@ -1545,10 +1641,12 @@ async function saveDrawing(
     canvasId,
     { pageId: input.pageId, ...markPin(ink) },
     {
-      text: '',
+      text: input.text ?? '',
       from,
       fromUserId,
-      drawn: { ...(input.id ? { id: input.id } : {}), ink: { ...ink, ...version }, targets, refs: input.refs },
+      id: input.id,
+      unfinished: input.unfinished,
+      drawn: { ink: { ...ink, ...version }, targets, refs: input.refs },
     },
   )
 }
@@ -1569,19 +1667,34 @@ async function nameFirstTarget({ targets, like }: DrawingInput, by: string): Pro
 export function lockOf(comment: ElementComment, userId: string): DrawingLock | undefined {
   return drawingLock(
     comment,
-    getComments(comment.canvasId),
+    allComments(comment.canvasId),
     comment.reviewId ? findReview(comment.reviewId)?.status : undefined,
     userId,
   )
 }
 
-/* who was already told that a drawing names them, by comment: its words may
-   change many times, and a person hears about it once */
-const toldOf = new Map<string, Set<string>>()
-
-/* the account whose free task the request of a drawing spent, by comment, until
+/* the account whose free task the request of a comment spent, by comment, until
    an agent starts on it */
 const heldTasks = new Map<string, string>()
+
+/** Write down who paid for a request, when the task is spent: the author does not
+ *  say it, since an own account pays nothing and anybody may press Retry. `payer`
+ *  is what `allowance.heldTask` answers. A request that an agent has begun by then
+ *  holds nothing, and one whose frame has just gone gives the task back at once. */
+export function holdTask(comment: ElementComment, payer: string | undefined) {
+  if (!payer || !isWaiting(comment)) return
+  heldTasks.set(comment.id, payer)
+  if (!isCommentShown(comment)) giveBackWaitingTasks([comment])
+}
+
+/** A request that no agent had begun when its frame was deleted is stopped: a
+ *  person decides with Retry. False when it was not one. */
+function stopRequest(comment: ElementComment): boolean {
+  if (!isWaiting(comment)) return false
+  comment.failedAt = Date.now()
+  comment.failureReason = FRAME_WAS_GONE_REASON
+  return true
+}
 
 /** Take the task a request holds, to give it back. Once: it holds none after. */
 function releaseTask(commentId: string): string | undefined {
@@ -1590,66 +1703,239 @@ function releaseTask(commentId: string): string | undefined {
   return payer
 }
 
-/** New words on a drawing. A person they name for the first time is told, and a
- *  role they name gets the request: once each, however often the words change.
- *  `named` is who the words before named, `heldTask` the account whose task a new
- *  request spent. Words that name no role any more take the request back. Returns
- *  the account to give a task back to: no agent had started on it. */
-export function rewordDrawing(
-  comment: ElementComment,
-  text: string,
-  mentions: ResolvedMentions,
-  named: readonly string[],
-  heldTask?: string,
-): string | undefined {
-  comment.text = text.trim()
-  const role = mentionedRole(mentions.roleText)
-  const asked = comment.forAgent === true
-  const withdrawn = asked && !role && !comment.resolvedAt
-  const released = withdrawn ? releaseTask(comment.id) : undefined
-  if (role && !comment.resolvedAt) {
-    if (!asked && heldTask) heldTasks.set(comment.id, heldTask)
-    comment.forAgent = true
-    comment.targetAgent = role.name
-  } else if (withdrawn) {
-    delete comment.forAgent
-    delete comment.targetAgent
-    delete comment.claimedBy
-    delete comment.claimedAt
-    delete comment.failedAt
-    delete comment.failureReason
+/** The comments of a frame, on the canvas or not, newest first: clicked, drawn and answers. */
+function commentsOfFrame({ id, canvasId }: Frame): ElementComment[] {
+  return allComments(canvasId).filter((c) => {
+    const root = (c.parentId && findComment(c.parentId)) || c
+    return commentFrameId(root) === id
+  })
+}
+
+/** Give back the task of each of these requests that no agent has begun, to the
+ *  account that paid: their frame is deleted, so nobody will take them. */
+function giveBackWaitingTasks(comments: readonly ElementComment[]) {
+  for (const comment of comments.filter(isWaiting)) {
+    const payer = releaseTask(comment.id)
+    if (!payer) continue
+    giveBackResidentTask(payer).catch((err) => {
+      console.error(`[comments] could not give a resident task back to ${payer}:`, err)
+    })
   }
+}
+
+/* The words of a comment that may still change (server/commentLife.ts). They rest
+   for two minutes after the last change, then count as finished: `whenRested`,
+   wired by server/commentWords.ts, reads their names and calls `tellWords`. */
+const rests = new Map<string, ReturnType<typeof setTimeout>>()
+let whenRested: (commentId: string) => void = () => {}
+
+export function onWordsRested(tell: (commentId: string) => void) {
+  whenRested = tell
+}
+
+/** Its two minutes start now, whether or not they had. Also for a comment whose
+ *  words waited when its frame went away and came back. */
+export function startRest(commentId: string) {
+  stopRest(commentId)
+  const timer = setTimeout(() => {
+    rests.delete(commentId)
+    whenRested(commentId)
+  }, env.DOOP_COMMENT_REST_MS)
+  /* a comment that waits must not keep the process alive: its row says so, and
+     the next start waits again */
+  timer.unref?.()
+  rests.set(commentId, timer)
+}
+
+function stopRest(commentId: string) {
+  clearTimeout(rests.get(commentId))
+  rests.delete(commentId)
+}
+
+/** The life of a comment; one that is not followed was told when it came. */
+export function lifeOf(comment: ElementComment): CommentLife {
+  return lives.get(comment.id) ?? alreadyTold(comment.text)
+}
+
+/** Whether the words of a comment may still change, so that nobody was told them. */
+export const isUnfinished = (commentId: string): boolean => lives.get(commentId)?.waiting === true
+
+/* when a role was asked in a comment left before that. In memory: after a
+   restart the comment has the moment it was left again */
+const askedAt = new Map<string, number>()
+
+/** The moment a comment counts from for an agent: when it was left, or when a
+ *  role was asked in it. */
+export const agentMoment = (comment: ElementComment): number => askedAt.get(comment.id) ?? comment.at
+
+/** New words. Everybody on the canvas sees them, and nothing else leaves until
+ *  `tellWords`. `picked` is who their author chose in the list of names. */
+export function writeWords(comment: ElementComment, text: string, picked?: readonly string[]) {
+  lives.set(comment.id, changed(lifeOf(comment), picked))
+  startRest(comment.id)
+  comment.text = text.trim()
   persist.saveComment(comment)
   broadcast(comment.canvasId, { type: 'comment', comment })
-  if (comment.forAgent && !asked) wakeAgent(comment.canvasId)
-  const told = toldOf.get(comment.id) ?? new Set<string>()
-  for (const id of named) told.add(id)
-  const fresh = mentions.ids.filter((id) => !told.has(id))
-  for (const id of fresh) told.add(id)
-  if (told.size) toldOf.set(comment.id, told)
-  if (!fresh.length) return released
+}
+
+/** What was read in the words of one change (`CommentLife.change`). */
+export interface WordsRead {
+  change: number
+  mentions: ResolvedMentions
+  /** who the words from before this life named */
+  before?: readonly string[]
+  /** a task was there to spend on a role, and the account whose free task it is */
+  paid?: boolean
+  held?: string
+}
+
+/** The words are finished: tell who they name for the first time, and ask their
+ *  role. Undefined when the comment is gone, its frame is deleted or its words
+ *  changed since they were read. `released` is the account to give a task back to: the words name no role
+ *  any more, and no agent had started. */
+export function tellWords(commentId: string, read: WordsRead): { asked: boolean; released?: string } | undefined {
+  const comment = findComment(commentId)
+  const step = comment && named(lifeOf(comment), { ...read, people: read.mentions.ids })
+  /* its words wait for its frame (bringCommentsBack) */
+  if (!step || !isCommentShown(comment)) return undefined
+  const role = mentionedRole(read.mentions.roleText)
+  const request = requestAfter({
+    role: !!role,
+    asked: comment.forAgent === true,
+    paid: read.paid === true,
+    closed: !!comment.resolvedAt || (!!comment.claimedBy && !comment.failedAt),
+  })
+  const released = request === 'withdraw' ? releaseTask(commentId) : undefined
+  if (role && (request === 'ask' || request === 'rename')) {
+    if (request === 'ask') {
+      askedAt.set(commentId, nextMoment(comment.canvasId))
+    }
+    comment.forAgent = true
+    comment.targetAgent = role.name
+    if (request === 'ask') holdTask(comment, read.held)
+  } else if (request === 'withdraw') {
+    dropRequest(comment)
+  }
+  stopRest(commentId)
+  lives.set(commentId, step.life)
+  persist.saveComment(comment)
+  if (request) broadcast(comment.canvasId, { type: 'comment', comment })
+  leave(comment, step.leaves)
+  if (request === 'ask' && !step.leaves.created) wakeAgent(comment.canvasId)
+  return { asked: request === 'ask', ...(released ? { released } : {}) }
+}
+
+/** What a step of a comment's life sends. Only a browser gives the sign, so a
+ *  comment that waited is always a person's. */
+function leave(comment: ElementComment, { created, people }: Leaves) {
+  if (created) return announce(comment, 'user', people)
+  if (!people.length) return
   const frameId = commentFrameId(comment)
   emitCanvasEvent(comment.canvasId, {
     type: 'comment.mentioned',
     comment,
     frame: frameId ? store.getFrame(frameId) : undefined,
-    mentions: fresh,
+    mentions: people,
   })
-  return released
 }
 
-/** Take a drawing away, ink and pin, for everybody. Returns the account to give a
- *  task back to: its request waited and no agent had started. */
+/** Somebody answers, solves it or takes it: the wait ends and `comment.created`
+ *  leaves now, before their own event. The names are read after. */
+function endWait(comment: ElementComment) {
+  const step = interrupted(lifeOf(comment))
+  if (!step) return
+  stopRest(comment.id)
+  lives.set(comment.id, step.life)
+  persist.saveComment(comment)
+  leave(comment, step.leaves)
+  whenRested(comment.id)
+}
+
+/* The comments that were deleted: an id does not come back by itself, and none is
+   mailed. What a comment was stays beside its id for as long as its author may undo.
+   In memory: a restart ends the undo, and the comment stays deleted. */
+const deleted = new Map<string, Removed | undefined>()
+
+interface Removed {
+  comment: ElementComment
+  life: CommentLife | undefined
+  askedAt: number | undefined
+  /** the account its request's free task went back to */
+  payer: string | undefined
+}
+
+/** How long a deleted comment can come back: much longer than the notice that
+ *  offers it, for a page that lost its network meanwhile. */
+export const UNDO_MS = 5 * 60_000
+
+export const wasDeleted = (commentId: string): boolean => deleted.has(commentId)
+
+/** What is left of a deleted comment, for its author to bring back. */
+export const removedComment = (commentId: string): Readonly<Removed> | undefined => deleted.get(commentId)
+
+/** Take a comment away, with its ink and its pin, for everybody. Returns the
+ *  account to give a task back to: its request waited and no agent had started. */
 export function deleteDrawing(comment: ElementComment): string | undefined {
   commentLog.set(
     comment.canvasId,
-    getComments(comment.canvasId).filter((c) => c.id !== comment.id),
+    allComments(comment.canvasId).filter((c) => c.id !== comment.id),
   )
-  toldOf.delete(comment.id)
+  /* its frame is deleted, so its task went back: undone later, it asks nobody by itself */
+  if (!isCommentShown(comment)) stopRequest(comment)
+  const payer = releaseTask(comment.id)
+  deleted.set(comment.id, { comment, life: lives.get(comment.id), askedAt: askedAt.get(comment.id), payer })
+  setTimeout(() => {
+    if (deleted.has(comment.id)) deleted.set(comment.id, undefined)
+  }, UNDO_MS).unref?.()
+  forgetLife(comment.id)
   persist.deleteComment(comment.id)
   broadcast(comment.canvasId, { type: 'comment:deleted', id: comment.id })
   emitCanvasEvent(comment.canvasId, { type: 'comment.deleted', comment })
-  return releaseTask(comment.id)
+  return payer
+}
+
+/** Bring a deleted comment back as it was: its id, its ink, its words, its place in
+ *  the list, and who was told of it, so nobody is told again. `held` is the account
+ *  whose free task its request has again; with `unasked` there was none, and the
+ *  role is only a word. Undefined when it is back already, or cannot be any more. */
+export function restoreComment(
+  commentId: string,
+  { held, unasked = false }: { held?: string; unasked?: boolean } = {},
+): ElementComment | undefined {
+  const removed = deleted.get(commentId)
+  if (!removed) return undefined
+  const { comment, life } = removed
+  deleted.delete(commentId)
+  if (life) lives.set(commentId, life)
+  if (removed.askedAt !== undefined && !unasked) askedAt.set(commentId, removed.askedAt)
+  if (unasked) dropRequest(comment)
+  commentLog.set(
+    comment.canvasId,
+    [...allComments(comment.canvasId), comment].sort((a, b) => b.at - a.at),
+  )
+  holdTask(comment, held)
+  persist.saveComment(comment)
+  broadcast(comment.canvasId, { type: 'comment', comment })
+  emitCanvasEvent(comment.canvasId, { type: 'comment.restored', comment })
+  if (life?.waiting) startRest(commentId)
+  if (comment.forAgent && !comment.claimedBy) wakeAgent(comment.canvasId)
+  return comment
+}
+
+function dropRequest(comment: ElementComment) {
+  askedAt.delete(comment.id)
+  delete comment.forAgent
+  delete comment.targetAgent
+  delete comment.claimedBy
+  delete comment.claimedAt
+  delete comment.failedAt
+  delete comment.failureReason
+}
+
+function forgetLife(commentId: string) {
+  stopRest(commentId)
+  lives.delete(commentId)
+  askedAt.delete(commentId)
 }
 
 /** Hand a draft review to the agents: every mark becomes an open request
@@ -1707,20 +1993,48 @@ export function sendReview(
   return review
 }
 
-/** An agent takes a sent review's open marks: they read "on it" on the
- *  canvas and the Diazo Agent leaves them alone. Marks already claimed,
- *  failed or resolved stay as they are. Returns the marks it claimed. */
-export function claimMarks(reviewId: string, agentName: string): ElementComment[] {
-  const review = findReview(reviewId)
-  if (!review || review.status !== 'sent') return []
-  const open = reviewMarks(review).filter((m) => !m.claimedBy && !m.failedAt && !m.resolvedAt)
-  for (const mark of open) {
-    mark.claimedBy = agentName
-    mark.claimedAt = Date.now()
-    persist.saveComment(mark)
-    broadcast(review.canvasId, { type: 'comment', comment: mark })
+/* The account behind the agent that took a comment, by comment: two people may each
+   have an agent of the same name. In memory: a start of the server stops every
+   comment that an agent had. */
+const takenFor = new Map<string, string>()
+
+/** An agent from outside, as it reads and takes comments. */
+export interface OutsideAgent {
+  name: string
+  /** the account it works for */
+  account?: string
+}
+
+/** Whether another agent than this one has the comment now. */
+export function isWithAnother(comment: ElementComment, agent: OutsideAgent | undefined): boolean {
+  if (!isTaken(comment)) return false
+  return comment.claimedBy !== agent?.name || (takenFor.get(comment.id) ?? agent?.account) !== agent?.account
+}
+
+/** An agent takes comments, because a person told it to: they read "on it" on the
+ *  canvas, their author can no longer change them, and Diazo leaves them alone. One
+ *  that is solved, gone or with an agent by now stays as it is, and one that failed
+ *  is taken again. One step with nothing awaited, so two agents never take the same.
+ *  It asks nobody anything: `forAgent` is for the words that name a role. */
+export function takeComments(comments: readonly ElementComment[], agent: OutsideAgent): ElementComment[] {
+  const free = comments.flatMap(({ id }) => {
+    const now = findComment(id)
+    return now && !now.resolvedAt && !isTaken(now) && isCommentShown(now) ? [now] : []
+  })
+  /* Diazo will not start on these: the task that was spent for it goes back */
+  giveBackWaitingTasks(free)
+  for (const comment of free) {
+    endWait(comment)
+    comment.claimedBy = agent.name
+    comment.claimedAt = Date.now()
+    delete comment.failedAt
+    delete comment.failureReason
+    if (agent.account) takenFor.set(comment.id, agent.account)
+    else takenFor.delete(comment.id)
+    persist.saveComment(comment)
+    broadcast(comment.canvasId, { type: 'comment', comment })
   }
-  return open
+  return free
 }
 
 /* The review loop (shared/frameStatuses.ts): a sent review puts every frame
@@ -1762,23 +2076,16 @@ function settleCommentedFrame(solved: ElementComment, by: StatusBy) {
   if (!open) setFrameStatus(frame.id, readyForReviewStatus(statuses), by)
 }
 
-/** A sent review is done once every mark is resolved. */
+/** A sent review is done once every mark is resolved, those of a deleted frame
+ *  included: they may come back. */
 function settleReview(reviewId: string) {
   const review = findReview(reviewId)
   if (!review || review.status !== 'sent') return
-  if (reviewMarks(review).some((m) => !m.resolvedAt)) return
+  if (marksOf(review, allComments(review.canvasId)).some((m) => !m.resolvedAt)) return
   review.status = 'done'
   review.doneAt = Date.now()
   persist.saveReview(review)
   broadcast(review.canvasId, { type: 'review', review })
-}
-
-/** The review `get_review` reads by default: the newest sent one that still has an open mark. */
-export function latestOpenReview(canvasId: string): Review | undefined {
-  return getReviews(canvasId)
-    .filter((r) => r.status === 'sent')
-    .sort((a, b) => (b.sentAt ?? 0) - (a.sentAt ?? 0))
-    .find((r) => reviewMarks(r).some((m) => !m.resolvedAt))
 }
 
 /* ------------------------------------------------------------------ */
@@ -3134,6 +3441,7 @@ export function applyFrameVersion(version: FrameVersion, by: Actor): RestoredFra
   const prior = priorState(before)
   const prepared = prepareWrite(before.canvasId, frameId, version.html, before.html, actor.name)
   const patch = { html: prepared.html, width: version.width, height: version.height }
+  saveTurns(before, patch)
   const frame = store.updateFrame(frameId, patch, actor.name)
   if (!frame) return undefined
   const replacedVersionId = noteHtmlChange(prior, actor, { tweak: false })
@@ -3193,6 +3501,87 @@ export async function bringBackFrame(
     actor,
     { reveal: false, id: frameId },
   )
+}
+
+/** A frame id as this server makes them (nanoid). */
+const FRAME_ID = /^[A-Za-z0-9_-]{10}$/
+
+/** Make the frame that an undo brings back, with the id the browser says it had
+ *  when it is free for this canvas; else with a new one, and nothing says why.
+ *  Only for somebody who may edit the canvas. */
+export async function recreateFrame(
+  canvasId: string,
+  input: Parameters<typeof createFrame>[1],
+  by: Actor,
+  hadId: unknown,
+): Promise<Frame | undefined> {
+  const id = typeof hadId === 'string' && FRAME_ID.test(hadId) ? hadId : undefined
+  const free = id !== undefined && (await isFrameIdFree(id, canvasId))
+  return createFrame(canvasId, input, by, free ? { id } : {})
+}
+
+/** No frame has this id, here or on another canvas, and no other canvas keeps
+ *  anything under it. A frame deleted elsewhere may still come back there, and what
+ *  is filed under its id is read by that id: it is never for somebody else. */
+async function isFrameIdFree(id: string, canvasId: string): Promise<boolean> {
+  try {
+    /* what a run did is kept in memory first: the question below must find it */
+    await runFrames.flushRunFrames()
+    if (await persist.frameIdIsTaken(id, canvasId)) return false
+  } catch (err) {
+    /* it costs the frame its id, never the frame */
+    console.error(`[frames] could not look for frame ${id}, it gets a new id:`, err)
+    return false
+  }
+  /* memory is read last: somebody else may take the id while the database answers */
+  return !store.getFrame(id) && !isKnownElsewhere(id, canvasId)
+}
+
+/** Whether another canvas has a comment about this frame, or a line of activity
+ *  that may still be on its way to the database. Memory holds every comment that can
+ *  still be given to somebody, of all the canvases, and the newest lines of each. */
+function isKnownElsewhere(frameId: string, canvasId: string): boolean {
+  const isIn = <T>(log: Map<string, T[]>, isAbout: (item: T) => boolean) =>
+    [...log].some(([other, items]) => other !== canvasId && items.some(isAbout))
+  return isIn(commentLog, (c) => commentFrameId(c) === frameId) || isIn(activityLog, (i) => i.frameId === frameId)
+}
+
+/* the design a deleted frame had when drawings were made on it, by frame: should
+   it come back the same, they do not say that it changed */
+const drawnDesigns = new Map<string, { version: number; design: string }>()
+
+const designOf = ({ html, width, height }: Frame) =>
+  createHash('sha256')
+    .update(JSON.stringify([html, width, height]))
+    .digest('hex')
+
+function rememberDrawnDesign(frame: Frame) {
+  const drawn = allComments(frame.canvasId).some(
+    (c) => isMark(c) && !c.resolvedAt && c.ink.frameId === frame.id && c.ink.frameVersion === frame.updatedAt,
+  )
+  if (drawn) drawnDesigns.set(frame.id, { version: frame.updatedAt, design: designOf(frame) })
+}
+
+/** A frame is back under its id, and its comments with it. The room gets them as
+ *  they are now: a page opened meanwhile never had them. No event, no activity
+ *  line and no agent: everybody heard of them when they were written. A request
+ *  that no agent had begun is stopped, and a person decides with Retry. */
+function bringCommentsBack(frame: Frame) {
+  const before = drawnDesigns.get(frame.id)
+  drawnDesigns.delete(frame.id)
+  const carried = new Set(before?.design === designOf(frame) ? carryDrawings(frame, before.version) : [])
+  /* the first comment of a thread before its answers: a page drops an answer to nothing */
+  const inOrder = commentsOfFrame(frame)
+    .reverse()
+    .sort((a, b) => Number(!!a.parentId) - Number(!!b.parentId))
+  for (const comment of inOrder) {
+    settleDrawing(comment)
+    const stopped = stopRequest(comment)
+    if (stopped || carried.has(comment.id)) persist.saveComment(comment)
+    broadcast(frame.canvasId, { type: 'comment', comment })
+    /* its words were not finished, and nobody was told while the frame was gone */
+    if (isUnfinished(comment.id)) startRest(comment.id)
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -3729,7 +4118,8 @@ export function createFrame(
   by: Actor,
   /** `reveal: false` shows an agent's frame at once: a placed image is not a
    *  design to watch being written, and is no task on the board. `id` is the
-   *  one a frame brought back had (bringBackFrame). */
+   *  one a frame brought back had (recreateFrame, bringBackFrame): its comments
+   *  come back with it. */
   { reveal = true, id }: { reveal?: boolean; id?: string } = {},
 ): Frame | undefined {
   const actor = underClaim(canvasId, by)
@@ -3752,6 +4142,7 @@ export function createFrame(
   } else {
     broadcast(canvasId, { type: 'frame:created', frame, actor })
   }
+  if (id) bringCommentsBack(frame)
   logActivity(canvasId, actor, `created frame “${frame.name}”`, frame.id)
   touch(canvasId, actor, frame.id)
   emitCanvasEvent(canvasId, { type: 'frame.created', frame, actor })
@@ -3785,6 +4176,7 @@ export function updateFrame(
   const prevHidden = !!before.hidden
   const prevLocked = !!before.locked
   const prior = priorState(before)
+  saveTurns(before, patch)
   const frame = store.updateFrame(frameId, patch, actor.name)
   if (!frame) return undefined
 
@@ -3795,6 +4187,7 @@ export function updateFrame(
      files one version per burst of tweaks, not one per keystroke */
   const smallTweak = htmlChanged && shared >= frame.html.length * 0.5 && shared >= prevHtml.length * 0.5
   const resized = prior.width !== frame.width || prior.height !== frame.height
+  if (!htmlChanged && !resized) keepDrawings(frame, prior.updatedAt)
   if (htmlChanged) noteHtmlChange(prior, actor, { tweak: smallTweak && !opts.replace })
   else if (resized && resizeTakesOver(frameId, actor)) noteHtmlChange(prior, actor, { tweak: false })
   if (htmlChanged && actor.kind === 'agent') {
@@ -3849,7 +4242,12 @@ export function updateFrame(
  *  gone or on another canvas. Not a design edit: no activity line. */
 export function restackFrames(canvasId: string, writes: StackWrite[], actor: Actor): Frame[] | undefined {
   if (writes.some((w) => store.getFrame(w.id)?.canvasId !== canvasId)) return undefined
-  const frames = writes.map((w) => store.updateFrame(w.id, { z: w.z }, actor.name)!)
+  const frames = writes.map((w) => {
+    const before = store.getFrame(w.id)!.updatedAt
+    const frame = store.updateFrame(w.id, { z: w.z }, actor.name)!
+    keepDrawings(frame, before)
+    return frame
+  })
   for (const frame of frames) broadcast(canvasId, { type: 'frame:updated', frame, actor })
   touch(canvasId, actor, frames[0]?.id)
   return frames
@@ -3901,7 +4299,9 @@ export function setFrameStatus(frameId: string, status: FrameStatus, { user, age
     at: Math.max(Date.now(), current.updatedAt + 1),
     frameUpdatedAt: current.updatedAt,
   })
+  const drawnOn = current.updatedAt
   const frame = store.updateFrame(frameId, { approval }, actor.name)!
+  keepDrawings(frame, drawnOn)
   broadcast(frame.canvasId, { type: 'frame:updated', frame, actor })
   logActivity(
     frame.canvasId,
@@ -3994,9 +4394,13 @@ export function deleteFrame(
   finishReveal(frameId)
   const frame = store.deleteFrame(frameId, { keepHistory })
   if (!frame) return undefined
+  rememberDrawnDesign(frame)
+  giveBackWaitingTasks(commentsOfFrame(frame))
   const actor = underClaim(frame.canvasId, by)
   unsavedStamps.delete(frameId)
   bursts.delete(frameId)
+  componentIssues.delete(frameId)
+  pendingRenames.delete(frameId)
   thumbs.purge(frameId)
   broadcast(frame.canvasId, { type: 'frame:deleted', frameId, actor })
   releaseMains(frame.canvasId, frameId, actor)
@@ -4018,7 +4422,9 @@ export function deleteCanvas(canvasId: string): boolean {
   dropRenderJobs(canvasId)
   taskLog.delete(canvasId)
   feedbackLog.delete(canvasId)
+  for (const { id } of allComments(canvasId)) forgetLife(id)
   commentLog.delete(canvasId)
+  lastMoment.delete(canvasId)
   reviewLog.delete(canvasId)
   activityLog.delete(canvasId)
   decisionLog.delete(canvasId)

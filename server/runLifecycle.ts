@@ -9,6 +9,7 @@ import {
   canAsk,
   isWorkOver,
   openAsk,
+  isDecidable,
   reviewOutcome,
   toRunEffort,
   type Run,
@@ -138,15 +139,16 @@ export async function settleReview(runId: string, by: string): Promise<Run | und
   return runs.moveRun(runId, 'done', { by, ...(outcome ? { outcome } : {}) })
 }
 
-/** A frame left the canvas by hand. A run still at work forgets it; for one
- *  waiting on its review, deleting the frame is the decision. */
+/** A frame left the canvas by hand. A run still at work forgets it; for one that
+ *  waits on its review, failed or was stopped, deleting the frame is the decision,
+ *  and stays it should the frame come back under its id. */
 export async function frameDeleted(frame: Pick<Frame, 'id' | 'name'>, by: string): Promise<void> {
   runFrames.forgetDeleted(frame.id)
   try {
     for (const record of await runFrames.recordsOnFrame(frame.id)) {
       if (record.decision !== 'pending') continue
       const run = await runs.holdRun(record.runId)
-      if (run?.state !== 'needs_review') continue
+      if (!run || !isDecidable(run.state)) continue
       runFrames.recordDecision(record, { decision: 'reverted', by: { name: by } })
       runs.recordDecision(run.id, { frameId: frame.id, name: record.name, decision: 'revert', by, deleted: true })
       await settleReview(run.id, by)

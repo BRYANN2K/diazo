@@ -485,6 +485,8 @@ export const comments = pgTable(
        its strokes, colour and bounds (world and frame px), what it is about
        and the review it belongs to */
     ink: jsonb('ink').$type<MarkInk>(),
+    /* the intent of an old review's mark, or what is kept of a comment whose words
+       may change: who was told (server/commentLife.ts, `toNote`) */
     intent: text('intent'),
     targets: jsonb('targets').$type<MarkTarget[]>(),
     refs: jsonb('refs').$type<MarkRef[]>(),
