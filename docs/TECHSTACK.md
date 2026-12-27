@@ -1134,6 +1134,10 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   (English, Portuguese) and `agentWords` make the words from the facts alone, and `parseFacts` reads facts
   from anybody, or from a later version. When it is not sure, the facts hold the name of the thing and no
   more. Tests: `strokeWords.test.ts`, on strokes kept in `tests/fixtures/strokeWords.json`.
+- What a sketch is made of is found the same way in `shared/sketchWords.ts`, which nothing calls until
+  DIA-150: `readSketch` counts the photos, the lines and the buttons in the largest closed stroke,
+  `personSketch` and `agentSketch` say it, and `parseSketch` reads facts from anybody. When one stroke is
+  something else, there are no parts. Tests: `sketchWords.test.ts`, on `tests/fixtures/sketchWords.json`.
 - Reviews are from before. `sendReview`, `reviewMarks`, `claimMarks` and `settleReview` stay
   (`server/actions.ts`), for the ones already sent and for DIA-74; no route sends one, so `review.sent` does
   not leave today. `POST …/reviews/:reviewId/send` tells a tab opened before the change to reload. The marks
