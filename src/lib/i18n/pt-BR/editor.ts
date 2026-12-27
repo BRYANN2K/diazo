@@ -5,7 +5,6 @@ export const editor: Catalog['editor'] = {
   columnToggle: 'Camadas, recursos',
   rightColumnFold: 'Recolher a coluna direita',
   rightColumnOpen: 'Abrir a coluna direita',
-  pageSettings: 'Configurações da página',
 
   columnMenu: 'Sobre este canvas',
   everything: 'Tudo o que aconteceu',

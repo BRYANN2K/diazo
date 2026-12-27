@@ -18,7 +18,7 @@ export function ColumnLine({
     <header
       data-slot="column-line"
       className={cn(
-        '@container/head flex h-7 flex-none items-center gap-1 px-2.5',
+        '@container/head flex min-h-7 flex-none items-center gap-1 px-2.5',
         !title && 'justify-between',
         className,
       )}
@@ -26,7 +26,8 @@ export function ColumnLine({
     >
       {title && (
         <span className="flex min-w-0 flex-1 items-baseline gap-2 pl-1.5">
-          <h2 className="m-0 flex-none text-body font-medium text-ink">{title}</h2>
+          {/* alone, a long name goes on a second line in a narrow column */}
+          <h2 className={cn('m-0 text-body font-medium text-ink', about && 'flex-none')}>{title}</h2>
           {about && <span className="min-w-0 truncate text-ink-3">{about}</span>}
         </span>
       )}

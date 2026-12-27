@@ -91,7 +91,6 @@ import {
   Plus,
   Puzzle,
   RadioTower,
-  Route,
   Scissors,
   Settings,
   Share2,
@@ -428,7 +427,13 @@ export const ImageIcon = drawn(
     <path d="M20.5 16l-5-5-9 8.5" />
   </>,
 )
+/** an SVG: a layer, and the format of an export */
 export const VectorIcon = icon(PenTool)
+/** the Vector path tool: two points joined by a curve */
+export const VectorPathIcon = drawn(
+  'vector-path',
+  <path d="M4.5 4h3.5v3.5H4.5zM16 16.5h3.5V20H16zM8 5.7h4.7a5 5 0 0 1 5 5v5.8" />,
+)
 /** the Mark tool: review ink drawn over screens (the pencil of the Abyss bar) */
 export const MarkIcon = drawn(
   'pen',
@@ -628,7 +633,8 @@ export const CalendarIcon = icon(Calendar)
 export const PrototypeIcon = icon(MousePointerClick)
 /** the tool rail's mode switch: drawing and editing, or wiring up the flow */
 export const EditModeIcon = icon(PencilRuler)
-export const PrototypeModeIcon = icon(Route)
+/** Prototype mode: two frames joined by a line */
+export const PrototypeModeIcon = drawn('prototype-mode', <path d="M4 7h5.5v10H4zM14.5 7H20v10h-5.5zM9.5 12h5" />)
 export const FlowStartIcon = icon(Flag)
 export const HotspotIcon = icon(SquareMousePointer)
 /** review comments: the square bubble */

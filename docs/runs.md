@@ -160,7 +160,8 @@ Beside the agent's name stands where the run is:
 
 Runs (`src/components/ask/AskRuns.tsx`) is a view of the tab Agent, in the right column: every run of the canvas, whoever
 asked for it and whichever agent works it. The word Runs over a conversation opens it, with
-a yellow square when a run waits for an answer, or an ink dot when one only waits to be looked at; the bar's "…" menu opens it too, for readers as well.
+a yellow square when a run waits for an answer, or an ink dot when one only waits to be looked at. Somebody who cannot edit
+has the same line over Conversation, in the "…" of the left column. On a phone the "…" of the bar opens it.
 
 - **The list** (`src/components/runs/RunsList.tsx`) reads [the runs list](#the-runs-list) page by page,
   and the room's `run` messages move a row at once. A burst of changes reads the first page again
