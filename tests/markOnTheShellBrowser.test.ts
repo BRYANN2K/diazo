@@ -5,6 +5,7 @@ import { readSliders } from '../shared/sliders.ts'
 import type { Canvas, ElementComment, Frame } from '../shared/types.ts'
 import { ASKS, BAR, LINE } from './barStackRig.ts'
 import { nextFrames } from './browser.ts'
+import { openSettings } from './doors.ts'
 import { EditorRig, type EditorPerson } from './editorRig.ts'
 import { fourThings, HEIGHT, PickedFrame, PLACE, WIDTH, type Thing } from './gripRig.ts'
 import { apart, centre, onScreen, pinOf, stillBox, THREAD } from './pinRig.ts'
@@ -68,6 +69,8 @@ describe.skipIf(!findBrowserPath())('Mark in the editor with two columns', { tim
     page.setDefaultTimeout(8_000)
     await page.waitForSelector('[data-frame-surface] iframe')
     await page.waitForSelector(pinOf('Too small'))
+    /* what is picked is told there */
+    await openSettings(page)
     return { page, comments: () => commentsOf(id) }
   }
 
@@ -271,6 +274,7 @@ describe.skipIf(!findBrowserPath())('Mark in the editor with two columns', { tim
     page.setDefaultTimeout(10_000)
     await page.waitForSelector('[data-grip="--space"]')
     await page.waitForSelector(ROOM)
+    await openSettings(page)
     const things = new PickedFrame(page, frame)
     const saved = async (variable: Thing) => {
       const { html } = (await (await ann.client.get(`/api/frames/${frame.id}`)).json()) as Frame
