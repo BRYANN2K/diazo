@@ -1,5 +1,6 @@
 import type { Page } from 'puppeteer-core'
 import type { InkPoint } from '../shared/reviewInk.ts'
+import { screenPixels } from './screenPixels.ts'
 
 /* What one sees of a comment on the page of a canvas, read on the screen: its pin, its
    ink, its thread and its tip. Never the name of a class. */
@@ -7,6 +8,8 @@ import type { InkPoint } from '../shared/reviewInk.ts'
 export const THREAD = '[data-comment-popover]'
 export const THREAD_FIELD = `${THREAD} textarea`
 export const TIP = '[data-pin-tip]'
+/** The black box of the tip, and not its words alone. */
+export const TIP_BOX = '[data-slot="tooltip"]'
 
 export interface Box {
   x: number
@@ -82,7 +85,8 @@ export async function waitForInk(page: Page, count: number): Promise<void> {
 /** The pointer goes over a pin, and stays. */
 export async function pointAt(page: Page, selector: string): Promise<void> {
   const { x, y } = centre(await stillBox(page, selector))
-  await page.mouse.move(x - 30, y - 30)
+  /* not over the status of a frame, at the left of a pin in its corner: that one's tip would wait */
+  await page.mouse.move(x + 30, y - 30)
   await page.mouse.move(x, y, { steps: 3 })
 }
 
@@ -94,3 +98,52 @@ export const focusName = (page: Page) =>
 
 export const apart = (a: Box, b: Box) =>
   a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y
+
+/** What one meets going into a pin from each side, on a white page: the pixels of the screen
+ *  between the white and its colour. A round pin has a straight edge there, or close to it. */
+export async function pinEdges(page: Page, selector: string, density: number): Promise<Record<string, string[]>> {
+  const { x, y, width, height } = await stillBox(page, selector)
+  /* a clip starts on a whole pixel at each density one tries */
+  const from = { x: Math.floor((x - 5) / 4) * 4, y: Math.floor((y - 5) / 4) * 4 }
+  const pixels = await screenPixels(page, { ...from, width: 40, height: 40 })
+  const row = (at: number) => pixels[Math.floor((at - from.y) * density)]!
+  const column = (at: number) => pixels.map((line) => line[Math.floor((at - from.x) * density)]!)
+  const middle = Math.floor((width / 2) * density)
+  const inwards = {
+    left: row(y + height - 7).slice(0, Math.floor((x - from.x) * density) + middle / 2),
+    right: row(y + height / 2)
+      .slice(Math.floor((x - from.x) * density) + Math.floor(middle * 1.6))
+      .reverse(),
+    top: column(x + width / 2).slice(0, Math.floor((y - from.y) * density) + middle / 2),
+    bottom: column(x + 7)
+      .slice(Math.floor((y - from.y) * density) + Math.floor(middle * 1.6))
+      .reverse(),
+  }
+  const isFace = (one: string) => one.slice(1, 5) === 'ffff' && one !== '#ffffff'
+  return Object.fromEntries(
+    Object.entries(inwards).map(([side, line]) => {
+      const outside = line.slice(0, line.findIndex(isFace))
+      return [side, outside.slice(outside.lastIndexOf('#ffffff') + 1)]
+    }),
+  )
+}
+
+/** How many points of the ink that shows are under a box: none, when one sees all of it. */
+export const inkUnder = (page: Page, box: Box): Promise<number> =>
+  page.$$eval(
+    '[data-ink] path',
+    (all, box) => {
+      const zoom = Number(document.querySelector<HTMLElement>('.world')!.style.getPropertyValue('--zoom'))
+      const half = 3 * Math.max(1, zoom)
+      return (all as SVGPathElement[]).reduce((sum, path) => {
+        const [to, long] = [path.getScreenCTM()!, path.getTotalLength()]
+        const points = Array.from({ length: 200 }, (_, i) =>
+          path.getPointAtLength((long * i) / 199).matrixTransform(to),
+        )
+        const isUnder = (p: DOMPoint) =>
+          p.x > box.x - half && p.x < box.x + box.width + half && p.y > box.y - half && p.y < box.y + box.height + half
+        return sum + points.filter(isUnder).length
+      }, 0)
+    },
+    box,
+  )

@@ -28,11 +28,11 @@ import { WHO_COLOR, useWhoWrote, type Who } from '../lib/presence'
 import { useSliderHand } from '../lib/sliderHand'
 import { stageRoom } from '../lib/stageRoom'
 import { canCommentOpenCanvas, useStore } from '../lib/store'
-import { timeAgo } from '../lib/time'
 import { resolvePointerAction } from '../lib/tools'
 import { cn } from '../lib/utils'
 import { ContextMenuRow } from './ContextMenuRow'
 import { IN_PIN_LAYER } from './PinLayer'
+import { PinTip } from './PinTip'
 import { faceLetters } from './ui/avatar'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
 import { LinkIcon } from './ui/icons'
@@ -47,8 +47,8 @@ import { Tooltip } from './ui/tooltip'
  * view moves without drawing one of them again.
  */
 
-/* a point of the canvas, on which what is inside keeps its size at every zoom */
-const POINT = 'absolute size-0 [transform:scale(calc(1/var(--zoom,1)))]'
+/** The place of a `pin-point`, a point of the canvas. */
+const pointAt = ({ x, y }: Point) => ({ '--pin-x': x, '--pin-y': y }) as CSSProperties
 const FACE = 'grid size-6 place-items-center pin-shape border border-on-mark text-micro font-medium text-on-mark'
 /* a click has its pin on its point; a drawing has its own off the corner of its ink */
 const ON_POINT = 'absolute -left-3 -top-3'
@@ -161,16 +161,11 @@ const Pin = memo(function Pin({ root, answers, agent, who, x, y, rank, isOpen }:
 
   return (
     <div
-      className={cn(POINT, !isOpen && 'hover:z-(--lifted)! focus-within:z-(--lifted)!')}
-      style={{ left: x, top: y, zIndex: isOpen ? IN_PIN_LAYER.open : rank, ...LIFTED }}
+      className={cn('pin-point', !isOpen && 'hover:z-(--lifted)! focus-within:z-(--lifted)!')}
+      style={{ ...pointAt({ x, y }), zIndex: isOpen ? IN_PIN_LAYER.open : rank, ...LIFTED }}
     >
       <ContextMenu onOpenChange={(open) => open && press.abandon()}>
-        <Tooltip
-          label={<PinTip root={root} who={who} answers={answers} />}
-          disabled={isOpen || isDragged || isUnderGrip}
-          side="bottom"
-          className="max-w-[280px] px-2.5 py-2"
-        >
+        <Tooltip tip={<PinTip root={root} who={who} answers={answers} />} disabled={isOpen || isDragged || isUnderGrip}>
           {/* its name says it all, so a reader does not hear the tip after it */}
           <ContextMenuTrigger asChild aria-describedby={undefined}>
             <Pressable
@@ -235,26 +230,6 @@ function bringToView({ x, y }: Point) {
     at.x + PIN <= room.left + room.width &&
     at.y + PIN <= room.top + room.height
   if (!isSeen) requestFlyToPoint(x, y)
-}
-
-/** The black tip: who and when for somebody else, the words, how many answers. */
-function PinTip({ root, who, answers }: { root: ElementComment; who: Who; answers: number }) {
-  const t = useT()
-  const { locale } = useLocale()
-  const canvas = useStore((s) => s.canvas)
-  const said = saidByColour(root, t)
-  return (
-    <span data-pin-tip="" className="flex flex-col gap-0.5 text-body">
-      {who !== 'you' && (
-        <span className="truncate font-medium">{t('stage.pinWho', { name: root.from, when: timeAgo(root.at) })}</span>
-      )}
-      <span className="line-clamp-6 break-words whitespace-pre-wrap">
-        {said && <span className="font-medium">{said} </span>}
-        {wordsOf(canvas, root, t, locale)}
-      </span>
-      {answers > 0 && <span className="text-ink-2">{t('stage.replies', { count: answers })}</span>}
-    </span>
-  )
 }
 
 /** A press on a pin: a click opens or closes its thread, a drag takes a clicked one
@@ -353,8 +328,8 @@ function UnsavedPins({ pageId }: { pageId: string | null }) {
         key={isDrawn ? id : keyAt(id, one.place ?? {})}
         aria-hidden
         {...(isDrawn ? { 'data-drawn-pin': '' } : { 'data-click-pin': '' })}
-        className={POINT}
-        style={{ left: place.point.x, top: place.point.y, zIndex: IN_PIN_LAYER.unsaved }}
+        className="pin-point"
+        style={{ ...pointAt(place.point), zIndex: IN_PIN_LAYER.unsaved }}
       >
         <span className={cn(FACE, isDrawn ? OFF_CORNER : ON_POINT)} style={{ background: WHO_COLOR.you }}>
           {letter(session?.user.name || me.name, 'you')}
@@ -372,7 +347,7 @@ function DraggedPin() {
   if (!drag || !root) return null
   const who = whoOf(root)
   return (
-    <div data-comment-drag="" className={POINT} style={{ left: drag.x, top: drag.y, zIndex: IN_PIN_LAYER.open }}>
+    <div data-comment-drag="" className="pin-point" style={{ ...pointAt(drag), zIndex: IN_PIN_LAYER.open }}>
       <span className={cn(FACE, ON_POINT, 'shadow-pop')} style={{ background: WHO_COLOR[who] }}>
         {letter(root.from, who)}
       </span>

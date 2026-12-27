@@ -524,6 +524,11 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
 - Its tip is the shared `Tooltip`: who and when, for somebody else's; the words; how many answers. A comment without
   words gives what it is about and what the ink says of it: "Small line, goes away". `wordsOf` (`src/lib/aboutComment.ts`) is the one place that finds them, for the pin,
   the tip and the list.
+- **The tip never hides what one drew.** The tip of a click is under its pin, in its middle. The tip of a drawing is
+  under its ink, else beside it or over it, between the two columns, under the head and over the bar. When every side is
+  too small, it goes where the least ink is under it (`placeTip`, `src/lib/tipPlace.ts`). It follows the camera.
+- **The edge of a pin is one black pixel.** Each pin falls on whole pixels of the screen once the canvas is still
+  (`pin-point` in `src/styles.css`, `src/lib/wholePixels.ts`). While the camera moves nothing is written for it.
 - With the Hand, Space or the middle button, a press on a pin moves the view, and with the pen a stroke may start
   on one. A press that stays still opens it, but not with Space.
 - An agent on it is a cyan ring that pulses; one that stopped is "!" on danger.
