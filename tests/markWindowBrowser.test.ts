@@ -388,7 +388,12 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     await (await page.waitForSelector('::-p-xpath(//*[@role="menuitem"][contains(., "Go to files")])'))!.click()
     await (await page.waitForSelector('::-p-xpath(//*[@role="alertdialog"]//button[.="Stay"])'))!.click()
     await page.waitForSelector('[role="alertdialog"]', { hidden: true })
-    net.answer = 'real'
+    /* it also tries again by itself: the server is back as the hand comes down, so the hand is first */
+    await page.exposeFunction('serverIsBack', () => void (net.answer = 'real'))
+    await page.evaluate(() => {
+      const { serverIsBack } = window as unknown as { serverIsBack: () => void }
+      document.addEventListener('pointerdown', serverIsBack, { capture: true, once: true })
+    })
     await page.locator(`${WINDOW} [data-window-stop="2"]`).click()
     await isSaved(page)
     /* and one goes on typing */
