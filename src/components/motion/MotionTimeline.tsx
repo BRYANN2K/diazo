@@ -208,6 +208,8 @@ export function MotionTimeline({
 
   const keys = cameraKeyTimes(comp)
   const onKey = keys.find((k) => Math.abs(k - time) < 0.001)
+  const length =
+    comp && t('motion.length', { duration: comp.duration, fps: comp.fps, width: comp.width, height: comp.height })
 
   return (
     <section
@@ -219,12 +221,18 @@ export function MotionTimeline({
       )}
       style={{ height: MOTION_TIMELINE_H, ...style }}
     >
-      <header className="flex h-[42px] flex-none items-center gap-2 border-b border-line-soft px-2.5 whitespace-nowrap">
+      {/* what it holds gives way as the room goes, in the widest language and with a key
+          under the playhead: the length, then the words of the two key buttons, of
+          the agent's and of Export. Each button stays, as a glyph with its name in a tip */}
+      <header
+        data-timeline-head=""
+        className="flex h-[42px] flex-none items-center gap-2 border-b border-line-soft px-2.5 whitespace-nowrap @max-[380px]:gap-0.5 @max-[380px]:px-1 @max-[380px]:[&_button]:px-1.5"
+      >
         <IconButton
           aria-label={playing ? t('motion.pause') : t('motion.play')}
           disabled={!comp}
           onClick={() => setPlaying((p) => !p)}
-          className="press"
+          className="press flex-none"
         >
           {playing ? <PauseIcon className="size-3.5" /> : <PlayIcon className="size-3.5" />}
         </IconButton>
@@ -233,41 +241,31 @@ export function MotionTimeline({
           aria-label={t('motion.toStart')}
           disabled={!comp}
           onClick={() => seek(0)}
-          className="@max-[360px]:hidden"
+          className="flex-none"
         >
           <SkipBackIcon className="size-3.5" />
         </IconButton>
-        <span className="min-w-[68px] flex-none text-copy font-medium tabular-nums">
-          {timecode(time, comp?.fps ?? NEW_COMPOSITION.fps)}
-        </span>
-        {comp && (
-          <span className="text-caption text-ink-3 @max-[820px]:hidden">
-            {t('motion.length', {
-              duration: comp.duration,
-              fps: comp.fps,
-              width: comp.width,
-              height: comp.height,
-            })}
+        <Tooltip label={length || undefined}>
+          <span className="min-w-[68px] flex-none text-copy font-medium tabular-nums">
+            {timecode(time, comp?.fps ?? NEW_COMPOSITION.fps)}
           </span>
-        )}
-        <span aria-hidden className="h-[18px] w-px flex-none bg-line-soft" />
-        {/* the strip's labels fold to their glyph, each named by a tooltip, as
-            the timeline narrows: the key actions first (760px, a 1280 window
-            with both panels open), then the agent action (600px) */}
-        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+        </Tooltip>
+        {length && <span className="text-caption text-ink-3 @max-[1040px]:hidden">{length}</span>}
+        <span aria-hidden className="h-[18px] w-px flex-none bg-line-soft @max-[380px]:hidden" />
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 @max-[380px]:gap-0.5">
           {comp && (
             <Tooltip label={t('motion.addKeyTitle')}>
               <Button size="sm" className="flex-none" onClick={keyCameraHere}>
-                <PlusIcon className="hidden size-3.5 @max-[760px]:block" />
-                <span className="@max-[760px]:sr-only">{t('motion.addKey')}</span>
+                <PlusIcon className="hidden size-3.5 @max-[690px]:block" />
+                <span className="@max-[690px]:sr-only">{t('motion.addKey')}</span>
               </Button>
             </Tooltip>
           )}
           {comp && onKey !== undefined && (
             <Tooltip label={t('motion.removeKey')}>
               <Button size="sm" variant="ghost" className="flex-none" onClick={() => removeKeysAt(onKey)}>
-                <MinusIcon className="hidden size-3.5 @max-[760px]:block" />
-                <span className="@max-[760px]:sr-only">{t('motion.removeKey')}</span>
+                <MinusIcon className="hidden size-3.5 @max-[870px]:block" />
+                <span className="@max-[870px]:sr-only">{t('motion.removeKey')}</span>
               </Button>
             </Tooltip>
           )}
@@ -279,8 +277,6 @@ export function MotionTimeline({
             <span className="@max-[600px]:sr-only">{t('motion.animate')}</span>
           </Button>
         </Tooltip>
-        {/* Export folds to its glyph last, so the close ✕ stays in the strip
-            at the narrowest (a 1280 window with every panel open) */}
         {comp && (
           <Tooltip label={t('motion.export')}>
             <Button size="sm" className="flex-none" onClick={() => setExporting(true)}>

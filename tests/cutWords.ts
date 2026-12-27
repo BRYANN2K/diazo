@@ -6,7 +6,8 @@ import type { Page } from 'puppeteer-core'
  * and tests/cutWordsRightBrowser.test.ts open; a new screen is one more call.
  *
  * - A word is cut when a box that hides its overflow is smaller than it. The
- *   words of a placeholder and of a closed select count too.
+ *   words of a placeholder and of a closed select count too. Where the box draws
+ *   an ellipsis no part of a pixel is let by: it takes whole letters for half of one.
  * - A name somebody typed may end in "…": `typed` holds every such text the
  *   test seeded, and those very letters may be cut as long as the box draws the
  *   ellipsis (or clamps its lines). Everything else on the page is the
@@ -31,6 +32,8 @@ export function cutWords(page: Page, typed: readonly string[]): Promise<string[]
   return page.evaluate((names) => {
     /* rounding, and the side bearing of a last letter */
     const SLACK_X = 1
+    /* a layout counts in 1/64 of a pixel: less than one is the sum's, not the page's */
+    const FLOAT = 1 / 64
     const BOARD = '.stage'
     const CONTROLS = 'button, a[href], input, select, textarea, [role="button"], [role="tab"], [role="switch"]'
 
@@ -104,6 +107,23 @@ export function cutWords(page: Page, typed: readonly string[]): Promise<string[]
       const named = box.matches('[role="region"][aria-label][tabindex="0"]') && !scrolls(style.overflowY)
       return (named || style.scrollbarWidth === 'none') && box.scrollHeight <= box.clientHeight + 3
     }
+    /* offsetWidth is a whole number, so a box of 100.4px is not one of 100px made bigger */
+    const scaleOf = (box: Element, width: number) => {
+      const own = box instanceof HTMLElement ? box.offsetWidth : 0
+      return own && Math.abs(width - own) >= 1 ? width / own : 1
+    }
+    const sidesOf = ({ paddingLeft, paddingRight, borderLeftWidth, borderRightWidth }: CSSStyleDeclaration) => ({
+      left: Number.parseFloat(paddingLeft) + Number.parseFloat(borderLeftWidth),
+      right: Number.parseFloat(paddingRight) + Number.parseFloat(borderRightWidth),
+    })
+    /** `box` ends the lines that `el` is in with an ellipsis: nothing between the two has lines of its own. */
+    const cutsLineOf = (box: Element, el: Element) => {
+      const { textOverflow, overflowX, display } = styleOf(box)
+      if (textOverflow !== 'ellipsis' || overflowX === 'visible' || /flex|grid/.test(display)) return false
+      for (let one = el; one !== box; one = one.parentElement!)
+        if (!/^(inline|contents)/.test(styleOf(one).display)) return false
+      return true
+    }
     const endsInEllipsis = (box: Element) => {
       const style = styleOf(box)
       return style.textOverflow === 'ellipsis' || style.webkitLineClamp !== 'none'
@@ -132,10 +152,22 @@ export function cutWords(page: Page, typed: readonly string[]): Promise<string[]
       for (let box = start; box && box !== document.body; box = box.parentElement) {
         const style = styleOf(box)
         const edge = box.getBoundingClientRect()
-        const scale = box instanceof HTMLElement && box.offsetWidth ? edge.width / box.offsetWidth : 1
-        const outX = Math.max(edge.left - rect.left, rect.right - edge.right) / (scale || 1)
-        const outY = Math.max(edge.top - rect.top, rect.bottom - edge.bottom) / (scale || 1)
+        const scale = scaleOf(box, edge.width)
+        const outX = Math.max(edge.left - rect.left, rect.right - edge.right) / scale
+        const outY = Math.max(edge.top - rect.top, rect.bottom - edge.bottom) / scale
         const drawn = style.display !== 'inline' && style.display !== 'contents'
+        if (start === el && !sideways && cutsLineOf(box, el)) {
+          const sides = sidesOf(style)
+          const over = Math.max(
+            edge.left + sides.left * scale - rect.left,
+            rect.right - edge.right + sides.right * scale,
+          )
+          if (over / scale > FLOAT) {
+            if (!mayEllipse)
+              problems.add(`${what} loses letters to "…" for ${(over / scale).toFixed(2)}px in ${where(box)}`)
+            return
+          }
+        }
         if (drawn && !sideways && isSidewaysRow(box)) sideways = true
         if (drawn && !sideways && outX > slackX) {
           if (style.overflowX !== 'visible') {
@@ -217,12 +249,12 @@ export function cutWords(page: Page, typed: readonly string[]): Promise<string[]
       line.remove()
       return width
     }
-    /* offsetWidth, because an input's clientWidth already leaves its padding out */
-    const roomIn = (el: HTMLElement, style: CSSStyleDeclaration) =>
-      [style.paddingLeft, style.paddingRight, style.borderLeftWidth, style.borderRightWidth].reduce(
-        (room, side) => room - Number.parseFloat(side),
-        el.offsetWidth,
-      )
+    /* the whole box less its sides, because an input's clientWidth already leaves its padding out */
+    const roomIn = (el: HTMLElement, style: CSSStyleDeclaration) => {
+      const { width } = el.getBoundingClientRect()
+      const { left, right } = sidesOf(style)
+      return width / scaleOf(el, width) - left - right
+    }
     for (const el of document.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select')) {
       if (!isShown(el) || isForReaders(el)) continue
       const text = el instanceof HTMLSelectElement ? el.selectedOptions[0]?.text : el.value ? '' : el.placeholder
@@ -234,7 +266,8 @@ export function cutWords(page: Page, typed: readonly string[]): Promise<string[]
       if (!last) continue
       const style = styleOf(el)
       const over = widthOf(text.slice(0, last.end).trimEnd(), style) - roomIn(el, style)
-      if (over > SLACK_X) problems.add(`"${text}" is cut by ${Math.round(over)}px in its field, ${where(el)}`)
+      if (over > (style.textOverflow === 'ellipsis' ? FLOAT : SLACK_X))
+        problems.add(`"${text}" is cut by ${over.toFixed(2)}px in its field, ${where(el)}`)
     }
     return [...problems]
   }, typed)
