@@ -64,16 +64,23 @@ const sideways = (page: Page) =>
 
 /** The typed words that end in "…" in the column, with nothing under the pointer that says them whole. */
 const untold = (page: Page) =>
-  page.$eval(COLUMN, (column) =>
-    [...column.querySelectorAll<HTMLElement>('*')]
+  page.$eval(COLUMN, (column) => {
+    const contentRight = (el: Element) => {
+      const { paddingRight, borderRightWidth } = getComputedStyle(el)
+      return el.getBoundingClientRect().right - Number.parseFloat(paddingRight) - Number.parseFloat(borderRightWidth)
+    }
+    return [...column.querySelectorAll<HTMLElement>('*')]
       .filter((el) => {
         const { textOverflow, webkitLineClamp } = getComputedStyle(el)
-        const cut = textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1
+        /* to a part of a pixel: scrollWidth is a whole number */
+        const words = document.createRange()
+        words.selectNodeContents(el)
+        const cut = textOverflow === 'ellipsis' && words.getBoundingClientRect().right > contentRight(el) + 1 / 64
         return (cut || (webkitLineClamp !== 'none' && el.scrollHeight > el.clientHeight + 3)) && el.checkVisibility()
       })
       .filter((el) => !el.closest('[title]')?.getAttribute('title')?.includes(el.textContent.trim()))
-      .map((el) => `"${el.textContent}" is cut, and nothing says it whole`),
-  )
+      .map((el) => `"${el.textContent}" is cut, and nothing says it whole`)
+  })
 
 interface State {
   /** brings it in view, from the one before */
@@ -442,7 +449,15 @@ describe.skipIf(!findBrowserPath())('the tab Agent in its narrow column', { time
     await set(page, { chat: TALK })
     await page.setViewport({ width: 901, height: 900 })
     await page.evaluate(() => window.canvasPageHarness.get().select('f1'))
-    const drawn = () => page.evaluate(() => JSON.stringify(window.canvasPageHarness.frames()))
+    /* not the whole frame: what the checks found may land at any time */
+    const drawn = () =>
+      page.evaluate(() => {
+        const { selectedId, selectedIds, selectedElement } = window.canvasPageHarness.get()
+        const frames = window.canvasPageHarness
+          .frames()
+          .map(({ id, x, y, width, height }) => ({ id, x, y, width, height }))
+        return { frames, selectedId, selectedIds, selectedElement }
+      })
     const before = await drawn()
     const boxes = await page.$$(`${COLUMN} [data-ask-box]`)
     expect(await Promise.all(boxes.map((box) => box.evaluate((el) => el.getAttribute('aria-label'))))).toEqual(
@@ -455,7 +470,29 @@ describe.skipIf(!findBrowserPath())('the tab Agent in its narrow column', { time
       await page.keyboard.press('ArrowRight')
       await expect.poll(() => box.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
     }
-    expect(await drawn()).toBe(before)
+    expect(await drawn()).toEqual(before)
+  })
+
+  it('keeps the cards of a duel level when one name takes two lines and the other one', async () => {
+    await openAs('edit', 'en')
+    await page.setViewport({ width: 901, height: 900 })
+    await EDITING['the runs with a duel']!.open(page)
+    await settled(page)
+    /* the top of the picture, the name, the figures, and the button or the state */
+    const cards = await page.$$eval(`${COLUMN} [data-duel-entry]`, (all) =>
+      all.map((card) => ({
+        tops: [...card.children].map((el) => el.getBoundingClientRect().top),
+        picture: card.children[0]!.getBoundingClientRect().height,
+        name: card.children[1]!.getBoundingClientRect().height,
+      })),
+    )
+    expect(cards).toHaveLength(4)
+    for (const [left, right] of [cards.slice(0, 2), cards.slice(2)]) {
+      expect(left!.name).toBeGreaterThan(right!.name * 1.5)
+      expect(left!.tops).toHaveLength(4)
+      expect(left!.tops).toEqual(right!.tops)
+      expect(left!.picture).toBe(right!.picture)
+    }
   })
 })
 
