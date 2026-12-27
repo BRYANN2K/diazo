@@ -22,6 +22,7 @@ import { askedStep, askedTitle, isAsked } from './askedRun'
 import { spentAt, timeSpent, type TimeSpent } from './askRun'
 import { getLocale, type PlainMessageKey, type Translate } from './i18n'
 import { timeAgo } from './time'
+import { givenWords } from './waitingAsk'
 
 export type RunStateEvent = Extract<RunEvent, { type: 'state' }>
 
@@ -120,9 +121,13 @@ function whyFailed({ state, agent, error }: Run): string | undefined {
 }
 
 /** The line under a row's title; a failed run says why. The title of an ask has the agent and
- *  the person already: `on` is the comment that it is on. */
+ *  the person already: `on` is the comment that it is on. One given away says who has it. */
 export function aboutWords(run: Run, names: FrameNames, reader: Reader, t: Translate, on?: string): string {
-  return join([isAsked(run) ? on : agentWords(run, reader, t), frameWords(run, names, t), whyFailed(run)])
+  return join([
+    isAsked(run) ? (on ?? givenWords(run, t)) : agentWords(run, reader, t),
+    frameWords(run, names, t),
+    whyFailed(run),
+  ])
 }
 
 /** The move that brought the run where it is, when it is the one held. */
@@ -205,6 +210,7 @@ export function cardState(
 ): string | undefined {
   const on = stepOn(run)
   const by = lastMove(run, told)?.payload.by
+  const given = run.asked?.given
   const says: Record<RunState, string | undefined> = {
     queued: placeWords(run, t) || t('runs.cardQueued'),
     running: isAsked(run) ? askedStep(run, t) : on ? t('runs.cardStep', { ...on }) : t('runs.cardWorking'),
@@ -213,7 +219,11 @@ export function cardState(
     needs_review: canEdit ? undefined : t('runs.cardReady'),
     done: outcomeWords(run, t) || t('runs.cardDone'),
     failed: whyFailed(run) || t('runs.cardFailed'),
-    stopped: by ? t('runs.cardStoppedBy', { name: by }) : t('runs.cardStopped'),
+    stopped: given
+      ? t('runs.cardGiven', { agent: given.to })
+      : by
+        ? t('runs.cardStoppedBy', { name: by })
+        : t('runs.cardStopped'),
   }
   return says[run.state]
 }

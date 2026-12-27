@@ -553,6 +553,30 @@ describe('an ask on comments is one run', () => {
     expect(note).not.toContain('ASKED OF YOU')
   })
 
+  it('one it never took, beside one it had begun: only that one is to be stopped', async () => {
+    const [one, two] = await leave('One', 'Two')
+    ask([one!, two!])
+    take([one!])
+    vi.setSystemTime(Date.now() + 10 * MINUTE)
+    actions.releaseIdleClaims()
+    giveToDiazo([one!, two!])
+    const lines = askNote(canvasId, HERS)!.split('\n')
+    expect(lines.find((line) => line.includes(one!.id))).toContain('Stop working on it')
+    expect(lines.find((line) => line.includes(two!.id))).toContain('Leave it: neither answer')
+  })
+
+  it('another agent named instead: the first is told of the one it had begun, and of no other', async () => {
+    const [one, two] = await leave('One', 'Two')
+    ask([one!, two!])
+    take([one!])
+    vi.setSystemTime(Date.now() + 10 * MINUTE)
+    actions.releaseIdleClaims()
+    ask([one!, two!], ANN, 'Gemini', { how: 'name' })
+    const note = askNote(canvasId, HERS)!
+    expect(note).toContain(`gave comment ${one!.id}`)
+    expect(note).not.toContain(two!.id)
+  })
+
   it('an agent that took it in time keeps it, and one that Diazo has is not taken again', async () => {
     const [one, two] = await leave('One', 'Two')
     ask([one!, two!])

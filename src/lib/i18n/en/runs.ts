@@ -180,5 +180,6 @@ export const runs = {
   cardDone: 'done',
   cardFailed: 'failed',
   cardStopped: 'stopped',
+  cardGiven: 'now with {agent}',
   cardStoppedBy: 'stopped by {name}',
 } as const

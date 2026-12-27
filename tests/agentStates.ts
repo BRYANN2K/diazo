@@ -1,7 +1,7 @@
 import type { AgentRunners } from '../shared/agentRunner'
 import type { UsageReport } from '../shared/agentRuns'
 import type { DuelView } from '../shared/duel'
-import type { AskedState, Run, RunEvent, RunEventBody, RunFrame, RunState } from '../shared/runs'
+import type { AskedState, Run, RunAsked, RunEvent, RunEventBody, RunFrame, RunState } from '../shared/runs'
 import type { ActivityItem, Canvas, ChatMessage, ChatPlan, ElementComment, Frame } from '../shared/types'
 import type { useStore } from '../src/lib/store'
 import { aFrame, aPlan, aRun, asked, eventsOf, moved, said, told } from './askRows'
@@ -245,6 +245,17 @@ function anAsk(letter: string, stand: AskedState[]): Partial<Run> {
   }
 }
 
+/** The same while it waits for that agent, for longer than one does without being told. */
+const unmet = (letter: string, asked: Partial<RunAsked> = {}): Partial<Run> => {
+  const ask = anAsk(letter, ['next', 'next', 'next'])
+  return {
+    ...ask,
+    progress: undefined,
+    route: { to: 'outside', agent: OUTSIDER },
+    asked: { ...ask.asked!, ...asked },
+  }
+}
+
 /** The cards of a launched plan, and every state of the list. */
 export const CARDS = {
   queued: aStory('run_4f1c9a72e0b85d36', 'queued', card('queued', { route: { to: 'outside' } })),
@@ -268,6 +279,8 @@ export const CARDS = {
   stopped: aStory('c_stopped', 'stopped', card('stopped')),
   outside: aStory('c_outside', 'running', { kind: 'external', agent: OUTSIDER }, TOOLS),
   comments: aStory('c_comments', 'running', anAsk('w', ['done', 'on', 'next'])),
+  notLooked: aStory('c_not_looked', 'queued', unmet('n')),
+  disconnected: aStory('c_gone', 'queued', unmet('g', { disconnected: true, account: 'u' })),
   commentsStopped: aStory('c_stopped_ask', 'stopped', anAsk('s', ['done', 'on'])),
 }
 export const cardRuns = Object.values(CARDS).map(({ run }) => run)
@@ -373,13 +386,19 @@ export const COMMENTS: ElementComment[] = [
   aComment('m3', { parentId: 'm2', text: 'Done in the last round', from: 'Diazo' }),
 ]
 
-/** Of the two asks of `CARDS`: one an agent is on, and one it was stopped on. */
+/** Of the asks of `CARDS`: one an agent is on, one it was stopped on, and those of two that wait. */
 export const ASKED_COMMENTS: ElementComment[] = [
   aComment('w2', {
     text: `Closer to ${LONG_WORD}`,
     ...{ reviewId: 'ask_w', forAgent: true, targetAgent: OUTSIDER, claimedBy: OUTSIDER, claimedAt: NOW },
   }),
   aComment('s2', { text: `Closer to ${LONG_WORD}` }),
+  ...['n1', 'g1', 'g2', 'g3'].map((id) =>
+    aComment(id, {
+      text: `Closer to ${LONG_WORD}`,
+      ...{ reviewId: `ask_${id[0]}`, forAgent: true, targetAgent: OUTSIDER },
+    }),
+  ),
 ]
 
 export const MEMORY = {

@@ -611,7 +611,9 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
 - **A run that nobody came for** (`NobodyCame`) has a white square, then "Claude Code has not looked yet" with the name in 500 and the
   rest in soft ink, "Your 3 comments have waited 24 minutes." in ink, and "Give them to Diazo". Disconnected, it says "Claude Code
   was disconnected", "Your 3 comments are still on the page.", and "Connect it again" stands first, for the one whose agent it was.
-  Who cannot edit reads the two lines alone.
+  Who cannot edit reads the two lines alone. In the list of the runs the two sentences are the line under the title. Above the
+  bar its card is taller than the others: the two sentences, whole, then "Give them to Diazo" and Stop under them. "Connect it
+  again" is in the run alone. Given away, the run says "Noé gave the comments to Diazo", and its card "now with Diazo".
 - **A click opens its thread** (`ThreadWindow.tsx`), one at a time: 340px, the surface, the corners and the place of the
   window for two words (`useWindowPlace`), beside the pin and never over it. At its head, the thing, "in" and its
   frame, Solve, the link and a cross. Then the messages, and under them who is on it. At its foot, one field:

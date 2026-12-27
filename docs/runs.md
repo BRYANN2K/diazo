@@ -616,7 +616,8 @@ Diazo. The words are in `src/lib/waitingAsk.ts`.
 - **The first run** goes on with the comments it still has, and its total goes down. With none left it ends `stopped`, with
   "Noé gave its comments to Diazo." as its reason, and `asked.given` says by whom and to whom.
 - **The agent that comes back** reads "NOT YOURS ANY MORE" once, with the name of the one that has the comment, in the result of
-  its next tool. If it had begun, what it drew stays. `resolve_comment` and `reply_to_comment` refuse with that name.
+  its next tool. If it had begun that comment, what it drew stays. When another agent is only named in an answer, the first
+  one reads it for the comments it had begun, and for no other. `resolve_comment` and `reply_to_comment` refuse with that name.
 - **After ten minutes** (`NOBODY_CAME_MS`) with no agent on it, the run says "Claude Code has not looked yet" and "Your 3 comments
   have waited 24 minutes.". The time is counted from `sentAt`: the ask, or the moment it went back to waiting. The page has its
   own clock, so the words come on a page that nobody touches. The server sends nothing for it.

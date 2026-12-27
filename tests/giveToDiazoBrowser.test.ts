@@ -80,6 +80,8 @@ describe.skipIf(!findBrowserPath())('a comment that waits goes to Diazo', { time
 
     /* two presses are one ask, and both people read who has it */
     const row = `[data-thread-row]:has([data-comment-row="${comments[0]!.id}"])`
+    /* the last row of the list */
+    await hers.$eval(`${row} ${GIVE}`, (el) => el.scrollIntoView({ block: 'center' }))
     const at = centre(await stillBox(hers, `${row} ${GIVE}`))
     await hers.mouse.click(at.x, at.y, { count: 2 })
     await expect.poll(async () => (await board.commentNow(comments[0]!.id))?.targetAgent).toBe('Diazo')
