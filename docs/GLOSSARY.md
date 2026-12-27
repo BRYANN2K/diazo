@@ -36,8 +36,8 @@ Code: `<style data-doop-slider>`, `shared/sliders.ts`. Avoid: knob, control, par
 **Tick.** The mark on the line of a slider where the agent had left the value. A click on it goes back there.
 Code: `data-left`.
 
-**Grip.** What one takes hold of in the drawing to move a slider: the element that says which slider moves it.
-Code: `data-doop-grip`. Avoid: handle (that is a square of what is picked).
+**Grip.** What one takes hold of in the drawing to move a slider: the element that says which slider moves it, with the square that the editor draws on it.
+Code: `data-doop-grip`, `src/components/grips/`. Avoid: handle (that is a square of what is picked).
 
 **Guideline.** A named style guide on a canvas (brand rules, style recipes) that every agent run reads in full.
 

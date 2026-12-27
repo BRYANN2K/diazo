@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSliderHand } from '../../lib/sliderHand'
 import { cn } from '@/lib/utils'
 import { Tooltip } from '../ui/tooltip'
 import { middleAt } from './SliderLine'
@@ -40,10 +41,12 @@ export function BreakLine({
 }
 
 /** The sentence under a row whose value is in the red. A screen reader hears it when it comes, once. Its room
- *  stays until the hand lets go: at the edge of the red, the rows below would go up and down at each step. */
+ *  stays until the hand lets go: at the edge of the red, the rows below would go up and down at each step.
+ *  While the hand is on another slider, nothing comes or goes here: somebody else may move this one. */
 export function BreakSentence({ id, says, pulled }: { id: string; says: string | null; pulled: boolean }) {
   const [last, setLast] = useState(says)
-  const shown = says ?? (pulled ? last : null)
+  const isOtherHeld = useSliderHand(({ held }) => held !== null) && !pulled
+  const shown = isOtherHeld ? last : (says ?? (pulled ? last : null))
   if (shown !== last) setLast(shown)
   return (
     <div role="status">

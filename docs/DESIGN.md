@@ -218,6 +218,10 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   It always keeps a letter: under 312px of room (`data-short`) the gaps and the ends of the
   buttons tighten, and beside a floating column its own 12px of air are enough (`--line-room`).
   `ToolLineSaid` says it to a screen reader once, when the tool changes.
+- `TuneLine` is in the same place and has the same look. While one pulls a slider: its name in 500, then "Let go, it is
+  kept. ⌘Z goes back.". On a picked frame that has sliders: "4 sliders", then what one can pull, until one has pulled a
+  slider in this browser. `TuneLineSaid` says each to a screen reader once, and never the value. Two lines never stand
+  there at once: `barLine()` (`src/lib/barLine.ts`) says which goes first.
 - `AccessNote` says what one may do here, at the foot of the left column under the open tab, with no cross: a guest
   has Sign up in black and Sign in, somebody who can only look has two sentences. With the column closed a guest has
   it above the bar, and a viewer has "View only" in the head.
@@ -282,6 +286,16 @@ The rules are in [interface.md, What is picked](design/interface.md#what-is-pick
   the colour for the page: that is where its line falls.
 - A line that crosses several frames (a guide, the box one drags, the magnets of a frame) takes the colour for
   the page. The magnets of an element take the colour for that element, until a copy of it leaves its frame.
+
+- The square on what a slider moves (`src/components/grips/`) is the one of its row: 11px at every zoom, an edge of 1px in
+  `--on-mark`, white while the value is the agent's, else the colour of who set it. It is caught from 12px on each side,
+  the nearest one first. Under the pointer and in the hand it has 2px of `--trace` round it, and `GripLabel`: the name and
+  the value on `on-black`, 24px tall, 6px over the ring, or under it where there is no room, never under a column.
+- While it is pulled, dots of 1.25px in `--trace` show where the thing can go, and a dashed line of 1px at 60% where the
+  agent had left it, with its round corners. All of it turns with the frame, as the squares of the frame do; the label
+  stays level.
+- Where a square meets a corner or an edge of the frame, or the pin of a comment, the square is on top and is caught on
+  its own 11px; all round it, the corner, the edge and the pin are. A pin that is open is over the squares.
 
 ## Who is there
 
@@ -474,6 +488,14 @@ Each has a story.
   in danger, 13px, on as many lines as it needs, 44px under the top of the row while the value is in the red; the number
   is in danger then too. The name, the number, the line, the tick and the square never move for it: only the rows below
   do, and while the hand is down its room stays. Nothing holds the hand back.
+- `ColourRow`, `ChoiceRow`, `SwitchRow`, `WordRow` (`src/components/tune/`) - the four other kinds, 36px each, among the
+  numbers. They have no line and no tick: a `RowMark` beside the name says who set the value, once it is not the agent's.
+  It is caught from 22 by 28px, goes back to what the agent had left and says so under the pointer; in cyan it only says
+  who. Its place is kept, so the name never moves. A swatch is 16px with corners of 4 and an edge of 1px, ink at 25%, one every 24px;
+  the chosen one has a ring of 1.5px of ink, 2px away, and the focus is one more ring outside it. A choice is `Segmented`,
+  a word a field of 132 by 28px on `--fill`, with 1px of ink while one types. The options of a colour or a choice go under
+  a name that leaves them no room, as wide as the group: four are two by two when they do not fit on one line, three are
+  two and one, and a word longer than half the group ends in "…". CSS alone decides (`SliderRow`, a container).
 - `Card` (`tone` default/flat/raised/dashed, `shape` hero for the 18px empty-state corner),
   `SettingsCard` - one section of a settings pane (Settings, Workspace, Admin): no box, a 16px
   title and a line of description, its rows on hairlines, separated from the next section by

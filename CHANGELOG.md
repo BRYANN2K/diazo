@@ -9,11 +9,20 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- Pull the thing itself. On a frame you picked, what a slider moves has the same square as its row: take the sun, the
+  water or the corner of a card where it is, and it follows your hand. Its name and its value are beside it, a dotted
+  line shows where it can go, and a dashed one where the agent had left it. What hardly moves, as the space between
+  two cards, is pulled right or up for more. The keys are those of the row. On a computer only.
+- One line above the bar says how many sliders the frame has, until you have pulled one. While you pull, it says that
+  letting go keeps the value and that ⌘Z goes back.
 - Pick a frame that has sliders: "Tune" comes first in its settings, with a row for each number. Pull the row, type
   the number, or use the arrows, and the frame follows. The square is white while the value is the agent's, yellow
   once you set it, pink when somebody else did, and cyan when an agent has just moved it. A tick stays where the agent
   had left it, and a click on it goes back there. The rows are off while an agent draws the frame, and in a locked
-  one. A colour, a choice, a switch and a word have no row yet, and neither has a phone.
+  one. A phone has none yet.
+- "Tune" also has a row for a colour, a small choice, on or off, and a word. They are kept as soon as you choose, and a
+  word with Enter or when you leave its field. A small square beside the name says who set it, and a click on it goes
+  back to what the agent had left.
 - The line of a number is red past the value where it breaks the layout, and one sentence says what happens there: "Past
   72, the title is cut on a phone." Diazo tries both ends of each slider when you pick the frame, on a phone and at the
   size of the frame. You can still go there. An agent reads the same in `check_frame`.
@@ -26,6 +35,9 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   already there gets some only when you ask.
 - The value of a slider can be shown live and saved once, without drawing the frame again, for everybody who has it
   open. A change that somebody else makes at the same moment is kept, and ⌘Z changes that one value alone.
+- A component follows the slider of the frame it is in, with all its instances there. Moving a slider no longer writes the
+  other frames that use the component, nor takes their approval: there, it keeps the look it was made with. A component
+  made before follows again after its next change for good.
 - While a drawing tool is on, one line above the bar says how it works: its name, its key and one sentence. It
   replaces the hint at the top of the page. While you draw a path, Finish and Cancel are in it. A phone keeps its
   hint.

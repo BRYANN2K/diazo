@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { movedTo, placeOf, shownValue, standingAt, typedText, type NumberSlider } from '../../../shared/sliders'
 import { breakAt } from '../../../shared/sliderTrial'
 import { useT } from '../../lib/i18n'
@@ -8,6 +8,7 @@ import { Input } from '../ui/input'
 import { Tooltip } from '../ui/tooltip'
 import { BreakLine, BreakSentence, type NumberBreak } from './SliderBreaks'
 import { SliderLine, SliderSquare, SliderTick } from './SliderLine'
+import { useHeldKey } from './use-held-key'
 import { useNumberPull } from './use-number-pull'
 import { cn } from '@/lib/utils'
 
@@ -23,6 +24,8 @@ export interface NumberRowProps {
   tick: { text: string; says: string } | null
   /** where it breaks the layout, toward each end */
   breaks?: { under?: NumberBreak; past?: NumberBreak }
+  /** its thing is pulled on the canvas */
+  isHeld?: boolean
   /** why it cannot be changed now, or null. Empty: it can in a moment */
   off: string | null
   onShow: (text: string) => void
@@ -51,11 +54,27 @@ const DIRECTION: Record<string, 1 | -1> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft
 /** One number of a frame: its name, its value and its line, 42px in all. The whole row is pulled sideways,
  *  a click on the number types it, and the row is one stop of Tab. */
 export function NumberRow(props: NumberRowProps) {
-  const { slider, text, who, says, tick, breaks, off, onShow, onKeep, onKeepSoon, onLeave, onGiveBack } = props
+  const {
+    slider,
+    text,
+    who,
+    says,
+    tick,
+    breaks,
+    isHeld = false,
+    off,
+    onShow,
+    onKeep,
+    onKeepSoon,
+    onLeave,
+    onGiveBack,
+  } = props
   const t = useT()
   const id = useId()
   const square = useRef<HTMLSpanElement>(null)
   const [typing, setTyping] = useState(false)
+  /* the ring is for the keyboard: a browser also shows it for a focus that a script gives after a press */
+  const [byHand, setByHand] = useState(false)
   const isOff = off !== null
   const value = shownValue(slider, text)
   const broken = breakAt(breaks, standingAt(slider, text))
@@ -66,6 +85,7 @@ export function NumberRow(props: NumberRowProps) {
     text,
     isOff,
     onPress: () => {
+      setByHand(true)
       focusRow()
       /* a held arrow that waits is over before the hand begins */
       onLeave()
@@ -78,9 +98,12 @@ export function NumberRow(props: NumberRowProps) {
     onKeep,
     onGiveBack,
   })
+  /* on its row, or on the canvas */
+  const isPulled = pull.pulled || isHeld
   const held = useHeldKey()
 
   function onKeyDown(e: KeyboardEvent) {
+    setByHand(false)
     if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return
     const isOnSquare = e.target === square.current
     if (!KEYS_OF_THE_ROW.has(e.key) && !(e.key === 'Enter' && isOnSquare)) return
@@ -104,121 +127,101 @@ export function NumberRow(props: NumberRowProps) {
     max: shownValue(slider, String(slider.max)),
   })
   return (
-    <Tooltip label={off || slider.name} side="bottom" sideOffset={-6} disabled={!off}>
-      <div
-        data-tune-row={slider.variable}
-        className={cn(
-          'group/tune relative min-h-[42px] select-none text-body',
-          off && 'opacity-50',
-          !isOff && 'cursor-ew-resize',
-        )}
-        onPointerDown={pull.onPointerDown}
-        onKeyDown={onKeyDown}
-        onKeyUp={held.release}
-      >
-        <div className="flex items-baseline justify-between gap-2 pt-[3px]">
-          <span id={`${id}name`} className="min-w-12 truncate" title={slider.name}>
-            {slider.name}
-          </span>
-          {typing ? (
-            <NumberInput
-              slider={slider}
-              value={value}
-              onEnd={(typed, isByKey) => {
-                setTyping(false)
-                if (typed !== null) onKeep(typed)
-                if (isByKey) focusRow()
-              }}
-            />
-          ) : (
-            <span
-              data-tune-number=""
-              aria-hidden
-              className={cn('max-w-[calc(100%-56px)] flex-none truncate', broken && 'text-danger')}
-              title={value}
-              /* a finger, whose press does not pull */
-              onClick={isOff ? undefined : () => setTyping(true)}
-            >
-              {value}
-            </span>
-          )}
-        </div>
-        <SliderLine place={placeOf(slider, text)}>
-          {(['under', 'past'] as const).map((side) => {
-            const part = breaks?.[side]
-            return (
-              part && (
-                <BreakLine
-                  key={side}
-                  side={side}
-                  place={placeOf(slider, String(part.holds))}
-                  says={part.says}
-                  off={isOff || pull.pulled || part === broken}
-                />
-              )
-            )
-          })}
-          <SliderSquare
-            ref={square}
-            place={placeOf(slider, text)}
-            who={who}
-            says={says}
-            pulled={pull.pulled}
-            off={isOff}
-            tabIndex={0}
-            aria-labelledby={`${id}name`}
-            aria-describedby={broken ? `${id}says ${id}break` : `${id}says`}
-            aria-valuemin={slider.min}
-            aria-valuemax={slider.max}
-            aria-valuenow={standingAt(slider, text)}
-            aria-valuetext={value}
-            aria-disabled={isOff || undefined}
-            onBlur={onLeave}
-          />
-          {tick && (
-            <SliderTick
-              place={placeOf(slider, tick.text)}
-              says={tick.says}
-              off={isOff}
-              onBack={goBack}
-              onGone={focusRow}
-            />
-          )}
-        </SliderLine>
-        <span id={`${id}says`} hidden>
-          {[off, says, ends].filter(Boolean).join('. ')}
+    <div
+      data-tune-row={slider.variable}
+      className={cn(
+        'group/tune relative min-h-[42px] select-none text-body',
+        off && 'opacity-50',
+        !isOff && 'cursor-ew-resize',
+      )}
+      onPointerDown={pull.onPointerDown}
+      onKeyDown={onKeyDown}
+      onKeyUp={held.release}
+    >
+      <div className="flex items-baseline justify-between gap-2 pt-[3px]">
+        <span id={`${id}name`} className="min-w-12 truncate" title={slider.name}>
+          {slider.name}
         </span>
-        <BreakSentence id={`${id}break`} says={broken?.says ?? null} pulled={pull.pulled} />
+        {typing ? (
+          <NumberInput
+            slider={slider}
+            value={value}
+            onEnd={(typed, isByKey) => {
+              setTyping(false)
+              if (typed !== null) onKeep(typed)
+              if (isByKey) focusRow()
+            }}
+          />
+        ) : (
+          <span
+            data-tune-number=""
+            aria-hidden
+            className={cn('max-w-[calc(100%-56px)] flex-none truncate', broken && 'text-danger')}
+            title={value}
+            /* a finger, whose press does not pull */
+            onClick={isOff ? undefined : () => setTyping(true)}
+          >
+            {value}
+          </span>
+        )}
       </div>
-    </Tooltip>
-  )
-}
-
-/** The key that is down on the row. A row that goes away under a held arrow would leave the rest of its
- *  presses to the canvas, which moves the frame with them. */
-function useHeldKey() {
-  const held = useRef<string | null>(null)
-  useLayoutEffect(
-    () => () => {
-      const key = held.current
-      if (!key) return
-      const onKey = (e: globalThis.KeyboardEvent) => {
-        if (e.key !== key || !e.repeat) return over()
-        e.preventDefault()
-        e.stopPropagation()
-      }
-      const over = () => {
-        window.removeEventListener('keydown', onKey, true)
-        window.removeEventListener('keyup', over, true)
-      }
-      window.addEventListener('keydown', onKey, true)
-      window.addEventListener('keyup', over, true)
-    },
-    [],
-  )
-  return useMemo(
-    () => ({ press: (key: string) => void (held.current = key), release: () => void (held.current = null) }),
-    [],
+      <SliderLine place={placeOf(slider, text)}>
+        {(['under', 'past'] as const).map((side) => {
+          const part = breaks?.[side]
+          return (
+            part && (
+              <BreakLine
+                key={side}
+                side={side}
+                place={placeOf(slider, String(part.holds))}
+                says={part.says}
+                off={isOff || isPulled || part === broken}
+              />
+            )
+          )
+        })}
+        <SliderSquare
+          ref={square}
+          place={placeOf(slider, text)}
+          who={who}
+          says={says}
+          pulled={isPulled}
+          off={isOff}
+          tabIndex={0}
+          aria-labelledby={`${id}name`}
+          aria-describedby={broken ? `${id}says ${id}break` : `${id}says`}
+          aria-valuemin={slider.min}
+          aria-valuemax={slider.max}
+          aria-valuenow={standingAt(slider, text)}
+          aria-valuetext={value}
+          aria-disabled={isOff || undefined}
+          className={cn(byHand && 'focus-visible:outline-0')}
+          onBlur={() => {
+            setByHand(false)
+            onLeave()
+          }}
+        />
+        {tick && (
+          <SliderTick
+            place={placeOf(slider, tick.text)}
+            says={tick.says}
+            off={isOff}
+            onBack={goBack}
+            onGone={focusRow}
+          />
+        )}
+      </SliderLine>
+      <span id={`${id}says`} hidden>
+        {[off, says, ends].filter(Boolean).join('. ')}
+      </span>
+      <BreakSentence id={`${id}break`} says={broken?.says ?? null} pulled={isPulled} />
+      {/* a layer of its own: the row may already have the pointer when it goes off, and a tip opens as one comes in */}
+      {off && (
+        <Tooltip label={off} side="bottom" sideOffset={-6}>
+          <span className="absolute inset-0 z-20" />
+        </Tooltip>
+      )}
+    </div>
   )
 }
 
