@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -226,5 +227,11 @@ describe('the words of the app', () => {
     expect(naming(en)).toEqual([])
     /* says what an exported SVG does not become in Figma */
     expect(naming(ptBR)).toEqual(['panels.frameExportSvgHint'])
+  })
+
+  it('promise no Photoshop import in the ChatGPT listing', () => {
+    const listing = readFileSync('chatgpt-plugin/plugin.json', 'utf8')
+    /* what it exports stays: "Export frames as PNG, JPG or PSD" */
+    expect(listing.match(/import[^.•"]*(photoshop|psd)|(photoshop|psd)[^.•"]*import/gi)).toBeNull()
   })
 })
