@@ -115,6 +115,9 @@ describe.skipIf(!findBrowserPath())('ink over the page', { timeout: 40_000 }, ()
   }
   const READ = { word: true, ink: true, whole: false }
   const HIDDEN = { word: false, ink: true, whole: true }
+  /** The same, once it is on the screen: a slow machine paints a frame after the ink over it. */
+  const looks = (page: Page, name: Name, ink: number[], look: typeof READ, when?: string) =>
+    expect.poll(() => under(page, name, ink), { timeout: 8_000, message: when }).toEqual(look)
 
   const strokes = async () => {
     const room = await ann.client.room(canvas.id)
@@ -179,10 +182,12 @@ describe.skipIf(!findBrowserPath())('ink over the page', { timeout: 40_000 }, ()
       ],
       { lift: false },
     )
-    expect(await under(light, 'white', YELLOW), 'under the pen').toEqual(READ)
+    const kinds = () => light.evaluate(() => (window as unknown as { seen: string[] }).seen)
+    expect(await kinds()).toEqual(['see-through'])
+    await looks(light, 'white', YELLOW, READ, 'under the pen')
     await light.mouse.up()
     await expect.poll(async () => (await strokes()).map((s) => s.ground), { timeout: 8_000 }).toEqual(['light'])
-    expect(await light.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual(['see-through'])
+    expect(await kinds()).toEqual(['see-through'])
     await draw(light, [
       ['black', 10, 50],
       ['black', 380, 50],
@@ -194,22 +199,22 @@ describe.skipIf(!findBrowserPath())('ink over the page', { timeout: 40_000 }, ()
     await expect
       .poll(async () => (await strokes()).map((s) => s.ground), { timeout: 8_000 })
       .toEqual(['light', 'dark', 'page'])
-    expect(await under(light, 'white', YELLOW)).toEqual(READ)
-    expect(await under(light, 'black', YELLOW)).toEqual(HIDDEN)
-    expect(await under(light, 'words', YELLOW)).toEqual(READ)
+    await looks(light, 'white', YELLOW, READ)
+    await looks(light, 'black', YELLOW, HIDDEN)
+    await looks(light, 'words', YELLOW, READ)
   })
 
   it('follows the page of who looks for ink on the page, and never for ink on a frame', async () => {
     await dark.waitForFunction(() => document.querySelectorAll('[data-ink] path').length === 3)
-    expect(await under(dark, 'white', PINK)).toEqual(READ)
-    expect(await under(dark, 'black', PINK)).toEqual(HIDDEN)
-    expect(await under(dark, 'words', PINK)).toEqual(HIDDEN)
+    await looks(dark, 'white', PINK, READ)
+    await looks(dark, 'black', PINK, HIDDEN)
+    await looks(dark, 'words', PINK, HIDDEN)
     /* a colour given to the page after the drawing is the same for everybody */
     await pageColour('#101014')
-    await expect.poll(() => under(light, 'words', YELLOW), { timeout: 8_000 }).toEqual(HIDDEN)
+    await looks(light, 'words', YELLOW, HIDDEN)
     await pageColour('#f0f0e0')
-    await expect.poll(() => under(dark, 'words', PINK), { timeout: 8_000 }).toEqual(READ)
-    expect(await under(light, 'white', YELLOW)).toEqual(READ)
+    await looks(dark, 'words', PINK, READ)
+    await looks(light, 'white', YELLOW, READ)
     await pageColour(null)
   })
 
@@ -292,10 +297,10 @@ describe.skipIf(!findBrowserPath())('ink over the page', { timeout: 40_000 }, ()
       ['white', 310, 130],
     ])
     await expect.poll(async () => (await strokes()).length, { timeout: 8_000 }).toBe(before + 2)
-    /* its note would cover what is measured */
-    await light.waitForSelector('[data-mark-note-open] textarea')
+    /* its window would take the wheel */
+    await light.waitForSelector('[data-mark-window] textarea')
     await light.keyboard.press('Escape')
-    await light.waitForSelector('[data-mark-note-open]', { hidden: true })
+    await light.waitForSelector('[data-mark-window]', { hidden: true })
     for (const wheel of [0, 300, -900]) {
       const at = await onScreen(light, 'white', 310, 100)
       await light.mouse.move(at.x, at.y)

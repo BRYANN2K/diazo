@@ -383,7 +383,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
   it('preserves canvas comments and lets comment pins interrupt drawing without creating a shape', async () => {
     await page.keyboard.press('c')
     await page.mouse.click(220, 200)
-    await page.waitForSelector('textarea[placeholder="Leave a comment here…"]')
+    await page.waitForSelector('[data-comment-ui] textarea')
     expect(await page.$eval('.stage', (el) => getComputedStyle(el).cursor)).toContain('url(')
     await page.keyboard.press('Escape')
     await page.evaluate(() =>
@@ -443,10 +443,10 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     const box = (await handle!.boundingBox())!
     await page.keyboard.press('c')
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
-    await page.waitForSelector('textarea[placeholder="Leave a comment on this frame…"]')
+    await page.waitForSelector('[data-comment-ui] textarea')
     /* the whole frame is never an element pick: ⌫ deletes the pick, and `body` would empty the frame */
     expect(await page.evaluate(() => window.drawingHarness.state().selectedElement)).toBeNull()
-    /* the composer opens at the click, and the posted point is the click in design px (zoom 2) */
+    /* the window opens beside the pin, 13px from the click, and the posted point is the click in design px (zoom 2) */
     const composer = (await (await page.$('[data-comment-ui] textarea'))!.boundingBox())!
     expect(Math.abs(composer.x - (box.x + box.width / 2))).toBeLessThan(40)
     const posted = page.waitForRequest((req) => req.url().endsWith('/api/frames/plain/comments'))
@@ -479,7 +479,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     await page.keyboard.press('Escape')
     await page.keyboard.press('c')
     await page.mouse.click(text.x + 10, text.y + text.height / 2)
-    await page.waitForSelector('textarea[placeholder="Leave a comment on this element…"]')
+    await page.waitForSelector('[data-comment-ui] textarea')
     expect(await page.evaluate(() => window.drawingHarness.state().selectedElement?.selector)).toBe('#a')
   })
 
@@ -508,7 +508,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     await page.waitForSelector('[data-frame-comment-hover]')
     await page.mouse.down()
     await page.mouse.up()
-    await page.waitForSelector('textarea[placeholder="Leave a comment on this frame…"]')
+    await page.waitForSelector('[data-comment-ui] textarea')
     expect(await page.evaluate(() => window.drawingHarness.state().selectedElement)).toBeNull()
     const posted = page.waitForRequest((req) => req.url().endsWith('/api/frames/full/comments'))
     await page.keyboard.type('The whole hero')

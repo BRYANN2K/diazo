@@ -20,8 +20,10 @@ import { sendWs } from '../lib/ws'
 import { throttle } from '../lib/throttle'
 import { type FrameLod } from '../lib/frameLod'
 import { FrameView, HiddenFrameView } from './FrameView'
-import { CanvasComments, type CanvasComposeAt } from './CanvasComments'
-import { placeComposer } from '../lib/composerPlacement'
+import { CanvasComments } from './CanvasComments'
+import { MarkWindow } from './MarkWindow'
+import { keepClick } from '../lib/keptComments'
+import { mayWrite, openWindow } from '../lib/markWindow'
 import { isCanvasComment, type CanvasComment } from '../../shared/comments'
 import { elementIdSelector, isElementId } from '../../shared/elementId'
 import { canvasPages, framePageId } from '../../shared/pages'
@@ -52,6 +54,7 @@ import { ContextMenuRow } from './ContextMenuRow'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
 import { ZoomControls } from './ZoomControls'
 import { ToolLine, ToolLineSaid } from './editor/ToolLine'
+import { penPage } from '../lib/drawings'
 import { hasToolLine, isDrawingTool, resolvePointerAction, toolForKey, type Tool } from '../lib/tools'
 import { useCanvasDrawing } from './CanvasDrawing'
 import { useMarkTool } from './CanvasInk'
@@ -275,9 +278,6 @@ export function Stage({
   useEffect(() => () => endZoomGesture.current?.(), [])
   const [altHeld, setAltHeld] = useState(false)
   const [marquee, setMarquee] = useState<{ x: number; y: number; width: number; height: number } | null>(null)
-  /* where the Comment tool was clicked on empty canvas: the composer opens there */
-  const [composeAt, setComposeAt] = useState<CanvasComposeAt | null>(null)
-  const dismissCompose = useCallback(() => setComposeAt(null), [])
   /* where the background menu opened, so Paste drops the frame there */
   const bgAt = useRef({ x: 0, y: 0 })
   /* the world's layout zoom (see worldTransform) — caught up with the camera
@@ -896,8 +896,9 @@ export function Stage({
   }, [])
 
   /* Bare shortcut keys pick a tool, Esc returns to Select — bare keys
-     only (no modifiers), and never while typing in a field. Esc is the one
-     exception for canvas composers: it drops their draft and returns to Select.
+     only (no modifiers), and never while typing in a field. The text one draws is
+     the one exception: Esc drops it and returns to Select. The window for two
+     words closes on it, and the tool stays (MarkWindow.tsx).
      Other fields keep Escape for their own editing behavior. Z is the Zoom
      tool only while it is held: letting go returns to the tool
      before it. The key-up is read by `code` too, since ⌥ held for a zoom-out
@@ -916,7 +917,7 @@ export function Stage({
     function onKey(e: KeyboardEvent) {
       if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat) return
       if (e.key === 'Escape') {
-        if (isTypingTarget(e.target) && !e.target.closest('[data-comment-ui], [data-drawing-input]')) return
+        if (isTypingTarget(e.target) && !e.target.closest('[data-drawing-input]')) return
         if (useStore.getState().tool !== 'select') useStore.getState().setTool('select')
         return
       }
@@ -983,21 +984,19 @@ export function Stage({
     }
   }
 
-  /* the Comment tool on empty canvas: a click (not a drag) opens the composer
-     at that point; the pin lands there when the comment is posted. Any
-     composer already open was closed by the press (CanvasComments). */
+  /* the Comment tool on empty canvas: a click (not a drag) opens the window for
+     two words beside that point; the pin is there from its first word. A window
+     already open was closed by the press (MarkWindow.tsx). */
   function startCanvasComment(e: React.PointerEvent) {
     const origin = { x: e.clientX, y: e.clientY }
     const point = toWorld(e.clientX, e.clientY)
-    /* the composer hangs beside the pin on whichever side keeps it on the
-       open part of the stage (the columns lie over its edges) */
-    const rect = e.currentTarget.getBoundingClientRect()
-    const placement = placeComposer(e.clientX, rect.left + insets.left, rect.right - insets.right)
     function onUp(ev: PointerEvent) {
       window.removeEventListener('pointerup', onUp)
       if (Math.abs(ev.clientX - origin.x) + Math.abs(ev.clientY - origin.y) > 3) return
+      const page = penPage()
+      if (!page || !mayWrite()) return
       select(null)
-      setComposeAt({ x: point.x, y: point.y, placement, at: Date.now() })
+      openWindow(keepClick(page.canvasId, { pageId: page.pageId, x: point.x, y: point.y }))
     }
     window.addEventListener('pointerup', onUp)
   }
@@ -1258,7 +1257,7 @@ export function Stage({
               <PrototypeOverlay />
               <SnapGuides />
               <MeasureOverlay />
-              <CanvasComments composeAt={composeAt} onComposeDone={dismissCompose} />
+              <CanvasComments />
               {marking.layer}
               {showCursors && <Cursors />}
               {drawing.preview}
@@ -1276,6 +1275,7 @@ export function Stage({
             <div className="contents" ref={guidesLayerRef}>
               {showRulers && <Rulers stage={ref} left={edges.left} />}
             </div>
+            <MarkWindow stage={ref} />
           </div>
         </ContextMenuTrigger>
         <FollowFrame edges={edges} insets={insets} heads={!!zoomSlot} />

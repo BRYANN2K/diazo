@@ -25,30 +25,17 @@ import {
   type MarkComment,
   type MarkIntent,
 } from '../../shared/reviewInk'
-import { api } from '../lib/api'
 import { authClient } from '../lib/auth'
 import { copyCommentLink } from '../lib/commentLink'
 import { shownComments } from '../lib/comments'
-import {
-  drawingOf,
-  forgetWords,
-  lightStroke,
-  penPage,
-  refusalWords,
-  samePage,
-  saveDrawing,
-  saveWords,
-  sendWaiting,
-  unsavedWords,
-  useWaitingDrawings,
-  type Drawing,
-  type PenPage,
-} from '../lib/drawings'
+import { drawingOf, lightStroke, penPage, samePage, type PenPage } from '../lib/drawings'
 import { gesture } from '../lib/gesture'
 import { useT } from '../lib/i18n'
 import { MARK_FILL } from '../lib/inkColors'
 import { penGround } from '../lib/inkGround'
+import { keepComment, keepDrawing, redraw, sendKept, useKept, type Kept } from '../lib/keptComments'
 import { isTypingTarget } from '../lib/keys'
+import { closeWindow, mayWrite, openWindow, stopJoining, useMarkWindow, useShownWindow } from '../lib/markWindow'
 import { usePaper } from '../lib/paper'
 import { WHO_COLOR, useWhoWrote } from '../lib/presence'
 import { useStore } from '../lib/store'
@@ -56,22 +43,21 @@ import { timeAgo, timeShort } from '../lib/time'
 import type { ResolvedTheme } from '../lib/theme'
 import { resolvePointerAction } from '../lib/tools'
 import { cn } from '../lib/utils'
-import { MentionText, useMentionPicker } from './MentionPicker'
+import { OwnWords } from './CommentPopovers'
+import { MentionText } from './MentionPicker'
 import { NoteColumns } from './NoteColumns'
-import { isResidentLimit } from './TeamAllowance'
 import { faceLetters } from './ui/avatar'
-import { Button } from './ui/button'
 import { IconButton } from './ui/icon-button'
-import { LinkIcon, TrashIcon } from './ui/icons'
+import { LinkIcon } from './ui/icons'
 import { Pressable } from './ui/pressable'
 import { RowMark } from './ui/row-mark'
-import { Textarea } from './ui/textarea'
 
 /**
  * Ink on the stage: the Mark tool draws strokes in world space above the frames.
- * The strokes drawn close in time and space are one comment, saved as soon as the
- * pen rests or its person does anything else (src/lib/drawings.ts). Ink never
- * writes a frame's HTML.
+ * The strokes drawn close in time and space are one comment. Its window opens as
+ * the pen is lifted (MarkWindow.tsx), and it is saved as soon as the pen rests or
+ * its person does anything else (src/lib/keptComments.ts). Ink never writes a
+ * frame's HTML.
  */
 
 /* ink keeps a readable width at every zoom: 6 world px, never under 6 screen px */
@@ -93,19 +79,12 @@ interface Pen {
 
 export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
   /* the strokes that one more may still join */
-  const [group, renderGroup] = useState<Drawing | null>(null)
-  const groupRef = useRef<Drawing | null>(null)
+  const group = useRef<Kept | null>(null)
   const [live, setLive] = useState<InkStroke | null>(null)
   const pen = useRef<Pen | null>(null)
   const timer = useRef<number | null>(null)
-  const mounted = useRef(false)
   const [ground] = useState(penGround)
   const [noteFor, setNoteFor] = useState<string | null>(null)
-
-  const setGroup = useCallback((value: Drawing | null) => {
-    groupRef.current = value
-    renderGroup(value)
-  }, [])
 
   /* a link to a drawing (?comment=) or its row in the Comments panel asks for
      it: its note opens. Consumed once open, like a comment pin's request. */
@@ -126,31 +105,22 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
     timer.current = null
   }, [])
 
-  /** Save what was drawn. Its note opens only for somebody who is still there
-   *  with the pen, and doing nothing else. */
-  const commit = useCallback(
-    (thenNote = false) => {
-      stopTimer()
-      const done = groupRef.current
-      if (!done) return
-      setGroup(null)
-      void saveDrawing(done).then((comment) => {
-        const page = penPage()
-        if (!comment || !thenNote || !mounted.current || !page || !samePage(page, done.page)) return
-        if (useStore.getState().tool !== 'mark' || groupRef.current || pen.current) return
-        if (!isTypingTarget(document.activeElement)) setNoteFor(comment.id)
-      })
-    },
-    [setGroup, stopTimer],
-  )
+  /** No other stroke joins what was drawn: it is saved. Its window stays. */
+  const commit = useCallback(() => {
+    stopTimer()
+    const done = group.current
+    if (!done) return
+    group.current = null
+    stopJoining()
+    done.queue.release()
+  }, [stopTimer])
 
   const rest = useCallback(() => {
     stopTimer()
-    if (groupRef.current) timer.current = window.setTimeout(() => commit(true), GROUP_WINDOW_MS)
+    if (group.current) timer.current = window.setTimeout(commit, GROUP_WINDOW_MS)
   }, [commit, stopTimer])
 
   useEffect(() => {
-    mounted.current = true
     /* anything else one does ends the stroke, on the page it was drawn on, and saves */
     const leave = () => {
       pen.current?.lift()
@@ -168,27 +138,22 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
     }
     function onPageHide() {
       leave()
-      sendWaiting()
+      sendKept()
     }
     function onKey(e: KeyboardEvent) {
-      if (useStore.getState().tool !== 'mark' || e.isComposing || isTypingTarget(e.target)) return
-      if (e.metaKey || e.ctrlKey || e.altKey) return
-      if (e.key === 'Escape' && (pen.current || groupRef.current)) {
-        /* the stroke under the pen goes, the ones already lifted are saved; a second Esc leaves the tool */
-        e.preventDefault()
-        e.stopImmediatePropagation()
-        pen.current?.drop()
-        commit()
-      } else if (e.key === 'Enter' && groupRef.current && !pen.current) {
-        e.preventDefault()
-        commit(true)
-      }
+      if (useStore.getState().tool !== 'mark' || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.key !== 'Escape' || !pen.current) return
+      /* the stroke under the pen goes, also while the field has the keyboard, and the
+         ones already lifted stay; the next Esc closes their window */
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      pen.current.drop()
+      commit()
     }
     window.addEventListener('keydown', onKey, true)
     window.addEventListener('pointerdown', onPress, true)
     window.addEventListener('pagehide', onPageHide)
     return () => {
-      mounted.current = false
       unsub()
       window.removeEventListener('keydown', onKey, true)
       window.removeEventListener('pointerdown', onPress, true)
@@ -206,20 +171,25 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
   /** One more stroke: it joins the ones before it, or starts another comment. */
   function addStroke(stroke: InkStroke, startedAt: number, page: PenPage, zoom: number) {
     const bbox = boxOf(stroke.points)
-    const open = groupRef.current
+    /* once its window is closed, or its comment in the bin, a drawing takes no other stroke */
+    const kept = group.current === useMarkWindow.getState().open ? group.current : null
+    const open = kept?.drawing
     const joins =
       !!open &&
       samePage(open.page, page) &&
       joinsMark({ strokes: open.strokes.length, bbox: open.bbox, endedAt: open.endedAt }, { bbox, startedAt }, zoom)
-    if (open && !joins) commit()
+    if (group.current && !joins) commit()
     const next =
-      open && joins
+      kept && open && joins
         ? drawingOf(page, [...open.strokes, stroke], unionBox([open.bbox, bbox]), open)
         : drawingOf(page, [stroke], bbox, null)
-    setGroup(next)
-    /* what it lies on is known a moment later */
+    const drawn = kept && joins ? kept : keepDrawing(next)
+    if (drawn === kept) redraw(kept, next)
+    else openWindow(drawn, { joining: true })
+    group.current = drawn
+    /* what it lies on, and the name of what is under it, are known a moment later */
     void next.read.then(() => {
-      if (groupRef.current === next) renderGroup({ ...next })
+      if (drawn.drawing === next) redraw(drawn, next)
     })
   }
 
@@ -243,6 +213,8 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
     if (action !== 'mark' || !pressed) return
     e.preventDefault()
     e.stopPropagation()
+    /* words that are not saved come first */
+    if (!mayWrite()) return
     setNoteFor(null)
     stopTimer()
     const startedAt = Date.now()
@@ -271,8 +243,12 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
       drop()
       const zoom = useStore.getState().viewport.zoom
       const box = boxOf(points)
-      /* a tap is not ink */
-      if (Math.max(box.width, box.height) * zoom < 4) return
+      /* a tap is not ink: it is a press elsewhere, which closes the window */
+      if (Math.max(box.width, box.height) * zoom < 4) {
+        commit()
+        closeWindow()
+        return
+      }
       const whole = drawn()
       const stroke = arrow ? whole : { ...whole, points: lightStroke(points, 0.8 / zoom) }
       /* the frames as they are now, unless another page is already there */
@@ -320,7 +296,6 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
   const layer = (
     <InkLayer
       stage={stage}
-      group={group}
       live={live}
       noteFor={noteFor}
       onOpenNote={(id) => {
@@ -430,14 +405,12 @@ const FOCUS_OUTLINE =
 
 function InkLayer({
   stage,
-  group,
   live,
   noteFor,
   onOpenNote,
   onCloseNote,
 }: {
   stage: RefObject<HTMLElement | null>
-  group: Drawing | null
   live: InkStroke | null
   noteFor: string | null
   onOpenNote: (id: string) => void
@@ -448,7 +421,8 @@ function InkLayer({
   const comments = useStore((s) => s.comments)
   const shown = useStore(shownComments)
   const drawing = useStore((s) => s.tool === 'mark')
-  const waiting = useWaitingDrawings((s) => s.waiting)
+  const kept = useKept((s) => s.list)
+  const written = useShownWindow()?.queue.view().id
   const whoOf = useWhoWrote()
   const paper = usePaper()
   const numbers = useMemo(() => markNumbers(comments), [comments])
@@ -457,17 +431,22 @@ function InkLayer({
   const marks = useMemo(
     () =>
       shown.filter(
-        (c): c is MarkComment => isMark(c) && c.pageId === pageId && !c.resolvedAt && (drawing || c.id === noteFor),
+        (c): c is MarkComment =>
+          isMark(c) && c.pageId === pageId && !c.resolvedAt && (drawing || c.id === noteFor || c.id === written),
       ),
-    [shown, pageId, drawing, noteFor],
+    [shown, pageId, drawing, noteFor, written],
   )
-  const open = noteFor ? marks.find((m) => m.id === noteFor) : undefined
+  const open = noteFor && noteFor !== written ? marks.find((m) => m.id === noteFor) : undefined
   /* with the pen on every note shows, so the page reads without opening one */
-  const noted = useMemo(() => marks.filter((m) => m.id === noteFor || m.text.trim()), [marks, noteFor])
-  /* what is not saved yet: the room may have it before the answer is here */
-  const unsaved = [...waiting, ...(group ? [group] : [])].filter(
-    ({ id, page }) => page.canvasId === canvasId && page.pageId === pageId && !comments.some((c) => c.id === id),
+  const noted = useMemo(
+    () => marks.filter((m) => m.id !== written && (m.id === noteFor || m.text.trim())),
+    [marks, noteFor, written],
   )
+  /* what is not saved yet: the room may have it before the answer is here */
+  const unsaved = kept.flatMap(({ id, gone, kept: { drawing: drawn, ...at } }) => {
+    const isHere = at.canvasId === canvasId && at.pageId === pageId && !comments.some((c) => c.id === id)
+    return drawn && !gone && isHere ? [{ id, strokes: drawn.strokes }] : []
+  })
   const inks: InkOf[] = [
     ...marks.map((m) => ({ key: m.id, color: WHO_COLOR[whoOf(m)], strokes: m.ink.strokes })),
     ...unsaved.map(({ id, strokes }) => ({ key: id, color: WHO_COLOR.you, strokes })),
@@ -597,94 +576,43 @@ function MarkNotePreview({ mark, onOpen }: { mark: MarkComment; onOpen: () => vo
   )
 }
 
-/** The note of a drawing: its words, which its author may write, change or delete
- *  until somebody answers or an agent takes it. */
+/** The note of a drawing, to read. A click on one's own words opens the window on
+ *  them, until somebody answers or an agent takes it. */
 function MarkNote({ mark, n, onClose }: { mark: MarkComment; n: number | undefined; onClose: () => void }) {
   const t = useT()
   const comments = useStore((s) => s.comments)
   const review = useStore((s) => s.reviews.find((r) => r.id === mark.reviewId)?.status)
   const { data: session } = authClient.useSession()
   const lock = drawingLock(mark, comments, review, session?.user.id)
-  const [note, setNote] = useState(() => unsavedWords(mark.id) ?? mark.text)
-  const typed = note.trim() !== mark.text.trim()
-  const [refused, setRefused] = useState<string | null>(null)
   const root = useRef<HTMLDivElement>(null)
-  const fieldRef = useRef<HTMLTextAreaElement>(null)
-  const mentions = useMentionPicker({ value: note, onChange: setNote, fieldRef })
   const badge = useBadge(mark, n)
 
-  /* what is typed and not saved leaves with the note, however it closes */
-  const leaving = useRef<(() => void) | null>(null)
-  /* from the press on the bin: the room may take the note away before the answer */
-  const deleting = useRef(false)
-  useEffect(() => {
-    leaving.current = typed
-      ? () =>
-          void saveWords(mark.id, note, mentions.picked(note)).catch((err: unknown) => {
-            if (isResidentLimit(err)) useStore.getState().setLimitWall(true)
-            useStore.getState().pushNotice(t('ink.wordsWait', { reason: refusalWords(err) }))
-          })
-      : null
-  })
-  useEffect(() => {
-    const leave = () => {
-      if (deleting.current) return
-      leaving.current?.()
-      leaving.current = null
-    }
-    window.addEventListener('pagehide', leave)
-    return () => {
-      window.removeEventListener('pagehide', leave)
-      leave()
-    }
-  }, [])
-
-  function saveAndClose() {
-    if (!typed) return onClose()
-    setRefused(null)
-    saveWords(mark.id, note, mentions.picked(note)).then(
-      () => {
-        leaving.current = null
-        onClose()
-      },
-      (err: unknown) => {
-        if (isResidentLimit(err)) useStore.getState().setLimitWall(true)
-        setRefused(refusalWords(err))
-      },
-    )
-  }
-
-  /* a press anywhere else closes the note */
+  /* a press anywhere else closes the note, and Escape */
   useEffect(() => {
     function onPress(e: PointerEvent) {
       if (!root.current?.contains(e.target as Node)) onClose()
     }
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== 'Escape' || isTypingTarget(e.target)) return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      onClose()
+    }
     window.addEventListener('pointerdown', onPress, true)
-    return () => window.removeEventListener('pointerdown', onPress, true)
+    window.addEventListener('keydown', onKey, true)
+    return () => {
+      window.removeEventListener('pointerdown', onPress, true)
+      window.removeEventListener('keydown', onKey, true)
+    }
   }, [onClose])
 
-  function remove() {
-    setRefused(null)
-    deleting.current = true
-    api.deleteDrawing(mark.id).then(
-      () => {
-        leaving.current = null
-        forgetWords(mark.id)
-        useStore.getState().removeComment(mark.id)
-        onClose()
-      },
-      (err: unknown) => {
-        deleting.current = false
-        if (root.current) return setRefused(refusalWords(err))
-        /* the note closed meanwhile: its words leave now, if the drawing is still there */
-        if (useStore.getState().comments.some((c) => c.id === mark.id)) leaving.current?.()
-        leaving.current = null
-      },
-    )
+  function changeWords() {
+    if (!mark.pageId || !mayWrite()) return
+    onClose()
+    openWindow(keepComment(mark, mark.pageId))
   }
 
-  /* somebody may answer while it is being written: the field stays, with what was typed */
-  const writable = !lock || (typed && lock !== 'author')
+  const words = mark.text ? <MentionText text={mark.text} /> : t('ink.noNote')
   return (
     <div
       ref={root}
@@ -719,59 +647,16 @@ function MarkNote({ mark, n, onClose }: { mark: MarkComment; n: number | undefin
         >
           <LinkIcon size="rail" />
         </IconButton>
-        {!lock && (
-          <IconButton size="sm" variant="danger" aria-label={t('ink.delete')} onClick={remove}>
-            <TrashIcon />
-          </IconButton>
-        )}
       </div>
-      {writable ? (
+      {lock ? (
         <>
-          <div className="relative">
-            <Textarea
-              ref={fieldRef}
-              autoFocus
-              rows={2}
-              aria-label={t('ink.noteLabel')}
-              placeholder={t('ink.notePlaceholder')}
-              value={note}
-              onChange={(e) => {
-                setNote(e.target.value)
-                mentions.onCaret(e)
-              }}
-              {...mentions.fieldProps}
-              onKeyDown={(e) => {
-                if (mentions.onKeyDown(e)) return
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault()
-                  saveAndClose()
-                } else if (e.key === 'Escape') {
-                  e.preventDefault()
-                  e.stopPropagation()
-                  onClose()
-                }
-              }}
-            />
-            {mentions.list}
-          </div>
-          <div className="flex items-center justify-between gap-2">
-            <span role="alert" className="text-caption text-danger">
-              {refused}
-            </span>
-            <Button size="sm" onClick={saveAndClose}>
-              {t('ink.noteSave')}
-            </Button>
-          </div>
-        </>
-      ) : (
-        <>
-          <p className="m-0 whitespace-pre-wrap text-body text-ink-2">
-            {mark.text ? <MentionText text={mark.text} /> : t('ink.noNote')}
-          </p>
+          <p className="m-0 whitespace-pre-wrap text-body text-ink-2">{words}</p>
           {(lock === 'answered' || lock === 'agent') && (
-            <p className="m-0 text-caption text-ink-3">{t(`ink.${lock === 'agent' ? 'lockAgent' : 'lockAnswered'}`)}</p>
+            <p className="m-0 text-caption text-ink-3">{t(lock === 'agent' ? 'ink.whyAgent' : 'ink.whyAnswered')}</p>
           )}
         </>
+      ) : (
+        <OwnWords onOpen={changeWords}>{words}</OwnWords>
       )}
     </div>
   )

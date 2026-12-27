@@ -176,12 +176,8 @@ export const stage: Catalog['stage'] = {
   approvalWait: 'Aguarde as alterações terminarem de salvar antes de aprovar.',
 
   /* comments */
-  commentOnElement: 'Deixe um comentário neste elemento…',
-  commentOnFrame: 'Deixe um comentário neste frame…',
-  commentHere: 'Deixe um comentário aqui…',
   pinReplies: { one: ' ({count} resposta)', other: ' ({count} respostas)' },
   willPickUp: '{name} vai cuidar disso',
-  post: 'Publicar',
   agentStopped: '{name} parou',
   waitingFor: 'aguardando {name}',
   agentDidNotFinish: 'O agente não terminou.',

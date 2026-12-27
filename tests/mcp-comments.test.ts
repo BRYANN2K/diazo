@@ -2,6 +2,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as actions from '../server/actions.ts'
+import * as persist from '../server/db/persist.ts'
 import { buildMcpServer } from '../server/mcp.ts'
 import { store } from '../server/store.ts'
 import type { Canvas, ElementComment, Frame } from '../shared/types.ts'
@@ -146,6 +147,31 @@ describe('get_comments MCP tool', () => {
       expect(parsed).toEqual(stored)
       expect(parsed).toEqual([reply, root])
     } finally {
+      await close()
+    }
+  })
+
+  it('says that words may still change, and counts from the moment a role was asked', async () => {
+    for (const write of ['saveComment', 'deleteComment', 'saveActivity'] as const)
+      vi.spyOn(persist, write).mockImplementation(() => {})
+    const at = { pageId: `${CANVAS.id}:page1`, x: 1, y: 2 }
+    const words = { text: '@ux bigger', unfinished: { picked: [] } }
+    const root = actions.addCanvasComment(CANVAS.id, { ...at, ...words }, 'alice', OWNER_ID)!
+    const { client, close } = await connect()
+    const read = async () => ((await callComments(client, { canvas_id: CANVAS.id })).parsed as ElementComment[])[0]
+    try {
+      const waiting = await read()
+      expect(waiting).toMatchObject({ id: root.id, unfinished: true, at: root.at })
+      expect(waiting).not.toHaveProperty('changes')
+      expect(waiting).not.toHaveProperty('forAgent')
+      const { change } = actions.lifeOf(root)
+      actions.tellWords(root.id, { change, mentions: { ids: [], roleText: '@ux bigger' }, paid: true })
+      const asked = await read()
+      expect(asked).toMatchObject({ id: root.id, forAgent: true, targetAgent: 'UX Lead' })
+      expect(asked).not.toHaveProperty('unfinished')
+      expect(asked!.at).toBeGreaterThan(root.at)
+    } finally {
+      actions.deleteDrawing(root)
       await close()
     }
   })

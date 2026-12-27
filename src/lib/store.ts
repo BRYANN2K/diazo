@@ -4,6 +4,7 @@ import { create } from 'zustand'
 import { canvasPages, framePageId } from '../../shared/pages'
 import { sortByStack } from '../../shared/frameStack'
 import { keptComments } from '../../shared/comments'
+import { leavingComments } from './leavingComments'
 import type { Review } from '../../shared/reviewInk'
 import type { DesignToken } from '../../shared/designTokens'
 import type { FrameStatus } from '../../shared/frameStatuses'
@@ -180,7 +181,7 @@ interface State {
   /** a transient toast — in the store so long actions fired from surfaces
    *  that close at once (a context menu) can still report back. A `busy`
    *  notice (an export in flight) stays up until the next notice replaces it. */
-  notice: { text: string; at: number; busy?: boolean } | null
+  notice: Notice | null
   /** the free-tier wall is showing — in the store so any surface that hits
    *  the resident-task limit (board, prompt bar, element comment) can raise it */
   limitWall: boolean
@@ -286,7 +287,7 @@ interface State {
   setAskView(view: AskView): void
   /** show `text` as a toast for a few seconds — or, with `busy`, with a
    *  spinner until the next notice replaces it */
-  pushNotice(text: string, options?: { busy?: boolean }): void
+  pushNotice(text: string, options?: { busy?: boolean; action?: NoticeAction }): void
   setLimitWall(v: boolean): void
   allowanceChanged(): void
   requestFlyTo(frameId: string): void
@@ -356,6 +357,30 @@ interface State {
   setFrameWork(work: Pick<State, 'pendingFrames' | 'streams'>): void
 }
 
+/** How long a notice with a word to press stays: twice as long as another, and on
+ *  while the pointer or the focus is on it. */
+export const ACTION_NOTICE_MS = 10_000
+
+/** The one word a notice may have to press. */
+export interface NoticeAction {
+  label: string
+  run: () => void
+}
+
+interface Notice {
+  text: string
+  at: number
+  busy?: boolean
+  action?: NoticeAction
+}
+
+/** The list with one more: a comment that comes back, by itself or with its frame, has the place it had. */
+function newestFirst(c: ElementComment, comments: readonly ElementComment[]): ElementComment[] {
+  const after = comments.findIndex((other) => other.at <= c.at)
+  const place = after < 0 ? comments.length : after
+  return [...comments.slice(0, place), c, ...comments.slice(place)]
+}
+
 const LEFT_COLUMN_KEY = 'doop:left-column'
 const RULERS_KEY = 'doop:rulers'
 /* longer than the slowest real export (Canva: render + verify, ~3 min) */
@@ -380,14 +405,6 @@ function readRulers(): boolean {
 
 /** ends a follow: the leader and, for an agent, its last-seen record */
 const UNFOLLOW = { following: null, followedAgent: null }
-
-/** A list newest first, with one more comment at the place its time gives it: one
- *  that comes back with its frame is not the newest. */
-function withComment(comments: readonly ElementComment[], added: ElementComment): ElementComment[] {
-  const older = comments.findIndex((c) => c.at <= added.at)
-  const place = older < 0 ? comments.length : older
-  return [...comments.slice(0, place), added, ...comments.slice(place)]
-}
 
 export const useStore = create<State>((set, get) => ({
   canvas: null,
@@ -599,14 +616,16 @@ export const useStore = create<State>((set, get) => ({
       return { tasks }
     }),
   setFeedback: (feedback) => set({ feedback }),
-  setComments: (comments) => set({ comments }),
-  upsertComment: (c) =>
+  setComments: (comments) => set({ comments: comments.filter((c) => !leavingComments.has(c.id)) }),
+  upsertComment: (c) => {
+    if (leavingComments.has(c.id)) return
     set((s) => {
       const comments = s.comments.some((x) => x.id === c.id)
         ? s.comments.map((x) => (x.id === c.id ? c : x))
-        : keptComments(withComment(s.comments, c), (x) => x.reviewId !== undefined)
+        : keptComments(newestFirst(c, s.comments), (x) => x.reviewId !== undefined)
       return { comments }
-    }),
+    })
+  },
   removeComment: (id) => set((s) => ({ comments: s.comments.filter((c) => c.id !== id) })),
   setReviews: (reviews) => set({ reviews }),
   upsertReview: (review) =>
@@ -757,8 +776,9 @@ export const useStore = create<State>((set, get) => ({
   setAskView: (askView) => set({ askView }),
   pushNotice: (text, options) => {
     const busy = options?.busy === true
+    const action = options?.action
     const at = Date.now()
-    set({ notice: { text, at, busy } })
+    set({ notice: { text, at, busy, ...(action ? { action } : {}) } })
     if (busy) {
       /* a backstop for a request that never settles (a stalled Canva
          export) — normally the outcome replaces a busy notice long before */
@@ -767,11 +787,15 @@ export const useStore = create<State>((set, get) => ({
       }, BUSY_NOTICE_MAX_MS)
       return
     }
-    setTimeout(() => {
-      const cur = get().notice
+    const leave = () => {
       /* only clear our own notice — a newer one restarts the clock */
-      if (cur && !cur.busy && Date.now() - cur.at >= 4900) set({ notice: null })
-    }, 5000)
+      if (get().notice?.at !== at) return
+      /* somebody is about to press its word */
+      if (action && document.querySelector('[data-notice-action]:is(:hover, :focus-within)')) {
+        setTimeout(leave, 1000)
+      } else set({ notice: null })
+    }
+    setTimeout(leave, action ? ACTION_NOTICE_MS : 5000)
   },
   setLimitWall: (limitWall) => set({ limitWall }),
   allowanceChanged: () => set((s) => ({ allowanceVersion: s.allowanceVersion + 1 })),

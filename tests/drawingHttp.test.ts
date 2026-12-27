@@ -52,6 +52,7 @@ async function comments(): Promise<ElementComment[]> {
   joined.close()
   return joined.messages.find((m) => m.type === 'init')!.comments as ElementComment[]
 }
+const restore = (by: Client, id: string) => json(by.post(`/api/comments/${id}/restore`, {}))
 const spent = async (by: Client = owner) =>
   ((await (await by.get('/api/agent-allowance')).json()) as { used: number }).used
 
@@ -118,7 +119,7 @@ describe('drawing', () => {
   it('says why when its page is gone', async () => {
     expect(await json(owner.post(`/api/canvases/${canvasId}/marks`, stroke({ pageId: 'gone' })))).toEqual({
       status: 409,
-      body: { error: 'This page is gone, so the drawing could not be saved.' },
+      body: { error: 'This page is gone, so the drawing could not be saved.', gone: 'page' },
     })
   })
 })
@@ -150,6 +151,107 @@ describe('changing one’s mind', () => {
       .poll(() => room.messages.filter((m) => m.type === 'comment:deleted' && m.id === drawn.id))
       .toHaveLength(1)
     expect(await remove(owner, drawn.id)).toEqual({ status: 404, body: { error: 'This comment is gone.' } })
+  })
+})
+
+describe('undoing the bin', () => {
+  it('brings the same drawing back for everybody, in its place, until it is asked twice', async () => {
+    const [older, drawn, newer] = [await draw(), await draw(), await draw()]
+    await write(owner, drawn.id, 'Too small')
+    const order = async () => {
+      const ids = (await comments()).map(({ id }) => id)
+      return [newer, drawn, older].map(({ id }) => ids.indexOf(id))
+    }
+    const before = await order()
+    const whole = (await comments()).find(({ id }) => id === drawn.id)
+    await remove(owner, drawn.id)
+    expect(await write(owner, drawn.id, 'Late')).toMatchObject({ status: 404 })
+    expect(await restore(commenter, drawn.id)).toMatchObject({ status: 403, body: { lock: 'author' } })
+    expect((await comments()).some(({ id }) => id === drawn.id)).toBe(false)
+
+    const twice = await Promise.all([restore(owner, drawn.id), restore(owner, drawn.id)])
+    for (const { status, body } of twice) expect({ status, body }).toEqual({ status: 200, body: whole })
+    expect((await comments()).find(({ id }) => id === drawn.id)).toEqual(whole)
+    expect(await order()).toEqual(before)
+    const last = () =>
+      room.messages.filter((m) => (m.comment as ElementComment)?.id === drawn.id || m.id === drawn.id).at(-1)
+    await expect.poll(() => last()?.type).toBe('comment')
+    /* and it is theirs to change again */
+    expect((await write(owner, drawn.id, 'Too big')).status).toBe(200)
+    expect((await remove(owner, drawn.id)).status).toBe(200)
+  })
+
+  it('spends the task of its request again, once', async () => {
+    const before = await spent()
+    const drawn = await draw()
+    await write(owner, drawn.id, '@ux tighten')
+    await remove(owner, drawn.id)
+    expect(await spent()).toBe(before)
+    const both = await Promise.all([restore(owner, drawn.id), restore(owner, drawn.id)])
+    for (const { body } of both) expect(body).toMatchObject({ text: '@ux tighten', targetAgent: 'UX Lead' })
+    expect(await spent()).toBe(before + 1)
+  })
+
+  it('says no for what never was, and for a comment whose frame is gone', async () => {
+    expect((await restore(owner, 'never-was-1')).status).toBe(410)
+    const frame = { name: 'Short-lived', html: HTML, x: 900, y: 100, width: 400, height: 300 }
+    const { id } = (await json(owner.post(`/api/canvases/${canvasId}/frames`, frame))).body
+    const click = { selector: 'h1', snippet: 'Landing', text: 'Here', done: false }
+    const made = (await json(owner.post(`/api/frames/${String(id)}/comments`, click))).body
+    await remove(owner, String(made.id))
+    await owner.delete(`/api/frames/${String(id)}`)
+    expect(await restore(owner, String(made.id))).toMatchObject({ status: 409, body: { gone: 'frame' } })
+    expect((await comments()).some((c) => c.id === made.id)).toBe(false)
+  })
+})
+
+describe('words that cannot be saved', () => {
+  it('are refused whole when they are too long, never cut', async () => {
+    const drawn = await draw()
+    const long = 'é'.repeat(10_000)
+    expect((await write(owner, drawn.id, long)).body.text).toBe(long)
+    expect(await write(owner, drawn.id, `${long}é`)).toMatchObject({ status: 400, body: { limit: 10_000 } })
+    expect((await comments()).find(({ id }) => id === drawn.id)?.text).toBe(long)
+  })
+
+  it('are refused with the reason once the drawing is solved', async () => {
+    const drawn = await draw()
+    expect((await owner.post(`/api/comments/${drawn.id}/resolve`, {})).status).toBe(200)
+    expect(await write(owner, drawn.id, 'Late')).toEqual({
+      status: 409,
+      body: { error: 'This drawing is solved, so it stays as it is.', lock: 'solved' },
+    })
+  })
+
+  it('are refused when their frame is gone, new or not, and nothing is kept', async () => {
+    const frame = { name: 'Short-lived', html: HTML, x: 900, y: 100, width: 400, height: 300 }
+    const id = String((await json(owner.post(`/api/canvases/${canvasId}/frames`, frame))).body.id)
+    const click = { selector: 'h1', snippet: 'Landing', text: 'Half a sent', done: false }
+    const made = (await json(owner.post(`/api/frames/${id}/comments`, click))).body
+    await owner.delete(`/api/frames/${id}`)
+    expect((await write(owner, String(made.id), 'Half a sentence')).body).toHaveProperty('gone')
+    expect(await json(owner.post(`/api/frames/${id}/comments`, click))).toEqual({
+      status: 404,
+      body: { error: 'This frame is gone, so the comment could not be saved.', gone: 'frame' },
+    })
+    /* hidden with its frame, and the last words saved come back with it */
+    const kept = async () => (await comments()).filter((c) => c.frameId === id)
+    expect(await kept()).toEqual([])
+    const back = await json(owner.post(`/api/canvases/${canvasId}/frames`, { ...frame, id }))
+    expect(back.body.id).toBe(id)
+    expect((await kept()).map(({ text }) => text)).toEqual(['Half a sent'])
+  })
+})
+
+describe('a page that closes', () => {
+  it('sends the ink and its words at once, and words may overtake the comment', async () => {
+    const id = 'closing-01'
+    const [, late] = await Promise.all([
+      owner.post(`/api/canvases/${canvasId}/marks`, stroke({ id, note: 'Too smal', done: false })),
+      json(owner.patch(`/api/comments/${id}/mark`, { note: 'Too small', done: true })),
+    ])
+    expect(late).toMatchObject({ status: 200, body: { text: 'Too small' } })
+    expect((await comments()).find((c) => c.id === id)).toMatchObject({ text: 'Too small', ink: { frameId } })
   })
 })
 
@@ -200,10 +302,14 @@ describe('words that name a role', () => {
     expect(await spent()).toBe(before)
   })
 
-  it('are refused to somebody who cannot ask an agent', async () => {
+  it('are only words from somebody who cannot ask an agent, and are saved', async () => {
     const drawn = await draw(commenter)
-    expect((await write(commenter, drawn.id, '@ux tighten')).status).toBe(403)
-    expect((await comments()).find(({ id }) => id === drawn.id)?.text).toBe('')
+    const { status, body } = await write(commenter, drawn.id, '@ux tighten')
+    expect({ status, text: body.text }).toEqual({ status: 200, text: '@ux tighten' })
+    const saved = (await comments()).find(({ id }) => id === drawn.id)
+    expect(saved?.text).toBe('@ux tighten')
+    for (const key of ['forAgent', 'targetAgent']) expect(saved).not.toHaveProperty(key)
+    expect(await spent(commenter)).toBe(0)
   })
 })
 
@@ -212,6 +318,13 @@ describe('a tab opened before the update', () => {
     const drawn = await draw(owner, { color: 'red', intent: 'fix', note: '' })
     expect(drawn.ink).not.toHaveProperty('color')
     expect(drawn).not.toHaveProperty('intent')
+  })
+
+  it('posts a comment longer than the window allows, whole', async () => {
+    const text = 'a'.repeat(12_000)
+    const click = await json(owner.post(`/api/frames/${frameId}/comments`, { selector: 'h1', snippet: '', text }))
+    expect({ status: click.status, text: click.body.text }).toEqual({ status: 200, text })
+    expect(click.body).not.toHaveProperty('changes')
   })
 
   it('is told to reload by Send and by the choice of an intent, and nobody is asked', async () => {

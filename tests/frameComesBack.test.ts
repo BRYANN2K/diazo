@@ -467,7 +467,9 @@ describe('the task of a request', () => {
   }
   const drawn = async (payer: string) => {
     const comment = await draw()
-    actions.rewordDrawing(comment, ASK, { ids: [], roleText: ASK }, [], payer)
+    actions.writeWords(comment, ASK)
+    const { change } = actions.lifeOf(comment)
+    actions.tellWords(comment.id, { change, mentions: { ids: [], roleText: ASK }, paid: true, held: payer })
     return comment
   }
   const retried = async (payer: string) => {

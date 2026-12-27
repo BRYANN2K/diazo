@@ -80,10 +80,13 @@ describe('POST /api/canvases/:id/comments', () => {
     expect(await bad({ pageId, x: 0, y: 0 })).toBe(400)
   })
 
-  it('meters an @mention like an element comment', async () => {
+  it('saves an @mention with no task left, asks nobody, and says so', async () => {
     const res = await owner.post(`/api/canvases/${canvasId}/comments`, { pageId, x: 0, y: 0, text: '@doop add a hero' })
     expect(res.status).toBe(403)
-    expect(await res.json()).toMatchObject({ error: 'resident_limit' })
+    const { comment, ...limit } = await res.json()
+    expect(limit).toEqual({ error: 'resident_limit', used: 0, limit: 0 })
+    expect(comment).toMatchObject({ text: '@doop add a hero' })
+    expect(comment).not.toHaveProperty('forAgent')
   })
 
   it('needs access to the canvas', async () => {
@@ -112,9 +115,35 @@ describe('POST /api/canvases/:id/comments', () => {
       ws.on('error', reject)
     })
     ws.close()
-    expect(init.comments).toMatchObject([{ pageId, x: 120.5, y: -40, text: 'Here' }])
-    expect(init.comments[0]?.frameId).toBeUndefined()
+    /* newest first; the one that found no task left is kept too, and asks nobody */
+    expect(init.comments).toMatchObject([
+      { pageId, x: 0, y: 0, text: '@doop add a hero' },
+      { pageId, x: 120.5, y: -40, text: 'Here' },
+    ])
+    expect(init.comments[0]).not.toHaveProperty('forAgent')
+    expect(init.comments[1]?.frameId).toBeUndefined()
   }, 70_000)
+})
+
+describe('POST /api/comments/:id/replies with no task left', () => {
+  it('is one answer when its tab, which kept the words, sends them again', async () => {
+    const root = await (
+      await owner.post(`/api/canvases/${canvasId}/comments`, { pageId, x: 0, y: 0, text: 'Root' })
+    ).json()
+    const answer = async (text: string) => {
+      const res = await owner.post(`/api/comments/${root.id}/replies`, { text })
+      return { status: res.status, body: await res.json() }
+    }
+    const [first, again] = [await answer('@doop bigger'), await answer('@doop bigger')]
+    for (const { status, body } of [first, again]) {
+      expect(status).toBe(403)
+      expect(body).toMatchObject({ error: 'resident_limit', comment: { parentId: root.id, text: '@doop bigger' } })
+    }
+    expect(again.body.comment.id).toBe(first.body.comment.id)
+    /* words that asked nobody are said as often as one wants */
+    const [one, two] = [await answer('Agreed'), await answer('Agreed')]
+    expect(two.body.id).not.toBe(one.body.id)
+  })
 })
 
 describe('POST /api/frames/:id/comments on the frame as a whole', () => {

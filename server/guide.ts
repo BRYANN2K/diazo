@@ -402,7 +402,8 @@ get_feedback to claim them. When you see one:
 Humans draw on frames with the Mark tool. What they draw is an open comment at once,
 with or without words: get_comments shows it with an \`ink\` summary (the frame, what the
 strokes enclose, cross or point at, and the other frames they reach). It asks you for
-something only when its words do; answer it with reply_to_comment and close it with
+something only when its words do, and not while it says \`unfinished: true\`: its author is
+still writing. Answer it with reply_to_comment and close it with
 resolve_comment, like any comment.
 
 Reviews are from before: marks drawn in three colours and sent together. get_review still

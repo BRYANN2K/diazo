@@ -25,11 +25,12 @@ import type { ActorKind, Canvas, ElementComment } from '../shared/types.ts'
  * it, which is acceptable for a courtesy email and keeps this state-free.
  *
  * Someone a comment @mentions is told at once instead (tellMentioned), in the
- * same email channel. A drawing is saved before its words are written: the held
- * mail carries the words it has when it leaves, a name written meanwhile is told
- * at once, and a drawing deleted meanwhile is in no mail. Nor is a comment whose
- * frame is deleted when the mail leaves; should the frame come back later, nobody
- * is told then.
+ * same email channel. A comment whose words are not finished (server/commentLife.ts)
+ * is not heard of here before they are. They may change again after: the held mail
+ * carries the words it has when it leaves, somebody they name then is told at once,
+ * and a comment deleted meanwhile is in no mail, until its author undoes that. Nor
+ * is a comment whose frame is deleted when the mail leaves; should the frame come
+ * back later, nobody is told then.
  *
  * Requires SMTP (server/mailer.ts). Without it nothing is queued: an email
  * nobody receives is not worth logging on every comment.
@@ -67,7 +68,8 @@ export function recipientsFor(canvas: Canvas, comment: ElementComment, actorKind
 }
 
 export function onCanvasEvent(canvasId: string, event: CanvasEvent): void {
-  if (event.type === 'comment.deleted') return dropFromMail(event.comment.id)
+  if (event.type === 'comment.deleted') return takeOut(event.comment.id)
+  if (event.type === 'comment.restored') return putBack(event.comment.id)
   if (event.type !== 'comment.created' && event.type !== 'comment.replied' && event.type !== 'comment.mentioned') return
   if (!mailerConfigured) return
   const canvas = store.getCanvas(canvasId)
@@ -94,13 +96,6 @@ export function onCanvasEvent(canvasId: string, event: CanvasEvent): void {
   if (mentioned.length) void tellMentioned(canvasId, item, mentioned)
 }
 
-/** Whether what a mail tells can still be read: the drawing was not deleted, and
- *  the frame the comment is about is on the canvas. */
-function isStillThere({ comment }: PendingComment): boolean {
-  if (comment.ink && !actions.findComment(comment.id)) return false
-  return actions.isCommentShown(comment)
-}
-
 /** Email the people a comment @mentions (resolved when it was posted,
  *  server/canvasPeople.ts), each once. Someone who switched comment emails
  *  off, was banned or can no longer open the canvas is not written to. */
@@ -109,12 +104,13 @@ async function tellMentioned(canvasId: string, item: PendingComment, ids: string
     const people = await mailableForComments(ids)
     /* access is read after the lookup: it may have changed meanwhile */
     const canvas = store.getCanvas(canvasId)
-    if (!canvas || !isStillThere(item)) return
+    const current = asItIs(item)
+    if (!canvas || !current) return
     await Promise.all(
       people
         .filter((person) => canAccessCanvas(person.id, canvas))
         .map((person) =>
-          sendMail(mentionEmail(person, canvas, item)).catch((err: unknown) => {
+          sendMail(mentionEmail(person, canvas, current)).catch((err: unknown) => {
             console.error(`[comments] mention email to ${person.id} failed`, err)
           }),
         ),
@@ -122,6 +118,14 @@ async function tellMentioned(canvasId: string, item: PendingComment, ids: string
   } catch (err) {
     console.error(`[comments] could not read the people mentioned on ${canvasId}`, err)
   }
+}
+
+/** The comment with the words and the place it has now; undefined once it is
+ *  deleted, and while its frame is. */
+function asItIs(item: PendingComment): PendingComment | undefined {
+  if (actions.wasDeleted(item.comment.id)) return undefined
+  const comment = actions.findComment(item.comment.id) ?? item.comment
+  return actions.isCommentShown(comment) ? { ...item, comment } : undefined
 }
 
 /** The email for one comment that names the person. */
@@ -150,6 +154,24 @@ function dropFromMail(commentId: string, only?: string) {
   }
 }
 
+/* what a deleted comment was in when it was taken out, for as long as that can be undone */
+const takenOut = new Map<string, { userId: string; canvasId: string; item: PendingComment }[]>()
+
+function takeOut(commentId: string) {
+  const held = [...batches.values()].flatMap(({ userId, canvasId, items }) =>
+    items.filter((item) => item.comment.id === commentId).map((item) => ({ userId, canvasId, item })),
+  )
+  dropFromMail(commentId)
+  if (!held.length) return
+  takenOut.set(commentId, held)
+  setTimeout(() => takenOut.delete(commentId), actions.UNDO_MS).unref?.()
+}
+
+function putBack(commentId: string) {
+  for (const { userId, canvasId, item } of takenOut.get(commentId) ?? []) queue(userId, canvasId, item)
+  takenOut.delete(commentId)
+}
+
 function queue(userId: string, canvasId: string, item: PendingComment) {
   const key = `${userId}\n${canvasId}`
   let batch = batches.get(key)
@@ -176,8 +198,8 @@ async function flush(key: string) {
     const canvas = store.getCanvas(batch.canvasId)
     if (!canvas || !canAccessCanvas(batch.userId, canvas)) return
     const [person] = await mailableForComments([batch.userId])
-    /* a drawing or a frame may be deleted while the person is read */
-    const items = batch.items.filter(isStillThere)
+    /* a comment or its frame may be deleted while the person is read */
+    const items = batch.items.flatMap((item) => asItIs(item) ?? [])
     if (!person || !items.length) return
     await sendMail(digest(person, canvas, items))
   } catch (err) {

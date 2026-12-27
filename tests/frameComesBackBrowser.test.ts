@@ -88,4 +88,42 @@ describe.skipIf(!findBrowserPath())('a frame brought back with undo', { timeout:
     const toInk = await ann.visit(`/c/${canvas.id}?page=${pageId}&comment=${drawn.id}`, size, 'en')
     await toInk.waitForSelector(`[data-mark-note-open="${drawn.id}"]`)
   })
+
+  it('keeps the words one was typing when somebody else deleted it, and Try again saves them', async () => {
+    const send = async <T>(path: string, body: object) => (await (await ann.client.post(path, body)).json()) as T
+    const { id } = await send<Canvas>('/api/canvases', { name: 'Typing' })
+    const shape = { name: 'Hero', html: '<h1>Hero</h1>', x: 0, y: 0, width: 400, height: 300 }
+    const frame = await send<Frame>(`/api/canvases/${id}/frames`, shape)
+    const page = await ann.open(id)
+    page.setDefaultTimeout(8_000)
+    const box = (await (await page.waitForSelector('[data-frame-surface]'))!.boundingBox())!
+    const field = '[data-mark-window] textarea'
+    const foot = (said: string) =>
+      page.waitForFunction(
+        (words) => document.querySelector('#mark-window-foot')?.textContent?.includes(words),
+        {},
+        said,
+      )
+    await page.keyboard.press('c')
+    await page.waitForSelector('[data-tool="comment"][aria-pressed="true"]')
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.7)
+    await page.waitForFunction((el) => document.activeElement === document.querySelector(el), {}, field)
+    await page.keyboard.type('Too small')
+    await foot('Saved')
+
+    await ann.client.delete(`/api/frames/${frame.id}`)
+    await page.waitForSelector('[data-frame-surface]', { hidden: true })
+    await page.keyboard.type(' here')
+    await foot('Its frame is gone.')
+    expect((await send<Frame>(`/api/canvases/${id}/frames`, { ...shape, id: frame.id })).id).toBe(frame.id)
+    await page.waitForSelector('[data-frame-surface]')
+    expect(await page.$eval(field, (el) => (el as HTMLTextAreaElement).value)).toBe('Too small here')
+    await page.click('[data-mark-window] [data-window-stop="2"]')
+    await foot('Saved')
+    const room = await ann.client.room(id)
+    room.close()
+    const { comments } = room.messages.find((m) => m.type === 'init') as unknown as { comments: ElementComment[] }
+    expect(comments.map((c) => [c.text, c.frameId])).toEqual([['Too small here', frame.id]])
+    await page.waitForSelector(PIN)
+  })
 })

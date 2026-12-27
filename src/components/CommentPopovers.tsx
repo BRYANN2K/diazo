@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { ElementComment } from '../../shared/types'
-import { FRAME_WAS_GONE_REASON, UNTAKEN_REASON } from '../../shared/comments'
-import { AGENT_ROLES, DEFAULT_ROLE_ID, roleHandle, roleName } from '../../shared/agents'
+import { FRAME_WAS_GONE_REASON, UNTAKEN_REASON, drawingLock } from '../../shared/comments'
+import { DEFAULT_ROLE_ID, roleName } from '../../shared/agents'
 import { cn } from '@/lib/utils'
 import { canCommentOpenCanvas, canEditOpenCanvas, useStore } from '../lib/store'
 import { clientToWorld, dropComment, DRAG_THRESHOLD_PX } from '../lib/commentMove'
+import { authClient } from '../lib/auth'
 import { Button } from './ui/button'
+import { Pressable } from './ui/pressable'
 import { Textarea } from './ui/textarea'
 import { CheckIcon, LinkIcon, ReloadIcon, SparkIcon } from './ui/icons'
 import { IconButton } from './ui/icon-button'
@@ -18,7 +20,7 @@ import { faceLetters } from './ui/avatar'
 import { RoleMark } from './RoleMark'
 import { useT, type Translate } from '../lib/i18n'
 
-/* The comment UI — pins, the composer, an open thread — is shared by the
+/* The comment UI — pins and an open thread — is shared by the
    frames (element comments, FrameView) and the canvas itself (canvas
    comments, CanvasComments). It is not capped like other counter-scaled
    chrome: it is screen UI the user reads and types in, so it keeps its size
@@ -176,82 +178,20 @@ export function CommentPin({
   )
 }
 
-export function CommentComposer({
-  onSubmit,
-  onCancel,
-  initialText = '',
-  placeholder,
-}: {
-  /** `mentions`: the people picked from the @ list (server/canvasPeople.ts) */
-  onSubmit: (text: string, mentions: string[]) => void
-  onCancel: () => void
-  initialText?: string
-  placeholder?: string
-}) {
+/** One's own words where they are read: a click opens the window on them. */
+export function OwnWords({ onOpen, children }: { onOpen: () => void; children: ReactNode }) {
   const t = useT()
-  const [text, setText] = useState(initialText)
-  const taRef = useRef<HTMLTextAreaElement>(null)
-  useEffect(() => taRef.current?.focus(), [])
-  const mentions = useMentionPicker({ value: text, onChange: setText, fieldRef: taRef })
-  const send = () => text.trim() && onSubmit(text, mentions.picked(text))
-  /* @mention a resident agent to route the comment to it; without one the
-     comment is a note for the humans in the room. Asking one takes edit. */
-  const canAskAgents = useStore(canEditOpenCanvas)
-  const mentioned = useAgentMention(text, mentions.picked(text))
   return (
-    <div className="glass-strong w-[240px] rounded-menu p-2 animate-[chip-in_0.18s_ease]">
-      <div className="relative">
-        <Textarea
-          ref={taRef}
-          variant="bare"
-          className="min-h-[58px] md:text-body"
-          value={text}
-          placeholder={placeholder ?? t('stage.commentOnElement')}
-          onChange={(e) => {
-            setText(e.target.value)
-            mentions.onCaret(e)
-          }}
-          {...mentions.fieldProps}
-          onKeyDown={(e) => {
-            if (mentions.onKeyDown(e)) return
-            /* keys that finish an IME composition belong to it */
-            if (e.nativeEvent.isComposing || e.keyCode === 229) return
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send()
-            if (e.key === 'Escape') onCancel()
-          }}
-        />
-        {mentions.list}
-      </div>
-      {!mentioned && canAskAgents && (
-        <div className="mb-2 flex flex-wrap gap-1">
-          {AGENT_ROLES.map((role) => (
-            <Button
-              key={role.id}
-              variant="ghost"
-              size="pill"
-              className="px-2 text-meta text-ink-2 hover:text-ink"
-              title={`${role.name} — ${role.blurb}`}
-              onClick={() =>
-                setText((current) => (current ? current.replace(/\s*$/, ' ') : '') + `@${roleHandle(role)} `)
-              }
-            >
-              <RoleMark role={role} size={13} /> @{roleHandle(role)}
-            </Button>
-          ))}
-        </div>
-      )}
-      <div className="flex items-center justify-end gap-2">
-        {mentioned && (
-          <span className="mr-auto inline-flex items-center gap-1 text-meta font-medium text-ink">
-            <RoleMark role={mentioned} size={13} />
-            {t('stage.willPickUp', { name: mentioned.name })}
-          </span>
-        )}
-        <Button variant="solid" size="pill" disabled={!text.trim()} onClick={send}>
-          {t('stage.post')}
-        </Button>
-      </div>
-    </div>
+    <Pressable
+      layout="inline"
+      data-own-words=""
+      title={t('ink.changeWords')}
+      onClick={onOpen}
+      className="-mx-1 block w-[calc(100%_+_8px)] rounded-tick px-1 text-left text-body break-words whitespace-pre-wrap text-ink hover:bg-fill"
+    >
+      {children}
+      <span className="sr-only">. {t('ink.changeWords')}</span>
+    </Pressable>
   )
 }
 
@@ -292,9 +232,12 @@ export function CommentThread({
   onReply,
   onResolve,
   onRetry,
+  onChangeWords,
 }: {
   /** root comment first, then its replies oldest → newest */
   thread: ElementComment[]
+  /** its author clicked on their own words, which may still change */
+  onChangeWords: () => void
   /** rejects when the reply did not land — the draft is kept for a retry;
    *  `mentions`: the people picked from the @ list (server/canvasPeople.ts) */
   onReply: (text: string, mentions: string[]) => Promise<unknown>
@@ -309,6 +252,8 @@ export function CommentThread({
      access, and re-running an agent needs edit (the server holds both) */
   const canComment = useStore(canCommentOpenCanvas)
   const canEdit = useStore(canEditOpenCanvas)
+  const { data: session } = authClient.useSession()
+  const mayChange = canComment && !!thread[0] && !drawingLock(thread[0], thread, undefined, session?.user.id)
   const listRef = useRef<HTMLDivElement>(null)
   /* a long conversation opens (and grows) scrolled to its newest message */
   useEffect(() => {
@@ -363,7 +308,13 @@ export function CommentThread({
                 </span>
               </div>
               <div className="mt-1 whitespace-pre-wrap break-words text-body text-ink">
-                <MentionText text={c.text} />
+                {i === 0 && mayChange ? (
+                  <OwnWords onOpen={onChangeWords}>
+                    <MentionText text={c.text} />
+                  </OwnWords>
+                ) : (
+                  <MentionText text={c.text} />
+                )}
               </div>
               {c.failedAt ? (
                 <div className="mt-1 flex items-center gap-2 text-meta text-danger">

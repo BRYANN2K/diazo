@@ -424,6 +424,7 @@ export function payloadFor(event: CanvasEvent): Record<string, unknown> {
     case 'asset.stored':
     case 'comment.mentioned':
     case 'comment.deleted':
+    case 'comment.restored':
       return {}
   }
 }

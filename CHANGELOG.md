@@ -13,12 +13,26 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   it, and the links to them. While the frame is deleted, none of them is on the page, in the list or in a count, and
   agents do not get them. Nobody is told again. If a comment had asked an agent and none had begun, its task is given
   back when the frame is deleted, and the comment comes back stopped, with Retry. The older versions of the frame do not come back.
+- After a stroke, or a click with the Comment tool, one small window opens beside the thing, with one field for two
+  words. There is nothing to press: what you type is saved one second after your last key, and "Saved" says so once the
+  server has it. Enter, Esc or a click elsewhere closes it, and Shift+Enter starts a new line. Type @ to name a person
+  or an agent.
+- A stroke without words stays. A click where you wrote nothing leaves nothing.
+- The bin deletes a comment, drawn or clicked, and Undo in the notice brings the same one back. Nobody is told again.
+- When your words cannot be saved, the window stays open with them, says why and tries again. You can also try yourself,
+  or give them up with the bin. Before you leave with words that are not saved, you are asked.
+- Your own words, on a drawing or a click, open in the same window again when you click them, until somebody answers or
+  an agent has them. A comment left by a click before this change stays as it is.
+- Esc closes the window and keeps the Comment tool, where it put the tool away before. Esc once more puts it away.
+- The words of a comment can have 10,000 letters. The window counts the last ones, and never cuts them.
+- A comment that names an agent is always saved. If you cannot edit the canvas, the name is only a word and no
+  agent is asked. If you have no task left, the comment stays, no agent is asked, and the page tells you.
 - What you draw with Mark is a wide highlighter: on something light you read the words under it. On something dark
   it stays plain, so that you see it, and so does what was drawn before.
 - What you draw with Mark is a comment as soon as you lift the pen. Everybody sees it, there is nothing to send,
-  and no agent starts by itself. Strokes drawn close together are one comment. Write its words after, in its
-  note: a person or a role you name with @ is told then. Change them or delete the drawing until somebody
-  answers or an agent has it.
+  and no agent starts by itself. Strokes drawn close together are one comment. Write its words after: a
+  person or a role you name with @ is told then. Change them or delete the drawing until somebody answers or an
+  agent has it.
 - The bar of a review is gone, with its three colours, its eraser, Send and the keys 1, 2 and 3. With the pen on
   you keep the tools. Ink is yellow when you drew it, and pink when somebody else did.
 - Solving the last open comment of a frame in Changes requested puts it in Ready for review, whether it was
