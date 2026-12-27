@@ -260,7 +260,8 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   view, the cards above the bar tell what it does.
 - In that tab ⌫, Delete, Enter, Tab, the arrows and the page keys stay there, and the keys of the tools go to the
   canvas (`keepAskKeys`). Esc closes an open menu of the field, then gives the canvas the keyboard. It closes nothing
-  else, and what is picked stays picked.
+  else, and what is picked stays picked. A menu or a dialog that opens from the tab takes `keepEscape`
+  (`src/lib/keys.ts`), so that Esc closes it alone.
 - Behind the other tab, each keeps its scroll and what was half typed. Settings also stops following the canvas
   (`<Activity>`), so that it costs nothing while an agent draws, and catches up when it is back. A figure typed and not
   confirmed is taken, as when one leaves its field. A folded column is taken down: the words, the images and the model

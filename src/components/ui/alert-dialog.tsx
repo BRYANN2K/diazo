@@ -25,6 +25,7 @@ function ConfirmDialog({
   cancelLabel,
   destructive = false,
   onConfirm,
+  onEscapeKeyDown,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -34,6 +35,8 @@ function ConfirmDialog({
   cancelLabel?: string
   destructive?: boolean
   onConfirm: () => void
+  /** hears Esc before it cancels */
+  onEscapeKeyDown?: (event: KeyboardEvent) => void
 }) {
   const t = useT()
   return (
@@ -42,6 +45,7 @@ function ConfirmDialog({
         <AlertDialogPrimitive.Overlay className={cn(overlayCls, 'z-[80]')} />
         <AlertDialogPrimitive.Content
           data-slot="confirm-dialog"
+          onEscapeKeyDown={onEscapeKeyDown}
           className={cn(modalVariants({ size: 'confirm' }), 'z-[80]')}
         >
           <HoldsPanel />

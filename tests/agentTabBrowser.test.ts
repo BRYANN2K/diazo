@@ -27,6 +27,27 @@ const FRAMES = ['One', 'Two', 'Three'].map((name, i) => ({
   html: '<body><main data-doop-id="m"><h1 data-doop-id="h">Title</h1></main></body>',
 }))
 const NO_USAGE = { canvasId: 'c', runs: [], total: {}, members: [], agents: [] }
+const USAGE = {
+  runs: [
+    { id: 'u', kind: 'task', agent: 'Diazo', label: 'Sonnet', models: [], outcome: 'done', startedAt: 1, endedAt: 2 },
+  ],
+  byModel: [],
+  total: { runs: 1, inputTokens: 0, outputTokens: 0, durationMs: 0, costUsd: 0, unpricedRuns: 0, costEstimated: false },
+}
+const DRAWN_OVER = { frameId: 'one', name: 'One', exists: true, created: false, editedSince: true }
+/* one connection with two models: what the menu of the field and its second panel show */
+const RUNNERS = {
+  default: 'anthropic-key',
+  favorites: [],
+  runners: [
+    {
+      provider: 'anthropic-key',
+      name: 'Claude API',
+      model: 'sonnet',
+      models: ['sonnet', 'opus'].map((id) => ({ id, name: id, blurb: '' })),
+    },
+  ],
+}
 const TITLE = 'body:nth-of-type(1) > main:nth-of-type(1) > h1:nth-of-type(1)'
 const comment = (id: string, text: string, extra: Partial<ElementComment> = {}) =>
   ({ id, canvasId: 'c', frameId: 'one', snippet: '', from: 'Ann', text, at: 1, ...extra }) as ElementComment
@@ -82,14 +103,31 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
     page.setDefaultTimeout(10_000)
   })
 
-  async function open({ width = 1440, height = 900, storage = {} as Record<string, string> } = {}) {
+  async function open({
+    width = 1440,
+    height = 900,
+    storage = {} as Record<string, string>,
+    usage = NO_USAGE as object,
+  } = {}) {
     await page.setViewport({ width, height })
     await prepareCanvasPage(page)
-    await page.evaluateOnNewDocument((report) => {
-      const send = window.fetch
-      window.fetch = (input, init) =>
-        String(input).endsWith('/canvases/c/usage') ? Promise.resolve(Response.json(report)) : send(input, init)
-    }, NO_USAGE)
+    await page.evaluateOnNewDocument(
+      (answers) => {
+        const send = window.fetch
+        window.fetch = (input, init) => {
+          const path = Object.keys(answers).find((path) => String(input).endsWith(path))
+          if (!path) return send(input, init)
+          /* a run that somebody drew over is asked about before it is rolled back */
+          return Promise.resolve(Response.json(answers[path], { status: path.endsWith('/rollback') ? 409 : 200 }))
+        }
+      },
+      {
+        '/canvases/c/usage': usage,
+        '/agent-runners': RUNNERS,
+        '/runs/u': { events: [], frames: [DRAWN_OVER] },
+        '/runs/u/rollback': { error: 'changed since', conflicts: [DRAWN_OVER] },
+      } as Record<string, unknown>,
+    )
     await page.goto(fixtureUrl('canvasPage.html'))
     await page.evaluate((storage) => {
       localStorage.clear()
@@ -734,6 +772,115 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       await press(page, 'Escape')
       expect(await onCanvas(page)).toBe(true)
       expect(await chips()).toEqual(['Title'])
+    })
+
+    it('Esc closes the models of a connection, then the menu of the model, then gives the canvas the keyboard', async () => {
+      await open()
+      await choose('agent')
+      await pickTitle('two')
+      await page.locator('[data-model-chip]').click()
+      await page.waitForSelector('[data-model-menu]')
+      await page.locator('[data-provider] [data-cell="main"]').click()
+      await page.waitForSelector('[data-model-list]')
+      /** What is open, where the keyboard is, and what is picked on the canvas. */
+      const now = async () => ({
+        open: await page.$$eval('[data-model-menu], [data-model-list]', (all) => all.length),
+        keyboard: await page.evaluate(() => {
+          const at = document.activeElement
+          if (at === document.body) return 'the canvas'
+          if (at?.closest('[data-model-list]')) return 'the models'
+          return at?.closest('[data-model-menu]')
+            ? 'the menu'
+            : at?.matches('[data-model-chip]')
+              ? 'its button'
+              : 'lost'
+        }),
+        picked: [await held(), await chips()],
+      })
+      const picked = [['two'], ['Title']]
+      expect(await now()).toEqual({ open: 2, keyboard: 'the models', picked })
+      await press(page, 'Escape')
+      expect(await now()).toEqual({ open: 1, keyboard: 'the menu', picked })
+      await press(page, 'Escape')
+      expect(await now()).toEqual({ open: 0, keyboard: 'its button', picked })
+      await press(page, 'Escape')
+      expect(await now()).toEqual({ open: 0, keyboard: 'the canvas', picked })
+      expect(await tabs(page)).toEqual(AGENT)
+      await press(page, 'Escape')
+      expect(await now()).toEqual({ open: 0, keyboard: 'the canvas', picked: [[], []] })
+    })
+
+    /** What else opens from the tab: its view, the presses that open it, and how many layers there are then. */
+    const OPENED: [string, AskView, string[], number][] = [
+      ['Compare two models', 'ask', ['[data-model-chip]', '::-p-xpath(//button[contains(.,"Compare two models")])'], 1],
+      ['the agents of the runs', 'runs', ['[data-run-agent]'], 1],
+      ['who takes a run', 'runs', ['[data-run-row]', '[data-run-route]'], 1],
+      ['a reference of Memory', 'memory', ['::-p-text(Moodboard)'], 1],
+      ['a rule of Memory, then what deletes it', 'memory', ['::-p-text(Tone)', '[role="dialog"] ::-p-text(Delete)'], 2],
+      ['a skill of Memory', 'memory', ['::-p-text(/onboarding)'], 1],
+      [
+        'a run of Usage, then what rolls it back',
+        'usage',
+        ['[title="Open the run"]', '::-p-text(Roll back this run)'],
+        2,
+      ],
+    ]
+    const LAYER =
+      ':is([role="dialog"], [role="alertdialog"], [role="menu"]):not([inert] *, [inert], [data-state="closed"])'
+
+    it.each(OPENED)(
+      'Esc closes %s, one at a time, and what is picked stays picked',
+      async (_, name, presses, count) => {
+        /* with no animation, a layer is gone at the press: nothing in it can stop the key any more */
+        await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }])
+        await open({ usage: USAGE })
+        const made = { updatedAt: 1, updatedBy: 'Ann' }
+        await page.evaluate((made) => {
+          const { get, set } = window.canvasPageHarness
+          const reference = { id: 'm', frameId: 'one', title: 'Moodboard', html: '', width: 4, height: 3 }
+          set({
+            canvas: {
+              ...get().canvas!,
+              guidelines: [{ name: 'tone', title: 'Tone', markdown: 'Warm', ...made }],
+              skills: [{ name: 'onboarding', description: 'Three steps', body: 'Go', ...made }],
+              references: [{ ...reference, pinnedBy: 'Ann', pinnedAt: 1 }],
+            } as never,
+          })
+        }, made)
+        await set({ runs: [aRun('queued', { id: 'r', kind: 'task', taskId: 't', chatMessageId: undefined } as never)] })
+        await choose('agent')
+        await set({ askView: name })
+        await pickTitle('two')
+        const layers = () => page.$$eval(LAYER, (all) => all.length)
+        for (const selector of presses) await page.locator(selector).click()
+        await expect.poll(layers).toBe(count)
+        /* the layers under the last one stop hearing the pointer and the keys in the same render */
+        const settled = () =>
+          page.$$eval(LAYER, (all) =>
+            all.every((el, i) => ((el as HTMLElement).style.pointerEvents === 'none') === i < all.length - 1),
+          )
+        for (let left = count; left > 0; left--) {
+          await expect.poll(settled).toBe(true)
+          await nextFrames(page)
+          await press(page, 'Escape')
+          await expect.poll(layers).toBe(left - 1)
+          expect(await held()).toEqual(['two'])
+          expect(await tabs(page)).toEqual(AGENT)
+        }
+      },
+    )
+
+    it('Esc closes the menu of a comment, and what is picked stays picked', async () => {
+      await open()
+      await set({ comments: [comment('k', 'Warmer')] })
+      await choose('agent')
+      await set({ askView: 'comments' })
+      await pickTitle('two')
+      await page.locator(`${view('comments')} ::-p-text(Warmer)`).click({ button: 'right' })
+      await page.waitForSelector(MENU)
+      await press(page, 'Escape')
+      await page.waitForSelector(MENU, { hidden: true })
+      expect(await held()).toEqual(['two'])
     })
 
     it('⌘Z in the field takes back its words, and once out of it the canvas’s last step', async () => {

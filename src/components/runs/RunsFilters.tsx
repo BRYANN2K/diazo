@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { RUN_FILTERS, type ListedRun, type RunFilter } from '../../../shared/runList'
 import { useT, type PlainMessageKey } from '../../lib/i18n'
+import { keepEscape } from '../../lib/keys'
 import type { RunCounts, RunsShown } from '../../lib/runList'
 import { cn } from '@/lib/utils'
 import { isDiazoAgent } from '../AgentIcon'
@@ -111,7 +112,7 @@ export function RunsFilters({
             <ChevronDownIcon className="size-3 flex-none text-ink-3" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent width="md" align="end">
+        <DropdownMenuContent width="md" align="end" onEscapeKeyDown={keepEscape}>
           <DropdownMenuRadioGroup
             value={agent ?? ''}
             onValueChange={(next) => onShow({ filter, agent: next || undefined })}

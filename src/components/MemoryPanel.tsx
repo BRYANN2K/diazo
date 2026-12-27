@@ -12,6 +12,7 @@ import {
 import { FolderIcon, FolderPlusIcon } from './ui/icons'
 import { Dot } from './ui/dot'
 import type { GuidelineDoc, MemoryProposal, MemoryReference } from '../../shared/types'
+import { keepEscape } from '../lib/keys'
 import { canEditOpenCanvas, useStore } from '../lib/store'
 import { api, errorMessage } from '../lib/api'
 import { timeAgo } from '../lib/time'
@@ -315,7 +316,7 @@ function RefModal({
   const t = useT()
   if (!reference) {
     return (
-      <Modal size="xl" onClose={onClose}>
+      <Modal size="xl" onClose={onClose} onEscapeKeyDown={keepEscape}>
         <ModalTitle className="sr-only">{t('panels.memoryReference')}</ModalTitle>
         <ModalLede>{t('panels.memoryReferenceGone')}</ModalLede>
         <ModalActions>
@@ -327,7 +328,7 @@ function RefModal({
     )
   }
   return (
-    <Modal size="xl" onClose={onClose}>
+    <Modal size="xl" onClose={onClose} onEscapeKeyDown={keepEscape}>
       <>
         <ModalTitle
           className="break-words"
@@ -429,7 +430,7 @@ function GuideModal({
   const editing = creating || written !== null
 
   return (
-    <Modal size="xl" onClose={() => !busy && onClose()}>
+    <Modal size="xl" onClose={() => !busy && onClose()} onEscapeKeyDown={keepEscape}>
       <>
         {editing ? (
           <>
@@ -533,6 +534,7 @@ function GuideModal({
                 </Button>
               )}
               <ConfirmDialog
+                onEscapeKeyDown={keepEscape}
                 open={confirmDelete}
                 onOpenChange={setConfirmDelete}
                 title={t('panels.memoryDeleteTitle', { title: guideTitle(doc) })}
