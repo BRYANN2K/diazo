@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot'
 import { openBrowser, serveBuilt, type BuiltServer, type TestBrowser } from './browser'
+import { openSettings } from './doors'
 import { freePort, startServer, type Server } from './harness'
 
 /* The whole loop in the real editor, over the real server: make a component
@@ -130,6 +131,7 @@ describe.skipIf(!findBrowserPath())('components in the editor', { timeout: 60_00
     frameId = seeded.frameId
     await page.goto(`${origin}/c/${canvasId}`)
     await page.waitForSelector('[data-layers-panel] [role="tab"]')
+    await openSettings(page)
   }, 60_000)
 
   afterAll(async () => {

@@ -9,7 +9,8 @@ describe('rulerStep', () => {
     expect(rulerStep(0.5)).toBe(200)
     expect(rulerStep(0.25)).toBe(500)
     expect(rulerStep(0.08)).toBe(1000)
-    for (const zoom of [0.08, 0.13, 0.4, 0.77, 1, 1.6, 2.4, 3]) {
+    expect(rulerStep(0.02)).toBe(5000)
+    for (const zoom of [0.02, 0.08, 0.13, 0.4, 0.77, 1, 1.6, 2.4, 3]) {
       const step = rulerStep(zoom)
       expect(step * zoom).toBeGreaterThanOrEqual(RULER_LABEL_PX)
       const mantissa = step / 10 ** Math.floor(Math.log10(step))

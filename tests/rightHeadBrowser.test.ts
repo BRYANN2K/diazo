@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot'
 import { entered, nextFrames, pagePerTest } from './browser'
+import { openSettings } from './doors'
 import { EditorRig, openAgent, type EditorPerson } from './editorRig'
 import {
   CLAUDE,
@@ -64,6 +65,7 @@ describe.skipIf(!findBrowserPath())('the head at the right', { timeout: 30_000 }
       await page.keyboard.press('l')
       await still()
       await page.click('[data-frame-title]')
+      await openSettings(page)
       await page.waitForSelector('[data-right-column="frame"]')
       await still()
       await page.click(FOLD)
