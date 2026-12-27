@@ -227,6 +227,10 @@ export class Client {
 
   constructor(private server: Server) {}
 
+  get base() {
+    return this.server.base
+  }
+
   header() {
     return [...this.cookies.entries()].map(([k, v]) => `${k}=${v}`).join('; ')
   }

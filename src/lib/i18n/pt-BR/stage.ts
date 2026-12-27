@@ -184,6 +184,7 @@ export const stage: Catalog['stage'] = {
   agentStopped: '{name} parou',
   waitingFor: 'aguardando {name}',
   agentDidNotFinish: 'O agente não terminou.',
+  nobodyTookIt: 'Nenhum agente pegou este pedido. Tente de novo se ainda quiser.',
   retry: 'Tentar de novo',
   replyAskAgent: 'Responder… (@diazo para chamar o agente)',
   replyEllipsis: 'Responder…',

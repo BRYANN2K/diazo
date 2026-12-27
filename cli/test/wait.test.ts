@@ -126,6 +126,20 @@ describe('diazo wait', () => {
     expect(out).toEqual(['comment c3 from Bryan on frame fr1: @diazo make the header sticky'])
   })
 
+  it('does not wake for a request that came back as stopped, however old the last wait is', async () => {
+    setup({ canvas: 'can1', seenAt: T0 })
+    const { state, server } = canvas()
+    const asked = { from: 'Bryan', text: '@diazo bigger', forAgent: true }
+    state.comments = [{ ...asked, id: 'c1', at: T0 + 1, failedAt: T0 + 9 }]
+    const { clock } = fakeClock((n) => {
+      /* one that Diazo took and could not finish still counts */
+      if (n === 2) state.comments.push({ ...asked, id: 'c2', at: T0 + 2, claimedBy: 'Diazo', failedAt: T0 + 9 })
+    })
+    const { code, out } = await run(['wait'], server.fetch, clock)
+    expect(code).toBe(0)
+    expect(out).toEqual(['comment c2 from Bryan: @diazo bigger'])
+  })
+
   it('gives up after --timeout with a clear message and exit code 3', async () => {
     setup()
     const { server } = canvas()

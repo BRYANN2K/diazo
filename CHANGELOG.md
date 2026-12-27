@@ -9,6 +9,10 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- An open comment stays until somebody solves it, with all its answers, however many came after it. Before, a canvas
+  showed its newest hundred comments, and an older one went even when it was open. An old one that is still open
+  comes back when the server starts. If it had asked an agent and none took it, it reads as stopped, with Retry:
+  nothing starts by itself.
 - While a drawing tool is on, one line above the bar says how it works: its name, its key and one sentence. It
   replaces the hint at the top of the page. While you draw a path, Finish and Cancel are in it. A phone keeps its
   hint.

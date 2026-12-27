@@ -1072,6 +1072,14 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   server starts listening, frame by frame with awaited, ordered writes (the stamped frame, then
   the comments naming its ids); unresolvable paths become lost anchors, a row that throws or a
   frame write that fails is logged and left for the next boot. Tests: `elementIdBackfill.test.ts`.
+- What a canvas keeps of its comments (`keptComments` in `shared/comments.ts`): every thread whose root is open or
+  that has a message among the newest 100, and the threads of a review, each whole. An answer whose root is gone
+  goes. `actions.postComment` and `addMark`, `persist.hydrate` and the browser's `upsertComment` all call it; the
+  server lets the threads of a finished review go, the browser keeps them. When the server starts, a request to
+  an agent that is past the newest 100 and that nobody took reads as failed (`UNTAKEN_REASON`), so that no run
+  starts weeks later. That is in memory only: `writeComment` never writes it, the next start finds the row the
+  same, and Retry makes it an ordinary request. While the server runs, a request goes on waiting however many
+  comments follow. Tests: `comments.test.ts`, `commentWindow.test.ts`, `commentWindowBrowser.test.ts`.
 - Agents answer in the thread (`server/resident.ts`): a resident run about `@mentioned` comments
   posts its closing summary as the agent's reply in each thread (one message per thread) before
   resolving it, and a failed run posts the reason and marks the comment failed for a retry

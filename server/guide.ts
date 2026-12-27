@@ -332,7 +332,8 @@ with a frame but no elementId and no x, y is one whose element is gone; its snip
 what it looked like.
 Add frame_id to focus on one frame. Resolved comments are included by default to preserve
 conversation context; include_resolved: false returns only unresolved entries. The result
-is newest first and covers the retained history (up to 100 entries per canvas).
+is newest first: every open thread and the newest 100 comments, each thread whole. An older
+solved thread is no longer there.
 
 Answer a thread with reply_to_comment({ canvas_id, comment_id, text, agent_name }) — the
 reply inherits the root's element anchor, so an @mention reaches the resident agent with

@@ -980,8 +980,8 @@ caretaker, point an agent at `get_feedback` — a non-blocking fetch-and-claim d
 
 ### Element comments through MCP
 
-Call `get_comments({ canvas_id })` to read the canvas's retained element comments and replies
-(up to 100 entries, newest first). Each entry includes its ID, frame ID, author, text, timestamp,
+Call `get_comments({ canvas_id })` to read the canvas's comments and replies, newest first: every
+open thread and the newest 100 comments, each thread whole. Each entry includes its ID, frame ID, author, text, timestamp,
 CSS selector, HTML snippet, and any claim, failure, or resolution metadata. Replies carry a
 `parentId` pointing to their root comment.
 

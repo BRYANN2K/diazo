@@ -1,5 +1,40 @@
 import type { ElementComment } from './types.ts'
 
+/** A canvas keeps this many of its newest comments, answers included. */
+export const COMMENT_WINDOW = 100
+
+/** What tells where a comment stands in its thread, in memory or in a row. */
+interface Threaded {
+  id: string
+  parentId?: string | null
+  resolvedAt?: number | null
+}
+
+/** The comments a canvas keeps, of a list newest first: every thread that is
+ *  open or has a message among the newest, and those with a comment `inReview`
+ *  holds. A thread stays or goes whole, and an answer whose root is not in the
+ *  list goes. The server, its start and the browser all cut here. */
+export function keptComments<T extends Threaded>(newestFirst: readonly T[], inReview: (comment: T) => boolean): T[] {
+  const roots = new Map<string, T>()
+  for (const c of newestFirst) if (!c.parentId) roots.set(c.id, c)
+  const kept = new Set<T>()
+  let place = 0
+  for (const c of newestFirst) {
+    const root = c.parentId ? roots.get(c.parentId) : c
+    if (root && (place++ < COMMENT_WINDOW || !root.resolvedAt || inReview(c))) kept.add(root)
+  }
+  return newestFirst.filter((c) => {
+    const root = c.parentId ? roots.get(c.parentId) : c
+    return root !== undefined && kept.has(root)
+  })
+}
+
+/** Why a request to an agent reads as stopped when it was past the newest
+ *  comments at a start of the server and nobody had taken it: starting it weeks
+ *  later would surprise everybody. Never written to the database
+ *  (server/db/persist.ts); Retry makes it an ordinary request again. */
+export const UNTAKEN_REASON = 'No agent took this request. Retry if you still want it.'
+
 /** A comment pinned to a point on the canvas rather than to an element. */
 export type CanvasComment = ElementComment & { frameId?: undefined; pageId: string; x: number; y: number }
 

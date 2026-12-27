@@ -3,6 +3,7 @@ import type { CanvasSkill } from '../../shared/skills'
 import { create } from 'zustand'
 import { canvasPages, framePageId } from '../../shared/pages'
 import { sortByStack } from '../../shared/frameStack'
+import { keptComments } from '../../shared/comments'
 import type { MarkColor, Review } from '../../shared/reviewInk'
 import type { DesignToken } from '../../shared/designTokens'
 import type { FrameStatus } from '../../shared/frameStatuses'
@@ -597,10 +598,9 @@ export const useStore = create<State>((set, get) => ({
   setComments: (comments) => set({ comments }),
   upsertComment: (c) =>
     set((s) => {
-      /* the window keeps the newest 100, and every comment of a review, so an open review never loses a mark */
       const comments = s.comments.some((x) => x.id === c.id)
         ? s.comments.map((x) => (x.id === c.id ? c : x))
-        : [c, ...s.comments].filter((x, i) => i < 100 || x.reviewId !== undefined)
+        : keptComments([c, ...s.comments], (x) => x.reviewId !== undefined)
       return { comments }
     }),
   removeComment: (id) => set((s) => ({ comments: s.comments.filter((c) => c.id !== id) })),
