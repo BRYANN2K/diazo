@@ -3,6 +3,7 @@ import type { Frame as DocumentFrame, Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot.ts'
 import { readSliders } from '../shared/sliders.ts'
 import type { Frame } from '../shared/types.ts'
+import { openSettings } from './doors.ts'
 import { EditorRig, type EditorPerson } from './editorRig.ts'
 import { fourThings, HEIGHT, PickedFrame, PLACE, WIDTH } from './gripRig.ts'
 
@@ -85,7 +86,12 @@ describe.skipIf(!findBrowserPath())('a slider that somebody else pulls', { timeo
       'en',
     )
     await (await inside(page)).waitForSelector('.sun')
+    if (viewport === DESK) await toRows(page, person)
     return page
+  }
+  /** The rows are in the settings, which only those who can edit have. */
+  async function toRows(page: Page, person: EditorPerson) {
+    if (person === maya || person === rui) await openSettings(page)
   }
 
   /** The hand of a page: it presses the row once, then goes to an hour. The whole row is the range, and a pull
@@ -278,6 +284,7 @@ describe.skipIf(!findBrowserPath())('a slider that somebody else pulls', { timeo
         'en',
       )
       await page.waitForSelector('iframe[title="Things"]')
+      await toRows(page, person)
       return new PickedFrame(page, things)
     }
     const [mine, theirs, looks] = await Promise.all([visit(maya), visit(rui), visit(noe)])
@@ -343,6 +350,7 @@ describe.skipIf(!findBrowserPath())('a slider that somebody else pulls', { timeo
       const visit = async (person: EditorPerson, more = '') => {
         const page = await person.visit(`/tests/fixtures/sliderApp.html?canvas=${canvasId}${more}`, DESK, 'en')
         await page.waitForSelector('[data-frame-name]')
+        await toRows(page, person)
         return page
       }
       /* Rui has nothing picked, and in another tab the first frame: from near, a few are live there */
