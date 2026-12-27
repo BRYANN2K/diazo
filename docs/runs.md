@@ -46,12 +46,18 @@ Each run has an append-only list of events numbered by `seq` from 1, with no gap
 | `step_start`      | the tool, a short human summary, the frame it targets                                    |
 | `step_end`        | the same step, `ok` or the first line of its error                                       |
 | `frame_touched`   | a frame the step created or changed                                                      |
+| `sliders`         | a frame, the sliders the run `added` to it, by variable, and those nobody can pull       |
 | `plan`            | the summary and screens of a `propose_plan`, and the chat line it is                     |
 | `question`        | `id`, `text`, `options`, `suggested`, `why`; without an `id`, a comment reply that waits |
 | `answer`          | `text`, `by`, the `questionId` it settles, the `option` picked and the `context`, if any |
 | `review_decision` | the frame, `keep` or `revert`, `by`, and `deleted` when it was deleted by hand           |
 | `usage`           | tokens in and out for one model turn                                                     |
 | `error`           | the reason, and whether a retry may help                                                 |
+
+`sliders` is told at the write, before the room has the frame, against the last finished version of it. So whoever
+asked for one knows whose it is, whatever its name, also after a reload. A value that moves is not one, nor a slider
+that a person adds, nor one that a person set and that the server [kept](sliders.md#an-agent-asks), whatever the agent
+made of it. `isFull` says that they were skipped because the frame has all it can.
 
 Text deltas never change what the model receives: the adapters (`server/agentModel.ts`,
 `server/openaiAgent.ts`, `server/chatCompletionsAgent.ts`) stream when the caller passes
@@ -206,8 +212,9 @@ While the tab Agent is not in view, a run has a card above the bar, whoever aske
 - **No card for the past.** What had ended before the page opened stays in Runs. A review that was put
   away has a card again once its run moves.
 - **Pressing a card** flies to the last frame its run touched, or opens the run when it touched none.
-- **The words** name the agent, then where it stands, then the time. On a narrow card the time goes
-  first, and whole. An outside agent on work of its own puts what it is on (`set_status`) in the title.
+- **The words** name the agent, then where it stands, then the time. On a computer the
+  name gives way first, then the time, which goes whole, and never where it stands. On a phone the time
+  goes first. An outside agent on work of its own puts what it is on (`set_status`) in the title.
 - **While the properties are open** the stack is one line: the first run and how many more.
 - **Someone who cannot edit** reads the same cards without what they may not do.
 

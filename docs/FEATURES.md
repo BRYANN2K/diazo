@@ -71,6 +71,48 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   row onto any frame; a line shows the drop slot between elements. ⇧ click goes to the item,
   ↩ / ⇧↩ / ⌘C do the same from the keyboard. A box beside the copy sends an instruction to the
   chat (**Adapt**, through the plan → Go flow) or removes the copy (**Undo**).
+- **Sliders in a frame** — a frame says in its own HTML which of its values a hand may change: a number, a colour, a
+  small choice, on or off, or a word, twelve at most ([sliders.md](sliders.md)). Editing, tokens, fonts, copies and
+  older versions keep them. "Export HTML", "Copy HTML" and the SVG export, of a frame or of an element, give it as it
+  looks, without what is only for Diazo. A value shows live while the hand moves, with no request, and is saved once when
+  it is let go, in the HTML as it is then: nobody's work is lost, and what a script has drawn stays. ⌘Z gives back the
+  value from before. An agent leaves three to five in each new frame it draws, without being asked, and one that comes
+  later reads their values and who set them. A component follows the slider of the frame it is in, and a pull writes no
+  other frame. Everybody who has the frame open sees it move while somebody pulls, from the row, from the thing itself or
+  on several frames.
+- **Tune** — with one frame picked, its sliders are the first group of its settings, a row for each number: its name,
+  its value, a line and a square. Pull the row sideways (⇧ ten steps at a time, ⌥ ten times slower, Esc back), type the
+  number ("18:45", "31 %"), or use the arrows, Home and End. The square has the colour of who set the value and says it
+  in words; a tick stays where the agent had left it, and goes back there. A colour has swatches, a small choice
+  segments, on or off a switch and a word a field: kept as soon as one chooses, a word with Enter or when one leaves it.
+  A square beside their name says who set them, and goes back. While somebody else pulls, the row follows, pink, with
+  their name beside the square. Off while an agent draws, and in a locked frame. On a
+  computer only.
+- **One slider for several frames** — with several frames picked, "Tune" has what two of them or more share: the same
+  variable, kind and unit. With none picked, "Tune the whole app" has what the frames of the page share. A row says "12
+  to 20px" when they differ, and "mixed" for a colour, a choice, a switch or a word. Its ends are those that suit all.
+  A pull gives all of them one value, the hidden ones too, never a locked one nor one that an agent draws. It is one
+  step of ⌘Z, and each gets its own value back. One notice names the frames that could not be saved.
+- **Ask for one more slider** — "+" beside "Tune" opens a field for a few words, sixty letters at most, and Enter sends
+  them to Diazo with the frame, the frames picked or the page. The conversation is one of its own, and nothing on the
+  screen moves. A dashed row says that Diazo makes it, or makes it next, for whoever asked and in their browser alone,
+  after a reload too. The slider then takes its place. A question of Diazo is answered there with one press, or in Agent;
+  a request that ends without a slider says why, until one puts it away. A frame without sliders, or a page whose frames
+  share none, has "Give me some". Not in a locked frame nor past twelve frames, and on a computer only.
+- **Where a slider breaks the layout** — Diazo tries both ends of each number, at 375px and at the size of the frame, once
+  its rows show or when an agent calls `check_frame`. Past the last value that holds, the line is red; there, the number is
+  red too and one sentence says what happens ("Past 72, the title is cut on a phone."). A value in the red is kept like
+  any other ([sliders.md](sliders.md#how-far-a-number-may-go)).
+- **Pull the thing itself** — a number that names what it moves has the same square on that thing, on the frame one has
+  picked. Pull the sun along its arc, the water, the round of a corner: the value is the one that brings it under the
+  hand, a dotted line shows where it can go and a dashed one where the agent had left it. What hardly moves is pulled
+  right or up. Keys, save and ⌘Z are those of the row, and one line above the bar says that letting go keeps it.
+- **An agent asks before it moves your slider** — a value set by hand stays, whatever an agent writes, with any tool. With
+  a reason, its question waits under the row: whom it asks, its reason, "Move it" and "Keep mine", with the value it
+  would like as a cyan square on the line and on the thing itself. Pulling the slider answers too, the first answer
+  counts, and ⌘Z brings the question back. The person asked has a yellow square beside the name of the frame, on the
+  canvas and in Layers. The tool tells the agent, which goes on with the rest. On a computer only
+  ([sliders.md](sliders.md)).
 - **Design libraries** — a canvas becomes a library (File → Turn into a library…): its frames are
   indexed as items, a family with its variants, each with a kind, a category and tags, read from
   the frame names (`<id> — <label>`), `§` section frames and the sheets' cells, or from

@@ -53,6 +53,7 @@ import { hasToolLine, isDrawingTool, resolvePointerAction, toolForKey, type Tool
 import { useCanvasDrawing } from './CanvasDrawing'
 import { useMarkTool } from './CanvasInk'
 import { FrameLabelLayer } from './FrameLabelLayer'
+import { PinLayer } from './PinLayer'
 import { pixelGridLines } from './PixelGrid'
 import { CAMERA_SETTLE_MS, settledLayoutZoom } from '../lib/layoutZoom'
 import { useT } from '../lib/i18n'
@@ -213,6 +214,7 @@ export function Stage({
   const worldRef = useRef<HTMLDivElement>(null)
   const pixelGridRef = useRef<HTMLDivElement>(null)
   const [labelLayer, setLabelLayer] = useState<HTMLDivElement | null>(null)
+  const [pinLayer, setPinLayer] = useState<HTMLDivElement | null>(null)
   const labelLayerRef = useRef<HTMLDivElement | null>(null)
   const attachLabelLayer = useCallback((el: HTMLDivElement | null) => {
     labelLayerRef.current = el
@@ -791,7 +793,9 @@ export function Stage({
        keyboard, space is the keyboard's press and no pan. `:focus-visible`
        cannot tell the two apart: Chromium turns it on at the keydown itself,
        so the last input is tracked instead. Only controls are caught this
-       early: Radix menus skip their own space once it is default-prevented. */
+       early: Radix menus skip their own space once it is default-prevented.
+       The rows of a frame's sliders (`data-keeps-space`) keep it: a switch
+       that was just clicked is turned again. */
     let byPointer = false
     let lastPressed: Element | null = null
     function onPointerDownCapture(e: PointerEvent) {
@@ -805,7 +809,7 @@ export function Stage({
       }
       if (isTyping(e) || !byPointer) return
       const control = (e.target as HTMLElement).closest<HTMLElement>(PRESSABLE)
-      if (!control) return
+      if (!control || control.closest('[data-keeps-space]')) return
       control.blur()
       /* this keydown still reaches the control (a Radix trigger would reopen
          its menu), so it is always cancelled; the repeats land on the body */
@@ -1191,9 +1195,11 @@ export function Stage({
               className="world absolute left-0 top-0 origin-top-left will-change-transform data-rezoom:**:transition-none!"
               ref={worldRef}
             >
-              <CommentPins />
+              <CommentPins layer={setPinLayer} />
               <FrameLabelLayer.Provider value={labelLayer}>
-                <FrameStack frames={canvas?.frames ?? []} layoutZoom={layoutZoom} lods={lods} />
+                <PinLayer.Provider value={pinLayer}>
+                  <FrameStack frames={canvas?.frames ?? []} layoutZoom={layoutZoom} lods={lods} />
+                </PinLayer.Provider>
               </FrameLabelLayer.Provider>
               <GhostFrames />
               <FlowOverlay />

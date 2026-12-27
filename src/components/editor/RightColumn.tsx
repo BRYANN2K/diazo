@@ -1,4 +1,4 @@
-import { Activity, memo, useState, type ReactNode } from 'react'
+import { Activity, memo, useMemo, useState, type ReactNode } from 'react'
 import { closeRight, showRightTab } from '../../lib/askOpen'
 import { HEAD_H, type EditorShell } from '../../lib/editorShell'
 import { useT } from '../../lib/i18n'
@@ -12,7 +12,8 @@ import { ElementPanel } from '../ElementPanel'
 import { Inspector } from '../Inspector'
 import { PagePanel } from '../PagePanel'
 import { cn } from '@/lib/utils'
-import { Panel, PanelHeader } from '../ui/panel'
+import { SharedTune } from '../tune/SharedTune'
+import { Panel, PanelBody, PanelHeader } from '../ui/panel'
 import { RowMark } from '../ui/row-mark'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs'
 import { keepTabKeys } from './ColumnTabs'
@@ -163,7 +164,7 @@ const Settings = memo(
     return (
       <>
         {view.of === 'page' && <PagePanel onConnect={onConnect} />}
-        {view.of === 'frames' && <FramesPicked count={view.count} />}
+        {view.of === 'frames' && <FramesPicked frameIds={view.frameIds} />}
         {view.of === 'frame' && frame && <Inspector frame={frame} />}
         {view.of === 'element' && frame && (
           /* keyed by frame, not element: picking the next element swaps the values
@@ -176,8 +177,20 @@ const Settings = memo(
   (_, next) => !next.shown,
 )
 
-/** Several frames: how many they are. */
-function FramesPicked({ count }: { count: number }) {
+/** Several frames: how many they are, and the sliders that they share. */
+function FramesPicked({ frameIds }: { frameIds: readonly string[] }) {
   const t = useT()
-  return <PanelHeader className="px-3 [&>:first-child]:pl-0!">{t('inspector.framesPicked', { count })}</PanelHeader>
+  const all = useStore((s) => s.canvas?.frames)
+  const frames = useMemo(() => all?.filter((frame) => frameIds.includes(frame.id)) ?? [], [all, frameIds])
+  return (
+    <>
+      <PanelHeader className="px-4 [&>:first-child]:pl-0!">
+        {t('inspector.framesPicked', { count: frameIds.length })}
+      </PanelHeader>
+      {/* the head has a line already */}
+      <PanelBody className="[&>section]:border-t-0">
+        <SharedTune title={t('tune.title')} frames={frames} />
+      </PanelBody>
+    </>
+  )
 }

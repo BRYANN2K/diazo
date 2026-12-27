@@ -30,6 +30,15 @@ Code: `<doop-use>`.
 **Token.** A typed design value (colour, spacing, radius, type scale…) stored per canvas and written into every frame as a CSS custom property. A **theme** gives a token a value per mode (light, dark…).
 Code: `<style data-doop-tokens>`. Avoid: variable (in UI copy).
 
+**Slider.** One value that an agent left open in a frame: a number, a colour, a small choice, on or off, or a word. It lives in the frame's HTML, and the rest of the frame reads it. See [sliders.md](sliders.md).
+Code: `<style data-doop-slider>`, `shared/sliders.ts`. Avoid: knob, control, parameter.
+
+**Tick.** The mark on the line of a slider where the agent had left the value. A click on it goes back there.
+Code: `data-left`.
+
+**Grip.** What one takes hold of in the drawing to move a slider: the element that says which slider moves it, with the square that the editor draws on it.
+Code: `data-doop-grip`, `src/components/grips/`. Avoid: handle (that is a square of what is picked).
+
 **Guideline.** A named style guide on a canvas (brand rules, style recipes) that every agent run reads in full.
 
 **Skill.** Named know-how on a canvas with a "when to use it" line; agents load the matching skill on their own, or a person types `/name`.

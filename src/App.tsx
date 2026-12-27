@@ -29,6 +29,7 @@ import { Workspace } from './pages/Workspace'
 import { authClient } from './lib/auth'
 import { useStore } from './lib/store'
 import { setWordsOwner } from './lib/parkedWords'
+import { forgetSliderAsks } from './lib/sliderAsks'
 import { setName } from './lib/identity'
 import { posthog, setSupportWidgetVisible, syncReplayForUser, suspendAnalyticsWhileImpersonating } from './lib/posthog'
 import { useMe } from './lib/me'
@@ -133,7 +134,9 @@ export function App() {
 
   /* another account's in-memory drafts must not show either */
   useEffect(() => {
-    if (draftOwnerChanged) useStore.setState({ composerDrafts: {} })
+    if (!draftOwnerChanged) return
+    useStore.setState({ composerDrafts: {} })
+    forgetSliderAsks()
   }, [draftOwnerChanged])
 
   /* the desktop tab strip is per-account state: restore this user's tabs,

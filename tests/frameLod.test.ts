@@ -70,6 +70,14 @@ describe('frameLods', () => {
     expect([...lods.values()].filter((l) => l === 'live')).toHaveLength(2)
   })
 
+  it('draws a small preferred frame live, and one off screen not at all', () => {
+    const small = MIN_LIVE_PX / 2
+    const frames = [frame('small', 0, 0, small, small), frame('far', 5000, 5000)]
+    const lods = frameLods(frames, atRest, screen, options({ preferred: new Set(['small', 'far']) }))
+    expect(lods.get('small')).toBe('live')
+    expect(lods.has('far')).toBe(false)
+  })
+
   it('puts preferred frames ahead of larger ones while on screen', () => {
     const frames = [frame('big', 0, 0, 900, 700), frame('stream', 0, 0, 200, 200), frame('gone', 9000, 0)]
     const preferred = new Set(['stream', 'gone'])

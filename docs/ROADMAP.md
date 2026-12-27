@@ -43,7 +43,24 @@ Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, Ask, the
 | [DIA-137] | The code has one way to show a comment.                                | now   |
 | [DIA-138] | An agent reads the comments in words, in pictures and in code.         | now   |
 
-The first eight are the look, the next ten the shell of the editor. [DIA-130] to [DIA-138] are the first steps of the new Mark, where a stroke is a comment at once. Each half is tried on `staging` before the next one starts.
+The first eight are the look, the next twelve the shell of the editor. [DIA-130] to [DIA-138] are the first steps of the new Mark, where a stroke is a comment at once. Each half is tried on `staging` before the next one starts.
+
+The first piece of the sliders is under way. An agent leaves a few of them in its drawing, and the hand says how much.
+
+| Issue     | Outcome                                                             | State |
+| --------- | ------------------------------------------------------------------- | ----- |
+| [DIA-154] | A frame carries its own sliders, and nothing loses them.            | now   |
+| [DIA-155] | A slider moves live, and nobody loses their work when it is let go. | now   |
+| [DIA-156] | The numbers of a frame are pulled at the top of its settings.       | now   |
+| [DIA-157] | A colour, a word or an option is chosen among the numbers.          | now   |
+| [DIA-158] | Every new drawing of an agent comes with three to five sliders.     | now   |
+| [DIA-159] | A component keeps following the slider it was made under.           | now   |
+| [DIA-160] | The thing that a slider moves is pulled right on the canvas.        | now   |
+| [DIA-161] | The same slider is pulled on several frames, or on the whole page.  | now   |
+| [DIA-162] | One more slider is asked for right where it is missing.             | now   |
+| [DIA-163] | A value set by hand stays, and an agent asks before it moves it.    | now   |
+| [DIA-164] | The line of a slider is red where it breaks the layout.             | now   |
+| [DIA-165] | One sees somebody else pull a slider, while they pull.              | now   |
 
 The lots after this one: Ask, the settings of what is picked, reviews and comments, sign-in and Home, the settings and the libraries, windows and menus, prototype and film, the phone, then from an approved frame to a pull request.
 
@@ -173,3 +190,15 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 [DIA-136]: https://linear.app/bryann2k/issue/DIA-136
 [DIA-137]: https://linear.app/bryann2k/issue/DIA-137
 [DIA-138]: https://linear.app/bryann2k/issue/DIA-138
+[DIA-154]: https://linear.app/bryann2k/issue/DIA-154
+[DIA-155]: https://linear.app/bryann2k/issue/DIA-155
+[DIA-156]: https://linear.app/bryann2k/issue/DIA-156
+[DIA-157]: https://linear.app/bryann2k/issue/DIA-157
+[DIA-158]: https://linear.app/bryann2k/issue/DIA-158
+[DIA-159]: https://linear.app/bryann2k/issue/DIA-159
+[DIA-160]: https://linear.app/bryann2k/issue/DIA-160
+[DIA-161]: https://linear.app/bryann2k/issue/DIA-161
+[DIA-162]: https://linear.app/bryann2k/issue/DIA-162
+[DIA-163]: https://linear.app/bryann2k/issue/DIA-163
+[DIA-164]: https://linear.app/bryann2k/issue/DIA-164
+[DIA-165]: https://linear.app/bryann2k/issue/DIA-165

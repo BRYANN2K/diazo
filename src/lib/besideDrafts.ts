@@ -8,7 +8,7 @@
    none of them leaves for these. */
 import type { AskPick } from './askContext'
 import type { AskThing } from './askThing'
-import { SHELVES, wordsShelf, type Parked } from './parkedWords'
+import { roomPerCanvas, SHELVES, wordsShelf, type Parked } from './parkedWords'
 
 /** things that keep their words on one canvas */
 export const THINGS_KEPT = 24
@@ -23,19 +23,7 @@ export interface BesideDraft extends Parked {
   pictures: number
 }
 
-const canvasOf = (name: string) => name.split(':', 1)[0]!
-
-const shelf = wordsShelf<BesideDraft>(SHELVES.beside, (fresh, writing) => {
-  const seats = new Map<string, number>()
-  if (writing !== undefined) seats.set(canvasOf(writing), 1)
-  return fresh.filter(({ name }) => {
-    const canvas = canvasOf(name)
-    const taken = seats.get(canvas)
-    if (taken === undefined ? seats.size >= CANVASES_KEPT : taken >= THINGS_KEPT) return false
-    seats.set(canvas, (taken ?? 0) + 1)
-    return true
-  })
-})
+const shelf = wordsShelf<BesideDraft>(SHELVES.beside, roomPerCanvas(THINGS_KEPT, CANVASES_KEPT))
 
 /** What the thing is called on the shelf: by its own id, never by its place. Null for an
  *  element that has none yet. */

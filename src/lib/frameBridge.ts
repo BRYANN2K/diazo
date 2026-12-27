@@ -9,6 +9,7 @@ import type { DropTarget, FlowPlacement } from './layers'
 import type { Interaction } from '../../shared/prototype'
 import type { TextFormatCommand } from './richText'
 import { isStandIn } from './frameStandIns'
+import { sliderStyles } from '../../shared/sliders'
 
 export interface LayoutDrop {
   target: DropTarget
@@ -165,8 +166,18 @@ const REPLY_TIMEOUT_MS = 2000
 const windows = new Map<string, Window>()
 /* ⌘Y outline mode, which a frame mounted later picks up when it registers */
 let outlines = false
+/* the slider values a frame shows without having them, picked up the same way */
+const tunes = new Map<string, SliderTexts>()
+/* who waits for a frame to look as it is saved, by frame */
+const untuned = new Map<string, Set<() => void>>()
 const changeListeners = new Map<string, Set<() => void>>()
 const selectionListeners = new Map<string, Set<() => void>>()
+/* who follows the things that the sliders of a frame move */
+interface GripFollower {
+  names: string[]
+  onMove: (grips: FrameGrips) => void
+}
+const gripFollowers = new Map<string, GripFollower>()
 const pending = new Map<number, PendingAsk>()
 let nextReq = 0
 let listening = false
@@ -183,6 +194,11 @@ function listen() {
       }
       return
     }
+    if (data?.type === 'doop:grips-moved') {
+      for (const [frameId, win] of windows)
+        if (ev.source === win) gripFollowers.get(frameId)?.onMove(readGrips(ev.data))
+      return
+    }
     if (typeof data?.type !== 'string' || typeof data.reqId !== 'number') return
     const ask = pending.get(data.reqId)
     /* the reply must come from the window that was asked — request ids are
@@ -196,6 +212,10 @@ function listen() {
 export function registerFrameWindow(frameId: string, win: Window) {
   windows.set(frameId, win)
   if (outlines) win.postMessage({ type: 'doop:outlines', on: true }, '*')
+  const values = tunes.get(frameId)
+  if (values) win.postMessage({ type: 'doop:tune', values }, '*')
+  const follower = gripFollowers.get(frameId)
+  if (follower) askGrips(frameId, follower)
   changeListeners.get(frameId)?.forEach((cb) => cb())
 }
 
@@ -353,8 +373,10 @@ export async function inspectElement(frameId: string, selector: string): Promise
 }
 
 /** The lint snapshot the frame's live document yields, or null when the
- *  frame is not mounted or the collector failed. */
+ *  frame is not mounted or the collector failed. A value under a hand is not
+ *  in the document that is scored, so the snapshot waits until it is let go. */
 export async function slopSnapshotOf(frameId: string) {
+  await looksAsSaved(frameId)
   const reply = await requestFrame(frameId, 'doop:slop-snapshot', {})
   return reply && reply.snapshot && typeof reply.snapshot === 'object'
     ? (reply.snapshot as import('../../shared/slopRules').SlopSnapshot)
@@ -445,6 +467,125 @@ export function setOutlines(on: boolean) {
 }
 export function outlinesOn() {
   return outlines
+}
+
+/** The text of each slider's variable, by variable. */
+export type SliderTexts = Readonly<Record<string, string>>
+
+/** Show these values over the ones the frame holds, and nothing else: what is
+ *  not in `values` shows as saved again. Nothing of it can be saved. */
+export function setFrameTunes(frameId: string, values: SliderTexts) {
+  if (Object.keys(values).length) tunes.set(frameId, values)
+  else tunes.delete(frameId)
+  windows.get(frameId)?.postMessage({ type: 'doop:tune', values }, '*')
+  if (tunes.has(frameId)) return
+  untuned.get(frameId)?.forEach((go) => go())
+  untuned.delete(frameId)
+}
+
+/** Resolves once the frame shows no value that it does not have: at once, but for a pull. */
+function looksAsSaved(frameId: string): Promise<void> {
+  if (!tunes.has(frameId)) return Promise.resolve()
+  return new Promise((resolve) => {
+    untuned.set(frameId, (untuned.get(frameId) ?? new Set()).add(resolve))
+  })
+}
+
+/** Put the sliders of `html` in the live document, and nothing else of it. The
+ *  answer's `ok` is false when one of them is not there. `heard` are variables
+ *  whose value the scripts hear again even when it is the one that showed. */
+export function sendFrameSliders(frameId: string, html: string, heard: string[] = []) {
+  return requestFrame(frameId, 'doop:sliders', { sliders: sliderStyles(html), heard })
+}
+
+/** The thing that a slider moves, in its frame's px: the first element drawn that names it. */
+export interface FrameGrip {
+  /** its middle; null when there is no such element to see */
+  at: { x: number; y: number } | null
+  box: ElementInfo['rect'] | null
+  /** why it has no square: not drawn, its middle past an edge or a box that cuts it, or no number of that name */
+  why: '' | 'hidden' | 'cut' | 'unknown'
+  /** what is behind it */
+  backdrop: Backdrop
+}
+/** By variable. */
+export type FrameGrips = Readonly<Record<string, FrameGrip>>
+
+const isPoint = (at: unknown): at is { x: number; y: number } => {
+  const { x, y } = (at ?? {}) as { x?: unknown; y?: unknown }
+  return Number.isFinite(x) && Number.isFinite(y)
+}
+
+/** A script in the frame can send these too, so a place that is none is left out. */
+function readGrips(reply: { grips?: unknown } | null): FrameGrips {
+  const entries = Object.entries((reply?.grips ?? {}) as Record<string, FrameGrip | null>)
+  return Object.fromEntries(
+    entries
+      .filter((entry): entry is [string, FrameGrip] => !!entry[1])
+      .map(([name, grip]) => [name, isPoint(grip.at) ? grip : { ...grip, at: null }]),
+  )
+}
+
+/** Follow the things that these sliders move: `onMove` hears where they are as soon as the frame is there to
+ *  ask, then each time one has moved, until the answer is called. A frame that never answers has none. One
+ *  follower for a frame. */
+export function followGrips(frameId: string, names: string[], onMove: (grips: FrameGrips) => void): () => void {
+  const follower: GripFollower = { names, onMove }
+  gripFollowers.set(frameId, follower)
+  if (windows.has(frameId)) askGrips(frameId, follower)
+  return () => {
+    if (gripFollowers.get(frameId) !== follower) return
+    gripFollowers.delete(frameId)
+    windows.get(frameId)?.postMessage({ type: 'doop:grips', names: [] }, '*')
+  }
+}
+
+function askGrips(frameId: string, follower: GripFollower) {
+  void requestFrame(frameId, 'doop:grips', { names: follower.names }).then((reply) => {
+    if (gripFollowers.get(frameId) === follower) follower.onMove(readGrips(reply))
+  })
+}
+
+/** Where a thing is for one value of its slider, in its frame's px. */
+export interface GripPlace {
+  value: string
+  x: number
+  y: number
+}
+/** The box of a thing as one sees it, turned about its middle. */
+export interface GripShape {
+  x: number
+  y: number
+  width: number
+  height: number
+  /** degrees clockwise */
+  turn: number
+  /** across and down, from the top left, clockwise */
+  corners: [number, number][]
+}
+export interface GripTrial {
+  /** the first one is where it is now. Fewer than asked for when the frame is slow, or does not draw it at a value */
+  places: GripPlace[]
+  /** where the agent had left it, when `left` was one of the values */
+  outline: GripShape | null
+  /** how long the frame took */
+  ms: number
+}
+
+/** What the page waits for a slow frame, before it pulls the thing without a path. */
+const TRIAL_TIMEOUT_MS = 1_500
+
+/** Where the thing that a slider moves can go. The frame shows each value and measures the thing before it
+ *  paints, then shows the value of now again. Nothing is saved, and nobody else sees it. */
+export async function tryGrip(
+  frameId: string,
+  name: string,
+  values: string[],
+  left: string | null,
+): Promise<GripTrial | null> {
+  const reply = await requestFrame(frameId, 'doop:grip-path', { name, values, left }, TRIAL_TIMEOUT_MS)
+  const path = reply?.path as GripTrial | null | undefined
+  return path ? { ...path, places: path.places.filter(isPoint) } : null
 }
 
 /** Motion Studio: show a frame at film time `t` — its element tracks' values

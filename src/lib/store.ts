@@ -5,6 +5,7 @@ import { canvasPages, framePageId } from '../../shared/pages'
 import { sortByStack } from '../../shared/frameStack'
 import { keptComments } from '../../shared/comments'
 import { leavingComments } from './leavingComments'
+import { withKnownTrial } from '../../shared/sliderTrial'
 import type { Review } from '../../shared/reviewInk'
 import type { DesignToken } from '../../shared/designTokens'
 import type { FrameStatus } from '../../shared/frameStatuses'
@@ -187,6 +188,9 @@ export interface State {
   flashes: Record<string, { by: Somebody; at: number }>
   /** frameId -> actor currently streaming a design into it */
   streams: Record<string, { name: string }>
+  /** frames an agent drew under this page: a drawing that ended badly is shown
+   *  mended, so the HTML held here may not be the saved one (sliderSaves.ts) */
+  drawnFrames: Readonly<Record<string, true>>
   /** a transient toast — in the store so long actions fired from surfaces
    *  that close at once (a context menu) can still report back. A `busy`
    *  notice (an export in flight) stays up until the next notice replaces it. */
@@ -368,6 +372,8 @@ export interface State {
   setStream(frameId: string, actor: { name: string } | null): void
   /** the room's `init`: what the agents' runs left and are streaming, as it is now */
   setFrameWork(work: Pick<State, 'pendingFrames' | 'streams'>): void
+  /** the HTML of this frame is the saved one again */
+  forgetDrawn(frameId: string): void
 }
 
 /** How long a notice with a word to press stays: twice as long as another, and on
@@ -429,6 +435,20 @@ function readRulers(): boolean {
 
 /** ends a follow: the leader and, for an agent, its last-seen record */
 const UNFOLLOW = { following: null, followedAgent: null }
+
+/** A frame that arrives, with the trial of its sliders that this page already had when its own checks
+ *  have none or an older one: the checks come from several places, in any order. */
+function keepingTrial(frame: Frame, held: Frame | undefined): Frame {
+  if (!frame.checks || !held?.checks || frame.checks === held.checks) return frame
+  const checks = withKnownTrial(frame.checks, held.checks)
+  return checks === frame.checks ? frame : { ...frame, checks }
+}
+
+function withHeldTrials(canvas: Canvas, before: Canvas | null): Frame[] {
+  if (before?.id !== canvas.id) return canvas.frames
+  const held = new Map(before.frames.map((frame) => [frame.id, frame]))
+  return canvas.frames.map((frame) => keepingTrial(frame, held.get(frame.id)))
+}
 
 export const useStore = create<State>((set, get) => ({
   canvas: null,
@@ -498,11 +518,12 @@ export const useStore = create<State>((set, get) => ({
   notice: null,
   flashes: {},
   streams: {},
+  drawnFrames: {},
 
   setCanvas: (canvas, pageId) =>
     set((s) => ({
       /* the stage paints frames in array order: back to front */
-      canvas: canvas && { ...canvas, frames: sortByStack(canvas.frames) },
+      canvas: canvas && { ...canvas, frames: sortByStack(withHeldTrials(canvas, s.canvas)) },
       /* leaving a canvas (CanvasPage unmounts or its id changes) ends ⌘.
          hide-UI, so the next canvas never opens with its chrome gone; a
          re-join of the same canvas keeps it */
@@ -684,7 +705,7 @@ export const useStore = create<State>((set, get) => ({
       if (!s.canvas || f.canvasId !== s.canvas.id) return {}
       const frames = sortByStack(
         s.canvas.frames.some((x) => x.id === f.id)
-          ? s.canvas.frames.map((x) => (x.id === f.id ? f : x))
+          ? s.canvas.frames.map((x) => (x.id === f.id ? keepingTrial(f, x) : x))
           : [...s.canvas.frames, f],
       )
       const hidden = s.selectedIds.includes(f.id) && framePageId(s.canvas, f) !== s.activePageId
@@ -703,7 +724,7 @@ export const useStore = create<State>((set, get) => ({
   patchFrameLocal: (frameId, patch) =>
     set((s) => {
       if (!s.canvas) return {}
-      const frames = s.canvas.frames.map((f) => (f.id === frameId ? { ...f, ...patch } : f))
+      const frames = s.canvas.frames.map((f) => (f.id === frameId ? keepingTrial({ ...f, ...patch }, f) : f))
       return { canvas: { ...s.canvas, frames: 'z' in patch ? sortByStack(frames) : frames } }
     }),
   mergeFrameHtml: (loaded) =>
@@ -1024,9 +1045,19 @@ export const useStore = create<State>((set, get) => ({
       const streams = { ...s.streams }
       if (actor) streams[frameId] = actor
       else delete streams[frameId]
-      return { streams }
+      return { streams, drawnFrames: { ...s.drawnFrames, [frameId]: true } }
     }),
-  setFrameWork: ({ pendingFrames, streams }) => set({ pendingFrames, streams }),
+  setFrameWork: ({ pendingFrames, streams }) =>
+    set((s) => ({
+      pendingFrames,
+      streams,
+      drawnFrames: Object.keys(streams).reduce((drawn, id) => ({ ...drawn, [id]: true as const }), s.drawnFrames),
+    })),
+  forgetDrawn: (frameId) =>
+    set((s) => {
+      const { [frameId]: _drawn, ...drawnFrames } = s.drawnFrames
+      return { drawnFrames }
+    }),
   flash: (frameId, by) => {
     set((s) => ({ flashes: { ...s.flashes, [frameId]: { by, at: Date.now() } } }))
     setTimeout(() => {

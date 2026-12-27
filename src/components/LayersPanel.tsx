@@ -13,6 +13,7 @@ import {
 } from 'react'
 import type { Frame } from '../../shared/types'
 import type { ComponentDef } from '../../shared/components'
+import { asksWords, useAsksMe } from '../lib/sliderQuestions'
 import { canEditOpenCanvas, pickedSelectors, useStore } from '../lib/store'
 import { stageMiddleOnScreen } from '../lib/stageRoom'
 import { currentPageCanvas, usePageCanvas } from '../lib/pages'
@@ -1064,6 +1065,7 @@ function FrameRow({
     renameFrame(frame.id, value),
   )
   const holders = useFrameHolders(frame.id, selected)
+  const asked = useAsksMe(frame)
   /* Paste from this menu lands mid-stage rather than under the rail */
   const pasteAt = useRef({ x: 0, y: 0 })
   const t = useT()
@@ -1101,6 +1103,7 @@ function FrameRow({
               if (!useStore.getState().selectedIds.includes(frame.id)) onActivate()
             }}
             onPointerDown={onPointerDown}
+            asksMe={inSheet ? undefined : asksWords(t, asked)}
             /* the agent that is on it goes by its name too (047) */
             detail={holders.find((holder) => holder.who === 'agent')?.name}
             status={<FrameStatusMark frame={frame} />}
@@ -1297,6 +1300,8 @@ type RowProps = Omit<HTMLAttributes<HTMLDivElement>, 'onClick'> & {
   /** none in the column, but for a component (047) */
   icon?: ReactNode
   label: ReactNode
+  /** what an agent asks you about in it: a yellow square beside the name */
+  asksMe?: string
   /** soft words at the row's right end, which give way to the lock and the eye */
   detail?: string
   selected: boolean
@@ -1327,6 +1332,7 @@ function Row({
   onCaret,
   icon,
   label,
+  asksMe,
   detail,
   selected,
   drop,
@@ -1411,12 +1417,17 @@ function Row({
       {/* a hidden layer's name goes quiet, never faint: it still has to be read */}
       <span
         className={cn(
-          'min-w-0 flex-1 overflow-hidden text-ellipsis',
+          'min-w-0 overflow-hidden text-ellipsis',
+          /* a name that is being written keeps the whole row */
+          !(asksMe && typeof label === 'string') && 'flex-1',
           dimmed && (selected ? 'text-ink-2' : 'text-ink-3'),
         )}
       >
         {label}
       </span>
+      {asksMe && (
+        <RowMark who="you" role="img" aria-label={asksMe} title={asksMe} data-row-asks="" className="mr-auto" />
+      )}
       {/* the class or id that names the element, or the agent on a frame, in soft
           words at the right */}
       {detail && (

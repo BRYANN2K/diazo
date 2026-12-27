@@ -50,6 +50,13 @@ export const stage = {
   /* a frame on the canvas */
   moveElementFailed: 'Couldn’t move the element',
   elementGone: 'This element no longer exists. Showing its frame instead.',
+  sliderGone: '“{name}” is not in this frame any more. Nothing was changed.',
+  sliderRefused: '“{name}” does not take this value any more. The frame shows what is saved.',
+  sliderFailed: '“{name}” could not be saved. The frame shows what is saved.',
+  /* several frames at once: {frames} is "Home, Prices, Map, and 2 more" */
+  slidersNotKept: '“{name}” could not be changed in {frames}.',
+  slidersNotBack: '“{name}” could not be put back in {frames}.',
+  moreFrames: { one: '{count} more', other: '{count} more' },
   lockedTip: 'Locked — unlock it from the Layers panel or the Inspector',
   synced: 'Synced from the live app',
   githubPlaceholderTip: 'Found in the repo, waits to be drawn',

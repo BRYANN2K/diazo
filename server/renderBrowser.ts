@@ -17,6 +17,8 @@ import type { Browser, BrowserContext, Page } from 'puppeteer-core'
  *  - a gate bounds concurrent pages (background thumbnails get a smaller
  *    share, interactive callers are served first) and queues the rest for a
  *    bounded time, then refuses with `RendererBusyError` instead of piling up;
+ *  - an idle page (the trial of a frame's sliders) opens only when nobody waits,
+ *    one at a time, and is closed the moment somebody else needs its slot;
  *  - opening a page has a short deadline; a browser that cannot open one is
  *    killed (its whole process group) and the open retried once on a fresh
  *    launch, so a wedge costs one slow render, not an outage;
@@ -30,6 +32,8 @@ import type { Browser, BrowserContext, Page } from 'puppeteer-core'
  */
 
 export type RenderPriority = 'interactive' | 'background'
+/** Idle work comes after everybody, and gives its page back when somebody waits. */
+export type PagePriority = RenderPriority | 'idle'
 
 export interface RendererTuning {
   /** pages open at once, across every caller */
@@ -129,7 +133,7 @@ export function withDeadline<T>(work: Promise<T>, ms: number, step: string): Pro
 /* ------------------------------------------------------------------ gate */
 
 interface Waiter {
-  priority: RenderPriority
+  priority: PagePriority
   admit: () => void
   refuse: (error: Error) => void
 }
@@ -139,6 +143,8 @@ export class RenderGate {
   private active = 0
   private background = 0
   private readonly waiting: Waiter[] = []
+  /** the one idle page: what makes it give its slot up */
+  private idle: { giveUp: () => void } | null = null
 
   constructor(
     private readonly tuning: Pick<RendererTuning, 'maxConcurrent' | 'maxBackground' | 'maxQueued' | 'queueTimeoutMs'>,
@@ -148,18 +154,22 @@ export class RenderGate {
     return { active: this.active, background: this.background, queued: this.waiting.length }
   }
 
-  /** Resolves with the slot's release function, which is safe to call twice. */
-  acquire(priority: RenderPriority): Promise<() => void> {
+  /** Resolves with the slot's release function, which is safe to call twice.
+   *  `giveUp` is for an idle caller: it is called when somebody else waits for
+   *  the slot, which has to come back at once. */
+  acquire(priority: PagePriority, giveUp: () => void = () => {}): Promise<() => void> {
     if (this.canAdmit(priority) && !this.waiting.some((w) => this.outranks(w, priority)))
-      return Promise.resolve(this.take(priority))
-    if (this.waiting.length >= this.tuning.maxQueued)
-      return Promise.reject(new RendererBusyError(`${this.waiting.length} renders already queued`))
+      return Promise.resolve(this.take(priority, giveUp))
+    /* idle work in the queue takes nobody's place in it */
+    const queued = this.waiting.filter((w) => (w.priority === 'idle') === (priority === 'idle')).length
+    if (queued >= this.tuning.maxQueued)
+      return Promise.reject(new RendererBusyError(`${queued} renders already queued`))
     return new Promise((resolve, reject) => {
       const waiter: Waiter = {
         priority,
         admit: () => {
           clearTimeout(timer)
-          resolve(this.take(priority))
+          resolve(this.take(priority, giveUp))
         },
         refuse: reject,
       }
@@ -169,28 +179,44 @@ export class RenderGate {
       }, this.tuning.queueTimeoutMs)
       timer.unref?.()
       this.waiting.push(waiter)
+      this.askIdle()
     })
   }
 
-  private canAdmit(priority: RenderPriority): boolean {
+  /** The idle page gives its slot up when that is what somebody waits for. */
+  private askIdle(): void {
+    if (!this.idle || this.active < this.tuning.maxConcurrent) return
+    const isWanted = this.waiting.some(
+      ({ priority }) =>
+        priority === 'interactive' || (priority === 'background' && this.background < this.tuning.maxBackground),
+    )
+    if (isWanted) this.idle.giveUp()
+  }
+
+  private canAdmit(priority: PagePriority): boolean {
     if (this.active >= this.tuning.maxConcurrent) return false
+    if (priority === 'idle') return this.idle === null
     return priority === 'interactive' || this.background < this.tuning.maxBackground
   }
 
-  /** an interactive waiter goes before background work, whatever the order */
-  private outranks(waiter: Waiter, priority: RenderPriority): boolean {
+  /** an interactive waiter goes before background work, whatever the order, and idle work after both */
+  private outranks(waiter: Waiter, priority: PagePriority): boolean {
+    if (priority === 'idle') return true
+    if (waiter.priority === 'idle') return false
     return priority === 'background' || waiter.priority === 'interactive'
   }
 
-  private take(priority: RenderPriority): () => void {
+  private take(priority: PagePriority, giveUp: () => void): () => void {
     this.active++
     if (priority === 'background') this.background++
+    if (priority === 'idle') this.idle = { giveUp }
     let released = false
     return () => {
       if (released) return
       released = true
       this.active--
       if (priority === 'background') this.background--
+      if (priority === 'idle') this.idle = null
       this.pump()
     }
   }
@@ -199,11 +225,13 @@ export class RenderGate {
     while (this.waiting.length) {
       const next =
         this.waiting.find((w) => w.priority === 'interactive' && this.canAdmit('interactive')) ??
+        this.waiting.find((w) => w.priority === 'background' && this.canAdmit('background')) ??
         this.waiting.find((w) => this.canAdmit(w.priority))
-      if (!next) return
+      if (!next) break
       this.remove(next)
       next.admit()
     }
+    this.askIdle()
   }
 
   private remove(waiter: Waiter): void {
@@ -237,10 +265,12 @@ export interface RenderPage {
 }
 
 export interface PageOptions {
-  priority?: RenderPriority
+  priority?: PagePriority
   /** hold the page this long instead of tuning.leaseMs — a caller that
    *  knows its budget (a server render) sizes the lease to the work */
   leaseMs?: number
+  /** an idle page was closed under its caller, because somebody else needs the slot */
+  onTaken?: () => void
 }
 
 export interface Renderer {
@@ -476,7 +506,16 @@ export function createRenderer(deps: RendererDeps): Renderer {
   }
 
   async function openPage(options: PageOptions = {}): Promise<RenderPage> {
-    const release = await gate.acquire(options.priority ?? 'interactive')
+    /* set once the page is open; an idle one that is wanted before that closes as soon as it is */
+    let closeNow: (() => void) | null = null
+    let isTaken = false
+    const giveUp = () => {
+      if (isTaken) return
+      isTaken = true
+      options.onTaken?.()
+      closeNow?.()
+    }
+    const release = await gate.acquire(options.priority ?? 'interactive', giveUp)
     let opened: Awaited<ReturnType<typeof openOnLiveBrowser>>
     try {
       opened = await openOnLiveBrowser().catch((error: unknown) => {
@@ -510,6 +549,8 @@ export function createRenderer(deps: RendererDeps): Renderer {
       void checkHealth(generation, new RenderTimeoutError('a page lease', leaseMs))
     }, leaseMs)
     lease.unref?.()
+    closeNow = () => void close()
+    if (isTaken) closeNow()
     return { page, generation: generation.id, close }
   }
 

@@ -1,16 +1,20 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { KeyInput, Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot.ts'
+import { readSliders } from '../shared/sliders.ts'
 import type { Canvas, ElementComment, Frame } from '../shared/types.ts'
 import { ASKS, BAR, LINE } from './barStackRig.ts'
 import { nextFrames } from './browser.ts'
 import { EditorRig, type EditorPerson } from './editorRig.ts'
+import { fourThings, HEIGHT, PickedFrame, PLACE, WIDTH, type Thing } from './gripRig.ts'
 import { apart, centre, onScreen, pinOf, stillBox, THREAD } from './pinRig.ts'
 import { COMMENTS } from './rightHeadRig.ts'
+import { countOf, screenPixels } from './screenPixels.ts'
 
 /* Mark in the editor with its two columns, over the real server, with the pointer and
    the keys: the window and the threads keep out of the columns, one never covers what
-   one has just opened, and Esc puts one thing away at a time. */
+   one has just opened, and Esc puts one thing away at a time. Then with the sliders of a
+   frame: the squares on the things they move, beside the pins and under the pen. */
 
 const WINDOW = '[data-mark-window]'
 const LEFT = '[data-layers-panel]'
@@ -22,6 +26,10 @@ const SIZE = { width: 1440, height: 900 }
 const HTML = `<body style="margin:0;background:#fff">
   <h1 data-doop-id="title" style="margin:0;height:120px">Hero</h1>
   <p data-doop-id="words" style="margin:0;height:480px">Words</p></body>`
+
+const ROOM = pinOf('More room')
+/* what the agent left in gripRig */
+const LEFT_BY_AGENT = { '--water': '40', '--space': '20' }
 
 describe.skipIf(!findBrowserPath())('Mark in the editor with two columns', { timeout: 60_000 }, () => {
   let rig: EditorRig
@@ -36,13 +44,20 @@ describe.skipIf(!findBrowserPath())('Mark in the editor with two columns', { tim
   afterEach(() => rig.closePages())
   afterAll(() => rig?.stop())
 
+  const send = async <T>(path: string, body: object, by = ann) => {
+    const res = await by.client.post(path, body)
+    expect(res.status, path).toBeLessThan(300)
+    return (await res.json()) as T
+  }
+  /** The comments of a canvas, as somebody who comes in finds them. */
+  const commentsOf = async (canvasId: string) => {
+    const room = await ann.client.room(canvasId)
+    room.close()
+    return (room.messages.find((m) => m.type === 'init') as unknown as { comments: ElementComment[] }).comments
+  }
+
   /** A frame of 900 by 600 with a title, which Ben found too small. */
   async function board() {
-    const send = async <T>(path: string, body: object, by = ann) => {
-      const res = await by.client.post(path, body)
-      expect(res.status, path).toBeLessThan(300)
-      return (await res.json()) as T
-    }
     const { id } = await send<Canvas>('/api/canvases', { name: 'Shell' })
     await ann.client.patch(`/api/canvases/${id}`, { linkAccess: 'edit' })
     const size = { x: 0, y: 0, width: 900, height: 600 }
@@ -53,13 +68,7 @@ describe.skipIf(!findBrowserPath())('Mark in the editor with two columns', { tim
     page.setDefaultTimeout(8_000)
     await page.waitForSelector('[data-frame-surface] iframe')
     await page.waitForSelector(pinOf('Too small'))
-    const comments = async () => {
-      const room = await ann.client.room(id)
-      room.close()
-      const init = room.messages.find((m) => m.type === 'init') as unknown as { comments: ElementComment[] }
-      return init.comments
-    }
-    return { page, comments }
+    return { page, comments: () => commentsOf(id) }
   }
 
   const press = async (page: Page, ...keys: KeyInput[]) => {
@@ -247,5 +256,168 @@ describe.skipIf(!findBrowserPath())('Mark in the editor with two columns', { tim
     expect(await page.$(ASKS)).toBeNull()
     expect(await page.$(WINDOW)).not.toBeNull()
     await isClear(page, WINDOW)
+  })
+
+  /* ---- with sliders ---- */
+
+  /** A picked frame with four sliders. Ben's comment is on the very thing that one of them moves. */
+  async function sliderBoard() {
+    const { id } = await send<Canvas>('/api/canvases', { name: 'Sliders' })
+    await ann.client.patch(`/api/canvases/${id}`, { linkAccess: 'edit' })
+    const size = { x: 0, y: 0, width: WIDTH, height: HEIGHT }
+    const frame = await send<Frame>(`/api/canvases/${id}/frames`, { name: 'Things', ...size, html: fourThings() })
+    await send<ElementComment>(`/api/frames/${frame.id}/comments`, { ...PLACE['--space'](), text: 'More room' }, ben)
+    const page = await ann.visit(`/c/${id}?frame=${frame.id}`, SIZE, 'en', { 'doop:right-column': 'open' })
+    page.setDefaultTimeout(10_000)
+    await page.waitForSelector('[data-grip="--space"]')
+    await page.waitForSelector(ROOM)
+    const things = new PickedFrame(page, frame)
+    const saved = async (variable: Thing) => {
+      const { html } = (await (await ann.client.get(`/api/frames/${frame.id}`)).json()) as Frame
+      const slider = readSliders(html).sliders.find((one) => one.variable === variable)
+      return slider && { text: slider.text, isSet: slider.setBy !== null }
+    }
+    /** Take a square and go this far. */
+    const pull = async (variable: Thing, by: { x: number; y: number }, { lift = true } = {}) => {
+      const from = (await things.middle(variable))!
+      await page.mouse.move(from.x, from.y)
+      await page.mouse.down()
+      await page.mouse.move(from.x + by.x, from.y + by.y, { steps: 6 })
+      await nextFrames(page)
+      if (lift) await page.mouse.up()
+    }
+    return { page, things, saved, pull, comments: () => commentsOf(id) }
+  }
+  async function undo(page: Page) {
+    const mod = await page.evaluate(() => (/mac/i.test(navigator.platform) ? 'Meta' : 'Control'))
+    await page.keyboard.down(mod)
+    await page.keyboard.press('z')
+    await page.keyboard.up(mod)
+  }
+
+  it('has a square over the pin at its place, near and far, and under it once the pin is open', async () => {
+    const { page, things, saved, pull } = await sliderBoard()
+    /** How many of the 49 pixels in the middle of the square have its colour. */
+    const seen = async (colour: string) => {
+      const { x, y } = (await things.middle('--space'))!
+      const clip = { x: Math.round(x) - 3, y: Math.round(y) - 3, width: 7, height: 7 }
+      return countOf(await screenPixels(page, clip), colour)
+    }
+    /* the agent's value is white, then it is Ann's */
+    for (const [zoom, colour, by, value] of [
+      [1, '#ffffff', 40, '40'],
+      [0.25, '#ffff2d', -30, '25'],
+    ] as const) {
+      await things.look(zoom, { x: 420, y: 480 })
+      await stillBox(page, ROOM)
+      await expect.poll(() => seen(colour), { message: `the square at ${zoom}` }).toBe(49)
+      /* pulled from its middle, which is the middle of the pin too */
+      await pull('--space', { x: by, y: -by })
+      await expect.poll(() => saved('--space')).toEqual({ text: value, isSet: true })
+      expect(await page.$(THREAD)).toBeNull()
+
+      /* the pin all round it opens, and is over the square */
+      const { x, y } = (await things.middle('--space'))!
+      await page.mouse.click(x + 9, y)
+      await page.waitForSelector(THREAD)
+      await expect.poll(() => seen('#ffff2d'), { message: `the open pin at ${zoom}` }).toBe(0)
+      await isClear(page, THREAD)
+      await press(page, 'Escape')
+      await page.waitForSelector(THREAD, { hidden: true })
+    }
+
+    /* a press on another square puts the thread away, and pulls at once */
+    await things.look(1, { x: 420, y: 480 })
+    const { x, y } = (await things.middle('--space'))!
+    await page.mouse.click(x + 9, y)
+    await page.waitForSelector(THREAD)
+    await pull('--water', { x: 0, y: -40 })
+    await page.waitForSelector(THREAD, { hidden: true })
+    await expect.poll(() => saved('--water')).toEqual({ text: '60', isSet: true })
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true)
+  })
+
+  it('draws over a square with the pen, and pulls it with Select', async () => {
+    const { page, things, saved, comments, pull } = await sliderBoard()
+    await things.look(1)
+    const from = (await things.middle('--water'))!
+    await press(page, 'm')
+    await stroke(page, from)
+    /* a second stroke may still join, so it is saved a moment after the pen is up */
+    await page.waitForSelector(`${WINDOW} ::-p-text(Saved)`)
+    expect(await comments()).toHaveLength(2)
+    expect(await saved('--water')).toEqual({ text: LEFT_BY_AGENT['--water'], isSet: false })
+    /* its window goes with a press on a square, as with any other press */
+    await press(page, 'Escape', 'v')
+    await pull('--water', { x: 0, y: -40 })
+    await expect.poll(() => saved('--water')).toEqual({ text: '60', isSet: true })
+    expect(await page.$(WINDOW)).toBeNull()
+    expect(await comments()).toHaveLength(2)
+  })
+
+  it('gives back two sliders with two ⌘Z, and leaves the stroke made between them with its comment', async () => {
+    const { page, things, saved, comments, pull } = await sliderBoard()
+    await things.look(1)
+    await pull('--water', { x: 0, y: -40 })
+    await expect.poll(() => saved('--water')).toEqual({ text: '60', isSet: true })
+    await press(page, 'm')
+    await stroke(page, await things.onScreen({ x: 300, y: 200 }))
+    await page.waitForSelector(`${WINDOW} textarea:focus`)
+    await page.keyboard.type('Warmer')
+    await page.waitForSelector(`${WINDOW} ::-p-text(Saved)`)
+    await press(page, 'Enter', 'v')
+    await pull('--space', { x: 40, y: -40 })
+    await expect.poll(() => saved('--space')).toEqual({ text: '40', isSet: true })
+
+    await undo(page)
+    await expect.poll(() => saved('--space')).toEqual({ text: LEFT_BY_AGENT['--space'], isSet: false })
+    expect(await saved('--water')).toEqual({ text: '60', isSet: true })
+    await undo(page)
+    await expect.poll(() => saved('--water')).toEqual({ text: LEFT_BY_AGENT['--water'], isSet: false })
+    expect((await comments()).map((c) => c.text).sort()).toEqual(['More room', 'Warmer'])
+    await page.waitForSelector(pinOf('Warmer'))
+  })
+
+  it('brings a deleted frame back with its pin, its square and who set it', async () => {
+    const { page, things, saved, pull } = await sliderBoard()
+    await things.look(1)
+    await pull('--water', { x: 0, y: -40 })
+    await expect.poll(() => saved('--water')).toEqual({ text: '60', isSet: true })
+    await press(page, 'Backspace')
+    await page.waitForSelector(ROOM, { hidden: true })
+    expect(await page.$('[data-grip]')).toBeNull()
+    await undo(page)
+    await page.waitForSelector(ROOM)
+    await page.waitForSelector('[data-grip="--water"][data-grip-who="you"]')
+    await expect.poll(() => saved('--water')).toEqual({ text: '60', isSet: true })
+  })
+
+  it('puts a pulled slider back, then the field that asks for one, before the pen and what is picked', async () => {
+    await rig.stub.connect(ann.client)
+    const { page, things, saved, pull } = await sliderBoard()
+    const FIELD = '[data-tune-field] input'
+    const PEN = '[data-tool="mark"][aria-pressed="true"]'
+    const PICKED_FRAME = `${COLUMN}[data-right-column="frame"]`
+    await things.look(1)
+    await pull('--water', { x: 0, y: -40 }, { lift: false })
+    expect(await things.value('--water')).toBe('60')
+    await press(page, 'Escape')
+    await expect.poll(() => things.value('--water')).toBe(LEFT_BY_AGENT['--water'])
+    await page.mouse.up()
+    expect(await saved('--water')).toEqual({ text: LEFT_BY_AGENT['--water'], isSet: false })
+    expect(await page.$(PICKED_FRAME)).not.toBeNull()
+
+    await press(page, 'm')
+    await page.locator('[data-tune-plus]').click()
+    await page.waitForSelector(FIELD)
+    await page.keyboard.type('birds')
+    await press(page, 'Escape')
+    await page.waitForSelector(FIELD, { hidden: true })
+    expect(await page.$(PEN)).not.toBeNull()
+    await press(page, 'Escape')
+    await page.waitForSelector(PEN, { hidden: true })
+    expect(await page.$(PICKED_FRAME)).not.toBeNull()
+    await press(page, 'Escape')
+    await page.waitForSelector(PICKED_FRAME, { hidden: true })
   })
 })

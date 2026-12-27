@@ -11,6 +11,9 @@
  *   contrast at the current viewport width
  * - collectLayoutProblems(width, height): at the frame's own size, content
  *   past its edge, text cut off by its box, and text or controls overlapping
+ *   Both take one more argument, for the trial of the sliders
+ *   (server/sliderTrial.ts): only what it counts, with the lines of each text
+ *   on a phone, and which element is the title. The checks leave it out.
  * - doopFocusSetup(): list the tabbable elements and remember how each one
  *   paints unfocused
  * - doopFocusStep(): after a real Tab key press, describe where focus landed
@@ -56,13 +59,14 @@ const HELPERS = `
     if (el.closest && el.closest('[aria-hidden="true"],[inert]')) return false
     return true
   }
+  function titleOf() { return document.querySelector('h1') }
   function rectOf(r) {
     return { x: r.left + (window.scrollX || 0), y: r.top + (window.scrollY || 0), w: r.width, h: r.height }
   }
 `
 
 /** `function collectViewportChecks() { … }` as source. */
-export const VIEWPORT_CHECKS_SOURCE = `function collectViewportChecks() {
+export const VIEWPORT_CHECKS_SOURCE = `function collectViewportChecks(inTrial) {
   ${HELPERS}
   var MAX_ELEMENTS = 1500
   var TAP_TAGS = /^(button|a|input|select|textarea|summary)$/
@@ -123,8 +127,23 @@ export const VIEWPORT_CHECKS_SOURCE = `function collectViewportChecks() {
     if (id) row.elementId = id
     var label = labelOf(el)
     if (label) row.label = label
+    if (inTrial && title && el.contains(title)) row.title = true
     return row
   }
+  /* how far the lines of its text go to the right, past the box that holds them */
+  function textRight(el) {
+    var right = 0
+    var range = document.createRange()
+    for (var i = 0; i < el.childNodes.length; i++) {
+      var c = el.childNodes[i]
+      if (c.nodeType !== 3 || !(c.nodeValue || '').replace(/\\s+/g, '')) continue
+      range.selectNodeContents(c)
+      var rs = range.getClientRects()
+      for (var j = 0; j < rs.length; j++) if (rs[j].width > 0) right = Math.max(right, rs[j].right)
+    }
+    return right
+  }
+  var title = inTrial ? titleOf() : null
   var out = []
   var truncated = false
   var all = document.body ? document.body.querySelectorAll('*') : []
@@ -147,6 +166,20 @@ export const VIEWPORT_CHECKS_SOURCE = `function collectViewportChecks() {
           if (ctx === 'hidden') row.overflowHidden = true
         }
       }
+    }
+    if (inTrial) {
+      /* a word too long for its box runs past the screen, and its box does not */
+      if (!row && st.position !== 'fixed' && !clipsX(st) && ownText(el) > 0) {
+        var end = textRight(el)
+        var held = end > vw + 1 && r.right <= vw + 1 ? overflowContext(el) : 'contained'
+        if (held !== 'contained') {
+          row = rowOf(el, tag, r)
+          row.overflowPx = end - vw
+          if (held === 'hidden') row.overflowHidden = true
+        }
+      }
+      if (row) out.push(row)
+      continue
     }
     var text = ownText(el)
     /* clipped text: the box hides part of its own text */
@@ -191,9 +224,11 @@ export const VIEWPORT_CHECKS_SOURCE = `function collectViewportChecks() {
 /** `function collectLayoutProblems(frameWidth, frameHeight) { … }` as source:
  *  the layout faults a reviewer would flag at the frame's own size, each
  *  measured on what clipping ancestors leave visible. */
-export const LAYOUT_PROBLEMS_SOURCE = `function collectLayoutProblems(frameWidth, frameHeight) {
+export const LAYOUT_PROBLEMS_SOURCE = `function collectLayoutProblems(frameWidth, frameHeight, trial) {
   ${HELPERS}
-  var MAX_PROBLEMS = 40
+  /* a trial compares two lists, so it needs them whole */
+  var MAX_PROBLEMS = trial ? 1000 : 40
+  var title = trial ? titleOf() : null
   var MAX_OVERLAP_ITEMS = 400
   var MEDIA = /^(img|svg|video|canvas|picture|iframe)$/
   var CONTROL = /^(button|input|textarea|select)$/
@@ -216,6 +251,7 @@ export const LAYOUT_PROBLEMS_SOURCE = `function collectLayoutProblems(frameWidth
     if (id) row.elementId = id
     var label = labelOf(el)
     if (label) row.label = label
+    if (title && el.contains(title)) row.title = true
     return row
   }
   function box(left, top, right, bottom) {
@@ -285,7 +321,7 @@ export const LAYOUT_PROBLEMS_SOURCE = `function collectLayoutProblems(frameWidth
   var below = null
   var belowCount = 0
   var lowest = 0
-  for (var a = 0; a < leaves.length; a++) {
+  for (var a = 0; trial !== 'phone' && a < leaves.length; a++) {
     var leaf = leaves[a]
     var b = shownRect(leaf)
     if (b.width < 1 || b.height < 1) continue
@@ -325,9 +361,12 @@ export const LAYOUT_PROBLEMS_SOURCE = `function collectLayoutProblems(frameWidth
     if (/^(auto|scroll)$/.test(st.overflowX) || /^(auto|scroll)$/.test(st.overflowY)) continue
     var bounds = boxEl.getBoundingClientRect()
     var cut = false
-    for (var n = 0; n < texts.length && !cut; n++) {
+    var cutText = null
+    for (var n = 0; n < texts.length && (!cut || trial); n++) {
       var te = texts[n]
       if (te !== boxEl && !boxEl.contains(te)) continue
+      var known = cut
+      cut = false
       if (te === boxEl && (te.scrollWidth > te.clientWidth + 1 || te.scrollHeight > te.clientHeight + 1)) cut = true
       var lines = linesOf(te)
       for (var q = 0; q < lines.length && !cut; q++) {
@@ -335,19 +374,28 @@ export const LAYOUT_PROBLEMS_SOURCE = `function collectLayoutProblems(frameWidth
         if (l.right > bounds.right + 1 || l.bottom > bounds.bottom + 1 || l.left < bounds.left - 1 || l.top < bounds.top - 1)
           cut = true
       }
+      /* the title before any other text that this box cuts. A box that holds it is not the title here: it is
+         named by the text that is cut */
+      var isTitle = !!title && title.contains(te)
+      if (cut && trial && (!cutText || (isTitle && !cutText.title))) {
+        cutText = named(te)
+        cutText.title = isTitle
+      }
+      cut = cut || known
     }
     if (!cut) continue
     var clipped = named(boxEl)
     clipped.type = 'clipped'
     clipped.rect = rectFor(bounds)
     if (st.textOverflow === 'ellipsis') clipped.ellipsis = true
+    if (cutText) clipped.cut = cutText
     report(clipped)
   }
 
   /* text and controls on top of each other: each line box of wrapped text,
      not the box round all its lines, which covers whatever sits beside them */
   var sized = []
-  for (var r = 0; r < readable.length && sized.length < MAX_OVERLAP_ITEMS; r++) {
+  for (var r = 0; trial !== 'phone' && r < readable.length && sized.length < MAX_OVERLAP_ITEMS; r++) {
     var item = readable[r]
     var shownBox = shownRect(item)
     if (shownBox.width < 1 || shownBox.height < 1) continue

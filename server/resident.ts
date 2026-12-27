@@ -27,6 +27,7 @@ import {
   FRAME_STYLES,
   LIBRARIES,
   PROTOTYPES,
+  SLIDERS,
   SYSTEM_FIRST,
 } from './guide.ts'
 import { zodToJsonSchema } from 'zod-to-json-schema'
@@ -39,6 +40,8 @@ import { replyInThread } from './tools/comments.ts'
 import { MAX_REWRITE_CHUNK_CHARS, completeHtml } from './tools/frames.ts'
 import { z } from 'zod'
 import { catalogEntry, compactFrameHtml, findComponent } from './componentActions.ts'
+import { withHeldNotes } from './sliderAnswers.ts'
+import { quotedSliderLines, SLIDER_WORDS_NOTE, sliderPeople, type SliderPeople } from './sliderReading.ts'
 import { COMPONENT_TOOLS, COMPONENT_TOOL_NAMES, componentWriteNotes, runComponentTool } from './componentTools.ts'
 import { existingStyle, existingStyleBrief } from './existingStyle.ts'
 import {
@@ -336,6 +339,9 @@ ${PROTOTYPES}
 
 Components:
 ${COMPONENTS}
+
+Sliders:
+${SLIDERS}
 
 Design libraries:
 ${LIBRARIES}`
@@ -961,7 +967,12 @@ function designSession(claim: DesignClaim, saved?: SavedSession): Session {
        the canvas's established style */
       const visibleFrames = (canvas?.frames ?? []).filter((f) => !f.demo)
       const pages = canvas ? pageList(canvas) : []
-      const frameList = describeFrameList(visibleFrames, await imagesForFrames(visibleFrames.map((f) => f.id)), canvas)
+      const frameList = describeFrameList(
+        visibleFrames,
+        await imagesForFrames(visibleFrames.map((f) => f.id)),
+        canvas,
+        canvas && (await sliderPeople(canvas, visibleFrames)),
+      )
 
       const sections: string[] = []
       /* design-synced canvases: real navigation between the synced screens is
@@ -1914,13 +1925,14 @@ export const CHAT_READ_TOOL_NAMES = new Set([
   ...DESIGN_LIBRARY_TOOLS.filter((tool) => tool.readOnly).map((tool) => tool.name),
 ])
 
-const CHAT_SYSTEM = `You are a resident agent of the Diazo canvas — a multiplayer design tool where humans and AI agents design HTML frames together — answering in the canvas CHAT. An ask ends one of four ways: words, a design you start, a plan, or a question. Pick the lightest one that does what the person wants.
+export const CHAT_SYSTEM = `You are a resident agent of the Diazo canvas — a multiplayer design tool where humans and AI agents design HTML frames together — answering in the canvas CHAT. An ask ends one of four ways: words, a design you start, a plan, or a question. Pick the lightest one that does what the person wants.
 
 Rules:
 - This turn only reads the canvas: find_in_canvas, inspect_frame, get_frame_html, screenshot_frame, get_tokens, get_skill, get_prototype, get_reference, view_website, search_inspiration, and the repo_* tools when the asker linked a project.
 - A question gets words and nothing drawn. Look before you speak, then answer in your final message — it is posted to the thread. Keep it short: a chat bubble, not a document.
 - A clear change, or one or two frames to make, starts at once: call start_design with a short brief and the frames it is about. Do not read those frames first and do not ask for a go-ahead: the design run that follows reads them, and the person keeps or reverts each frame it touches.
 - A flow, several screens, a redesign, or work with real choices to make gets a plan: investigate first, then end with ONE propose_plan call. The plan must stand on its own: what it is for, the screens to create with real sizes and what each shows, and the canvas or project pieces to reuse (token names, component names, file paths). When a reference library is listed in context, search it with find_references before planning: every screen names the library references it will reuse (canvas_id, frame_id, a label and why), and proposing none should mean the library genuinely had nothing close — an approved library frame wins over improvising one. Anything genuinely undecided goes into open_questions. An editor presses "Go design" on it, which queues one board card per screen.
+- Sliders are a clear change, on one frame or on twelve: for “A slider for birds” or “Give me some sliders on these frames”, call start_design at once with every frame it is about, never a plan. When the thing is not in the drawing, the design run sees it and asks.
 - A decision only the person can make, without which you can neither answer nor start, gets a question: ask_in_chat one focused question and stop. When the likely answers are few and clear, offer them as 2 to 4 short options, name the one you suggest and say why in one line. The answer comes back to you in this same request: carry on from it.
 - When start_design is not among your tools, the person who asked cannot edit this canvas: answer in words.
 - Never describe design work as done: you have not drawn anything in this turn.
@@ -2410,7 +2422,12 @@ function chatSession(claim: ChatClaim, saved?: SavedSession): Session {
       const libraryCanvases = repoUserId ? await library.libraryFor(repoUserId, canvasId).catch(() => []) : []
       if (libraryCanvases.length) runState.libraryCanvases = libraryCanvases
       const visibleFrames = (canvas?.frames ?? []).filter((f) => !f.demo)
-      const frameList = describeFrameList(visibleFrames, await imagesForFrames(visibleFrames.map((f) => f.id)), canvas)
+      const frameList = describeFrameList(
+        visibleFrames,
+        await imagesForFrames(visibleFrames.map((f) => f.id)),
+        canvas,
+        canvas && (await sliderPeople(canvas, visibleFrames)),
+      )
       const items = asks.map((m, i) => ({ label: `the ask ${m.id}`, runId: askRunIds[i]! }))
       const contexts = [...asks.map((m) => m.context), ...(await answerContexts(askRunIds))]
       const attached = await attachedImages(contexts, picked)
@@ -3000,8 +3017,15 @@ const KICKOFF_IMAGE_CHARS = 300
 /** The kickoff's frame list: one line per frame, and under it one line per
  *  image the frame shows with the description the describer wrote
  *  (shared/imageDescriptions.ts), so a pasted screenshot reads as what it
- *  is rather than as a 600-byte frame named after a file. */
-export function describeFrameList(frames: Frame[], images: Map<string, FrameImage[]>, canvas?: Canvas): string {
+ *  is rather than as a 600-byte frame named after a file. Then one line per
+ *  slider, its words between quotes like the name of the frame. */
+export function describeFrameList(
+  frames: Frame[],
+  images: Map<string, FrameImage[]>,
+  canvas?: Canvas,
+  people: SliderPeople = new Map(),
+): string {
+  let anySlider = false
   const lines = frames.map((f, index) => {
     const shown = images.get(f.id) ?? []
     const pasted = shown.length === 1 && isStandaloneImage(f.html) ? ' (pasted image)' : ''
@@ -3010,8 +3034,11 @@ export function describeFrameList(frames: Frame[], images: Map<string, FrameImag
       (image) =>
         `    image ${image.src}: ${image.description ? image.description.slice(0, KICKOFF_IMAGE_CHARS) : '(description pending)'}`,
     )
-    return [head, ...pictures].join('\n')
+    const sliders = quotedSliderLines(f.html, people).map((line) => `    ${line}`)
+    if (sliders.length) anySlider = true
+    return [head, ...pictures, ...sliders].join('\n')
   })
+  if (anySlider) lines.push(SLIDER_WORDS_NOTE)
   if (images.size > 0)
     lines.push(
       'Read the image descriptions above and call screenshot_frame on the relevant frames before designing. A frame marked (pasted image) is a reference someone put there for you: leave it as it is and deliver in a separate frame. A design that uses images is an ordinary frame.',
@@ -3096,8 +3123,20 @@ function residentContext(canvasId: string, actor: Actor, runState: RunState): To
   }
 }
 
-/** Runs one tool call of the resident's loop. Exported for tests. */
-export async function execTool(
+/** Runs one tool call of the resident's loop, and says which values a person set and it did not change.
+ *  Exported for tests. */
+export function execTool(...call: Parameters<typeof runTool>): Promise<Anthropic.ToolResultBlockParam> {
+  return withHeldNotes(
+    () => runTool(...call),
+    (result, note) => {
+      const { content = '' } = result
+      const added = { type: 'text' as const, text: note }
+      return { ...result, content: typeof content === 'string' ? `${content}\n${note}`.trim() : [...content, added] }
+    },
+  )
+}
+
+async function runTool(
   given: Anthropic.ToolUseBlockParam,
   canvasId: string,
   actor: ReturnType<typeof actions.resolveActor>,
