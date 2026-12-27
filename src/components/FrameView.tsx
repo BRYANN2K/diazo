@@ -1938,28 +1938,26 @@ export const FrameView = memo(function FrameView({
       closePopovers()
       clearHover()
       setPathEdit(path)
-    } else if (canEdit) enterEdit('x' in where ? where : undefined)
+    } else if (canEdit) enterEdit(where)
   }
 
-  /** `caret`: the caret goes to the point (the Text tool's click), else the whole text is selected */
-  function enterEdit(at?: { x: number; y: number }, caret = false) {
+  /** Edits the text at a point, or the one of an element. `caret`: the caret goes to the
+   *  point (the Text tool's click), else the whole text is selected */
+  function enterEdit(where: { x: number; y: number } | { selector: string }, caret = false) {
     select(frame.id)
     closeElementPopovers()
     clearHover()
     /* A fast double-click can precede the delayed single-click probe.
        Resolve its element now so its settings show in that case too. */
-    if (at) {
+    if ('x' in where) {
       probeIntent.current = 'toolbar'
       probeReq.current += 1
-      iframeRef.current?.contentWindow?.postMessage(
-        { type: 'doop:probe', reqId: probeReq.current, x: at.x, y: at.y },
-        '*',
-      )
+      iframeRef.current?.contentWindow?.postMessage({ type: 'doop:probe', reqId: probeReq.current, ...where }, '*')
     }
     setEditing(true)
-    /* the point goes along so the runtime edits the text under it straight
-       away, all of it selected, as a double-click does in Figma */
-    iframeRef.current?.contentWindow?.postMessage({ type: 'doop:edit', on: true, x: at?.x, y: at?.y, caret }, '*')
+    /* it goes along so the runtime edits that text straight away, all of it
+       selected, as a double-click does in Figma */
+    iframeRef.current?.contentWindow?.postMessage({ type: 'doop:edit', on: true, ...where, caret }, '*')
   }
   /* focus held by the frame's document (a text edit) comes back to the page,
      so the canvas's keyboard shortcuts hear the next key */
@@ -2709,13 +2707,11 @@ export const FrameView = memo(function FrameView({
                             >
                               {t('stage.copyLink')}
                             </Button>
-                            {!editing && canEdit && anchor.text !== '' && (
+                            {!editing && canEdit && !anchor.locked && anchor.text !== '' && (
                               <Button
                                 variant="ghost"
                                 className={EL_TOOLBAR_BTN}
-                                onClick={() => {
-                                  enterEdit()
-                                }}
+                                onClick={() => enterEdit({ selector: anchor.selector })}
                               >
                                 <EditIcon size="rail" /> {t('stage.editText')}
                               </Button>
