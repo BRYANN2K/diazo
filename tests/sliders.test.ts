@@ -3,11 +3,13 @@ import { describe, expect, it } from 'vitest'
 import {
   differBySlidersAlone,
   isSameValue,
+  movedTo,
   placeOf,
   readSliders,
   shownValue,
   sliderStyles,
   textFor,
+  typedText,
   withoutSliderMarks,
   withSlidersOf,
   writeSlider,
@@ -226,6 +228,39 @@ describe('writing a value', () => {
     const fine = only(water('0', 'data-min="0" data-max="1" data-step="0.1"'))
     expect([0.3, 0.70001].map((n) => textFor(fine, n))).toEqual(['0.3', '0.7'])
     expect(textFor(fine, 'much')).toBeNull()
+  })
+
+  it('keeps the value a hand starts from until it has gone half a step, and counts long steps from there', () => {
+    const slider = only(water('20', 'data-min="0" data-max="100" data-step="5"')) as NumberSlider
+    const from = (text: string, to: number, stride?: number) => movedTo(slider, text, to, stride)
+    expect([from('22', 24), from('22', 25), from('22', 19)]).toEqual(['22', '25', '20'])
+    expect([from('20', 44, 10), from('20', 46, 10), from('20', 96, 10)]).toEqual(['20', '70', '100'])
+    /* both ends can be reached, and nothing goes past them */
+    expect([from('20', 140), from('20', -3), from('20', 100, 10)]).toEqual(['100', '0', '100'])
+    /* a value out of its ends is taken from the end where it stands */
+    expect([from('140', 100), from('140', 90)]).toEqual(['140', '90'])
+  })
+
+  it('reads what one types, with its unit or an hour, a comma or a point', () => {
+    const time = only(TIME) as NumberSlider
+    expect(['18:45', '18.75', '18,75', ' 18:45 ', '18:40'].map((typed) => typedText(time, typed))).toEqual([
+      '18.75',
+      '18.75',
+      '18.75',
+      '18.75',
+      '18.75',
+    ])
+    expect(['18:75', '', 'noon', '18:'].map((typed) => typedText(time, typed))).toEqual([null, null, null, null])
+    const mist = only(water('20', 'data-min="-50" data-max="100" data-step="1" data-unit="%"')) as NumberSlider
+    expect(['31%', '31 %', ' 31', '-5%', '900', '%', '18:45'].map((typed) => typedText(mist, typed))).toEqual([
+      '31',
+      '31',
+      '31',
+      '-5',
+      '100',
+      null,
+      null,
+    ])
   })
 
   it.each([

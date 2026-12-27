@@ -44,7 +44,8 @@ function modifier(e: PointerEvent) {
   return { step: 1, speed: 1 }
 }
 
-function swallowClick() {
+/** The click that follows a release is not a click: call it on `pointerup`. */
+export function swallowClick() {
   const stop = (e: MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()

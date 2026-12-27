@@ -95,6 +95,9 @@ see it. Once it is let go:
 - when the slider is gone, does not take the value any more, or the save fails, the frame shows what is saved and a
   notice says which.
 
+A number has its row in "Tune", at the top of the settings of its frame. A value set with the arrows is let go half a
+second after the last key.
+
 ⌘Z gives back the value from before the pull with who had set it, also when somebody else has moved the slider since.
 Two values of one slider kept less than 1.5 seconds apart are one step, and so are several frames moved together.
 
