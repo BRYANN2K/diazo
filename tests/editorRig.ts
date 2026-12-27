@@ -1,4 +1,6 @@
 import type { Page, Viewport } from 'puppeteer-core'
+import { Client as McpClient } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { LOCALE_STORAGE_KEY, type Locale } from '../src/lib/i18n/locale.ts'
 import { openBrowser, serveBuilt, type BuiltServer, type TestBrowser } from './browser.ts'
 import { Client, freePort, startServer, type Server } from './harness.ts'
@@ -43,6 +45,24 @@ export class EditorRig {
     await person.client.signUp(email, name)
     await person.signIn(email)
     return person
+  }
+
+  /** One tool called by an agent from outside, with a key of this person. */
+  async callTool(person: EditorPerson, name: string, args: Record<string, unknown>): Promise<void> {
+    const key = await person.client.post('/api/agent-keys', { name: 'Outside agent' })
+    const { secret } = (await key.json()) as { secret: string }
+    const agent = new McpClient({ name: 'editor-rig', version: '1.0.0' })
+    await agent.connect(
+      new StreamableHTTPClientTransport(new URL('/mcp', this.server.base), {
+        requestInit: { headers: { Authorization: `Bearer ${secret}` } },
+      }),
+    )
+    try {
+      const result = await agent.callTool({ name, arguments: args })
+      if (result.isError) throw new Error(`${name} failed: ${JSON.stringify(result.content)}`)
+    } finally {
+      await agent.close()
+    }
   }
 
   /** Close what the test opened: its requests stop with its pages. */
