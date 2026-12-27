@@ -104,7 +104,7 @@ import { canvasPages, framePageId, pageFrames } from '../shared/pages.ts'
 import { pageList } from './pageTools.ts'
 import { commentPlace } from '../shared/commentPlace.ts'
 import { isCanvasComment, isFrameComment } from '../shared/comments.ts'
-import { isMark, type MarkComment } from '../shared/reviewInk.ts'
+import { isMark, type MarkComment, type MarkTarget } from '../shared/reviewInk.ts'
 import { websiteAccessErrorMessage } from './websiteAccess.ts'
 import { runRepoCards } from './githubRecon.ts'
 import { loopError, runLoop, skipped, STOPPED, wordsOf, type LoopHost, type LoopJob } from './agentLoop.ts'
@@ -560,7 +560,7 @@ export function describeCommentAnchor(c: ElementComment, canvas: Canvas | undefi
   if (isMark(c)) return describeMark(c)
   if (!isCanvasComment(c)) {
     const fname = (c.frameId && store.getFrame(c.frameId)?.name) || 'unknown frame'
-    if (isFrameComment(c)) {
+    if (isFrameComment(c) && !c.snippet) {
       return `on frame ${c.frameId} "${fname}" as a whole at (${Math.round(c.x)}, ${Math.round(c.y)}) in the frame, not one element`
     }
     if (c.elementId === undefined) {
@@ -574,6 +574,11 @@ export function describeCommentAnchor(c: ElementComment, canvas: Canvas | undefi
   return `on the canvas at (${Math.round(c.x)}, ${Math.round(c.y)}) on page "${pageName ?? c.pageId}" — not pinned to any element${nearText}`
 }
 
+function whichElement({ elementId, selector }: MarkTarget): string {
+  if (elementId) return `the element with data-doop-id="${elementId}"`
+  return selector ? `the element at ${selector}` : 'an element that is no longer in the frame:'
+}
+
 /** A drawing, or the mark of a review, for the kickoff: what the ink is over, by element. */
 function describeMark(m: MarkComment): string {
   const frame = m.ink.frameId ? store.getFrame(m.ink.frameId) : undefined
@@ -582,8 +587,9 @@ function describeMark(m: MarkComment): string {
   const targets = (m.targets ?? []).map((t) =>
     t.kind === 'image-region'
       ? `  - an image region at (${t.bbox.x}, ${t.bbox.y}) ${t.bbox.width}×${t.bbox.height}`
-      : `  - ${t.relation} ${t.elementId ? `the element with data-doop-id="${t.elementId}"` : `the element at ${t.selector}`} <${t.tag}>${t.text ? ` "${t.text}"` : ''}`,
+      : `  - ${t.relation} ${whichElement(t)} <${t.tag}>${t.text ? ` "${t.text}"` : ''}`,
   )
+  const seen = m.snippet ? [`  element HTML at drawing time: ${m.snippet}`] : []
   const refs = (m.refs ?? []).map((r) => `  - a stroke reaches frame ${r.frameId} (reference)`)
   const b = m.ink.localBbox ?? m.ink.bbox
   const intent =
@@ -596,6 +602,7 @@ function describeMark(m: MarkComment): string {
   return [
     `${intent ? 'a review mark' : 'a drawing'} ${where}${changed ? ' (the frame changed since)' : ''}, ${intent ? `intent ${intent}, ` : ''}${m.ink.strokes.map((s) => s.kind).join(' + ')} strokes`,
     ...targets,
+    ...seen,
     ...refs,
     `  the ink spans (${Math.round(b.x)}, ${Math.round(b.y)}) ${Math.round(b.width)}×${Math.round(b.height)} ${frame ? 'in the frame' : 'on the canvas'}`,
   ].join('\n')

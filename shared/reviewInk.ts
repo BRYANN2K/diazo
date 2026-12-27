@@ -766,12 +766,15 @@ export function targetLabel(target: MarkTarget, region = 'image region'): string
  *  it is without the stroke points. The mark of a review has its number, its
  *  colour and its intent too (`get_review` has the rest). */
 export function inkSummary(mark: MarkComment, n: number | undefined, frame?: BriefFrame) {
+  const { frameVersion } = mark.ink
+  const changed = frame !== undefined && frameVersion !== undefined && frame.updatedAt !== frameVersion
   return {
     ...(n !== undefined ? { n } : {}),
     ...(mark.ink.color ? { color: mark.ink.color } : {}),
     ...(mark.intent ? { intent: mark.intent } : {}),
     frame: mark.ink.frameId ?? null,
-    ...(mark.ink.frameVersion !== undefined ? { frameVersion: mark.ink.frameVersion } : {}),
+    ...(frameVersion !== undefined ? { frameVersion } : {}),
+    ...(changed ? { frameChanged: true } : {}),
     strokes: mark.ink.strokes.map((s) => s.kind),
     bbox: briefBox(mark, frame),
     targets: (mark.targets ?? []).map((t) => ({

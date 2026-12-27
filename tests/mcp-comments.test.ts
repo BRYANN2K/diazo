@@ -154,9 +154,10 @@ describe('get_comments MCP tool', () => {
   it('says that words may still change, and counts from the moment a role was asked', async () => {
     for (const write of ['saveComment', 'deleteComment', 'saveActivity'] as const)
       vi.spyOn(persist, write).mockImplementation(() => {})
+    vi.spyOn(persist, 'saveCommentNow').mockResolvedValue()
     const at = { pageId: `${CANVAS.id}:page1`, x: 1, y: 2 }
     const words = { text: '@ux bigger', unfinished: { picked: [] } }
-    const root = actions.addCanvasComment(CANVAS.id, { ...at, ...words }, 'alice', OWNER_ID)!
+    const root = (await actions.addCanvasComment(CANVAS.id, { ...at, ...words }, 'alice', OWNER_ID))!
     const { client, close } = await connect()
     const read = async () => ((await callComments(client, { canvas_id: CANVAS.id })).parsed as ElementComment[])[0]
     try {

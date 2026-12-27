@@ -35,6 +35,8 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - The bin deletes a comment, drawn or clicked, and Undo in the notice brings the same one back. Nobody is told again.
 - When your words cannot be saved, the window stays open with them, says why and tries again. You can also try yourself,
   or give them up with the bin. Before you leave with words that are not saved, you are asked.
+- "Saved" is a promise now: the server says it once its database has the comment, and says that it could not when the
+  database refuses. A comment whose thing left the frame meanwhile stays on the frame, and keeps what the thing said.
 - Your own words, on a drawing or a click, open in the same window again when you click them, until somebody answers or
   an agent has them. A comment left by a click before this change stays as it is.
 - Esc closes the window and keeps the Comment tool, where it put the tool away before. Esc once more puts it away.

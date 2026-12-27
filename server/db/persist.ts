@@ -32,6 +32,7 @@ import { COMMENT_WINDOW, UNTAKEN_REASON, countedComments, keptComments } from '.
 import { byStack } from '../../shared/frameStack.ts'
 import { isMarkIntent, isReviewStatus, type Review } from '../../shared/reviewInk.ts'
 import { fromNote, lives, toNote, type CommentLife } from '../commentLife.ts'
+import { storable } from '../storable.ts'
 import { unloadHtml } from '../frameHtml.ts'
 import type {
   ActivityItem,
@@ -1407,16 +1408,22 @@ export function saveFeedback(fb: TaskFeedback) {
 
 export function saveComment(c: ElementComment) {
   const row = commentRow(c)
-  swallow(
-    inTurn(c.id, () => writeComment(row)),
-    () => inTurn(c.id, () => writeComment(row)),
-  )
+  const write = () => inTurn(c.id, () => writeComment(row))
+  swallow(write(), write)
 }
 
-/** The comment's write, for a caller that must know it landed. */
-export function saveCommentNow(c: ElementComment): Promise<void> {
-  const row = commentRow(c)
+/** The comment's write, for a caller that must know it landed. `life` is what the
+ *  row keeps of who was told, when it is not what memory says yet. */
+export function saveCommentNow(c: ElementComment, life?: CommentLife): Promise<void> {
+  const row = commentRow(c, life)
   return inTurn(c.id, () => writeComment(row))
+}
+
+/** The row says what memory says: every write of the comment is over, and one that
+ *  the database refused is made again. Throws while it refuses. */
+export async function commentStored(c: ElementComment): Promise<void> {
+  await commentWrites.get(c.id)?.catch(() => {})
+  if (refusedComments.has(c.id)) await saveCommentNow(c)
 }
 
 /* A drawing may be saved, reworded and deleted within a second: the writes of
@@ -1424,8 +1431,15 @@ export function saveCommentNow(c: ElementComment): Promise<void> {
    made, and none brings a deleted comment back. */
 const commentWrites = new Map<string, Promise<unknown>>()
 
+/* the comments whose last write the database refused */
+const refusedComments = new Set<string>()
+
 function inTurn(id: string, write: () => Promise<unknown>): Promise<void> {
-  return takeTurn(commentWrites, id, write)
+  return takeTurn(commentWrites, id, async () => {
+    refusedComments.add(id)
+    await write()
+    refusedComments.delete(id)
+  })
 }
 
 /** Make a write once the one before it, of the same thing, is over. */
@@ -1447,12 +1461,11 @@ async function pendingCommentWrites(): Promise<void> {
 
 type CommentRow = typeof t.comments.$inferInsert
 
-function commentRow(c: ElementComment): CommentRow {
+function commentRow(c: ElementComment, life: CommentLife | null | undefined = lives.get(c.id)): CommentRow {
   /* hydrate says this one in memory only: whatever else changes on the
      comment, its row stays a request nobody took */
   const untaken = c.failureReason === UNTAKEN_REASON
-  const life = lives.get(c.id)
-  return {
+  return storable({
     id: c.id,
     canvasId: c.canvasId,
     frameId: c.frameId ?? null,
@@ -1485,7 +1498,7 @@ function commentRow(c: ElementComment): CommentRow {
     targets: c.targets ?? null,
     refs: c.refs ?? null,
     reviewId: c.reviewId ?? null,
-  }
+  })
 }
 
 function commentOf(row: typeof t.comments.$inferSelect): ElementComment {
@@ -1530,6 +1543,11 @@ async function writeComment(row: CommentRow): Promise<void> {
     .onConflictDoUpdate({
       target: t.comments.id,
       set: {
+        /* a comment that comes back takes its place from what was kept of it (`emptied`) */
+        parentId: row.parentId,
+        fromName: row.fromName,
+        /* the moment it is told can be after the one it was written with */
+        at: row.at,
         /* a moved thread keeps its id and takes a new anchor */
         frameId: row.frameId,
         elementId: row.elementId,
@@ -1570,18 +1588,41 @@ async function writeComment(row: CommentRow): Promise<void> {
   if (!written.length) console.error(`[comments] ${row.id} is somebody else's row: not written`)
 }
 
-/** The comment an id was given to, on any canvas, whether or not it is in memory. */
+/** The comment an id was given to, on any canvas, whether or not it is in memory. One
+ *  that was deleted is empty (`isDeletedComment`). */
 export async function readComment(id: string): Promise<ElementComment | undefined> {
   await commentWrites.get(id)?.catch(() => {})
   const [row] = await db.select().from(t.comments).where(eq(t.comments.id, id))
   return row && commentOf(row)
 }
 
+/* What is left of a deleted comment: its id, its canvas and its author, so that a late
+   request does not bring it back after a restart. It is an answer to itself, which no
+   list has ever kept (`countedComments`), so an older server does not show it either. */
+const emptied = ({ id, canvasId, fromUserId, at }: ElementComment): CommentRow =>
+  commentRow(
+    { id, canvasId, ...(fromUserId ? { fromUserId } : {}), from: '', text: '', snippet: '', at, parentId: id },
+    null,
+  )
+
+export const isDeletedComment = (c: ElementComment): boolean => c.parentId === c.id
+
 /** Only a comment whose words may change is ever deleted, by its author (shared/comments.ts, `drawingLock`).
  *  Undone within a few minutes, it is written again whole (server/actions.ts, `restoreComment`). */
-export function deleteComment(id: string) {
-  const remove = () => inTurn(id, () => db.delete(t.comments).where(eq(t.comments.id, id)))
+export function deleteComment(c: ElementComment) {
+  const remove = () => deleteCommentNow(c)
   swallow(remove(), remove)
+}
+
+/** The same, for a caller that must know it landed. */
+export function deleteCommentNow(c: ElementComment): Promise<void> {
+  return inTurn(c.id, () => writeComment(emptied(c)))
+}
+
+/** Take out the row of a comment that nobody was told of: its id is free again. */
+export function forgetComment(id: string) {
+  const forget = () => inTurn(id, () => db.delete(t.comments).where(eq(t.comments.id, id)))
+  swallow(forget(), forget)
 }
 
 /** The drawings that follow a frame to a new version of the same design. */
@@ -1771,7 +1812,11 @@ export async function hydrate(): Promise<Hydrated> {
     db.select(frameMetaColumns).from(t.frames),
     db.select().from(t.tasks).orderBy(desc(t.tasks.startedAt)),
     db.select().from(t.feedback).orderBy(desc(t.feedback.at)),
-    db.select().from(t.comments).orderBy(desc(t.comments.at)),
+    db
+      .select()
+      .from(t.comments)
+      .where(sql`${t.comments.parentId} is distinct from ${t.comments.id}`)
+      .orderBy(desc(t.comments.at)),
     db.select().from(t.chatMessages).orderBy(desc(t.chatMessages.at)),
     db.select().from(t.activity).orderBy(desc(t.activity.at)),
     db.select().from(t.guidelines).orderBy(t.guidelines.name),

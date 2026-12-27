@@ -1100,7 +1100,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   row): Retry asks again and spends one. `holdTask` writes down who paid, and every way to ask a role calls it. Words
   that were not finished tell nobody while the frame is gone, and start their two minutes again when it is back
   (`startRest`). Meanwhile the words cannot be changed, and a comment in the bin cannot be undone: the answer is
-  `gone: 'frame'` (`lostPlace` in `server/commentWords.ts`). The writes of one frame, its deletion among them, go one after the other (`inFrameTurn` in
+  `gone: 'frame'` (`lostPlace` in `server/actions.ts`). The writes of one frame, its deletion among them, go one after the other (`inFrameTurn` in
   `server/db/persist.ts`), and undo waits for the answer to the deletion. Tests: `history.test.ts`,
   `comments.test.ts`, `frameComesBack.test.ts`, `frameComesBackBrowser.test.ts`.
 - Agents answer in the thread (`server/resident.ts`): a resident run about `@mentioned` comments
@@ -1142,7 +1142,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   behind the first thing under it (`doop:ink-elements`), and what is at a point (`doop:ink-ground`) for the pen
   before it goes down and for any other frame the stroke meets. The server drops a ground it does not know. On the
   server `parseMarkInput` (`server/reviewInput.ts`) reads the post, and `actions.addDrawnComment` gives
-  the first thing under the ink its id (`ensureElementId`), then goes through `postComment` like a click. The
+  the first thing under the ink its id (`ensureElementId`), then goes through `postWritten` like a click. The
   id is a new version of the frame and no change of its design: `carryDrawings` brings `ink.frameVersion` of
   the open drawings along, in memory and, once the frame is written, in their rows
   (`persist.moveDrawnVersion`). `writeWords` and `deleteDrawing` are behind `drawingLock`
@@ -1197,13 +1197,56 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
     task left the comment is saved, and the answer is a 403 `resident_limit` with `used`, `limit` and `comment`.
     `get_comments` gives `unfinished: true` while the words wait, and `at` is the moment a role was asked when
     that came after the comment (in memory, until DIA-168).
-  - The browser may choose the `id` of a comment, 8 to 32 letters, figures, `-` or `_`. `once` looks for it in
-    memory and in the database. Sent again by the same person on the same canvas, the answer is the comment as it
-    stands. Taken by anything else it is a 409, and deleted a 410. `persist.writeComment` is the second lock: it
-    writes over a row of the same person on the same canvas only.
+  - The browser may choose the `id` of a comment, 8 to 32 letters, figures, `-` or `_`. `once`
+    (`server/commentWrites.ts`) looks for it in memory and in the database. Sent again by the same person on the same
+    canvas, the answer is the comment as it stands. Taken by anything else it is a 409, and deleted a 410.
+    `persist.writeComment` is the second lock: it writes over a row of the same person on the same canvas only.
   - Tests: `commentLife.test.ts`, `commentNotifications.test.ts`, `comments.test.ts` (over the real server, with
     a mailbox and a webhook receiver in `post.ts`), `mcp-comments.test.ts`, `drawingHttp.test.ts`,
     `canvasCommentsRoute.test.ts`.
+- When a comment is written, and what a refusal says. A browser that lost its network sends late, and may send twice.
+  - Six requests are answered once the database has done what they ask: the three that make a comment (above),
+    `PATCH` and `DELETE /api/comments/:id/mark`, and `POST /api/comments/:id/restore`. The order is written, told,
+    answered (`actions.postWritten`, `server/commentWrites.ts`). When the database refuses, the answer is a 503,
+    nobody heard of anything, and a task that was spent is given back. A row that it would refuse every time is a 400.
+    Everything else on a comment is written behind its answer, as before: an answer in the thread, Solve, a pin that
+    moves, a claim.
+  - A request has its answer after ten seconds at most, a 503, also when the session cannot be read (`answerInTime`,
+    `server/commentAnswers.ts`). The work goes on, and the same request sent again finds it.
+  - The requests about one id are served one after the other (`inOrder`), so the last one said is the last one written.
+    Sent again, a request whose write was refused is written again (`persist.commentStored`), also when memory has the
+    comment. Somebody who answers while new words are written wins: the words stay as they were, and the author gets a 409.
+  - `DELETE` of a comment that is not here is a 200. One that arrives after its own deletion is a 410: the row of a
+    deleted comment stays, empty, as an answer to itself (`parentId` is its own `id`), which no list keeps, so a restart
+    remembers it too. For an id that never came, the server remembers the newest thousand, in memory, until its author
+    asks to undo.
+  - `at` is the moment a comment is told. When a newer one was told while the database wrote, it takes a later moment,
+    so `diazo wait`, which wakes for what is newer than the last thing it saw, never misses it.
+  - `why` stands beside the sentence of a refusal (`shared/commentRefusals.ts`). The older fields stay: `gone`, `lock`.
+
+    | `why`      | When                                                                   | Status   |
+    | ---------- | ---------------------------------------------------------------------- | -------- |
+    | `frame`    | The frame it is about was deleted                                      | 404, 409 |
+    | `page`     | The page was deleted, and it is on no frame                            | 400, 409 |
+    | `access`   | This person may not comment on this canvas, or there is no such canvas | 403, 404 |
+    | `answered` | Somebody answered, so its words stay and it cannot be deleted          | 409      |
+    | `agent`    | An agent has it                                                        | 409      |
+    | `solved`   | It is solved                                                           | 409      |
+
+    No `why`: words that are too long or a bad request (400), signed out (401), a deleted comment (404 or 410), an id
+    that is taken (409), somebody else's comment (403 with `lock: 'author'`), no task left (403 `resident_limit`, and
+    the comment is saved), too many requests (429), a database that refuses (503).
+
+  - Strokes may come in the pixels of their frame, its turn taken out, as `ink.local` keeps them: `strokesIn: 'frame'`
+    with `frameId` and `frame: { updatedAt }`, the version the pen was on. `parseMarkInput` puts them where the frame is
+    now (`inkNow`), on the page it is on now. Without it the strokes are points of the canvas, as before. A frame that is
+    gone refuses the first and not the second, which has a place on its page.
+  - `ink.frameVersion` is the browser's, and never above the version of the frame. A click has none.
+  - When its thing left the frame, or something else stands in its place, the comment is saved on the frame, at its
+    point. `snippet` keeps the HTML the thing had, and the first of `targets` its tag and its words, for a click too,
+    with no `elementId` and no `selector`. The page a comment names does not count when its frame is there.
+  - Tests: `comments.test.ts` (a process that is killed, on a database that refuses), `reviewTools.test.ts`,
+    `commentNotifications.test.ts`, `commentAnswers.test.ts`, `drawingHttp.test.ts`.
 - Reviews are from before. `sendReview`, `reviewMarks`, `claimMarks` and `settleReview` stay
   (`server/actions.ts`), for the ones already sent and for DIA-74; no route sends one, so `review.sent` does
   not leave today. `POST …/reviews/:reviewId/send` tells a tab opened before the change to reload. The marks
