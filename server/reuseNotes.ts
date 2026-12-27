@@ -166,13 +166,22 @@ function bodyMarkup(html: string): string {
   return body.replace(/<(style|script)\b[\s\S]*?(?:<\/\1>|$)/gi, '')
 }
 
+/** A picture, a shape or a text placed on the canvas by itself. */
+export function isCanvasElement(frame: Frame): boolean {
+  return /<body\b[^>]*\bdata-doop-canvas-element=/i.test(frame.html)
+}
+
+/** The page where the mains of the components are. */
+export function isOnComponentsPage(canvas: Canvas, frame: Frame): boolean {
+  const page = canvasPages(canvas).find((candidate) => candidate.id === framePageId(canvas, frame))
+  return page?.name === COMPONENTS_PAGE
+}
+
 /** A screen of a product, as opposed to a component's main, a shape on the canvas or a demo. */
 function isScreen(canvas: Canvas, frame: Frame): boolean {
   if (frame.demo) return false
   if (frame.html.includes(COMPONENT_ATTR)) return false
-  if (/<body\b[^>]*\bdata-doop-canvas-element=/i.test(frame.html)) return false
-  const page = canvasPages(canvas).find((candidate) => candidate.id === framePageId(canvas, frame))
-  if (page?.name === COMPONENTS_PAGE) return false
+  if (isCanvasElement(frame) || isOnComponentsPage(canvas, frame)) return false
   const body = bodyMarkup(frame.html)
   return (body.match(/<[a-z][\w-]*\b/gi)?.length ?? 0) >= SCREEN_ELEMENTS && UI_ELEMENT.test(body)
 }

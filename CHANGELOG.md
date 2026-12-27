@@ -12,6 +12,9 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - A frame can carry its own sliders: a few values that an agent leaves open in its HTML, for a hand to change later.
   They come through edits by hand, new tokens and fonts, copies and older versions. "Export HTML" and "Copy HTML" give
   the frame as it looks, without them. No screen shows them yet. How to write one: `docs/sliders.md`.
+- Every agent, Diazo's or your own, leaves three to five sliders in each new frame it draws, made for that drawing. It is
+  told when one does nothing or is broken. An agent that comes later reads the values, and who set them. A frame that was
+  already there gets some only when you ask.
 - While a drawing tool is on, one line above the bar says how it works: its name, its key and one sentence. It
   replaces the hint at the top of the page. While you draw a path, Finish and Cancel are in it. A phone keeps its
   hint.
