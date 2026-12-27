@@ -132,16 +132,19 @@ export type DrawingLock = 'author' | 'click' | 'answered' | 'agent'
  * has answered and no agent has it. An agent's answer is an answer, and so is
  * the author's own. The marks of a review that was sent are with the agents.
  * Undefined when nothing stands in the way. The server decides with it; the
- * browser asks it to know what to show.
+ * browser asks it to know what to show. `changes` says that its words may change:
+ * a drawing's always do, and the server says yes for a click whose browser told
+ * it that they were not finished.
  */
 export function drawingLock(
   comment: ElementComment,
   comments: readonly ElementComment[],
   review: ReviewStatus | undefined,
   userId: string | undefined,
+  changes = isMark(comment),
 ): DrawingLock | undefined {
   if (!userId || comment.fromUserId !== userId) return 'author'
-  if (!isMark(comment)) return 'click'
+  if (!changes) return 'click'
   if (comments.some((c) => c.parentId === comment.id)) return 'answered'
   if (review === 'sent' || review === 'done' || (comment.claimedBy && !comment.failedAt)) return 'agent'
   return undefined

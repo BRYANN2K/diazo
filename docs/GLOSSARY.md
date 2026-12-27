@@ -46,6 +46,9 @@ Code: `frame_versions`.
 **Drawing.** Ink a person draws over the page with the Mark tool. It is an open comment as soon as it is saved, with its words written after, and it is never part of the frame. Its **targets** are the elements under the ink; its **refs** are other frames a stroke reached.
 Code: `ink`, `targets`, `refs` on `comments`, `isMark`. Avoid: annotation, scribble.
 
+**Finished words.** The words of a comment that its author has stopped writing: the browser says so, they rested for two minutes, or somebody answered, solved or took the comment. Until then the people of the canvas read them, and nobody is told or asked.
+Code: `done: false` on the routes, `server/commentLife.ts`, `unfinished` in `get_comments`. Avoid: draft, unsaved.
+
 **Mark.** The tool that draws (the bar, key M). In a review from before, also one of its drawings: red fix, green keep or blue idea, numbered.
 Code: `intent`, `review_id` on `comments`, `isReviewMark`.
 

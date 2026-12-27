@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { openThreadCount, pageThreads, threadState } from '../src/lib/comments'
 import { isComposingEnter } from '../src/lib/keys'
 import { useStore } from '../src/lib/store'
 import { COMMENT_WINDOW, keptComments } from '../shared/comments'
 import type { Canvas, ElementComment } from '../shared/types'
+import { Client, startServer, until, type Room, type Server } from './harness'
+import { openPost, type Post } from './post'
 
 /**
  * The Comments panel lists the threads on the page in view — pinned to its
@@ -194,5 +196,173 @@ describe('keptComments', () => {
   it('changes nothing for a hundred comments or fewer', () => {
     const list = [...old({ resolvedAt: 9 }), ...LATER.slice(0, 97)]
     expect(ids(list)).toEqual(list.map((c) => c.id).reverse())
+  })
+})
+
+/* The same comment over the REAL server, with somebody who counts what leaves it:
+   a mailbox and a webhook receiver (./post.ts). */
+describe('a comment the browser saves', () => {
+  /** How long the words rest here before the server tells them by itself. */
+  const REST = 700
+  let server: Server
+  let post: Post
+  let ada: Client
+  let bob: Client
+  let guest: Client
+  let room: Room
+  let home: { canvasId: string; pageId: string }
+  let away: { canvasId: string; pageId: string }
+
+  const url = (at = home) => `/api/canvases/${at.canvasId}/comments`
+  const body = (more: Record<string, unknown> = {}, at = home) => ({ pageId: at.pageId, x: 1, y: 2, ...more })
+  async function click(more: Record<string, unknown>, by = ada, at = home) {
+    const res = await by.post(url(at), body(more, at))
+    return { status: res.status, body: (await res.json()) as ElementComment & { error?: string } }
+  }
+  async function words(id: string, more: Record<string, unknown>, by = ada) {
+    const res = await by.patch(`/api/comments/${id}/mark`, more)
+    return { status: res.status, body: (await res.json()) as ElementComment & { error?: string } }
+  }
+  async function saved(at = home): Promise<ElementComment[]> {
+    const now = await ada.room(at.canvasId)
+    now.close()
+    return now.messages.find((m) => m.type === 'init')!.comments as ElementComment[]
+  }
+  const spent = async (by = ada) => ((await (await by.get('/api/agent-allowance')).json()) as { used: number }).used
+  /** Everything that left for the comments with this word in them, once it is quiet. */
+  async function left(word: string) {
+    /* the clock of a comment, then the time a request takes */
+    await new Promise((resolve) => setTimeout(resolve, REST + 400))
+    return {
+      events: post.events.filter((e) => e.comment?.text.includes(word)).map((e) => e.type),
+      mails: post.mails.filter((m) => m.text.includes(word)).map((m) => m.to),
+      lines: room.messages.filter((m) => m.type === 'activity' && JSON.stringify(m).includes(word)).length,
+    }
+  }
+  const told = { events: ['comment.created'], mails: ['bob@once.test'], lines: 1 }
+
+  beforeAll(async () => {
+    post = await openPost()
+    server = await startServer({
+      ...post.env,
+      DOOP_COMMENT_REST_MS: String(REST),
+      RESIDENT_TASK_LIMIT: '25',
+      ANTHROPIC_API_KEY: '',
+      REQUIRE_EMAIL_VERIFICATION: 'false',
+    })
+    ada = await new Client(server).signUp('ada@once.test', 'Ada')
+    bob = await new Client(server).signUp('bob@once.test', 'Bob')
+    guest = await new Client(server).signUp('gil@once.test', 'Gil')
+    const make = async (by: Client, name: string) => {
+      const made = await (await by.post('/api/canvases', { name })).json()
+      return { canvasId: String(made.id), pageId: String(made.pages[0].id) }
+    }
+    home = await make(ada, 'Home')
+    away = await make(bob, 'Away')
+    await ada.patch(`/api/canvases/${home.canvasId}`, { linkAccess: 'comment' })
+    expect((await ada.post(`/api/canvases/${home.canvasId}/members`, { email: 'bob@once.test' })).status).toBeLessThan(
+      300,
+    )
+    expect((await ada.post('/api/webhooks', { url: post.hook, events: post.kinds })).status).toBe(200)
+    room = await bob.room(home.canvasId)
+  }, 70_000)
+
+  afterAll(async () => {
+    room?.close()
+    server?.stop()
+    await post?.close()
+  })
+
+  it('takes the id the browser gives, and sent twice is one comment, told once, for one task', async () => {
+    const before = await spent()
+    const whole = { id: 'sent-twice', text: '@Bob ask @ux about twins' }
+    const both = await Promise.all([click(whole), click(whole)])
+    const again = await click({ ...whole, text: 'Other words' })
+    for (const { status, body: got } of [...both, again])
+      expect({ status, id: got.id, text: got.text }).toEqual({ status: 200, id: whole.id, text: whole.text })
+    expect((await saved()).filter(({ id }) => id === whole.id)).toHaveLength(1)
+    expect(await left('twins')).toEqual(told)
+    expect(await spent()).toBe(before + 1)
+  })
+
+  it('refuses an id that is taken, by somebody else, on another canvas or by a drawing, and says nothing of it', async () => {
+    const id = 'taken-id-01'
+    expect((await click({ id, text: 'Private' }, bob, away)).status).toBe(200)
+    const refused = {
+      status: 409,
+      body: { error: 'This id is taken. Send the comment again under another one.' },
+    }
+    expect(await click({ id, text: 'Mine' })).toEqual(refused)
+    expect(await click({ id, text: 'Mine' }, bob)).toEqual(refused)
+    const drawn = { id, pageId: home.pageId, strokes: [{ kind: 'pen', points: [{ x: 1, y: 1 }, { x: 9, y: 9 }] }] } // prettier-ignore
+    expect((await ada.post(`/api/canvases/${home.canvasId}/marks`, drawn)).status).toBe(409)
+    expect((await saved()).some((c) => c.id === id)).toBe(false)
+  })
+
+  it('refuses an id of another shape, and one whose comment was deleted', async () => {
+    for (const id of ['short', 'x'.repeat(33), 'with space', '../../etc', 12345678, ''])
+      expect((await click({ id, text: 'Here' })).status, String(id)).toBe(400)
+    const { body: made } = await click({ id: 'deleted-01', text: 'Oops', done: false })
+    expect((await ada.delete(`/api/comments/${made.id}/mark`)).status).toBe(200)
+    expect((await click({ id: 'deleted-01', text: 'Oops' })).status).toBe(410)
+    expect((await saved()).some((c) => c.id === 'deleted-01')).toBe(false)
+  })
+
+  it('shows unfinished words to the people of the canvas, and tells the rest once they are finished', async () => {
+    const before = await spent()
+    const { body: made } = await click({ text: '@Bo', done: false })
+    await words(made.id, { note: '@Bob ask @ux about whales', done: false })
+    await until(() => room.messages.some((m) => (m.comment as ElementComment)?.text?.includes('whales')), 'the words')
+    expect(post.events.some((e) => e.comment?.id === made.id)).toBe(false)
+    expect(await spent()).toBe(before)
+    const finished = await Promise.all([words(made.id, { done: true }), words(made.id, { done: true })])
+    expect(finished.map(({ status }) => status)).toEqual([200, 200])
+    expect(finished[1]!.body).toMatchObject({ forAgent: true, targetAgent: 'UX Lead' })
+    expect(await left('whales')).toEqual(told)
+    expect(await spent()).toBe(before + 1)
+  })
+
+  it('tells them by itself when nobody says that they are finished', async () => {
+    const { body: made } = await click({ text: '@Bob', done: false })
+    await words(made.id, { note: '@Bob see the otters', done: false })
+    expect(await left('otters')).toEqual(told)
+  })
+
+  it('sends comment.created before the answer that ends the wait', async () => {
+    const { body: made } = await click({ text: 'Look at the herons', done: false })
+    expect((await bob.post(`/api/comments/${made.id}/replies`, { text: 'The herons are fine' })).status).toBe(200)
+    expect((await left('herons')).events).toEqual(['comment.created', 'comment.replied'])
+  })
+
+  it('saves the name of an agent from somebody who cannot edit as a word', async () => {
+    const { status, body: made } = await click({ text: '@ux see the lynx' }, guest)
+    expect({ status, text: made.text }).toEqual({ status: 200, text: '@ux see the lynx' })
+    const answer = await guest.post(`/api/comments/${made.id}/replies`, { text: '@ux again, the lynx' })
+    expect(answer.status).toBe(200)
+    for (const one of [made, await answer.json()])
+      for (const key of ['forAgent', 'targetAgent']) expect(one).not.toHaveProperty(key)
+    expect(await spent(guest)).toBe(0)
+  })
+
+  it('says nothing of a comment to its author once the canvas is closed to them', async () => {
+    const { body: made } = await click({ text: 'Mind the newts', done: false }, guest)
+    expect((await ada.post(`/api/comments/${made.id}/replies`, { text: 'Seen' })).status).toBe(200)
+    /* the answer finished the words: to say it again changes nothing */
+    expect((await words(made.id, { done: true }, guest)).status).toBe(200)
+    await ada.patch(`/api/canvases/${home.canvasId}`, { linkAccess: 'none' })
+    const { status, body: closed } = await words(made.id, { done: true }, guest)
+    expect({ status, text: closed.text }).toEqual({ status: 403, text: undefined })
+    await ada.patch(`/api/canvases/${home.canvasId}`, { linkAccess: 'comment' })
+  })
+
+  it('refuses a sign that is not one, and a click without words', async () => {
+    expect((await click({ text: 'Here', done: 'no' })).status).toBe(400)
+    expect((await click({ text: '  ', done: false })).status).toBeGreaterThanOrEqual(400)
+    const { body: made } = await click({ text: 'Here', done: false })
+    expect((await words(made.id, { note: ' ', done: false })).status).toBe(400)
+    expect((await saved()).find((c) => c.id === made.id)?.text).toBe('Here')
+    /* a click that came whole stays as it is, as before */
+    const { body: whole } = await click({ text: 'Whole' })
+    expect((await words(whole.id, { note: 'Other' })).status).toBe(409)
   })
 })

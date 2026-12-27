@@ -25,9 +25,10 @@ import type { ActorKind, Canvas, ElementComment } from '../shared/types.ts'
  * it, which is acceptable for a courtesy email and keeps this state-free.
  *
  * Someone a comment @mentions is told at once instead (tellMentioned), in the
- * same email channel. A drawing is saved before its words are written: the held
- * mail carries the words it has when it leaves, a name written meanwhile is told
- * at once, and a drawing deleted meanwhile is in no mail.
+ * same email channel. A comment whose words are not finished (server/commentLife.ts)
+ * is not heard of here before they are. They may change again after: the held mail
+ * carries the words it has when it leaves, somebody they name then is told at once,
+ * and a comment deleted meanwhile is in no mail.
  *
  * Requires SMTP (server/mailer.ts). Without it nothing is queued: an email
  * nobody receives is not worth logging on every comment.
@@ -100,12 +101,13 @@ async function tellMentioned(canvasId: string, item: PendingComment, ids: string
     const people = await mailableForComments(ids)
     /* access is read after the lookup: it may have changed meanwhile */
     const canvas = store.getCanvas(canvasId)
-    if (!canvas || (item.comment.ink && !actions.findComment(item.comment.id))) return
+    const current = asItIs(item)
+    if (!canvas || !current) return
     await Promise.all(
       people
         .filter((person) => canAccessCanvas(person.id, canvas))
         .map((person) =>
-          sendMail(mentionEmail(person, canvas, item)).catch((err: unknown) => {
+          sendMail(mentionEmail(person, canvas, current)).catch((err: unknown) => {
             console.error(`[comments] mention email to ${person.id} failed`, err)
           }),
         ),
@@ -113,6 +115,12 @@ async function tellMentioned(canvasId: string, item: PendingComment, ids: string
   } catch (err) {
     console.error(`[comments] could not read the people mentioned on ${canvasId}`, err)
   }
+}
+
+/** The comment with the words and the place it has now; undefined once it is deleted. */
+function asItIs(item: PendingComment): PendingComment | undefined {
+  if (actions.wasDeleted(item.comment.id)) return undefined
+  return { ...item, comment: actions.findComment(item.comment.id) ?? item.comment }
 }
 
 /** The email for one comment that names the person. */
@@ -167,8 +175,8 @@ async function flush(key: string) {
     const canvas = store.getCanvas(batch.canvasId)
     if (!canvas || !canAccessCanvas(batch.userId, canvas)) return
     const [person] = await mailableForComments([batch.userId])
-    /* a drawing may be deleted while the person is read */
-    const items = batch.items.filter((item) => !item.comment.ink || actions.findComment(item.comment.id))
+    /* a comment may be deleted while the person is read */
+    const items = batch.items.flatMap((item) => asItIs(item) ?? [])
     if (!person || !items.length) return
     await sendMail(digest(person, canvas, items))
   } catch (err) {

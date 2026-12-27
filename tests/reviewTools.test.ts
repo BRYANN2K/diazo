@@ -18,6 +18,7 @@ vi.mock('../server/db/persist.ts', () => ({
   saveFeedback: () => {},
   saveComment: () => {},
   deleteComment: () => {},
+  readComment: async () => undefined,
   saveReview: () => {},
   deleteReview: () => {},
   saveActivity: () => {},
@@ -320,12 +321,17 @@ describe('a drawing', () => {
   it('saved twice under one id is one comment, at once or later, and is nobody else’s', async () => {
     const input = parseMarkInput({ pageId: PAGE, ...LOOP, id: 'drawing-1' }, (id) => store.getFrame(id))
     if ('error' in input) throw new Error(input.error)
-    const save = (user: string) => actions.addDrawnComment(CANVAS.id, input, user, user)
+    const { once } = await import('../server/commentWords.ts')
+    const save = (user: string) =>
+      once(input.id, { canvasId: CANVAS.id, userId: user, drawn: true }, async () => ({
+        made: await actions.addDrawnComment(CANVAS.id, input, user, user),
+      }))
     const [first, second] = await Promise.all([save('ann'), save('ann')])
-    expect(first?.id).toBe('drawing-1')
-    expect(second).toBe(first)
-    expect(await save('ann')).toBe(first)
-    expect(await save('ben')).toBeUndefined()
+    const made = 'made' in first ? first.made : undefined
+    expect(made?.id).toBe('drawing-1')
+    expect(second).toEqual({ again: made })
+    expect(await save('ann')).toEqual({ again: made })
+    expect(await save('ben')).toEqual({ refused: 'taken' })
     expect(actions.getComments(CANVAS.id)).toHaveLength(1)
   })
 
@@ -360,13 +366,23 @@ describe('a drawing', () => {
 })
 
 describe('changing one’s mind', () => {
-  const none = { ids: [], roleText: '' }
+  /** Finished words, as the route writes and tells them. Returns who gets a task back. */
+  function reword(
+    comment: ElementComment,
+    text: string,
+    { ids = [], before = [], held }: { ids?: string[]; before?: string[]; held?: string } = {},
+  ) {
+    actions.writeWords(comment, text)
+    const { change } = actions.lifeOf(comment)
+    const read = { change, mentions: { ids, roleText: text }, before, paid: held !== undefined, held }
+    return actions.tellWords(comment.id, read)?.released
+  }
 
   it('lets its author change the words or delete it, until somebody answers or an agent has it', async () => {
     const mine = await draw(LOOP)
     expect(actions.lockOf(mine, 'user-bryan')).toBeUndefined()
     expect(actions.lockOf(mine, OWNER_ID)).toBe('author')
-    actions.rewordDrawing(mine, ' Too big ', none, [])
+    reword(mine, ' Too big ')
     expect(actions.findComment(mine.id)?.text).toBe('Too big')
     /* taken, then given back: the lock follows */
     mine.claimedBy = 'Diazo'
@@ -404,8 +420,8 @@ describe('changing one’s mind', () => {
       if (event.type === 'comment.mentioned') told.push(event.mentions)
     })
     const mine = await draw(LOOP)
-    const say = (text: string, ids: string[], named: string[] = [], heldTask?: string) =>
-      actions.rewordDrawing(mine, text, { ids, roleText: text }, named, heldTask)
+    const say = (text: string, ids: string[], before: string[] = [], held?: string) =>
+      reword(mine, text, { ids, before, held })
     try {
       say('@Fan look', ['u-fan'])
       say('look', [], ['u-fan'])
@@ -426,8 +442,7 @@ describe('changing one’s mind', () => {
 
   it('gives a task back only while no agent has started on it', async () => {
     const mine = await draw(LOOP)
-    const say = (text: string, heldTask?: string) =>
-      actions.rewordDrawing(mine, text, { ids: [], roleText: text }, [], heldTask)
+    const say = (text: string, held?: string) => reword(mine, text, { held })
     say('@ux tighten', 'u-payer')
     actions.takeAgentCommentsFor(mine.canvasId, 'UX Lead')
     expect(mine.claimedBy).toBe('UX Lead')

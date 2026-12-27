@@ -982,7 +982,8 @@ caretaker, point an agent at `get_feedback` — a non-blocking fetch-and-claim d
 Call `get_comments({ canvas_id })` to read the canvas's comments and replies, newest first: every
 open thread and the newest 100 comments, each thread whole. Each entry includes its ID, frame ID, author, text, timestamp,
 CSS selector, HTML snippet, and any claim, failure, or resolution metadata. Replies carry a
-`parentId` pointing to their root comment.
+`parentId` pointing to their root comment. `unfinished: true` means that its author is still writing:
+the words may change, and nobody was asked yet.
 
 Pass `frame_id` to read only comments on a frame belonging to that canvas, or
 `include_resolved: false` to exclude resolved entries. Resolved entries are included by default
