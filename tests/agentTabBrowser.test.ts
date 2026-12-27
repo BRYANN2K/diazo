@@ -795,7 +795,8 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       ['who takes a run', 'runs', ['[data-run-row]', '[data-run-route]'], 1],
       ['a reference of Memory', 'memory', ['::-p-text(Moodboard)'], 1],
       ['a rule of Memory, then what deletes it', 'memory', ['::-p-text(Tone)', '[role="dialog"] ::-p-text(Delete)'], 2],
-      ['a skill of Memory', 'memory', ['::-p-text(/onboarding)'], 1],
+      /* the tab stays built under a list, with a button of the same words */
+      ['a skill of Memory', 'memory', [`${view('memory')} ::-p-text(/onboarding)`], 1],
       [
         'a run of Usage, then what rolls it back',
         'usage',
@@ -827,7 +828,8 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
         }, made)
         await set({ runs: [aRun('queued', { id: 'r', kind: 'task', taskId: 't', chatMessageId: undefined } as never)] })
         await choose('agent')
-        await set({ askView: name })
+        const list = isRightList(name)
+        await set(list ? { rightList: { of: name, folded: false } } : { askView: name })
         await pickTitle('two')
         const layers = () => page.$$eval(LAYER, (all) => all.length)
         for (const selector of presses) await page.locator(selector).click()
@@ -843,7 +845,8 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
           await press(page, 'Escape')
           await expect.poll(layers).toBe(left - 1)
           expect(await held()).toEqual(['two'])
-          expect(await tabs(page)).toEqual(AGENT)
+          if (list) expect(await seen(page, view(name))).toBe(true)
+          else expect(await tabs(page)).toEqual(AGENT)
         }
       },
     )
@@ -852,7 +855,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       await open()
       await set({ comments: [comment('k', 'Warmer')] })
       await choose('agent')
-      await set({ askView: 'comments' })
+      await set({ rightList: { of: 'comments', folded: false } })
       await pickTitle('two')
       await page.locator(`${view('comments')} ::-p-text(Warmer)`).click({ button: 'right' })
       await page.waitForSelector(MENU)
