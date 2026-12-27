@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>The whole app, with the door of the sliders on its window</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module">
+      /* A test reads what the app holds, and pulls through the door what no row pulls. These are the
+         modules the app itself runs on: `?canvas=` names the canvas it opens, and the rest is for the app. */
+      import { giveSlidersBack, keepSliders, showSliders, useShownSliders } from '/src/lib/sliderEdits.ts'
+      import { useOtherHands } from '/src/lib/otherHands.ts'
+      import { snapshotFrame } from '/src/lib/frameBridge.ts'
+      import { useStore } from '/src/lib/store.ts'
+
+      const { canvas, ...rest } = Object.fromEntries(new URLSearchParams(location.search))
+      history.replaceState(null, '', `/c/${canvas}?${new URLSearchParams(rest)}`)
+      window.sliderApp = {
+        giveSlidersBack,
+        keepSliders,
+        showSliders,
+        useShownSliders,
+        useOtherHands,
+        snapshotFrame,
+        useStore,
+      }
+      await import('/src/main.tsx')
+    </script>
+  </body>
+</html>

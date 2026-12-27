@@ -9,6 +9,7 @@ import {
   resolvePersonMentions,
 } from '../../shared/personMentions'
 import type { CanvasPerson } from '../lib/api'
+import { useKept } from '../hooks/use-kept'
 import { useMentionPeople } from '../hooks/use-mention-people'
 import { useT } from '../lib/i18n'
 import { useWhoIs } from '../lib/presence'
@@ -77,6 +78,7 @@ export function useMentionPicker({
   initial,
   onPicked,
   above = false,
+  keep,
 }: {
   value: string
   onChange: (text: string) => void
@@ -87,6 +89,8 @@ export function useMentionPicker({
   onPicked?: (text: string, picked: string[]) => void
   /** the list opens over the field: there is no room under it */
   above?: boolean
+  /** the name under which who was picked is kept with the draft (useKept) */
+  keep?: string
 }): MentionPicker {
   const t = useT()
   const whoOf = useWhoIs()
@@ -102,7 +106,7 @@ export function useMentionPicker({
   const [closed, setClosed] = useState<{ start: number; query: string } | null>(null)
   /* what the list picked in this draft: the latest pick of a name stands for
      it, and an emptied field (a sent comment) starts again */
-  const [chosen, setChosen] = useState<MentionOption[]>([])
+  const [chosen, setChosen] = useKept<MentionOption[]>(keep, [])
   const [before, setBefore] = useState<readonly string[]>(initial ?? [])
   if (!value && chosen.length) setChosen([])
   if (!value && before.length) setBefore([])

@@ -348,6 +348,21 @@ describe('the comments of a deleted frame', () => {
     expect(order.indexOf(drawn.id)).toBeLessThan(order.indexOf(aside.id))
   })
 
+  it('come back beside its sliders, who set them and what is asked, and no drawing says that it changed', async () => {
+    const asked = ' data-ask="16" data-ask-why="Dusk" data-ask-by="Codex" data-ask-at="9"'
+    const set = `<style data-doop-slider="Time" data-min="5" data-max="21" data-step="0.25" data-unit="time" data-left="13" data-by="Codex" data-set-by="ann"${asked}>:root{--time:18.75}</style>`
+    const lake = { name: 'Lake', html: set + HTML, width: 400, height: 300 }
+    frameId = actions.createFrame(canvasId, lake, ann, { id: nanoid(10) })!.id
+    const { html } = store.getFrame(frameId)!
+    expect(html).toBe(set + HTML)
+    const [comment, drawn] = [await say('Too small'), await draw()]
+    remove()
+    await bringBack(html)
+    expect(store.getFrame(frameId)?.html).toBe(html)
+    expect(new Set(given())).toEqual(new Set([comment.id, drawn.id]))
+    expect(actions.findComment(drawn.id)?.ink?.frameVersion).toBe(store.getFrame(frameId)?.updatedAt)
+  })
+
   it('open ones come back after a hundred others, a solved one that old does not', async () => {
     const [kept, old] = [await say('Open'), await say('Solved')]
     actions.resolveComment(old.id, 'Ann')

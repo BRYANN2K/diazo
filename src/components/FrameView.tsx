@@ -5,6 +5,7 @@ import { canEditOpenCanvas, pickedSelectors, useStore } from '../lib/store'
 import { isCanvasElement } from '../lib/drawing'
 import { isGithubPlaceholder } from '../lib/github'
 import { isLayerLocked, setFrameHidden, standaloneSelector } from '../lib/layerEdits'
+import { useAskBeside } from '../lib/askBeside'
 import { layerAt, layerName } from '../lib/layers'
 import { backdropTone, type Backdrop } from '../lib/backdrop'
 import { usePaper } from '../lib/paper'
@@ -15,7 +16,14 @@ import { FrameLabelLayer } from './FrameLabelLayer'
 import { PathEditor } from './PathEditor'
 import { loadPathEdit, type PathEditSource } from '../lib/pathEditing'
 import { currentPageCanvas } from '../lib/pages'
-import { noteFrameDocument, registerFrameWindow, requestFrame, unregisterFrameWindow } from '../lib/frameBridge'
+import {
+  noteFrameDocument,
+  registerFrameWindow,
+  requestFrame,
+  sendFrameSliders,
+  unregisterFrameWindow,
+} from '../lib/frameBridge'
+import { pickedByHand } from '../lib/rightView'
 import { api } from '../lib/api'
 import { copyElementLink } from '../lib/elementLink'
 import { sendWs } from '../lib/ws'
@@ -46,7 +54,7 @@ import {
   resizedImage,
   type ImageBox,
 } from '../lib/imageCrop'
-import { replayWithKeys, snapBypassHeld, swallowAltKeyupOnce } from '../lib/keys'
+import { isTypingTarget, replayWithKeys, snapBypassHeld, swallowAltKeyupOnce } from '../lib/keys'
 import { snapFrame } from '../lib/snap'
 import { visibleGuides } from '../lib/guides'
 import { gesture } from '../lib/gesture'
@@ -81,6 +89,7 @@ import { canRenderLiveFrame, onLiveFrameReload } from '../lib/liveFrame'
 import { ElementResizeHandles, type ElementGeometry } from './ElementResizeHandles'
 import { selectionBox } from '../lib/elementRotate'
 import { FrameResizeHandles } from './FrameResizeHandles'
+import { FrameGrips } from './grips/FrameGrips'
 import { HeldLine, HolderSquares } from './HolderMarks'
 import { keepAnchorTurned, keepRatioAfterSnap, resizeFrameRect } from '../lib/frameResize'
 import {
@@ -98,6 +107,8 @@ import { sizeLabel, type ResizeHandle } from '../lib/elementResize'
 import { withFontFaces } from '../../shared/fonts'
 import { withWebFontLinks } from '../../shared/webFonts'
 import { withTokenBlock } from '../../shared/designTokens'
+import { differBySlidersAlone, withSlidersOf } from '../../shared/sliders'
+import { withKeptSliders } from '../lib/sliderSaves'
 import { canvasFonts } from '../lib/customFonts'
 import { t as translate, useT } from '../lib/i18n'
 
@@ -545,7 +556,11 @@ export const FrameView = memo(function FrameView({
       /* the frame stays selected: a drag moves it, a click picks */
     } else if (mode === 'move' && e.shiftKey && !e.altKey) {
       useStore.getState().toggleSelect(frame.id)
-      if (!useStore.getState().selectedIds.includes(frame.id)) return
+      if (!useStore.getState().selectedIds.includes(frame.id)) {
+        /* it may leave one frame picked */
+        window.addEventListener('pointerup', pickedByHand, { once: true })
+        return
+      }
     } else if (!useStore.getState().selectedIds.includes(frame.id)) {
       /* clicking a frame already in a group keeps the group — the drag
          moves all of them */
@@ -556,6 +571,7 @@ export const FrameView = memo(function FrameView({
       useStore.getState().pickElement(null)
       closePopovers() // and its outline, so a stale target never lingers
     }
+    const wasPicked = s.selectedIds.includes(frame.id)
     setDragging(true)
     clearHover()
     const start = { x: e.clientX, y: e.clientY }
@@ -992,6 +1008,7 @@ export const FrameView = memo(function FrameView({
       else if (moved) closePopovers()
       /* a click (no drag) on the frame name opens the details panel */
       if (!moved && panelOnClick) useStore.getState().setInspectorOpen(true)
+      if (mode === 'move' && (!moved || !wasPicked)) pickedByHand()
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
@@ -1099,6 +1116,8 @@ export const FrameView = memo(function FrameView({
      place, so updates never white-flash the frame with a full reload. */
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
   const localHtml = useRef<string | null>(null)
+  /* what the live document holds, or will once it has read its messages */
+  const documentHtml = useRef<string | null>(null)
   // A posted document is not ready for hit testing until the iframe has
   // acknowledged it. Inline edits already live there and set this on save.
   const htmlRequest = useRef(0)
@@ -1156,6 +1175,7 @@ export const FrameView = memo(function FrameView({
     if (mounted) return
     /* nothing of the old document survives: the next one gets the full HTML */
     localHtml.current = null
+    documentHtml.current = null
     noteFrameDocument(frame.id, null)
   }, [mounted, frame.id])
   useEffect(() => {
@@ -1192,6 +1212,7 @@ export const FrameView = memo(function FrameView({
       if (ev.data?.type === 'doop:frame-ready' && win && ev.source === win) {
         /* a fresh document has shown nothing yet, whatever an earlier one did */
         localHtml.current = null
+        documentHtml.current = null
         /* once per document: the ready signal arrives before the design's
            HTML, so only the runtime can be listening for the port */
         if (!keyPort.current) {
@@ -1218,12 +1239,33 @@ export const FrameView = memo(function FrameView({
     return () => unregisterFrameWindow(frame.id, win)
   }, [runtimeReady, frame.id])
   useEffect(() => {
-    if (!runtimeReady || editing || suspendPost || html !== frame.html || html === localHtml.current) return
+    if (!runtimeReady || html !== frame.html || html === localHtml.current) return
+    const holds = documentHtml.current
+    if (editing || suspendPost) {
+      /* a text is being edited: the HTML waits, but not the value of a slider
+         that anybody has kept, or the next save of that text would undo it */
+      const tuned = holds === null ? holds : withSlidersOf(holds, html)
+      if (tuned === null || tuned === holds) return
+      documentHtml.current = tuned
+      void sendFrameSliders(frame.id, tuned)
+      return
+    }
     localHtml.current = null
     const request = ++htmlRequest.current
     noteFrameDocument(frame.id, null)
     let cancelled = false
-    void requestFrame(frame.id, 'doop:html', { html }).then((reply) => {
+    /* only sliders have changed, whoever did it: the document gets these alone,
+       and what its scripts have drawn stays */
+    const post =
+      holds !== null && differBySlidersAlone(holds, html)
+        ? sendFrameSliders(frame.id, html).then((reply) =>
+            reply?.ok === false && request === htmlRequest.current
+              ? requestFrame(frame.id, 'doop:html', { html })
+              : reply,
+          )
+        : requestFrame(frame.id, 'doop:html', { html })
+    documentHtml.current = html
+    void post.then((reply) => {
       if (!reply) return
       /* the runtime shows documents in the order they were posted: a resized
          image's stand-in follows each one, even one a newer post overtakes */
@@ -1523,8 +1565,8 @@ export const FrameView = memo(function FrameView({
     if (!selected) setProbe(null)
   }, [selected])
   /* the outlined element is shared with the Layers panel through the store:
-     what is probed here is picked (which also opens its properties panel,
-     the same as a click on its Layers row), and a row picked there is
+     what is probed here is picked (which also shows its settings, the same as a click
+     on its Layers row), and a row picked there is
      resolved into a probe by asking the runtime for the element behind the
      selector */
   const previousProbe = useRef<string | null>(null)
@@ -1547,10 +1589,7 @@ export const FrameView = memo(function FrameView({
          frame's entire document */
       if (cur?.frameId === frame.id) useStore.getState().setSelectedElement(null)
     } else if (probeSel) {
-      const el = { frameId: frame.id, selector: probeSel }
-      /* the Comment tool outlines the element without sliding its properties panel in */
-      if (useStore.getState().tool === 'comment') useStore.getState().setSelectedElement(el)
-      else useStore.getState().pickElement(el)
+      useStore.getState().pickElement({ frameId: frame.id, selector: probeSel })
     } else if (previous && cur?.frameId === frame.id && cur.selector === previous) {
       /* Only clear a probe we actually removed. A link or Layers pick can
          select an element before this frame has mounted its runtime. */
@@ -1640,6 +1679,8 @@ export const FrameView = memo(function FrameView({
     hoverSel && hoverSel === shellSel
       ? frame.name
       : (hoverComponent ?? (hoverLayer ? layerName(hoverLayer) : hover?.tag))
+  /* the line that asks about what is picked is open: it stands where the size does */
+  const asking = useAskBeside((s) => !!s.line)
   /* `data-backdrop` for what is drawn over one of its elements */
   const seeThrough = isCanvasElement(frame.html)
   const waiting = isGithubPlaceholder(frame.html)
@@ -1803,7 +1844,11 @@ export const FrameView = memo(function FrameView({
   useEffect(() => {
     if (!probe) return
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape' && !toolTakesEscape(e)) closePopovers()
+      /* in a field Esc is the field's own; a tool is put away before what is picked */
+      if (e.key !== 'Escape' || isTypingTarget(e.target) || toolTakesEscape(e)) return
+      /* the menu of the line that asks about it has taken it */
+      if (e.defaultPrevented && useAskBeside.getState().line) return
+      closePopovers()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -1878,7 +1923,7 @@ export const FrameView = memo(function FrameView({
     closeElementPopovers()
     clearHover()
     /* A fast double-click can precede the delayed single-click probe.
-       Resolve its element now so the properties panel opens in that case too. */
+       Resolve its element now so its settings show in that case too. */
     if (at) {
       probeIntent.current = 'toolbar'
       probeReq.current += 1
@@ -1953,6 +1998,7 @@ export const FrameView = memo(function FrameView({
         // The runtime already has this document. Echoing it through the HTML
         // throttle can overwrite a newer style edit still waiting to save.
         localHtml.current = ev.data.html
+        documentHtml.current = ev.data.html
         setRuntimeDocument({ html: ev.data.html, request: ++htmlRequest.current })
         setShownHtml(ev.data.html)
         noteFrameDocument(frame.id, ev.data.html)
@@ -1963,7 +2009,11 @@ export const FrameView = memo(function FrameView({
         const library = canvasFonts()
         const canvas = useStore.getState().canvas
         /* tokens first, so a family named through a font token is seen by the font scan */
-        const withTokens = withTokenBlock(ev.data.html, canvas?.tokens ?? [], canvas?.tokenThemes ?? [])
+        const withTokens = withTokenBlock(
+          withKeptSliders(frame.id, ev.data.html),
+          canvas?.tokens ?? [],
+          canvas?.tokenThemes ?? [],
+        )
         const html = withWebFontLinks(withFontFaces(withTokens, library), library)
         const before = useStore.getState().canvas?.frames.find((f) => f.id === frame.id)?.html
         useStore.getState().patchFrameLocal(frame.id, { html })
@@ -2026,10 +2076,12 @@ export const FrameView = memo(function FrameView({
         if (!open) {
           menuRequest.current++
           setMenuProbe(null)
-          return store.closeCtxMenu()
+          store.closeCtxMenu()
+          /* what the menu was opened on, unless the menu took it away */
+          return pickedByHand()
         }
         /* deferPanel: when this right-click is what selects the frame, the
-           Inspector waits until the menu closes — it must not slide in
+           settings wait until the menu closes — the column must not open
            underneath the menu the user just opened */
         const alreadySelected = store.selectedIds.includes(frame.id)
         /* a right-click inside a group keeps the group, so Delete takes all */
@@ -2098,6 +2150,7 @@ export const FrameView = memo(function FrameView({
             !shapeMoving &&
             !editing &&
             !pathEdit &&
+            !asking &&
             (!wantedSel || shellPicked) &&
             createPortal(
               <SizeTag
@@ -2503,86 +2556,81 @@ export const FrameView = memo(function FrameView({
           the comment UI, which keeps its own cursors. */}
             {(() => {
               const anchor = editing ? activeHit : probe
+              /* the line that asks, and the window for two words, take the place of the small bar */
+              const barShown =
+                (editing || !multiPick) && selected && !contextMenuOpen && !elementMove.moving && !asking && !composing
               return (
                 <div data-comment-ui className="pointer-events-none absolute inset-0">
-                  {anchor &&
-                    !composing &&
-                    (editing || !multiPick) &&
-                    selected &&
-                    !contextMenuOpen &&
-                    !elementMove.moving && (
-                      <div
-                        className={cn(
-                          'pointer-events-auto absolute z-[7] origin-top-left',
-                          furnitureShown ? POPOVER_SCALE_CLEAR : POPOVER_SCALE,
-                        )}
-                        style={{
-                          left: Math.min(Math.max(anchor.rect.x, 4), Math.max(4, frame.width - 60)),
-                          top: Math.max(anchor.rect.y, 2),
-                        }}
-                        onPointerDown={(e) => e.stopPropagation()}
-                      >
-                        {editing && (
-                          <div className="glass-strong mb-1 flex w-fit rounded-control p-1">
-                            <TextFormatToolbar
-                              state={textFormat}
-                              onFormat={(command) =>
-                                iframeRef.current?.contentWindow?.postMessage(
-                                  { type: 'doop:text-format', command },
-                                  '*',
-                                )
-                              }
-                            />
-                          </div>
-                        )}
-                        <div className="glass-strong flex items-center gap-1 whitespace-nowrap rounded-bar px-[7px] py-[5px]">
-                          <span className="rounded-[5px] bg-fill-2 px-[5px] py-px text-caption font-medium text-ink-2">
-                            {anchor.tag}
-                          </span>
-                          <Button variant="ghost" className={EL_TOOLBAR_BTN} onClick={() => writeOn(anchor)}>
-                            <CommentIcon size="rail" /> {t('stage.elementComment')}
-                          </Button>
+                  {barShown && anchor && (
+                    <div
+                      className={cn(
+                        'pointer-events-auto absolute z-[7] origin-top-left',
+                        furnitureShown ? POPOVER_SCALE_CLEAR : POPOVER_SCALE,
+                      )}
+                      style={{
+                        left: Math.min(Math.max(anchor.rect.x, 4), Math.max(4, frame.width - 60)),
+                        top: Math.max(anchor.rect.y, 2),
+                      }}
+                      onPointerDown={(e) => e.stopPropagation()}
+                    >
+                      {editing && (
+                        <div className="glass-strong mb-1 flex w-fit rounded-control p-1">
+                          <TextFormatToolbar
+                            state={textFormat}
+                            onFormat={(command) =>
+                              iframeRef.current?.contentWindow?.postMessage({ type: 'doop:text-format', command }, '*')
+                            }
+                          />
+                        </div>
+                      )}
+                      <div className="glass-strong flex items-center gap-1 whitespace-nowrap rounded-bar px-[7px] py-[5px]">
+                        <span className="rounded-[5px] bg-fill-2 px-[5px] py-px text-caption font-medium text-ink-2">
+                          {anchor.tag}
+                        </span>
+                        <Button variant="ghost" className={EL_TOOLBAR_BTN} onClick={() => writeOn(anchor)}>
+                          <CommentIcon size="rail" /> {t('stage.elementComment')}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          className={EL_TOOLBAR_BTN}
+                          onClick={() => {
+                            /* pre-mentioned → the comment dispatches as an agent
+                             job scoped to this element's selector + snippet */
+                            writeOn(anchor, askAgentWords())
+                          }}
+                        >
+                          <SparkIcon size="rail" /> {t('stage.askAi')}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          className={EL_TOOLBAR_BTN}
+                          onClick={() => (codeView === null ? requestCode(anchor.selector) : setCodeView(null))}
+                        >
+                          <CodeIcon size="button" /> {t('stage.code')}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          className={EL_TOOLBAR_BTN}
+                          aria-label={t('stage.copyLinkToElement')}
+                          onClick={() => void copyElementLink(frame, anchor)}
+                        >
+                          {t('stage.copyLink')}
+                        </Button>
+                        {!editing && canEdit && anchor.text !== '' && (
                           <Button
                             variant="ghost"
                             className={EL_TOOLBAR_BTN}
                             onClick={() => {
-                              /* pre-mentioned → the comment dispatches as an agent
-                             job scoped to this element's selector + snippet */
-                              writeOn(anchor, askAgentWords())
+                              enterEdit()
                             }}
                           >
-                            <SparkIcon size="rail" /> {t('stage.askAi')}
+                            <EditIcon size="rail" /> {t('stage.editText')}
                           </Button>
-                          <Button
-                            variant="ghost"
-                            className={EL_TOOLBAR_BTN}
-                            onClick={() => (codeView === null ? requestCode(anchor.selector) : setCodeView(null))}
-                          >
-                            <CodeIcon size="button" /> {t('stage.code')}
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            className={EL_TOOLBAR_BTN}
-                            aria-label={t('stage.copyLinkToElement')}
-                            onClick={() => void copyElementLink(frame, anchor)}
-                          >
-                            {t('stage.copyLink')}
-                          </Button>
-                          {!editing && canEdit && anchor.text !== '' && (
-                            <Button
-                              variant="ghost"
-                              className={EL_TOOLBAR_BTN}
-                              onClick={() => {
-                                enterEdit()
-                              }}
-                            >
-                              <EditIcon size="rail" /> {t('stage.editText')}
-                            </Button>
-                          )}
-                        </div>
-                        {codeView !== null && <CodePanel key={anchor.selector} code={codeView} />}
+                        )}
                       </div>
-                    )}
+                      {codeView !== null && <CodePanel key={anchor.selector} code={codeView} />}
+                    </div>
+                  )}
                 </div>
               )
             })()}
@@ -2598,6 +2646,15 @@ export const FrameView = memo(function FrameView({
               />
             ) : (
               holder && heldElsewhere && !shapeMoving && <HolderSquares who={holder.who} />
+            )}
+            {gripsShown && runtimeReady && (
+              <FrameGrips
+                frame={frame}
+                onOver={(on) => {
+                  if (on) clearHover()
+                  setResizing(on)
+                }}
+              />
             )}
             {/* a standalone element has no title line to name who holds it */}
             {isCanvasElement(frame.html) && namedHolders.length > 0 && (

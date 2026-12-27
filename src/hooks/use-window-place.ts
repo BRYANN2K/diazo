@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { TOOL_LINE } from '../lib/editorShell'
+import { EDGE, TOOL_LINE } from '../lib/editorShell'
 import { useThings } from '../lib/pinPlaces'
 import { stageRoom } from '../lib/stageRoom'
 import { useStore } from '../lib/store'
@@ -48,14 +48,16 @@ export function followView(stage: RefObject<HTMLElement | null>, apply: () => vo
   }
 }
 
-/** The room a window has: what the columns and the bar leave, and what stands on the bar. */
+const barDock = () => document.querySelector<HTMLElement>('[data-bar-dock]')
+
+/** The room a window has: what the columns and the bar leave, and the line of the tool
+ *  on the bar, which takes a second line between two columns. */
 function windowRoom(stage: HTMLElement) {
   const room = stageRoom(stage)
-  const line = hasToolLine(useStore.getState().tool) ? TOOL_LINE : 0
-  return { ...room, height: Math.max(1, room.height - line) }
+  if (!hasToolLine(useStore.getState().tool)) return room
+  const drawn = barDock()?.querySelector<HTMLElement>('[data-tool-line]')?.offsetHeight ?? 0
+  return { ...room, height: Math.max(1, room.height - Math.max(TOOL_LINE, drawn + EDGE)) }
 }
-
-const barDock = () => document.querySelector<HTMLElement>('[data-bar-dock]')
 
 /** The top of the cards of the agents, or of what else stands above the bar, where a
  *  window at this place would go under it. In the px of the stage. */

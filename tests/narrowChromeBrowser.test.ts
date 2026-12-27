@@ -3,8 +3,8 @@ import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot'
 import { fixtureUrl, pagePerTest } from './browser'
 
-/* The canvas chrome where it is tightest: Ask narrower than the smallest phone
-   makes it, and the longer pt-BR labels. Nothing may leave its box. */
+/* The canvas chrome where it is tightest: the tab Agent of a small window with
+   Floating and the rulers (268px), and the longer pt-BR labels. Nothing may leave its box. */
 describe.skipIf(!findBrowserPath())('the canvas chrome at its narrowest, in pt-BR', { timeout: 30_000 }, () => {
   const pages = pagePerTest()
   let page: Page
@@ -12,7 +12,7 @@ describe.skipIf(!findBrowserPath())('the canvas chrome at its narrowest, in pt-B
   async function open() {
     page = await pages.open()
     page.setDefaultTimeout(10_000)
-    await page.setViewport({ width: 900, height: 800 })
+    await page.setViewport({ width: 901, height: 800 })
     await page.goto(fixtureUrl('narrowChrome.html'))
   }
 
@@ -31,7 +31,7 @@ describe.skipIf(!findBrowserPath())('the canvas chrome at its narrowest, in pt-B
         .map((el) => el.textContent || (el.getAttribute('aria-label') ?? ''))
     }, box)
 
-  it("keeps the plan card's actions inside the card at 260px", async () => {
+  it("keeps the plan card's actions inside the card at 268px", async () => {
     await open()
     await page.waitForFunction(() =>
       [...document.querySelectorAll('#panel button')].some((b) => b.textContent === 'Cancelar'),
