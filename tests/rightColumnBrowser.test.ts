@@ -706,9 +706,9 @@ describe.skipIf(!findBrowserPath())('the right column', { timeout: 30_000 }, () 
       expect(await shown()).toBeUndefined()
       expect(await state('selectedIds')).toEqual(['one'])
       expect(await boxOf(page, HEAD)).toMatchObject({ left: 1120, right: 1440 })
-      expect(await page.$(FOLD)).toBeNull()
-      const face = await boxOf(page, `${FACES} button`)
-      expect(face.left).toBe(1120 + 16)
+      const [fold, face] = [await boxOf(page, FOLD), await boxOf(page, `${FACES} button`)]
+      expect(fold.left).toBeGreaterThanOrEqual(1120)
+      expect(face.left).toBeGreaterThanOrEqual(fold.right)
     })
 
     it('has no column as a guest, and a head as wide', async () => {

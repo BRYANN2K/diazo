@@ -30,7 +30,8 @@ async function openSettings(visit: Visit, words: Words, query: string, ready: st
   return page
 }
 
-/** The conversation on one of its views, by the last rows of "…", which are in this order in every language. */
+/** A view of the conversation, or a list in the place of the tabs, by the last rows of "…", which are in this
+ *  order in every language. */
 async function openAgentView(visit: Visit, words: Words, view: string): Promise<Page> {
   const page = await words.openCanvas(visit)
   await page.locator('[data-editor-more]').click()
@@ -112,19 +113,19 @@ const SCREENS: Record<string, Screen> = {
       return openAgentView(visit, words, 'activity')
     },
   },
-  'Agent on Memory': {
+  'the list of Memory': {
     views: [...COLUMN, PHONE],
     async open(visit, words) {
       return openAgentView(visit, words, 'memory')
     },
   },
-  'Agent on the usage': {
+  'the usage': {
     views: [...COLUMN, PHONE],
     async open(visit, words) {
       return openAgentView(visit, words, 'usage')
     },
   },
-  'Agent on the comments': {
+  'the comments': {
     views: COLUMN,
     async open(visit, words) {
       const page = await openAgentView(visit, words, 'comments')

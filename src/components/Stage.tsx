@@ -5,6 +5,7 @@ import { roleAllows } from '../../shared/canvasRole'
 import { onViewCommand } from '../lib/viewMenu'
 import type { Frame } from '../../shared/types'
 import { usePageCanvas, currentPageCanvas } from '../lib/pages'
+import { pickedByHand } from '../lib/rightView'
 import { sendWs } from '../lib/ws'
 import { throttle } from '../lib/throttle'
 import { type FrameLod } from '../lib/frameLod'
@@ -1099,6 +1100,8 @@ export function Stage({
       end()
       /* a plain click on empty canvas clears the selection */
       if (!moved && !e.shiftKey) select(null)
+      /* the box picks frames on its way: only what it holds in the end counts */
+      if (moved) pickedByHand()
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)

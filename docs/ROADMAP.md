@@ -28,7 +28,7 @@ Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, Ask, the
 | [DIA-96]  | Everything in Agent fits its narrow column.                         | now   |
 | [DIA-97]  | Who is here, the zoom, the comments, Play and Share never move.     | now   |
 | [DIA-98]  | One column at the right is for what is picked and for the page.     | now   |
-| [DIA-99]  | The comments, Memory and Usage open in the right column.            | next  |
+| [DIA-99]  | The comments, Memory and Usage open in the right column.            | now   |
 | [DIA-100] | The bar at the bottom holds the tools and nothing else.             | next  |
 | [DIA-101] | A line above the bar says how a tool works.                         | next  |
 

@@ -88,15 +88,17 @@ describe.skipIf(!findBrowserPath())('while the tab Agent is out of view', { time
       },
     )
 
-    it('ticks what an agent did while Agent was in view, then is put away for good', async () => {
+    it('ticks what an agent did while Agent or a list was in view, then is put away for good', async () => {
       await head.open()
       await page.waitForSelector(FIRST_STEPS)
       expect(await steps()).toEqual([false, false])
       await choose('agent')
       const task: AgentTask = { id: 't', agentName: CLAUDE.name, color: '', status: 'Drawing', startedAt: 1 }
       await head.set(room(CLAUDE))
+      await head.set({ rightList: { of: 'comments', folded: false } })
+      expect(await seen(FIRST_STEPS)).toBe(false)
       await head.set({ tasks: [task] })
-      await head.set({ tasks: [], presences: {} })
+      await head.set({ tasks: [], presences: {}, rightList: null })
       await choose('settings')
       expect(await steps()).toEqual([true, true])
       expect(await page.$eval(FIRST_STEPS, (el) => el.textContent)).toContain('open Agent, then Runs')
@@ -161,13 +163,19 @@ describe.skipIf(!findBrowserPath())('while the tab Agent is out of view', { time
     }
     await choose('agent')
     await is(false, 'on Agent')
-    for (const askView of ['runs', 'memory', 'activity', 'comments'] as const) {
+    for (const askView of ['runs', 'activity'] as const) {
       await head.set({ askView })
       await is(false, `on ${askView}`)
       /* what waits is told by the tab, whatever it shows */
       const told = await page.$eval(tab('agent'), (el) => el.getAttribute('aria-label'))
       expect(told, askView).toBe('Agent, a run waits for an answer')
     }
+    for (const of of ['comments', 'memory'] as const) {
+      await head.set({ rightList: { of, folded: false } })
+      await is(true, `with ${of} in the place of the tabs`)
+    }
+    await head.set({ rightList: null })
+    await is(false, 'with the list closed')
     await page.locator('[data-right-toggle]').click()
     await is(true, 'with the column folded')
     await page.locator('[data-right-toggle]').click()
@@ -190,6 +198,8 @@ describe.skipIf(!findBrowserPath())('while the tab Agent is out of view', { time
     await page.evaluate(() => window.canvasPageHarness.get().setRole('comment'))
     await is(true, 'for a commenter, with nothing open')
     await head.set({ readerColumnOpen: true })
+    await is(true, 'for a commenter, on the comments')
+    await head.set({ readerShows: 'agent' })
     await is(false, 'for a commenter, on the conversation')
   })
 })

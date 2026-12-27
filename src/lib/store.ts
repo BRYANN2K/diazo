@@ -32,7 +32,7 @@ import { clearComposerDraft, readComposerDraft, writeComposerDraft } from './com
 import type { SnapGuide } from './snap'
 import { isDrawingTool, type Tool } from './tools'
 import { setOutlines } from './frameBridge'
-import { readRightTab, saveRightTab, type RightTab } from './rightTab'
+import { readRightTab, saveRightTab, type RightTab, type RightList } from './rightTab'
 import { readAssetsPart, readLeftTab, saveAssetsPart, saveLeftTab, type AssetsPart, type LeftTab } from './leftTabs'
 import { phoneLayout } from '../hooks/use-mobile'
 import { readViewOptions, writeViewOptions, type ViewOption, type ViewOptions } from './viewOptions'
@@ -53,7 +53,7 @@ export type AskView = 'ask' | 'runs' | 'comments' | 'activity' | 'memory' | 'usa
 type ComposerSend =
   { canvasId: string; status: 'busy' } | { canvasId: string; status: 'error'; message: string; at: number }
 
-interface State {
+export interface State {
   canvas: Canvas | null
   presences: Record<string, Presence>
   cursors: Record<string, { x: number; y: number }>
@@ -135,9 +135,13 @@ interface State {
    *  or a phone can keep the column away without changing this */
   rightColumnOpen: boolean
   rightTab: RightTab
-  /** the same column, for somebody who cannot edit: closed when they arrive, and
-   *  never kept */
+  /** the list an editor has in place of the tabs. Folded, it waits behind the button
+   *  of the column. Nothing of it is kept by the browser */
+  rightList: { of: RightList; folded: boolean } | null
+  /** the same column, for somebody who cannot edit: folded the first time, then as
+   *  they left it in this browser, under a key of its own. It opens on the comments */
   readerColumnOpen: boolean
+  readerShows: 'comments' | 'agent'
   /** the Layers sheet is open (a phone); it starts closed */
   layersSheetOpen: boolean
   /** the Ask sheet is open (a phone); it starts closed */
@@ -341,7 +345,9 @@ interface State {
   setColumnOpen(v: boolean): void
   setRightColumnOpen(v: boolean): void
   setRightTab(tab: RightTab): void
+  setRightList(list: State['rightList']): void
   setReaderColumnOpen(v: boolean): void
+  setReaderShows(what: State['readerShows']): void
   setLayersSheetOpen(v: boolean): void
   setAskSheetOpen(v: boolean): void
   setLeftTab(tab: LeftTab): void
@@ -366,16 +372,18 @@ interface State {
 
 const LEFT_COLUMN_KEY = 'doop:left-column'
 const RIGHT_COLUMN_KEY = 'doop:right-column'
+const READER_COLUMN_KEY = 'doop:reader-column'
 const RULERS_KEY = 'doop:rulers'
 /* longer than the slowest real export (Canva: render + verify, ~3 min) */
 const BUSY_NOTICE_MAX_MS = 5 * 60_000
 
-/* a column is there when a canvas opens, unless somebody closed it here */
-function readColumnOpen(key: string): boolean {
+/* what somebody chose for a column in this browser, or what it does the first time */
+function readColumnOpen(key: string, first = true): boolean {
   try {
-    return localStorage.getItem(key) !== 'closed'
+    const kept = localStorage.getItem(key)
+    return kept ? kept !== 'closed' : first
   } catch {
-    return true
+    return first
   }
 }
 
@@ -442,7 +450,9 @@ export const useStore = create<State>((set, get) => ({
   columnOpen: readColumnOpen(LEFT_COLUMN_KEY),
   rightColumnOpen: readColumnOpen(RIGHT_COLUMN_KEY),
   rightTab: readRightTab(),
-  readerColumnOpen: false,
+  rightList: null,
+  readerColumnOpen: readColumnOpen(READER_COLUMN_KEY, false),
+  readerShows: 'comments',
   layersSheetOpen: false,
   askSheetOpen: false,
   /* a phone's sheet opens on Layers, whatever the column of a computer had */
@@ -920,7 +930,12 @@ export const useStore = create<State>((set, get) => ({
     saveRightTab(rightTab)
     set({ rightTab })
   },
-  setReaderColumnOpen: (readerColumnOpen) => set({ readerColumnOpen }),
+  setRightList: (rightList) => set({ rightList }),
+  setReaderColumnOpen: (readerColumnOpen) => {
+    saveColumnOpen(READER_COLUMN_KEY, readerColumnOpen)
+    set({ readerColumnOpen })
+  },
+  setReaderShows: (readerShows) => set({ readerShows }),
   setLayersSheetOpen: (layersSheetOpen) => set({ layersSheetOpen }),
   setAskSheetOpen: (askSheetOpen) => set({ askSheetOpen }),
   setLeftTab: (leftTab) => {

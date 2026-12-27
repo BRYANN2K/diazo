@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { KeyInput, Page } from 'puppeteer-core'
 import type { ElementComment, Frame } from '../shared/types'
+import { isRightList } from '../src/lib/rightTab'
 import type { AskView } from '../src/lib/store'
 import type { ViewCommand } from '../src/lib/viewMenu'
 import { findBrowserPath } from '../server/screenshot'
@@ -10,7 +11,8 @@ import { canvasFrame, prepareCanvasPage, showCanvasPage } from './canvasPageFixt
 
 /* The two tabs of the right column (DIA-94): the settings, and the conversation
    with the agent. Each way to it, what the keys do there, and what waits behind
-   each tab. Who has it, over the real server: tests/agentTabRolesBrowser.test.ts. */
+   each tab. Who has it, over the real server: tests/agentTabRolesBrowser.test.ts.
+   The comments, Memory and Usage, in place of the tabs: tests/rightListsBrowser.test.ts. */
 
 const COLUMN = '[data-right-column]'
 const FIELD = `${COLUMN} [data-ask-field] textarea`
@@ -401,20 +403,17 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
 
   /* what is on the screen when a door is used */
   const FROM: Record<string, () => Promise<unknown>> = {
-    'a folded column': () => set({ rightColumnOpen: false }),
-    Settings: () => set({ rightColumnOpen: true, rightTab: 'settings' }),
+    'a folded column': () => set({ rightColumnOpen: false, rightList: null }),
+    Settings: () => set({ rightColumnOpen: true, rightTab: 'settings', rightList: null }),
+    'a list': () => set({ rightColumnOpen: true, rightTab: 'settings', rightList: { of: 'usage', folded: false } }),
   }
   describe.each(Object.keys(FROM))('from %s', (from) => {
     const VIEWS: [string, AskView][] = [
       ['Runs', 'runs'],
       ['Agent activity', 'activity'],
-      ['Memory', 'memory'],
-      ['Usage', 'usage'],
-      ['Comments', 'comments'],
     ]
     it.each(VIEWS)('is opened on its view by %s in "…", twice too, with a way back', async (name, view_) => {
       await open()
-      await set({ comments: [comment('k', 'Warmer')] })
       await FROM[from]!()
       await fromMore(name)
       expect(await tabs(page)).toEqual(AGENT)
@@ -428,17 +427,6 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       expect(await seen(page, view(view_))).toBe(false)
     })
 
-    it('is opened on the comments by the button in the head', async () => {
-      await open()
-      await set({ comments: [comment('k', 'Warmer')] })
-      await FROM[from]!()
-      for (const _ of ['once', 'twice']) {
-        await page.locator('[data-head-comments]').click()
-        await page.waitForSelector(view('comments'), { visible: true })
-        expect(await tabs(page)).toEqual(AGENT)
-      }
-    })
-
     it('is opened by ⌘/ and the palette, the cursor in the field', async () => {
       await open()
       const DOORS: [string, () => Promise<unknown>][] = [
@@ -447,7 +435,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       ]
       for (const [door, go] of DOORS) {
         await letGoOfKeyboard(page)
-        await set({ askView: 'usage' })
+        await set({ askView: 'activity' })
         await FROM[from]!()
         await go()
         await shows(AGENT, door)
@@ -477,7 +465,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       }
     })
 
-    it('is opened by the suggestion of Memory and by "Saved to Memory"', async () => {
+    it('gives way to Memory, for its suggestion and for "Saved to Memory"', async () => {
       await open()
       const rule = { id: 'p', guideName: 'brand', rule: 'Use the yellow once', rationale: '', basedOn: [], at: 1 }
       await set({ proposals: [{ ...rule, status: 'pending' }] })
@@ -485,16 +473,15 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       const chip = '::-p-xpath(//*[@data-chrome-layer]//button[contains(.,"Memory suggestion")])'
       await page.locator(chip).click()
       await page.waitForSelector(view('memory'), { visible: true })
-      expect(await tabs(page)).toEqual(AGENT)
-      /* the tab says it now */
+      expect(await tabs(page)).toEqual([])
+      /* the list says it now */
       expect(await page.$(chip)).toBeNull()
 
-      await set({ askView: 'ask' })
       await FROM[from]!()
       await set({ decisions: [{ id: 'd', by: 'Ann', text: 'Yellow once', source: 'chat', at: Date.now() + 60_000 }] })
       await page.locator('[data-chrome-layer] ::-p-text(Saved to Memory)').click()
       await page.waitForSelector(view('memory'), { visible: true })
-      expect(await tabs(page)).toEqual(AGENT)
+      expect(await tabs(page)).toEqual([])
     })
 
     it('is opened by a card above the bar, on its run or on its thread', async () => {
@@ -661,15 +648,22 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
     const VIEWS: AskView[] = ['ask', 'runs', 'activity', 'memory', 'usage', 'comments']
     it.each(VIEWS)('in %s change nothing on the canvas', async (name) => {
       await open()
+      const list = isRightList(name)
       if (name === 'ask') await read()
       else await choose('agent')
-      await set({ runs: [aRun('needs_review')], comments: [comment('k', 'Warmer')], askView: name })
+      await set({
+        runs: [aRun('needs_review')],
+        comments: [comment('k', 'Warmer')],
+        ...(list ? { rightList: { of: name, folded: false } } : { askView: name }),
+      })
       await pickTitle('two')
       const before = await drawn()
       const inTab = () =>
-        page.evaluate(() => !!document.activeElement?.closest('[data-right-column] [role="tabpanel"]'))
+        page.evaluate(
+          () => !!document.activeElement?.closest('[data-right-column] :is([role="tabpanel"], [data-right-list])'),
+        )
       /* each thing that Tab finds there, with every key that the canvas has a use for */
-      await page.focus(tab('agent'))
+      await page.focus(list ? '[data-right-list]' : tab('agent'))
       await page.keyboard.press('Tab')
       expect(await inTab()).toBe(true)
       for (let stop = 0; stop < 6 && (await inTab()); stop++) {
@@ -688,7 +682,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       }
       await letGoOfKeyboard(page)
       expect(await drawn()).toEqual(before)
-      await set({ askView: 'ask' })
+      await set({ askView: 'ask', rightList: null })
       expect(await chips()).toEqual(['Title'])
       /* and on the canvas the same arrow moves what is picked */
       await press(page, 'ArrowRight')
@@ -794,6 +788,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
     const LEAVE: [string, () => Promise<unknown>][] = [
       ['the other tab', () => choose('settings')],
       ['the folded column', fold],
+      ['a list', () => page.locator('[data-head-comments]').click()],
       ['⌘.', () => letGoOfKeyboard(page).then(() => press(page, '.', 'Meta'))],
     ]
 
@@ -853,10 +848,9 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       }
     })
 
-    it('keeps the place in a thread, the filter and the answer half typed behind Settings', async () => {
+    it('keeps the place in a thread behind Settings and behind a list', async () => {
       await open()
       await read()
-      await set({ comments: [comment('k', 'Warmer'), comment('d', 'Done', { resolvedAt: 2 })] })
       const top = () => page.$eval(THREAD, (el) => el.parentElement!.scrollTop)
       await expect.poll(top).toBeGreaterThan(400)
       await page.mouse.move(1440 - IN_COLUMN, 400)
@@ -867,17 +861,9 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       await choose('agent')
       expect(await top()).toBe(place)
 
-      await fromMore('Comments')
-      const reply = `${COLUMN} input[aria-label^="Reply"]`
-      await page.locator(reply).fill('In the')
-      await choose('settings')
-      await choose('agent')
-      expect(await page.$eval(reply, (el) => (el as HTMLInputElement).value)).toBe('In the')
-      const filter = `${view('comments')} [role="group"] button:nth-child(2)`
-      await page.click(filter)
-      await choose('settings')
-      await choose('agent')
-      expect(await page.$eval(filter, (el) => el.getAttribute('aria-pressed'))).toBe('true')
+      for (const _ of ['opens it', 'closes it']) await page.locator('[data-head-comments]').click()
+      await shows(AGENT)
+      expect(await top()).toBe(place)
     })
 
     it('tells a new answer: at the end of the thread, by "New messages" higher up, by a card anywhere else', async () => {
@@ -1019,17 +1005,16 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
     const title = () => page.$eval(`${LINE} h2`, (el) => el.textContent)
     const cross = `${LINE} [data-column-close]`
 
-    it('has no tabs, a name and a cross, and is closed when they arrive', async () => {
+    it('has no tabs, a name and a cross, and is folded the first time', async () => {
       await open({ storage: { 'doop:right-tab': 'agent', 'doop:right-column': 'open' } })
       expect(await tabs(page)).toEqual(AGENT)
       await becomes('comment')
       expect(await page.$(COLUMN)).toBeNull()
-      expect(await page.$('[data-right-toggle]')).toBeNull()
+      expect(await seen(page, '[data-right-toggle]')).toBe(true)
       const before = await places()
       await set({ comments: [comment('k', 'Warmer')], runs: [aRun('needs_review', { id: 'r' } as never)] })
 
       const DOORS: [string, () => Promise<unknown>, string][] = [
-        ['the button in the head', () => page.locator('[data-head-comments]').click(), 'Comments'],
         ['the button in the bar', () => page.locator('[data-editor-bar] ::-p-text(Comments)').click(), 'Comments'],
         ['Comments in "…"', () => fromMore('Comments'), 'Comments'],
         ['Runs in "…"', () => fromMore('Runs'), 'Runs'],
@@ -1057,7 +1042,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
         expect(await onCanvas(page), door).toBe(true)
         expect(await places(), door).toEqual(before)
       }
-      /* nothing of it is kept, and what an editor left is as it was */
+      /* what an editor left is as it was */
       expect(await kept()).toEqual(['agent', 'open'])
     })
 
@@ -1102,18 +1087,6 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       expect(await again.evaluate((el) => el.getAttribute('aria-checked'))).toBe('true')
       await again.click()
       await page.waitForSelector(COLUMN, { hidden: true })
-    })
-
-    it('forgets what was open when the role changes, both ways', async () => {
-      await open({ storage: { 'doop:right-column': 'closed' } })
-      await becomes('comment')
-      await page.locator('[data-head-comments]').click()
-      await page.waitForSelector(COLUMN)
-      await becomes('edit')
-      expect(await page.$(COLUMN)).toBeNull()
-      await becomes('comment')
-      expect(await page.$(COLUMN)).toBeNull()
-      expect(await kept()).toEqual([null, 'closed'])
     })
   })
 

@@ -74,8 +74,18 @@ import {
 import { clearHistory } from '../lib/history'
 import { openAskThread } from '../lib/askField'
 import { closeBeside, toggleBeside, useAskBeside } from '../lib/askBeside'
-import { openAsk, openAskField, openSettings, toggleAsk, useAskInView } from '../lib/askOpen'
-import { openRun, showRuns } from '../lib/runsView'
+import {
+  foldRight,
+  closeRight,
+  openAskField,
+  openAskView,
+  openSettings,
+  toggleAsk,
+  toggleComments,
+  useAskInView,
+} from '../lib/askOpen'
+import { forgetKept } from '../hooks/use-kept'
+import { openRun } from '../lib/runsView'
 import { deleteSelection, nudgeSelection } from '../lib/layerEdits'
 import { copySelection, cutSelection, hasElementClip, pasteLayer } from '../lib/elementClipboard'
 import { isCanvasClipboard } from '../lib/canvasClipboard'
@@ -343,12 +353,13 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
       useStore.getState().setTool('select')
       /* the next canvas opens on its conversation, not on this one's Memory */
       useStore.getState().setAskView('ask')
+      useStore.getState().setRightList(null)
+      useStore.getState().setReaderShows('comments')
+      forgetKept()
       clearHistory()
     }
   }, [canvasId, guest, select])
-  /* what somebody who cannot edit has open is of this visit and of this role. A
-     phone's sheet closes when the window grows out of it, and stays closed */
-  useEffect(() => () => useStore.getState().setReaderColumnOpen(false), [canvasId, readOnly])
+  /* a phone's sheet closes when the window grows out of it, and stays closed */
   useEffect(() => () => useStore.getState().setAskSheetOpen(false), [canvasId, isMobile])
 
   /* the font library, again when the canvas moves between workspaces (its
@@ -572,21 +583,18 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
     if (!guest) openAskField()
   }
 
-  /* Ask on one of its views: the runs, the activity, memory, comments */
-  function openAskView(view: AskView) {
-    if (guest) return
-    if (view === 'runs') showRuns(canvasId)
-    else useStore.getState().setAskView(view)
-    openAsk()
+  /* a list of the right column, or Ask on one of its views */
+  function openView(view: AskView) {
+    if (!guest) openAskView(canvasId, view)
   }
 
   /* Ask on one conversation, or on one run: what a run's card opens */
   function openThread(threadId: string) {
     openAskThread(canvasId, threadId)
-    openAskView('ask')
+    openView('ask')
   }
   function openOneRun(runId: string) {
-    openAskView('runs')
+    openView('runs')
     openRun(canvasId, runId)
   }
 
@@ -666,7 +674,8 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
   useEffect(() => () => setActionHost(null), [])
 
   /* a pending Memory suggestion gets its own toast beside the side panel;
-     clicking it opens Memory in Ask, ✕ mutes it for this session */
+     clicking it opens Memory, ✕ mutes it for this session. Both this and the
+     decision below are for people who can edit: the others have no Memory */
   const pendingProposal = useStore((s) => s.proposals.find((p) => p.status === 'pending'))
   const askView = useStore((s) => s.askView)
   const [mutedProposal, setMutedProposal] = useState<string | null>(null)
@@ -721,13 +730,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
   const docked = usePanelLayout() === 'docked' && !isMobile
   /* what the column at the right holds, or nothing while it is folded */
   const rightShows = useStore((s) => (guest || isMobile ? null : rightShown(s)))
-  /* the cross. After a key, the keyboard goes to a door that stays, in the head
-     over it; after a pointer, to the canvas, as after Esc */
-  function closeReaderColumn() {
-    const byKey = document.activeElement?.matches(':focus-visible')
-    useStore.getState().setReaderColumnOpen(false)
-    if (byKey) document.querySelector<HTMLElement>('[data-head-comments]')?.focus()
-  }
+  const memoryShown = isMobile ? askShown && askView === 'memory' : rightShows === 'memory'
   /* ⇧R puts the rulers on the canvas's top and left edges; the floating
      chrome steps in past them (the same test Stage draws them by) */
   const rulers = useStore((s) => s.rulers)
@@ -917,18 +920,20 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
           others={others}
           place={shell.head}
           onColumn={!!rightShows}
-          {...(readOnly ? {} : { onFold: () => useStore.getState().setRightColumnOpen(!rightShows) })}
+          {...(guest ? {} : { onFold: foldRight })}
           hidden={uiHidden}
           zoomSlot={setZoomSlot}
           play={{ frame: playFrom, selected: !!selectedId }}
           onRenameSelf={() => setRenaming(true)}
-          onComments={() => openAskView('comments')}
+          commentsOpen={rightShows === 'comments'}
+          onComments={toggleComments}
           onPlay={() => setPresenting(playFrom)}
           onShare={() => setShowShare(true)}
         />
       )}
       {rightShows && (
         <RightColumn
+          canvasId={canvasId}
           place={shell.rightColumn}
           docked={docked}
           hidden={uiHidden}
@@ -937,7 +942,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
           agent={
             <AskPanel
               canvasId={canvasId}
-              host={readOnly ? { in: 'column', onClose: closeReaderColumn } : { in: 'column' }}
+              host={readOnly ? { in: 'column', onClose: closeRight } : { in: 'column' }}
               {...(readOnly ? {} : { onConnect: openConnect })}
             />
           }
@@ -975,12 +980,12 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
                   }
             }
           >
-            {pendingProposal && mutedProposal !== pendingProposal.id && !(askShown && askView === 'memory') && (
+            {!readOnly && pendingProposal && mutedProposal !== pendingProposal.id && !memoryShown && (
               <div className="glass flex items-center rounded-row">
                 <Button
                   variant="bare"
                   className="pr-1 pl-3 text-ink hover:bg-transparent"
-                  onClick={() => openAskView('memory')}
+                  onClick={() => openView('memory')}
                 >
                   <DiazoMark size={12} /> {t('canvas.memorySuggestionReview')}
                 </Button>
@@ -995,13 +1000,13 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
                 </Button>
               </div>
             )}
-            {decisionToast && (
+            {!readOnly && decisionToast && (
               <Pressable
                 focus="ring"
                 className="glass press flex w-auto max-w-full items-start gap-2.5 rounded-card px-3.5 py-2.5 hover:over-fill-2 sm:max-w-[320px]"
                 title={t('canvas.openMemory')}
                 onClick={() => {
-                  openAskView('memory')
+                  openView('memory')
                   setDecisionToast(null)
                 }}
               >
@@ -1040,7 +1045,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
                 /* what an agent does is read in the conversation; review mode keeps the
                    room for its own line */
                 hidden={askShown || tool === 'mark'}
-                onShowAll={() => openAskView('runs')}
+                onShowAll={() => openView('runs')}
                 onOpenThread={openThread}
                 onOpenRun={openOneRun}
               />
@@ -1060,7 +1065,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
                 : { onTalk: openAgent, ...(readOnly ? {} : { askPressed: lineOpen }) })}
               onAsk={() => {
                 if (isMobile && askShown) return toggleAsk()
-                if (!canEditOpenCanvas(useStore.getState())) openAskView('comments')
+                if (!canEditOpenCanvas(useStore.getState())) openView('comments')
                 else if (isMobile) openAgent()
                 else toggleBeside()
               }}
@@ -1077,7 +1082,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
                         select(null)
                         openSettings()
                       },
-                onOpenView: openAskView,
+                onOpenView: openView,
                 onCopy: copyText,
               }}
             />

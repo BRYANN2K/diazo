@@ -405,7 +405,9 @@ function MoreMenu({
           pointerPick.current = false
         }}
         onCloseAutoFocus={(event) => {
-          if (pointerPick.current) event.preventDefault()
+          /* a list that a key opened from here has the keyboard already */
+          const inList = !!document.activeElement?.closest('[data-right-list]')
+          if (pointerPick.current || inList) event.preventDefault()
           pointerPick.current = false
         }}
       >

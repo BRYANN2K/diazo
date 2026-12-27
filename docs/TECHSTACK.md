@@ -705,9 +705,11 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   (`doop:left-column`, `open` or `closed`; `doop:layers-open` is not read any more). Its width is `layers` in
   `doop:canvas-panel-widths`, written by a drag alone; 252, which every browser used to save, counts as
   no choice (`src/lib/panelWidths.ts`). The right column is open unless this browser folded it (`doop:right-column`,
-  `open` or `closed`; `setRightColumnOpen` is the only writer), and `src/lib/rightView.ts` says what it shows.
+  `open` or `closed`; `setRightColumnOpen` is the only writer), and `src/lib/rightView.ts` says what it shows: a tab, or
+  the comments, Memory or Usage in the place of the tabs (`rightList`, never stored; `src/lib/askOpen.ts` opens and
+  closes them). Somebody who cannot edit has a key of their own, `doop:reader-column`, and is folded the first time.
   Tests: `editorShell.test.ts`, `panelWidths.test.ts`, `panelLayout.test.ts`, `leftColumnBrowser.test.ts`,
-  `rightColumnBrowser.test.ts`, `fitSelectionBrowser.test.ts`.
+  `rightColumnBrowser.test.ts`, `rightListsBrowser.test.ts`, `fitSelectionBrowser.test.ts`.
 - Stacking (`shared/frameStack.ts`): frames and standalone elements stack per page by `frames.z`
   (nullable double, migration `0043_frame_stack`; unset stacks by `createdAt`), and `canvas.frames` is kept in that order, back
   to front, on the server and in the client store, so "topmost under a point" walks it backwards.
