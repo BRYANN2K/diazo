@@ -21,7 +21,7 @@ import {
   type UnlistedReason,
 } from '../../shared/agentRunner'
 import { favoriteKey, MAX_FAVORITES, type FavoriteView } from '../../shared/modelPreferences'
-import { useBesideMenu } from '@/hooks/use-beside-menu'
+import { useBesideMenu, useListSide } from '@/hooks/use-beside-menu'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useT, type PlainMessageKey } from '@/lib/i18n'
 import { keepEscape } from '@/lib/keys'
@@ -513,10 +513,14 @@ function Providers({
         return (
           <div key={provider} data-row="" data-provider={provider} data-on={isOpen || undefined} className={ROW}>
             {models ? (
-              <Popover open={isOpen} onOpenChange={(next) => onOpen(next ? provider : undefined)}>
-                <PopoverTrigger asChild>{row}</PopoverTrigger>
-                <ModelsBeside label={name}>{models(runner)}</ModelsBeside>
-              </Popover>
+              <ModelsBeside
+                label={name}
+                row={row}
+                open={isOpen}
+                onOpenChange={(next) => onOpen(next ? provider : undefined)}
+              >
+                {models(runner)}
+              </ModelsBeside>
             ) : (
               row
             )}
@@ -527,28 +531,36 @@ function Providers({
   )
 }
 
-/** The second panel, its first model on the provider's line. */
-function ModelsBeside({ label, children }: { label: string; children: ReactNode }) {
+/** between a provider's line and its models */
+const LIST_GAP = 10
+
+/** The provider's line and the second panel, its first model on that line. */
+function ModelsBeside({
+  label,
+  row,
+  open,
+  onOpenChange,
+  children,
+}: {
+  label: string
+  /** the line: a button that takes a ref */
+  row: ReactElement
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  children: ReactNode
+}) {
+  const rowRef = useRef<HTMLButtonElement>(null)
   const [panel, setPanel] = useState<HTMLElement | null>(null)
-  /* once it had to go to the other side it stays there while it fits: the menu may move
-     with the camera, and at the limit it would jump from side to side */
-  const [side, setSide] = useState<'left' | 'right'>('right')
-  useEffect(() => {
-    if (!panel) return
-    const flipped = new MutationObserver(() => setSide(panel.dataset.side === 'left' ? 'left' : 'right'))
-    flipped.observe(panel, { attributeFilter: ['data-side'] })
-    return () => {
-      flipped.disconnect()
-      setSide('right')
-    }
-  }, [panel])
-  return (
+  const side = useListSide(rowRef, panel, LIST_GAP)
+  const content = (
     <PopoverContent
       ref={setPanel}
       side={side}
       align="start"
-      sideOffset={10}
+      sideOffset={LIST_GAP}
       alignOffset={-32}
+      /* whole, also when its line is out of sight in a menu that scrolls */
+      sticky="always"
       aria-label={label}
       data-model-list=""
       onEscapeKeyDown={keepEscape}
@@ -569,6 +581,14 @@ function ModelsBeside({ label, children }: { label: string; children: ReactNode 
     >
       {children}
     </PopoverContent>
+  )
+  return (
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverTrigger ref={rowRef} asChild>
+        {row}
+      </PopoverTrigger>
+      {content}
+    </Popover>
   )
 }
 
