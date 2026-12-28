@@ -249,11 +249,14 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
 
   it('keep nothing when Esc gives a press back over the mark or the number', async () => {
     const page = await open(maya)
+    const saves = savesOf(page)
     const { width } = await boxOf(page, row())
     await press(page, width / 4)
     await page.mouse.up()
+    /* the server may have the value before the browser has told of the save that brought it */
+    await expect.poll(() => saves.length, SOON).toBe(1)
     await expect.poll(() => saved(), SOON).toMatchObject({ text: '20', left: '16' })
-    const saves = savesOf(page)
+    saves.length = 0
 
     for (const [target, by] of [
       [TICK, 0],

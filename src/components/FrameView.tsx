@@ -1247,7 +1247,9 @@ export const FrameView = memo(function FrameView({
       const tuned = holds === null ? holds : withSlidersOf(holds, html)
       if (tuned === null || tuned === holds) return
       documentHtml.current = tuned
-      void sendFrameSliders(frame.id, tuned)
+      /* the sliders of the frame alone. `holds` is what this view posted last: a value that was refused since
+         has been taken out of the document without it, and must not go back */
+      void sendFrameSliders(frame.id, html)
       return
     }
     localHtml.current = null

@@ -444,6 +444,38 @@ describe.skipIf(!findBrowserPath())('a slider that is pulled', { timeout: 60_000
     expect(readSliders(await saved(lake)).sliders[0]).toMatchObject({ kind: 'number', text: '16', setBy: null })
   })
 
+  it('does not put a refused value back in an open text when another slider is pulled after a slow save', async () => {
+    const page = await open(maya)
+    await typeWords(page, 'Boats wait')
+    await textSaved('Boats wait')
+    const inLake = await inside(page, 'Lake')
+    const time = () => getComputedStyle(document.documentElement).getPropertyValue('--time').trim()
+    const newer = LAKE.replace(TIME, '')
+    await holdFirstSave(page, async () => {
+      /* longer than the frame view waits before it posts a new HTML: it has posted the value by then */
+      await new Promise((resolve) => setTimeout(resolve, 400))
+      await write(rui, lake, newer)
+      await page.waitForFunction(
+        (id, html) => window.sliderApp.useStore.getState().canvas!.frames.find((one) => one.id === id)!.html === html,
+        {},
+        lake.id,
+        newer,
+      )
+    })
+    await keep(page, '--time', '18', mayaId, lake)
+    expect(await notice(page)).toContain('“Time”')
+    expect(await inLake.evaluate(time)).toBe('16')
+
+    await keep(page, '--water', '70', mayaId, lake)
+    /* the frame view posts the HTML with this value after its wait */
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    await frameBarrier(page, 'iframe[title="Lake"]')
+    expect(await inLake.evaluate(time)).toBe('16')
+    await endText(page)
+    await expect.poll(() => saved(lake), SOON).toContain('Boats wait')
+    expect(await saved(lake)).not.toContain('--time:18')
+  })
+
   it('leaves an open text alone, with the other slider that was let go of just after it', async () => {
     const page = await open(maya)
     await typeWords(page, 'Boats wait')
