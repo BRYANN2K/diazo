@@ -217,18 +217,17 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   it does not fit there, it stands in the middle of the room there is, and its tools scroll. What stands
   on it is at most `--bar-room` wide, so nothing goes over a column. What it holds: [The bar](#the-bar).
 - What stands above the bar on a computer is one stack, on the bar's middle and 12px apart. From the bar up: the
-  line that asks while it stands there, a guest's note, the line of a tool or of a commenter, or the hint of Mark, the
-  chip of a review, the cards of the agents. The film's
-  timeline lifts all of it. The air between two things is the canvas's.
+  line that asks while it stands there, a guest's note, the line of a tool or of a commenter, or the key of the line
+  that asks until somebody has used it, then the cards of the agents. The film's timeline lifts all of it. The air
+  between two things is the canvas's.
 - The notices and the card of a new version keep the bottom right corner of the canvas. Where one of them would lie on
   something that stands above the bar, both go up until it is clear, 12px over it, and come back down when that is
   gone (`src/hooks/use-notice-lift.ts`). In a window about 600px high the card may then lie on the head.
-  When their corner itself moves, as the timeline opens or the chrome comes back, they are there at once: a glide
-  would cross the buttons of the timeline.
-- `ToolLine` says how a drawing tool works, 32px tall, white on black: its name, its key on yellow, one sentence.
-  Frame, Rectangle, Circle, Vector path and Text have one. Select, Hand, Comment and Zoom have none, and
-  Mark has the hint of its own bar. While a path is being drawn it ends with Finish and Cancel, the only two things
-  in it that take the pointer. When the room is short the sentence ends in "…", and nothing else gives way.
+- `ToolLine` says how a tool works, 32px tall, white on black: its name, its key on yellow, one sentence. Mark's
+  sentence is never cut: in a small window it takes a second line, and the whole is 48px tall.
+  Mark, Frame, Rectangle, Circle, Vector path and Text have one. Select, Hand, Comment and Zoom have none.
+  While a path is being drawn it ends with Finish and Cancel, the only two things in it that take the pointer. When
+  the room is short the sentence of the others ends in "…", and nothing else gives way.
   It always keeps a letter: under 312px of room (`data-short`) the gaps and the ends of the
   buttons tighten, and beside a floating column its own 12px of air are enough (`--line-room`).
   `ToolLineSaid` says it to a screen reader once, when the tool changes.
@@ -237,13 +236,13 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   a slider in this browser, of any kind and in any way. For several frames it says how many follow, and how many are
   approved. While the field that asks for a slider is open (`AskSliderLine`): what one types in 500, Enter on yellow, then
   "Diazo makes the slider, and tries it from one end to the other." `TuneLineSaid` says each to a screen reader once, and never the value. Two lines never stand
-  there at once: `barLine()` (`src/lib/barLine.ts`) says which goes first.
+  there at once: `barLine()` (`src/lib/barLine.ts`) says which goes first, and the line of a tool, Mark's too, is before all.
 - `AccessNote` says what one may do here, at the foot of the left column under the open tab, with no cross: a guest
   has Sign up in black and Sign in, somebody who can only look has two sentences. With the column closed a guest has
   it above the bar, and a viewer has "View only" in the head.
 - `CommentLine` is for somebody who can only comment: the place and the look of a tool's line, "You can comment
   here" in 500, one sentence, and a cross that puts it away until the next visit. The sentence alone gives way.
-  It leaves its place to the line of a tool and to the hint of Mark. `AccessBanner` is the note of a phone.
+  It leaves its place to the line of a tool. `AccessBanner` is the note of a phone.
 - `RightHead` is the head at the top right, 48px tall and as wide as the column under it: the button of that column,
   who is here, the zoom and its menu, the comments with how many are open, Play, Share. It never moves, and it is
   as wide with the column folded, and for a guest, who has no column. The comments button opens the comments and closes
@@ -374,7 +373,8 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - At 900px and under, nothing of this: an island at the top left, and Layers in a sheet, with the menu of its
   views at its head and the pages at its foot (`PagesFoot`). Ask is a sheet of its own, closed on arrival, and its
   button in the bar closes it too. It shares the open tab with the column, and starts on
-  Layers. The hint of a drawing tool is under the top line, and the notes and the chip are where they were.
+  Layers. The hint of a drawing tool is under the top line, and the notes are where they were. Mark has
+  no hint there.
 
 ## The bar
 
@@ -398,7 +398,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   from one stop to the next, and the canvas does not move. Tab goes through every tool.
 - The tool in use is whole in view each time it changes, whatever changed it, and each time the room does. So is the one
   that has the keyboard, with its ring. Between two changes, one can scroll it away.
-- Mark has a bar of its own (`ReviewBar`). The tools come back where they were.
+- Mark is one tool among the others: the bar stays as it is while the pen is on.
 - At 900px and under the bar is the one from before, until lot 9: Talk, Ask, the tools without Vector path, then "…"
   with the rest. It takes the same list of tools and the same button.
 
@@ -433,7 +433,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - It keeps its side while it fits there, and goes back to a better one once that one has 24px to spare. So it does not
   shake at a limit.
 - While it is open, the small bar of an element and the size under what is picked are hidden. When it stands above the
-  bar, the chip of a review, the cards of the agents and the notices go up over it. The menus of "+" and of
+  bar, the line of a tool, the cards of the agents and the notices go up over it. The menus of "+" and of
   the model open on the side away from the thing, one at a time.
 - **A menu of the line stays 8px from it** as the camera moves, and changes side with 24px to spare, as the line does.
   Spread `useBesideMenu()` (`src/hooks/use-beside-menu.ts`) on its content, a `PopoverContent` or a
@@ -514,7 +514,11 @@ The rules are in [interface.md, What is picked](design/interface.md#what-is-pick
   agent had left it, with its round corners. All of it turns with the frame, as the squares of the frame do; the label
   stays level.
 - Where a square meets a corner or an edge of the frame, or the pin of a comment, the square is on top and is caught on
-  its own 11px; all round it, the corner, the edge and the pin are. A pin that is open is over the squares.
+  its own 11px; all round it, the corner, the edge and the pin are. A pin that is open is over the squares. So the
+  squares are drawn in the layer of the pins, which is over every frame (`src/components/PinLayer.ts`).
+- With Select a press on a square pulls it. It first puts away the thread or the window for two words that is open, and
+  gives the keyboard to the canvas. The tip of a pin waits while the pointer is on a square. With the pen there is no
+  square, and a stroke starts there as anywhere.
 
 - Where an agent would like it: a cyan square of the same size on its path, a dashed outline of the thing there, and the
   label "Time 16:00 ?". It cannot be pulled and lies under one's own square, which is still caught. The label goes while the one
@@ -540,12 +544,24 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   them and stops. The border goes round the canvas between the columns, and the tab hangs lower when it
   would run into an island or the head of the column.
 
+## What one draws
+
+- With the pen on, the bar keeps its tools, with Mark pressed, at every width. There is no other bar.
+- Ink (`CanvasInk.tsx`) is `WHO_COLOR` of who signed it: yellow for you, pink for somebody else, whatever colour a
+  mark had before. It shows with the pen on, or while its note is open, until DIA-136.
+- Its badge is 22px with corners of 4: the letter of its author on their colour, with a 1px black edge. A mark of a
+  review from before keeps its number on the colour of its intent.
+- Its note starts with a `RowMark` and the name of who drew it. Its author has a field, Save and Delete until
+  somebody answers or an agent has it; then one line says why it stays.
+- On the title line of its frame, drawings are one white figure on black (`FrameNoteCounts`), beside the counts of a
+  review.
+
 ## The line over a frame
 
 The rules are in [interface.md, Statuses](design/interface.md#statuses).
 
 - `FrameTitle` draws it all, in this order: the name, the lock, the marks of a synced and of a GitHub frame, LIVE,
-  the words of an agent, the counts of a review, who is in the frame, what the checks found, then the status.
+  the words of an agent, the counts of what is drawn on it, who is in the frame, what the checks found, then the status.
 - `StatusShape` is the shape, 12px: `ring`, `disc`, `half`, `tick` or `square`. `statusLook()`
   (`FrameApproval.tsx`) picks it: the five default statuses keep theirs, a status that a workspace made has the
   one of its category in its own colour. `FrameStatusMark` adds the name for a screen reader, and who and when
@@ -556,7 +572,8 @@ The rules are in [interface.md, Statuses](design/interface.md#statuses).
   the colours of a workspace and `--fix` too. Tags and counts keep theirs.
 - On a frame that is small on the screen, things leave in one order (`TITLE_LEVEL`, `src/lib/titleFit.ts`): the
   name is cut, each word becomes its `RowMark`, then the marks of the source go, the lock, the count to keep and
-  the count of ideas. The shape never goes. A new thing on the line takes its place there with `titlePart()`.
+  the count of ideas. The count of drawings and the shape never go. A new thing on the line takes its place there with
+  `titlePart()`.
 - Under 8%, a frame that shows less than 26px wide or 22px tall has no line at all (`hasTitleLine()`), so that no name
   lies on another frame. Layers has its name.
 - What the checks found shows while the pointer or the focus is on the frame, and only in the room that is left.

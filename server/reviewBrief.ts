@@ -5,10 +5,10 @@ import { renderedHeight } from './renderLimits.ts'
 import { cropMark, drawOverlay, fitImage, type OverlayMark, type OverlayRef } from './reviewImages.ts'
 import {
   compileBrief,
-  isMark,
+  isReviewMark,
   type BriefEntry,
   type BriefFrame,
-  type MarkComment,
+  type ReviewMark,
   type Review,
   type ReviewBrief,
 } from '../shared/reviewInk.ts'
@@ -62,7 +62,7 @@ export function sentReviews(canvasId: string) {
 
 /** Each frame a review's marks are drawn over, with its status now (the
  *  review loop moves it: Changes requested on send, Ready for review once
- *  its last open mark is resolved). */
+ *  its last open comment is solved). */
 export function reviewFrameStatuses(brief: ReviewBrief) {
   const ids = [...new Set(brief.marks.flatMap((e) => (e.frame ? [e.frame] : [])))]
   return ids.flatMap((id) => {
@@ -115,7 +115,7 @@ export async function reviewImages(
   const marks = new Map(
     actions
       .reviewMarks(review)
-      .filter((c): c is MarkComment => isMark(c))
+      .filter((c): c is ReviewMark => isReviewMark(c))
       .map((m) => [m.id, m]),
   )
   const images: ReviewImage[] = []

@@ -96,7 +96,7 @@ You MUST call get_guide({ topic: "diazo-instructions" }) once before using other
 
 - Context first: call get_canvas before adding or editing frames.
 - Frame statuses: get_canvas and get_frame give each frame a status (its workspace's name for it, e.g. Draft, Changes requested, Ready for review, Approved, Implemented), its statusCategory (draft, review, approved, done), the older approvalStatus (draft, ready_for_dev, needs_review) and who set it. Use get_canvas with status="approved" to find approved screens. Re-read get_frame before implementing; only an approved or done status is current sign-off. HTML or size edits move a signed-off frame back to review. Approval does not automatically start an implementation task; follow the human's implementation request. set_frame_approval changes a status only when a human asks you to; never sign off your own work.
-- Review loop: a sent review moves each frame with a fix mark to Changes requested; resolving the last open mark on a frame moves it to Ready for review. Read reviews with get_review, check your fix with check_frame, then resolve each mark with resolve_comment.
+- Review loop: resolving the last open comment of a frame in Changes requested, drawn or left by a click, moves the frame to Ready for review; no other status moves, and drawing or writing never moves one. People draw on frames with the Mark tool: each drawing is an open comment at once, which get_comments returns with an \`ink\` summary. get_review reads the reviews sent before drawings were comments. Check your fix with check_frame, then close the comment with resolve_comment.
 - Dev tasks: a prompt naming a dev task id was launched from a signed-off frame. Call get_handoff({ task_id }) for its brief and report progress with update_dev_task; get_canvas lists a canvas's dev tasks.
 - Element links: /c/<canvas_id>?frame=<frame_id>&element=<element_id> identifies one element: the one carrying data-doop-id="<element_id>" in that frame's HTML. Read get_canvas and get_frame and find that attribute before applying the feedback. If no element carries the id any more, ask for an updated reference.
 - Keep data-doop-* attributes on every element you rewrite: data-doop-id is how comments and links point at an element, data-doop-on / data-doop-action carry prototype wiring, data-doop-locked a layer lock. Drop one only together with its element.
@@ -130,10 +130,11 @@ function text(data: unknown) {
 }
 
 /** Result payload plus a workflow nudge the agent reads at its decision point. */
-/** A comment as get_comments shows it: a mark carries a short `ink`
- *  summary instead of its stroke points (get_review has those), and every
- *  comment of a review its `review_id`. */
-/** The frame a mark was drawn over, sized, so its box stays inside it. */
+/** A comment as get_comments shows it: a drawing carries a short `ink` summary
+ *  instead of its stroke points, and a comment of a review that was sent its
+ *  `review_id` (get_review has the rest). One that never was sent is a comment
+ *  like any other. */
+/** The frame a drawing was made over, sized, so its box stays inside it. */
 function markFrame(mark: MarkComment) {
   const frame = mark.ink.frameId ? store.getFrame(mark.ink.frameId) : undefined
   return frame && { name: frame.name, updatedAt: frame.updatedAt, width: frame.width, height: frame.height }
@@ -141,10 +142,12 @@ function markFrame(mark: MarkComment) {
 
 function commentForAgent(comment: ElementComment, numbers: ReadonlyMap<string, number>) {
   const { ink: _ink, targets: _targets, refs: _refs, reviewId, ...rest } = comment
+  const sent = reviewId !== undefined && actions.findReview(reviewId)?.status !== 'draft'
+  const n = sent ? numbers.get(comment.id) : undefined
   return {
     ...rest,
-    ...(reviewId ? { review_id: reviewId } : {}),
-    ...(isMark(comment) ? { ink: inkSummary(comment, numbers.get(comment.id), markFrame(comment)) } : {}),
+    ...(sent ? { review_id: reviewId } : {}),
+    ...(isMark(comment) ? { ink: inkSummary(comment, n, markFrame(comment)) } : {}),
   }
 }
 
@@ -908,7 +911,7 @@ export function buildMcpServer(
     {
       title: 'Read comments',
       description:
-        'Read comments and replies on a canvas, newest first, including author, text, parentId thread links, and claim/failure/resolution metadata. An element comment carries its frameId, its elementId (the data-doop-id attribute of the element in the frame HTML) and an HTML snippet from when it was left; a comment on a frame as a whole has no elementId and x, y (design px from the frame top-left) where it was left; a canvas comment is pinned to a point on the canvas instead and carries pageId, x and y (world coordinates) with no frame. Includes resolved comments by default so complete conversations remain readable; set include_resolved to false for unresolved comments only. Returns every open thread and the newest 100 comments, each thread whole; an older solved thread is no longer there. Reading does not claim feedback or comments, or mark them resolved.',
+        'Read comments and replies on a canvas, newest first, including author, text, parentId thread links, and claim/failure/resolution metadata. An element comment carries its frameId, its elementId (the data-doop-id attribute of the element in the frame HTML) and an HTML snippet from when it was left; a comment on a frame as a whole has no elementId and x, y (design px from the frame top-left) where it was left; a canvas comment is pinned to a point on the canvas instead and carries pageId, x and y (world coordinates) with no frame. A comment somebody drew carries ink: the frame under it, what its strokes enclose, cross or point at (targets, by data-doop-id or selector), and the other frames they reach (refs); its text may be empty. Includes resolved comments by default so complete conversations remain readable; set include_resolved to false for unresolved comments only. Returns every open thread and the newest 100 comments, each thread whole; an older solved thread is no longer there. Reading does not claim feedback or comments, or mark them resolved.',
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       inputSchema: {
         canvas_id: z.string(),
@@ -916,7 +919,7 @@ export function buildMcpServer(
           .string()
           .optional()
           .describe(
-            'Only element comments on this frame (canvas comments are left out); it must belong to the canvas.',
+            'Only the comments on this frame, drawn or left by a click (canvas comments are left out); it must belong to the canvas.',
           ),
         include_resolved: z.boolean().default(true).describe('Include resolved comments and replies. Default true.'),
         agent_name: agentName.optional(),
@@ -932,8 +935,6 @@ export function buildMcpServer(
       const all = actions.getComments(canvas_id)
       const numbers = markNumbers(all)
       const comments = all
-        /* a review is its author's draft until sent: agents never see it */
-        .filter((comment) => !comment.reviewId || actions.findReview(comment.reviewId)?.status !== 'draft')
         .filter((comment) => frame_id === undefined || (comment.frameId ?? comment.ink?.frameId) === frame_id)
         .filter((comment) => include_resolved || comment.resolvedAt === undefined)
         .map((comment) => commentForAgent(comment, numbers))
@@ -947,7 +948,7 @@ export function buildMcpServer(
     {
       title: 'Read a review (marks drawn on frames)',
       description:
-        'Read a review: numbered marks a human drew over frames with the Mark tool (red = fix, green = keep, blue = idea or question), each one a comment thread. Returns a JSON brief with one entry per mark (n, intent, color, frame, frameVersion, targets — the elements under the ink by data-doop-id or selector, with tag, text and box in frame px, or an image region on a pasted screenshot — refs to other frames its strokes reached, the note, status and commentId), then per frame a PNG with the ink and the numbered badges drawn on it and one close-up per mark. The numbers in the pictures are the n of the JSON; frames lists each frame the review touches with its status (a sent review moves a frame with a fix mark to Changes requested). Defaults to the newest sent review that still has open marks. Pass claim=true with your agent_name to take its open marks before you start: they read “on it” on the canvas and the Diazo Agent leaves them alone. Work each mark, then close it with resolve_comment(commentId); ask with reply_to_comment when its intent is idea or unclear.',
+        'Read a review sent before drawings became comments (get_comments has those): numbered marks a human drew over frames with the Mark tool (red = fix, green = keep, blue = idea or question), each one a comment thread. Returns a JSON brief with one entry per mark (n, intent, color, frame, frameVersion, targets — the elements under the ink by data-doop-id or selector, with tag, text and box in frame px, or an image region on a pasted screenshot — refs to other frames its strokes reached, the note, status and commentId), then per frame a PNG with the ink and the numbered badges drawn on it and one close-up per mark. The numbers in the pictures are the n of the JSON; frames lists each frame the review touches with its status. Defaults to the newest sent review that still has open marks. Pass claim=true with your agent_name to take its open marks before you start: they read “on it” on the canvas and the Diazo Agent leaves them alone. Work each mark, then close it with resolve_comment(commentId); ask with reply_to_comment when its intent is idea or unclear.',
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       inputSchema: {
         canvas_id: z.string(),
@@ -992,7 +993,7 @@ export function buildMcpServer(
           text: JSON.stringify({
             ...brief,
             frames: reviewFrameStatuses(brief),
-            how: 'Each mark is a comment thread: commentId is its id. red/fix = change it as the note says (no note on a strike or cross = remove it); green/keep = do not regress it; blue/idea = a question, reply_to_comment before changing anything. After a fix, run check_frame on the frame and clear what it reports. Resolve each mark with resolve_comment once done: when a frame has no open mark left it moves from Changes requested to Ready for review (frames lists each frame’s status). Never set Approved yourself.',
+            how: 'Each mark is a comment thread: commentId is its id. red/fix = change it as the note says (no note on a strike or cross = remove it); green/keep = do not regress it; blue/idea = a question, reply_to_comment before changing anything. After a fix, run check_frame on the frame and clear what it reports. Resolve each mark with resolve_comment once done: when a frame in Changes requested has no open comment left, drawn or left by a click, it moves to Ready for review (frames lists each frame’s status). Never set Approved yourself.',
           }),
         },
       ]

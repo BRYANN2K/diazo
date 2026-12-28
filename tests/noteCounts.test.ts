@@ -37,6 +37,13 @@ describe('countNotes', () => {
     expect(Object.fromEntries(counts)).toEqual({ f: { fix: 2, idea: 1 }, g: { keep: 1 } })
   })
 
+  it('counts drawings by themselves, and with the notes of an old review', () => {
+    const { reviewId: _review, intent: _intent, ...drawn } = mark('fix')
+    expect(Object.fromEntries(countNotes([drawn, { ...drawn, id: 'other' }, mark('idea')], 'p'))).toEqual({
+      f: { drawing: 2, idea: 1 },
+    })
+  })
+
   it('leaves out what shows no mark on the frame', () => {
     const { ink: _, ...plain } = mark('fix')
     const comments = [mark('fix', { resolvedAt: 1 }), mark('keep', { pageId: 'other' }), mark('idea', {}, ''), plain]

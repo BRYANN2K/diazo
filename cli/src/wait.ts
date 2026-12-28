@@ -4,8 +4,9 @@ import { writeProjectFile } from './project.ts'
 import { realClock, type Session } from './session.ts'
 
 /**
- * `diazo wait`: block until a person sends a review on the linked canvas (or
- * leaves a comment for an agent), print it, exit 0. An agent runs it as a
+ * `diazo wait`: block until a person names an agent role in a comment on the
+ * linked canvas, drawn or left by a click (or a review is sent), print it, exit
+ * 0. An agent runs it as a
  * background command and is woken by its exit: the wake-up MCP cannot give,
  * since MCP is pull-only. It polls what an MCP agent reads, and claims
  * nothing: get_review without its pictures, and get_comments.
@@ -14,7 +15,8 @@ import { realClock, type Session } from './session.ts'
  * last wait reported, by the server's clock. The linked folder keeps that mark
  * in `.diazo.json` (`seenAt`), so a review sent while the agent was working is
  * the first thing the next wait reports; with no mark yet, a wait starts from
- * what is on the canvas now.
+ * what is on the canvas now. A drawing is saved before its words: one seen
+ * without a role is new again when its words name one.
  */
 
 export const DEFAULT_TIMEOUT_S = 30 * 60
@@ -118,9 +120,16 @@ export async function wait(session: Session): Promise<number> {
   const forAgents = (comments: AgentComment[]) =>
     comments.filter((c) => c.forAgent && !c.review_id && !c.resolvedAt && c.from !== AGENT_NAME && !cameBack(c))
 
+  /* what asked nobody at the last look: a role named in it later is news, however old it is */
+  const plain = new Set<string>()
+  const remember = (comments: AgentComment[]) => {
+    for (const c of comments) if (!c.forAgent) plain.add(c.id)
+  }
+
   let since = project?.data.seenAt ?? -1
   if (since < 0) {
     const [read, comments] = await Promise.all([readReview(), readComments()])
+    remember(comments)
     since = Math.max(0, sentAt(newestReview(read)), ...forAgents(comments).map((c) => c.at))
   }
 
@@ -139,7 +148,9 @@ export async function wait(session: Session): Promise<number> {
             })
       return { type: 'review', at: sentAt(head), summary: reviewSummary(full), review: full }
     }
-    const fresh = forAgents(await readComments()).filter((c) => c.at > since)
+    const comments = await readComments()
+    const fresh = forAgents(comments).filter((c) => c.at > since || plain.has(c.id))
+    remember(comments)
     if (!fresh.length) return null
     return {
       type: 'comments',

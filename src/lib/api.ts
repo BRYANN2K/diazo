@@ -39,7 +39,7 @@ import type {
   RuleFinding,
   ItemSuggestion,
 } from '../../shared/library'
-import type { InkStroke, MarkColor, MarkIntent, MarkRef, MarkTarget, Review } from '../../shared/reviewInk'
+import type { InkStroke, MarkRef, MarkTarget } from '../../shared/reviewInk'
 import type { RulePresetName } from '../../shared/libraryRules'
 import type { DuplicateMatch } from '../../shared/libraryProvenance'
 import type { CurationEdit, CurationJobView, CurationPlanView, CurationSample } from '../../shared/libraryCuration'
@@ -472,16 +472,18 @@ export function errorMessage(err: unknown, fallback: string): string {
   return fallback
 }
 
-/** A mark as the Mark tool posts it: world strokes, the frame under it, and what the hit-test found. */
-export interface MarkPost {
+/** A drawing as the Mark tool posts it: world strokes, the frame under it as the pen saw it, and what the hit-test found. */
+export interface DrawingPost {
+  /** chosen by the browser: the same one again is the same comment */
+  id: string
   pageId: string
-  color: MarkColor
   strokes: InkStroke[]
   frameId?: string
-  intent?: MarkIntent
-  targets?: MarkTarget[]
-  refs?: MarkRef[]
-  note?: string
+  frame?: { x: number; y: number; updatedAt: number }
+  targets: MarkTarget[]
+  refs: MarkRef[]
+  /** the excerpt of the first thing under the ink */
+  snippet?: string
 }
 
 export async function req<T>(url: string, init?: RequestInit): Promise<T> {
@@ -1130,14 +1132,17 @@ export const api = {
   moveComment: (commentId: string, anchor: CommentAnchorInput) =>
     req<ElementComment>(`/api/comments/${commentId}/anchor`, { method: 'PATCH', body: JSON.stringify(anchor) }),
   retryComment: (commentId: string) => req(`/api/comments/${commentId}/retry`, { method: 'POST' }),
-  /* Review Ink (shared/reviewInk.ts): a draft mark, its edits, and sending the review */
-  addMark: (canvasId: string, input: MarkPost) =>
-    req<ElementComment>(`/api/canvases/${canvasId}/marks`, { method: 'POST', body: JSON.stringify(input) }),
-  updateMark: (markId: string, patch: { note?: string; intent?: MarkIntent }) =>
-    req<ElementComment>(`/api/comments/${markId}/mark`, { method: 'PATCH', body: JSON.stringify(patch) }),
-  deleteMark: (markId: string) => req<{ ok: boolean }>(`/api/comments/${markId}/mark`, { method: 'DELETE' }),
-  sendReview: (canvasId: string, reviewId: string) =>
-    req<Review>(`/api/canvases/${canvasId}/reviews/${reviewId}/send`, { method: 'POST' }),
+  /* a drawing (shared/reviewInk.ts) is a comment: saved at once, then its author's words, or its end.
+     `body` is a DrawingPost; with `outlive` the request goes on when its page is closed */
+  addDrawing: (canvasId: string, body: string, outlive: boolean) =>
+    req<ElementComment>(`/api/canvases/${canvasId}/marks`, { method: 'POST', body, keepalive: outlive }),
+  rewordDrawing: (id: string, note: string, mentions: string[]) =>
+    req<ElementComment>(`/api/comments/${id}/mark`, {
+      method: 'PATCH',
+      body: JSON.stringify({ note, mentions }),
+      keepalive: true,
+    }),
+  deleteDrawing: (id: string) => req<{ ok: boolean }>(`/api/comments/${id}/mark`, { method: 'DELETE' }),
   retryTaskFeedback: (feedbackId: string) => req(`/api/feedback/${feedbackId}/retry`, { method: 'POST' }),
   /* the canvas chat: humans and the resident agent talk the next design over here */
   listChat: (canvasId: string) => req<ChatMessage[]>(`/api/canvases/${canvasId}/chat`),

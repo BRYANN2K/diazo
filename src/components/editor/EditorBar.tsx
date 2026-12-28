@@ -59,7 +59,6 @@ import {
   ZoomInIcon,
 } from '../ui/icons'
 import { AskWords, askKey } from './AskWords'
-import { ReviewBar } from './ReviewBar'
 import { ToolStrip } from './ToolStrip'
 import { BarSeparator, askPill, barButton, barSurface, toolsSurface } from './barParts'
 
@@ -124,15 +123,13 @@ interface EditorBarProps {
 /**
  * The one bar of the editor, centred at the bottom. On a computer it holds the tools
  * and Ask, and nothing else: everything around the canvas is in the two columns, the
- * head and the main menu. A phone has its own, with Talk and "…". While the Mark tool
- * is on it becomes Review Ink's bar. Tools a role cannot use are left out.
+ * head and the main menu. A phone has its own, with Talk and "…". Tools a role cannot
+ * use are left out.
  */
 export function EditorBar(props: EditorBarProps) {
-  const marking = useStore((s) => s.tool === 'mark')
   const phone = useIsMobile()
-  /* outlives Mark, so the tools come back scrolled as they were */
+  /* outlives a window as narrow as a phone, so the tools come back scrolled as they were */
   const scrolledRef = useRef(0)
-  if (marking) return <ReviewBar className={props.className} />
   return phone ? <PhoneBar {...props} /> : <ToolsBar {...props} scrolledRef={scrolledRef} />
 }
 

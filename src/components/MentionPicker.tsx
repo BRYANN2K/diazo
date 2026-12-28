@@ -70,14 +70,11 @@ export function useMentionPicker({
   value,
   onChange,
   fieldRef,
-  agents = true,
   keep,
 }: {
   value: string
   onChange: (text: string) => void
   fieldRef: RefObject<Field | null>
-  /** offer the agents too (a Review Ink note is read by people only) */
-  agents?: boolean
   /** the name under which who was picked is kept with the draft (useKept) */
   keep?: string
 }): MentionPicker {
@@ -86,7 +83,7 @@ export function useMentionPicker({
   const id = useId()
   const people = useMentionPeople()
   /* asking an agent takes edit access (the server refuses it otherwise) */
-  const canAskAgents = useStore(canEditOpenCanvas) && agents
+  const canAskAgents = useStore(canEditOpenCanvas)
   const [caret, setCaret] = useState<number | null>(null)
   const [focused, setFocused] = useState(false)
   const [highlight, setHighlight] = useState(0)

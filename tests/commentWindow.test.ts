@@ -101,6 +101,8 @@ beforeAll(async () => {
 let quiet = () => {}
 
 beforeEach(async () => {
+  /* the writes of one comment wait for each other: the last test's may still be out */
+  await persist.flush(() => undefined)
   await db.delete(t.comments)
   await db.delete(t.reviews)
   await db.delete(t.frames)

@@ -52,13 +52,16 @@ Code: `data-doop-grip`, `src/components/grips/`. Avoid: handle (that is a square
 **Version.** A snapshot of a frame's HTML taken before a redesign, stream or restore replaced it.
 Code: `frame_versions`.
 
-**Mark.** Ink a person draws over frames with the Mark tool: red fix, green keep or blue idea, numbered in its review, with a note. It is a root comment thread with ink attached, never written into the frame. Its **targets** are the elements under the ink; its **refs** are other frames a stroke reached.
-Code: `ink`, `intent`, `targets`, `refs`, `review_id` on `comments`. Avoid: annotation, scribble.
+**Drawing.** Ink a person draws over the page with the Mark tool. It is an open comment as soon as it is saved, with its words written after, and it is never part of the frame. Its **targets** are the elements under the ink; its **refs** are other frames a stroke reached.
+Code: `ink`, `targets`, `refs` on `comments`, `isMark`. Avoid: annotation, scribble.
 
-**Review.** One person's batch of marks on a page. It is a draft until "Send review", then agents read it with `get_review`; it is done once every mark is resolved.
+**Mark.** The tool that draws (the bar, key M). In a review from before, also one of its drawings: red fix, green keep or blue idea, numbered.
+Code: `intent`, `review_id` on `comments`, `isReviewMark`.
+
+**Review.** From before drawings were comments: one person's batch of marks on a page, sent to the agents together. They read it with `get_review`; it is done once every mark is resolved. Nothing makes a new one today, and the marks of one never sent are ordinary comments.
 Code: `reviews` table, `status` (`draft`, `sent`, `done`). Avoid: feedback round.
 
-**Frame status.** Where a frame stands, picked from its workspace's list (Draft, Changes requested, Ready for review, Approved, Implemented by default). Sending a review moves a frame with a fix mark to Changes requested; resolving its last mark moves it to Ready for review.
+**Frame status.** Where a frame stands, picked from its workspace's list (Draft, Changes requested, Ready for review, Approved, Implemented by default). Solving the last open comment of a frame in Changes requested moves it to Ready for review.
 Code: `approval.statusId`, `workspaces.frame_statuses`, `shared/frameStatuses.ts`. Avoid: state, stage.
 
 **Status category.** The fixed kind a frame status belongs to: `draft`, `review`, `approved` or `done`. Code and automations read the category, never a status name.
@@ -67,7 +70,7 @@ Code: `approval.category`, `statusCategory`.
 **Approval.** A person's sign-off that a frame is ready for development: a status in the approved or done category. Any HTML or size edit reopens it to Ready for review.
 Code: `approvalStatus` (`draft`, `ready_for_dev`, `needs_review`), kept for older clients.
 
-**Review loop.** How an agent works through a sent review: `diazo wait`, `get_review`, fix, `check_frame`, then `resolve_comment` on each mark.
+**Review loop.** How an agent works through what people ask on the page: `diazo wait`, `get_comments` (`get_review` for a review from before), fix, `check_frame`, then `resolve_comment` on each.
 
 ## Libraries
 

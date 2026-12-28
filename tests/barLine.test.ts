@@ -21,7 +21,7 @@ describe('the one line above the bar', () => {
     expect(barLine(quiet)).toBe('comment')
     expect(barLine({ ...quiet, isCommenter: false })).toBeNull()
   })
-  it('leaves its place to the hint of Mark', () => {
-    expect(barLine({ ...all, tool: 'mark' })).toBeNull()
+  it('is the one of Mark too, over a pull and the field that asks for a slider', () => {
+    expect(barLine({ ...all, tool: 'mark' })).toBe('tool')
   })
 })

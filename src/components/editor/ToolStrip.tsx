@@ -61,7 +61,7 @@ export function ToolStrip({
     return button && boxRef.current ? [...boxRef.current.querySelectorAll('button')].indexOf(button) : -1
   }
 
-  /* from where it was, also when it comes back from Mark */
+  /* from where it was, also when it comes back from the bar of a phone */
   useLayoutEffect(() => {
     const el = boxRef.current
     if (el) el.scrollLeft = cut ? stopWithTool(row, width, inUse, scrolledRef.current) : 0

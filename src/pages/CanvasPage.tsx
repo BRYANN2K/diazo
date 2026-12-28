@@ -29,7 +29,6 @@ import { rightShown, viewOfPicked } from '../lib/rightView'
 import { RightHead } from '../components/editor/RightHead'
 import { EditorBar } from '../components/editor/EditorBar'
 import { RunCardStack } from '../components/editor/RunCardStack'
-import { ReviewDraftChip } from '../components/editor/ReviewBar'
 import { ensureTab, openExternal } from '../lib/desktop'
 import { Stage } from '../components/Stage'
 import { COMPONENT_DRAG_TYPE, dropComponent } from '../lib/components'
@@ -844,7 +843,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
         '--bar-middle': `${shell.bar.middle}px`,
         '--bar-room': `${shell.bar.room}px`,
         '--line-room': `${shell.line.room}px`,
-        /* Mark's hint is a part of its bar, so it goes up by itself */
+        /* how much the line that asks lifts what stands above the bar (AskBeside reads it) */
         '--asks-on-bar': `${lineOnBar && lineOnBar + EDGE}px`,
       }
   /* the line of the tool in use, which the Stage draws in the stack above the bar */
@@ -1100,7 +1099,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
           {!isMobile && <AskHintSaid on={line === 'hint'} />}
           {/* the bar, and what stands on it, 12px apart. On a computer, from the bar up:
               the line that asks, when it stands there, a guest's note, the one black line
-              (barLine.ts), the chip of a review, the agents' run cards */}
+              (barLine.ts), the agents' run cards */}
           <div
             data-bar-dock=""
             ref={dock}
@@ -1110,13 +1109,12 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
             )}
             style={isMobile ? undefined : { bottom: chromeBottom + BAR_BOTTOM, left: shell.bar.middle - shell.step }}
           >
-            {isMobile && <ReviewDraftChip />}
             {!guest && (
               <RunCardStack
                 key={canvasId}
                 canvasId={canvasId}
-                /* what an agent does is read in the conversation; review mode keeps the
-                   room for its own line */
+                /* what an agent does is read in the conversation; the pen keeps the room
+                   for the page */
                 hidden={askShown || tool === 'mark'}
                 onShowAll={() => openView('runs')}
                 onOpenThread={openThread}
@@ -1125,7 +1123,6 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
             )}
             {!isMobile && (
               <>
-                <ReviewDraftChip />
                 <div ref={setToolSlot} data-short={shell.line.short || undefined} className="contents" />
                 {tuneWords && <TuneLine words={tuneWords} />}
                 {line === 'ask' && askedFor !== null && <AskSliderLine words={askedFor} agent={SLIDER_AGENT} />}
@@ -1134,7 +1131,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
                 {!columnOpen && guest && <AccessNote place="bar" guest onSignUp={onSignUp} onSignIn={onSignIn} />}
                 {/* the place of the line that asks (AskBeside), 12px from the bar and from
                     what is over it */}
-                {!!lineOnBar && tool !== 'mark' && (
+                {!!lineOnBar && (
                   <div
                     aria-hidden
                     data-beside-place=""

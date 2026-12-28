@@ -1,7 +1,7 @@
 # Diazo roadmap
 
 What is being built, what comes after, and what is not decided. Read by anyone who wants to follow the project or help.
-Status: current, updated 2026-12-26
+Status: current, updated 2026-12-27
 
 The team plans its work in Linear (team `DIA`, project `diazo/dev`). **The state of an issue lives there.** This page is the short version: if the two disagree, Linear is right. The issue links open for team members only. To propose something from outside, read [CONTRIBUTING.md](../CONTRIBUTING.md).
 
@@ -34,9 +34,10 @@ Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, the laye
 | [DIA-101] | A line above the bar says how a tool works.                            | now   |
 | [DIA-129] | The line beside a thing takes lists and pictures, and keeps its words. | now   |
 | [DIA-130] | A comment stays until somebody solves it, with all its answers.        | now   |
+| [DIA-131] | What you draw is a comment at once, with nothing to send.              | now   |
 | [DIA-180] | A canvas opens on the agent, and shows a page of twelve wide frames.   | now   |
 
-The first eight are the look, the next twelve the shell of the editor. [DIA-130] is the first step of the new Mark, where a stroke is a comment at once. Each half is tried on `staging` before the next one starts.
+The first eight are the look, the next twelve the shell of the editor. [DIA-130] and [DIA-131] are the first steps of the new Mark, where a stroke is a comment at once. Each half is tried on `staging` before the next one starts.
 
 The first piece of the sliders is under way. An agent leaves a few of them in its drawing, and the hand says how much.
 
@@ -175,6 +176,7 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 [DIA-128]: https://linear.app/bryann2k/issue/DIA-128
 [DIA-129]: https://linear.app/bryann2k/issue/DIA-129
 [DIA-130]: https://linear.app/bryann2k/issue/DIA-130
+[DIA-131]: https://linear.app/bryann2k/issue/DIA-131
 [DIA-154]: https://linear.app/bryann2k/issue/DIA-154
 [DIA-155]: https://linear.app/bryann2k/issue/DIA-155
 [DIA-156]: https://linear.app/bryann2k/issue/DIA-156

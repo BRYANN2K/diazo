@@ -5,7 +5,7 @@ import { canvasPages, framePageId } from '../../shared/pages'
 import { sortByStack } from '../../shared/frameStack'
 import { keptComments } from '../../shared/comments'
 import { withKnownTrial } from '../../shared/sliderTrial'
-import type { MarkColor, Review } from '../../shared/reviewInk'
+import type { Review } from '../../shared/reviewInk'
 import type { DesignToken } from '../../shared/designTokens'
 import type { FrameStatus } from '../../shared/frameStatuses'
 import type {
@@ -70,10 +70,8 @@ export interface State {
   feedback: TaskFeedback[]
   /** element-anchored comments (newest first) */
   comments: ElementComment[]
-  /** Review Ink: the canvas's reviews (a draft is its author's) */
+  /** the canvas's reviews, from before a drawing was a comment */
   reviews: Review[]
-  /** the Mark tool's ink colour, and with it the intent of the next mark */
-  markColor: MarkColor
   /** the canvas chat — humans and the resident agent (newest first) */
   chat: ChatMessage[]
   /** agent runs (shared/runs.ts), newest first, bounded (src/lib/runs.ts) */
@@ -266,7 +264,6 @@ export interface State {
   removeComment(id: string): void
   setReviews(reviews: Review[]): void
   upsertReview(review: Review): void
-  setMarkColor(color: MarkColor): void
   setChat(messages: ChatMessage[]): void
   upsertChat(m: ChatMessage): void
   setRuns(runs: Run[]): void
@@ -442,7 +439,6 @@ export const useStore = create<State>((set, get) => ({
   feedback: [],
   comments: [],
   reviews: [],
-  markColor: 'red',
   chat: [],
   runs: [],
   runEvents: {},
@@ -661,7 +657,6 @@ export const useStore = create<State>((set, get) => ({
         ? s.reviews.map((r) => (r.id === review.id ? review : r))
         : [review, ...s.reviews],
     })),
-  setMarkColor: (markColor) => set({ markColor }),
   setChat: (chat) => set({ chat }),
   setRuns: (runs) => set((s) => runSlice.setRuns(s, runs)),
   upsertRun: (run) => set((s) => ({ ...runSlice.upsertRun(s, run), runHeard: run })),

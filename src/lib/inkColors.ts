@@ -1,13 +1,6 @@
 import type { MarkColor } from '../../shared/reviewInk'
 
-/** A stroke on the canvas: its intent's colour in the theme. */
-export const INK_COLOR: Readonly<Record<MarkColor, string>> = {
-  red: 'var(--fix)',
-  green: 'var(--keep)',
-  blue: 'var(--idea)',
-}
-
-/** A mark's numbered badge: a deeper tone, so its white number holds 4.5:1 in both themes. */
+/** The badge of a review's mark: its intent's colour, under a white number. */
 export const MARK_FILL: Readonly<Record<MarkColor, string>> = {
   red: 'var(--fix)',
   green: 'var(--keep)',

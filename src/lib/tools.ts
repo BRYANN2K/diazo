@@ -11,6 +11,13 @@ export function isDrawingTool(tool: Tool): tool is DrawingTool {
   return tool === 'rectangle' || tool === 'circle' || tool === 'path' || tool === 'text' || tool === 'frame'
 }
 
+/** A tool that says how it works just above the bar. */
+export type ToolWithLine = DrawingTool | 'mark'
+
+export function hasToolLine(tool: Tool): tool is ToolWithLine {
+  return isDrawingTool(tool) || tool === 'mark'
+}
+
 /** `label` is a message key: translate it where the tool is drawn. */
 export const TOOLS: { id: Tool; label: PlainMessageKey; key: string }[] = [
   { id: 'select', label: 'canvas.toolSelect', key: 'V' },
@@ -21,7 +28,7 @@ export const TOOLS: { id: Tool; label: PlainMessageKey; key: string }[] = [
   { id: 'path', label: 'canvas.toolPath', key: 'P' },
   { id: 'text', label: 'canvas.toolText', key: 'T' },
   { id: 'comment', label: 'canvas.toolComment', key: 'C' },
-  /* Review Ink: draw on screens for an agent to read (src/components/CanvasInk.tsx) */
+  /* draw over the page: a comment at once (src/components/CanvasInk.tsx) */
   { id: 'mark', label: 'canvas.toolMark', key: 'M' },
   /* only while Z is held, no rail button (Stage.tsx) */
   { id: 'zoom', label: 'canvas.toolZoom', key: 'Z' },
@@ -42,7 +49,7 @@ export type PointerAction =
   | 'zoom'
   /** draw an element, on the background or inside a frame */
   | 'draw'
-  /** draw review ink, over frames or the background (never into a frame) */
+  /** draw ink, over frames or the background (never into a frame) */
   | 'mark'
   /** nothing — the press is not ours */
   | 'none'

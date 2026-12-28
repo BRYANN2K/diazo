@@ -1,21 +1,25 @@
 import { create } from 'zustand'
 import { canvasPages } from '../../shared/pages'
-import { isMark, type MarkIntent } from '../../shared/reviewInk'
+import { isMark, isReviewMark, type MarkIntent } from '../../shared/reviewInk'
 import type { ElementComment } from '../../shared/types'
 import { useStore } from './store'
 
-/** How many open marks of each kind a frame carries. */
-export type NoteCounts = Readonly<Partial<Record<MarkIntent, number>>>
+/** The mark of a review has its intent; a drawing asks for nothing by itself. */
+export type NoteKind = MarkIntent | 'drawing'
+
+/** How many open drawings and marks of each kind a frame carries. */
+export type NoteCounts = Readonly<Partial<Record<NoteKind, number>>>
 
 const NONE: ReadonlyMap<string, NoteCounts> = new Map()
 
-/** The open marks of a page, counted by frame and by kind. */
+/** The open drawings and marks of a page, counted by frame and by kind. */
 export function countNotes(comments: readonly ElementComment[], pageId: string): Map<string, NoteCounts> {
-  const byFrame = new Map<string, Partial<Record<MarkIntent, number>>>()
+  const byFrame = new Map<string, Partial<Record<NoteKind, number>>>()
   for (const c of comments) {
     if (!isMark(c) || c.resolvedAt || c.pageId !== pageId || !c.ink.frameId) continue
     const counts = byFrame.get(c.ink.frameId) ?? {}
-    counts[c.intent] = (counts[c.intent] ?? 0) + 1
+    const kind = isReviewMark(c) ? c.intent : 'drawing'
+    counts[kind] = (counts[kind] ?? 0) + 1
     byFrame.set(c.ink.frameId, counts)
   }
   return byFrame
@@ -41,7 +45,7 @@ useStore.subscribe((s, prev) => {
     recount(s)
 })
 
-/** A frame's open marks by kind in review mode; undefined for none, and outside it. */
+/** A frame's open marks by kind with the Mark tool on; undefined for none, and outside it. */
 export function useNoteCounts(frameId: string): NoteCounts | undefined {
   return useCounts((s) => s.byFrame.get(frameId))
 }

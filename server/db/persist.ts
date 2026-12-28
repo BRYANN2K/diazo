@@ -1133,7 +1133,7 @@ export function deleteCanvas(canvasId: string) {
   )
   swallow(db.delete(t.tasks).where(eq(t.tasks.canvasId, canvasId)))
   swallow(db.delete(t.feedback).where(eq(t.feedback.canvasId, canvasId)))
-  swallow(db.delete(t.comments).where(eq(t.comments.canvasId, canvasId)))
+  swallow(pendingCommentWrites().then(() => db.delete(t.comments).where(eq(t.comments.canvasId, canvasId))))
   swallow(db.delete(t.reviews).where(eq(t.reviews.canvasId, canvasId)))
   swallow(db.delete(t.activity).where(eq(t.activity.canvasId, canvasId)))
   swallow(db.delete(t.guidelines).where(eq(t.guidelines.canvasId, canvasId)))
@@ -1332,19 +1332,47 @@ export function saveFeedback(fb: TaskFeedback) {
 }
 
 export function saveComment(c: ElementComment) {
-  swallow(writeComment(c), () => writeComment(c))
+  const row = commentRow(c)
+  swallow(
+    inTurn(c.id, () => writeComment(row)),
+    () => inTurn(c.id, () => writeComment(row)),
+  )
 }
 
 /** The comment's write, for a caller that must know it landed. */
 export function saveCommentNow(c: ElementComment): Promise<void> {
-  return writeComment(c)
+  const row = commentRow(c)
+  return inTurn(c.id, () => writeComment(row))
 }
 
-async function writeComment(c: ElementComment): Promise<void> {
+/* A drawing may be saved, reworded and deleted within a second: the writes of
+   one comment go one after the other, so the last one asked for is the last one
+   made, and none brings a deleted comment back. */
+const commentWrites = new Map<string, Promise<unknown>>()
+
+function inTurn(id: string, write: () => Promise<unknown>): Promise<void> {
+  const before = commentWrites.get(id)
+  const mine = before ? before.then(write, write) : write()
+  commentWrites.set(id, mine)
+  const over = () => {
+    if (commentWrites.get(id) === mine) commentWrites.delete(id)
+  }
+  mine.then(over, over)
+  return mine.then(() => {})
+}
+
+/** Once every write of a comment that is out or waits its turn is over. */
+async function pendingCommentWrites(): Promise<void> {
+  while (commentWrites.size) await Promise.allSettled([...commentWrites.values()])
+}
+
+type CommentRow = typeof t.comments.$inferInsert
+
+function commentRow(c: ElementComment): CommentRow {
   /* hydrate says this one in memory only: whatever else changes on the
      comment, its row stays a request nobody took */
   const untaken = c.failureReason === UNTAKEN_REASON
-  const row = {
+  return {
     id: c.id,
     canvasId: c.canvasId,
     frameId: c.frameId ?? null,
@@ -1377,6 +1405,9 @@ async function writeComment(c: ElementComment): Promise<void> {
     refs: c.refs ?? null,
     reviewId: c.reviewId ?? null,
   }
+}
+
+async function writeComment(row: CommentRow): Promise<void> {
   await db
     .insert(t.comments)
     .values(row)
@@ -1394,6 +1425,8 @@ async function writeComment(c: ElementComment): Promise<void> {
         y: row.y,
         /* a request handed back to the person is no longer the agent's */
         forAgent: row.forAgent,
+        /* and a role may be named after the drawing was saved */
+        targetAgent: row.targetAgent,
         claimedBy: row.claimedBy,
         claimedAt: row.claimedAt,
         failedAt: row.failedAt,
@@ -1402,7 +1435,7 @@ async function writeComment(c: ElementComment): Promise<void> {
         resolvedAt: row.resolvedAt,
         timeStart: row.timeStart,
         timeEnd: row.timeEnd,
-        /* a draft mark's note, intent and ink are edited in place */
+        /* the words of a drawing are changed in place */
         text: row.text,
         ink: row.ink,
         intent: row.intent,
@@ -1413,9 +1446,22 @@ async function writeComment(c: ElementComment): Promise<void> {
     })
 }
 
-/** Only a draft mark is ever deleted: drafts are their author's scratch. */
+/** Only a drawing is ever deleted, by its author (shared/comments.ts, `drawingLock`). */
 export function deleteComment(id: string) {
-  swallow(db.delete(t.comments).where(eq(t.comments.id, id)))
+  const remove = () => inTurn(id, () => db.delete(t.comments).where(eq(t.comments.id, id)))
+  swallow(remove(), remove)
+}
+
+/** The drawings that follow a frame to a new version of the same design. */
+export function moveDrawnVersion(ids: readonly string[], version: number) {
+  const move = async () => {
+    await Promise.allSettled(ids.map((id) => commentWrites.get(id)))
+    await db
+      .update(t.comments)
+      .set({ ink: sql`jsonb_set(${t.comments.ink}, '{frameVersion}', to_jsonb(${version}::bigint))` })
+      .where(and(inArray(t.comments.id, [...ids]), isNotNull(t.comments.ink)))
+  }
+  swallow(move(), move)
 }
 
 export function saveReview(r: Review) {
@@ -1505,8 +1551,8 @@ export function saveActivity(canvasId: string, item: ActivityItem) {
   )
 }
 
-/** Flush pending debounced frame writes and queued version writes (called
- *  on shutdown): a design must not survive a restart without its history. */
+/** Flush pending debounced frame writes, queued version writes and comments
+ *  (called on shutdown): a design must not survive a restart without its history. */
 export async function flush(getFrame: (id: string) => Frame | undefined): Promise<void> {
   /* every dirty frame, a failed write included, not only the debounced ones */
   const ids = [...dirtyFrames.keys()]
@@ -1518,7 +1564,7 @@ export async function flush(getFrame: (id: string) => Frame | undefined): Promis
       return f ? writeFrame(f) : Promise.resolve()
     }),
   )
-  await pendingVersionWrites(() => true)
+  await Promise.all([pendingVersionWrites(() => true), pendingCommentWrites()])
 }
 
 /** What a job's requests wrote is in the database: the frames of its canvas as

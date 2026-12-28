@@ -1,7 +1,5 @@
 import type { Page } from 'puppeteer-core'
-import { COLOR_OF_INTENT } from '../shared/reviewInk'
 import type { Run, RunState } from '../shared/runs'
-import type { ElementComment } from '../shared/types'
 import type { UpdateStatus } from '../shared/updateCheck'
 import { nextFrames } from './browser'
 import type { Box } from './rightHeadRig'
@@ -13,7 +11,6 @@ export const LINE = '[data-tool-line]'
 /** the line that asks, when it stands there */
 export const ASKS = '[data-ask-beside]'
 export const COMMENT_LINE = '[data-comment-line]'
-export const CHIP = '[data-review-chip]'
 export const MORE = '[data-runs-more]'
 /* the box one sees: the air over a card is inside its own element */
 export const CARDS = '[data-runs-more], [data-run-card] > *'
@@ -41,35 +38,6 @@ export const runs = (count: number) => ({
   rightTab: 'settings',
   runs: Array.from({ length: count }, (_, at) => run(at + 1, 'needs_review')),
 })
-
-/** A mark the reader left on the page, not sent yet. */
-export const draftReview = {
-  reviews: [
-    {
-      ...{ id: 'review', canvasId: 'c', pageId: 'c:page1', status: 'draft', authorName: 'Tester' },
-      ...{ authorUserId: 'u', createdAt: 0 },
-    },
-  ],
-  comments: [
-    {
-      ...{ id: 'mark', canvasId: 'c', pageId: 'c:page1', x: 0, y: -300, from: 'Tester', fromUserId: 'u', text: '' },
-      ...{ at: 1, snippet: '', reviewId: 'review', intent: 'fix' },
-      ink: {
-        color: COLOR_OF_INTENT.fix,
-        strokes: [
-          {
-            kind: 'arrow',
-            points: [
-              { x: 0, y: -300 },
-              { x: 90, y: -260 },
-            ],
-          },
-        ],
-        bbox: { x: 0, y: -300, width: 90, height: 40 },
-      },
-    } as unknown as ElementComment,
-  ],
-}
 
 /** The boxes on the screen of what `selector` finds, from the bar up. */
 export const boxesOf = (page: Page, selector: string): Promise<Box[]> =>
