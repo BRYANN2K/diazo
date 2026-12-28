@@ -122,6 +122,7 @@ async function mcpReply(
     }
     return failure('thread resolved meanwhile')
   }
+  if (gate && payer) actions.holdTask(reply, allowance.heldTask(gate, payer))
   const result = prettyJson(reply)
   ctx.notes.feedback(result, canvas.id, actor)
   return result

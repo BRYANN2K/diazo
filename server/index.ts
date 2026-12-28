@@ -3451,14 +3451,14 @@ app.delete('/api/renders/:id', (req, res) => {
   res.json({ job: cancelRenderJob(job) })
 })
 
-app.post('/api/canvases/:id/frames', (req, res) => {
+app.post('/api/canvases/:id/frames', async (req, res) => {
   if (!requireCanvas(req, res, req.params.id, 'edit')) return
-  const { name, pageId, x, y, width, height, html, hidden, locked, z, rotation } = req.body ?? {}
+  const { id, name, pageId, x, y, width, height, html, hidden, locked, z, rotation } = req.body ?? {}
   if (pageId !== undefined && !store.getCanvas(req.params.id)?.pages?.some((p) => p.id === pageId))
     return res.status(400).json({ error: 'page not found' })
   const actor = userActor(req)
-  /* `hidden`, `locked` and `z` let undo bring a deleted frame back as it was */
-  const frame = actions.createFrame(
+  /* `id`, `hidden`, `locked` and `z` let undo bring a deleted frame back as it was */
+  const frame = await actions.recreateFrame(
     req.params.id,
     {
       name: String(name || 'Frame'),
@@ -3474,6 +3474,7 @@ app.post('/api/canvases/:id/frames', (req, res) => {
       rotation: normalizeRotation(rotation),
     },
     actor,
+    id,
   )
   if (!frame) return res.status(404).json({ error: 'canvas not found' })
   res.json(frame)
@@ -3933,7 +3934,8 @@ async function answerClick(
     const read = await commentWords.readNames(canvas, user.id, text, { picked: req.body?.mentions })
     const comment = await add({ text, id, mentions: read.mentions })
     /* its place went away while the names and the meter were read */
-    if (!comment) await commentWords.giveTaskBack(read.held)
+    if (comment) actions.holdTask(comment, read.held)
+    else await commentWords.giveTaskBack(read.held)
     return { comment, limit: read.limit }
   })
   if ('refused' in made) return refuseId(res, made.refused)
@@ -4107,6 +4109,7 @@ app.post('/api/comments/:id/replies', async (req, res) => {
     await commentWords.giveTaskBack(read.held)
     return res.status(409).json({ error: 'thread resolved meanwhile' })
   }
+  actions.holdTask(reply, read.held)
   if (read.limit) commentWords.wentUnasked(reply.id)
   answerComment(res, reply, read.limit)
 })
@@ -4665,8 +4668,8 @@ app.patch('/api/comments/:id/mark', async (req, res) => {
   const { text = found.text, picked } = words
   /* only ink says something by itself */
   if (!text && !found.ink) return res.status(400).json({ error: 'empty text' })
-  if (words.text !== undefined && commentWords.lostPlace(found)) {
-    const what = found.frameId ? 'frame' : 'page'
+  const what = commentWords.lostPlace(found)
+  if (words.text !== undefined && what) {
     return res.status(409).json({ error: `This ${what} is gone, so the words could not be saved.`, gone: what })
   }
   const waiting = actions.isUnfinished(found.id)
@@ -4693,8 +4696,8 @@ app.post('/api/comments/:id/restore', async (req, res) => {
   if (!requireCanvas(req, res, comment.canvasId, 'comment')) return
   if (comment.fromUserId !== req.user!.id)
     return res.status(403).json({ error: LOCKED.author.error(!!comment.ink), lock: 'author' })
-  if (commentWords.lostPlace(comment)) {
-    const what = comment.frameId ? 'frame' : 'page'
+  const what = commentWords.lostPlace(comment)
+  if (what) {
     return res.status(409).json({ error: `This ${what} is gone, so the comment cannot come back.`, gone: what })
   }
   const back = await commentWords.undoDeletion(id)
@@ -4717,7 +4720,13 @@ app.post('/api/comments/:id/retry', async (req, res) => {
   if (!gate.ok) {
     return res.status(403).json({ error: 'resident_limit', used: gate.used, limit: gate.limit })
   }
-  res.json(actions.retryComment(req.params.id, req.user!.name))
+  const held = allowance.heldTask(gate, req.user!.id)
+  /* pressed twice, or solved meanwhile: it asks nobody anew, and costs nothing */
+  const isStopped = !!actions.findComment(found.id)?.failedAt
+  const asked = actions.retryComment(found.id, req.user!.name)
+  if (isStopped && asked) actions.holdTask(asked, held)
+  else await commentWords.giveTaskBack(held)
+  res.json(asked)
 })
 
 /* Import one page immediately, or discover + import a user-reviewed set of

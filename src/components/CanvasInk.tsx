@@ -27,6 +27,7 @@ import {
 } from '../../shared/reviewInk'
 import { authClient } from '../lib/auth'
 import { copyCommentLink } from '../lib/commentLink'
+import { shownComments } from '../lib/comments'
 import { drawingOf, lightStroke, penPage, samePage, type PenPage } from '../lib/drawings'
 import { gesture } from '../lib/gesture'
 import { useT } from '../lib/i18n'
@@ -88,7 +89,7 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
   /* a link to a drawing (?comment=) or its row in the Comments panel asks for
      it: its note opens. Consumed once open, like a comment pin's request. */
   const requestedMark = useStore((s) =>
-    s.threadRequest && s.comments.some((c) => c.id === s.threadRequest?.id && isMark(c)) ? s.threadRequest : null,
+    s.threadRequest && shownComments(s).some((c) => c.id === s.threadRequest?.id && isMark(c)) ? s.threadRequest : null,
   )
   const [seenMark, setSeenMark] = useState<typeof requestedMark>(null)
   if (requestedMark !== seenMark) {
@@ -418,6 +419,7 @@ function InkLayer({
   const canvasId = useStore((s) => s.canvas?.id)
   const pageId = useStore((s) => (s.canvas ? (s.activePageId ?? s.canvas.pages?.[0]?.id) : undefined))
   const comments = useStore((s) => s.comments)
+  const shown = useStore(shownComments)
   const drawing = useStore((s) => s.tool === 'mark')
   const kept = useKept((s) => s.list)
   const written = useShownWindow()?.queue.view().id
@@ -428,11 +430,11 @@ function InkLayer({
      open: the Comments panel or a link asked for it */
   const marks = useMemo(
     () =>
-      comments.filter(
+      shown.filter(
         (c): c is MarkComment =>
           isMark(c) && c.pageId === pageId && !c.resolvedAt && (drawing || c.id === noteFor || c.id === written),
       ),
-    [comments, pageId, drawing, noteFor, written],
+    [shown, pageId, drawing, noteFor, written],
   )
   const open = noteFor && noteFor !== written ? marks.find((m) => m.id === noteFor) : undefined
   /* with the pen on every note shows, so the page reads without opening one */

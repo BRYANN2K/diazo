@@ -18,6 +18,7 @@ vi.mock('../server/db/persist.ts', () => ({
   saveToken: () => {},
   deleteComponent: () => {},
   deleteFrame: () => {},
+  saveComment: () => {},
   saveFrameVersion: (version: { id: string }) => void versions.set(version.id, version),
   getFrameVersion: async (_frameId: string, id: string) => versions.get(id),
 }))
@@ -549,7 +550,7 @@ describe('an older version', () => {
  *  safe there. A new way in fails this test until it is in the list, and in one of the tests above. */
 const WAYS: Record<string, [Record<string, number>, string]> = {
   'server/actions.ts': [
-    { updateFrame: 14, applyFrameVersion: 1, createFrame: 2 },
+    { updateFrame: 14, applyFrameVersion: 1, createFrame: 3 },
     'the door itself, and what never changes a value: components, tokens, fonts, ids, places',
   ],
   'server/tools/frames.ts': [{ createFrame: 2, updateFrame: 4, updateFrameMeta: 2 }, 'the door'],
@@ -572,7 +573,7 @@ const WAYS: Record<string, [Record<string, number>, string]> = {
   'server/ingest.ts': [{ updateFrame: 1, createFrame: 1 }, 'a person: their own site sends the page'],
   'server/runReplay.ts': [{ applyFrameVersion: 1 }, 'a person takes a run back'],
   'server/index.ts': [
-    { createFrame: 3, updateFrame: 1, appendFrameHtml: 1, restoreFrameVersion: 1, bringBackFrame: 1 },
+    { createFrame: 2, recreateFrame: 1, updateFrame: 1, appendFrameHtml: 1, restoreFrameVersion: 1, bringBackFrame: 1 },
     'a person',
   ],
   'server/store.ts': [{ createFrame: 1, updateFrame: 1 }, 'what the door writes to'],
@@ -580,7 +581,7 @@ const WAYS: Record<string, [Record<string, number>, string]> = {
 
 it('is every way there is to write a frame', () => {
   const call =
-    /(?<!function )(?<![\w'"`])(?:actions\.|store\.|this\.)?(createFrame|updateFrame|updateFrameMeta|appendFrameHtml|applyFrameVersion|restoreFrameVersion|annotateFrame|bringBackFrame)\(/g
+    /(?<!function )(?<![\w'"`])(?:actions\.|store\.|this\.)?(createFrame|updateFrame|updateFrameMeta|appendFrameHtml|applyFrameVersion|restoreFrameVersion|annotateFrame|bringBackFrame|recreateFrame)\(/g
   const files = (folder: string): string[] =>
     readdirSync(folder).flatMap((name) => {
       const path = `${folder}/${name}`

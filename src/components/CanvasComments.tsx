@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ElementComment } from '../../shared/types'
 import { canvasPages } from '../../shared/pages'
 import { isCanvasComment, type CanvasComment } from '../../shared/comments'
+import { shownComments } from '../lib/comments'
 import { useStore } from '../lib/store'
 import { api } from '../lib/api'
 import { keepComment } from '../lib/keptComments'
@@ -20,7 +21,7 @@ import { cn } from '@/lib/utils'
  *  moves; the pins and popovers counter-scale through `--zoom`. */
 export function CanvasComments() {
   const pageId = useStore((s) => (s.canvas ? (s.activePageId ?? canvasPages(s.canvas)[0]!.id) : null))
-  const all = useStore((s) => s.comments)
+  const all = useStore(shownComments)
   /* only thread roots get a pin; replies live inside the root's popover */
   const roots = all.filter(
     /* a mark wears its numbered badge on the ink layer (CanvasInk.tsx), not a pin */

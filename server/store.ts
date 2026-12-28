@@ -407,7 +407,8 @@ class Store {
     const references = source.references?.map((ref) => ({
       ...ref,
       id: nanoid(10),
-      frameId: frameIds.get(ref.frameId) ?? ref.frameId,
+      /* a frame that is gone keeps its id for its own canvas (recreateFrame) */
+      frameId: frameIds.get(ref.frameId) ?? nanoid(10),
       pinnedBy: by,
       pinnedAt: now,
     }))
@@ -1179,14 +1180,17 @@ class Store {
     },
     by: string,
     /** the id a frame brought back had */
-    id: string = nanoid(10),
+    hadId?: string,
   ): Frame | undefined {
+    const id = hadId ?? nanoid(10)
     const c = this.canvases.get(canvasId)
     if (!c || this.frameIndex.has(id)) return undefined
     const pageId = input.pageId ?? canvasPages(c)[0]!.id
     if (!canvasPages(c).some((page) => page.id === pageId)) return undefined
     const frames = pageFrames(c, pageId)
-    const now = Date.now()
+    /* under an id it had, its version is a new one: an edit made on the frame that
+       was deleted is refused (`expectedUpdatedAt`) */
+    const now = hadId === undefined ? Date.now() : Math.max(Date.now(), c.updatedAt + 1)
     // auto-place: to the right of the right-most frame
     let x = input.x
     let y = input.y
@@ -1204,8 +1208,8 @@ class Store {
       y,
       width: input.width ?? 640,
       height: input.height ?? 480,
-      /* a question was asked in the frame it is about: a copy has none */
-      html: withQuestionsOf(input.html ?? '', ''),
+      /* a question was asked in the frame it is about: a copy has none, and one that is back has its own */
+      html: hadId === undefined ? withQuestionsOf(input.html ?? '', '') : (input.html ?? ''),
       createdAt: now,
       updatedAt: now,
       updatedBy: by,
@@ -1361,7 +1365,7 @@ class Store {
     const idx = c.frames.findIndex((f) => f.id === frameId)
     if (idx === -1) return undefined
     const [frame] = c.frames.splice(idx, 1)
-    c.updatedAt = Date.now()
+    c.updatedAt = Math.max(Date.now(), frame!.updatedAt)
     this.frameIndex.delete(frameId)
     persist.deleteFrame(frameId, { keepHistory })
     persist.saveCanvas(c)

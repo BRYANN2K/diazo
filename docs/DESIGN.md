@@ -563,6 +563,8 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   review from before keeps its number on the colour of its intent.
 - Its note is only read. It starts with a `RowMark` and the name of who drew it. Its author's own words open the
   window for two words when clicked, until somebody answers or an agent has it; then one line says why it stays.
+- It goes with its frame: when the frame is deleted, its ink, its badge and its note leave the page, the list and the
+  count, and they come back with it after ⌘Z.
 - On the title line of its frame, drawings are one white figure on black (`FrameNoteCounts`), beside the counts of a
   review.
 

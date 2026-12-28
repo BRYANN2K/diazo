@@ -9,6 +9,10 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- Undo the deletion of a frame and its comments come back with it: every thread, open or solved, what was drawn over
+  it, and the links to them. While the frame is deleted, none of them is on the page, in the list or in a count, and
+  agents do not get them. Nobody is told again. If a comment had asked an agent and none had begun, its task is given
+  back when the frame is deleted, and the comment comes back stopped, with Retry. The older versions of the frame do not come back.
 - After a stroke, or a click with the Comment tool, one small window opens beside the thing, with one field for two
   words. There is nothing to press: what you type is saved one second after your last key, and "Saved" says so once the
   server has it. Enter, Esc or a click elsewhere closes it, and Shift+Enter starts a new line. Type @ to name a person

@@ -28,7 +28,9 @@ import type { ActorKind, Canvas, ElementComment } from '../shared/types.ts'
  * same email channel. A comment whose words are not finished (server/commentLife.ts)
  * is not heard of here before they are. They may change again after: the held mail
  * carries the words it has when it leaves, somebody they name then is told at once,
- * and a comment deleted meanwhile is in no mail, until its author undoes that.
+ * and a comment deleted meanwhile is in no mail, until its author undoes that. Nor
+ * is a comment whose frame is deleted when the mail leaves; should the frame come
+ * back later, nobody is told then.
  *
  * Requires SMTP (server/mailer.ts). Without it nothing is queued: an email
  * nobody receives is not worth logging on every comment.
@@ -118,10 +120,12 @@ async function tellMentioned(canvasId: string, item: PendingComment, ids: string
   }
 }
 
-/** The comment with the words and the place it has now; undefined once it is deleted. */
+/** The comment with the words and the place it has now; undefined once it is
+ *  deleted, and while its frame is. */
 function asItIs(item: PendingComment): PendingComment | undefined {
   if (actions.wasDeleted(item.comment.id)) return undefined
-  return { ...item, comment: actions.findComment(item.comment.id) ?? item.comment }
+  const comment = actions.findComment(item.comment.id) ?? item.comment
+  return actions.isCommentShown(comment) ? { ...item, comment } : undefined
 }
 
 /** The email for one comment that names the person. */
@@ -194,7 +198,7 @@ async function flush(key: string) {
     const canvas = store.getCanvas(batch.canvasId)
     if (!canvas || !canAccessCanvas(batch.userId, canvas)) return
     const [person] = await mailableForComments([batch.userId])
-    /* a comment may be deleted while the person is read */
+    /* a comment or its frame may be deleted while the person is read */
     const items = batch.items.flatMap((item) => asItIs(item) ?? [])
     if (!person || !items.length) return
     await sendMail(digest(person, canvas, items))
