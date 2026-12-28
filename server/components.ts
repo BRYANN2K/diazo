@@ -7,6 +7,7 @@ import {
   INSTANCE_ATTR,
   MAX_COMPONENT_HISTORY,
   OVERRIDES_ATTR,
+  PART_ATTR,
   PROPS_ATTR,
   REV_ATTR,
   USE_TAG,
@@ -238,6 +239,9 @@ function prepareInstances(html: string, ctx: EngineContext) {
     if (!state) continue
     const rendered = renderInstance(def, def, state.overrides, state.instanceId, { ctx, stack: [] })
     if (!rendered) continue
+    /* in a main, this root is a part of the main: its key stays, or two copies would be keyed again at each write */
+    const part = attrOf(found.el, PART_ATTR)
+    if (part) setAttr(rendered, PART_ATTR, part)
     const after = serializeOuter(rendered)
     if (after !== before) edits.push({ start: found.start, end: found.end, text: after })
   }

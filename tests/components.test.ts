@@ -704,6 +704,55 @@ describe('a component made beside a slider', () => {
   })
 })
 
+describe('a component that holds the same one twice', () => {
+  const panel = (inside: string) => `<section data-doop-id="pppppp">${inside}</section>`
+
+  /** A frame with a slider where a Panel holds two cards, and another frame that uses the Panel. */
+  function panels(inside: (made: Cards) => string) {
+    const made = cards()
+    const frame = addFrame(made.canvasId, page(corners(16), panel(inside(made))))
+    return { ...made, frame }
+  }
+
+  it.each([
+    ['two copies', () => panels(() => USE + USE)],
+    [
+      'the main and a copy',
+      () => {
+        const canvasId = store.createCanvas('panels').id
+        const html = page(`${corners(16)}<style>${CARD_CSS}</style>`, panel(card('aaaaaa') + card('bbbbbb')))
+        const frame = addFrame(canvasId, html)
+        return { canvasId, id: makeCard(canvasId, frame), frame }
+      },
+    ],
+  ])('has no new revision when its slider is pulled, and writes no other frame: %s', (_, make) => {
+    const { canvasId, frame } = make()
+    const id = createComponentFromElement(canvasId, { name: 'Panel', frameId: frame, element: 'pppppp' }, actor)
+      .component.id
+    const other = addFrame(canvasId, page('', '<doop-use component="Panel"></doop-use>'))
+    actions.setFrameApproval(other, true, { id: 'u', name: 'Reviewer' })
+    const [def, before] = [current(canvasId, id), store.getFrame(other)!]
+
+    for (const value of ['20', '25', '30']) pull(frame, value)
+    expect(current(canvasId, id)).toBe(def)
+    expect(store.getFrame(other)).toBe(before)
+    expect(store.getFrame(other)!.approval?.status).toBe('ready_for_dev')
+  })
+})
+
+describe('a value held for a style query', () => {
+  const QUERIED = '@container style(--season: winter){.card,.card b{opacity:.5}}'
+
+  it('is set on nothing above its instances, and answers the query where there is no slider', () => {
+    const made = cards({ slider: corners(16) + season('winter'), css: QUERIED })
+    expect(framed(made.other)).not.toMatch(/:where\(:root\) \{/)
+    expect(framed(made.other)).not.toContain('style(--season: winter)')
+    /* the frame of the main has the slider, and asks the browser */
+    expect(framed(made.prices)).toContain('style(--season: winter)')
+    expect(framed(addFrame(made.canvasId, page(season('summer'), USE)))).toContain('style(--season: winter)')
+  })
+})
+
 /* each place where a value can stand, once in a card */
 const EVERYWHERE = `:root{--gap:calc(var(--corners) * 2px);--turn:calc(var(--corners) * 1deg)}
 .card{border-radius:calc(var(--corners) * 1px);padding:var(--gap);animation:turn 1s paused both}
@@ -755,5 +804,35 @@ describe.skipIf(!findBrowserPath())('a component beside a slider, on the screen'
     const [first, small] = await looks(framed(own))
     expect(first).toMatch(/^16px 32px 16deg 16px 16px 0.5 16px/)
     expect(small).toMatch(/^6px 12px/)
+  })
+
+  it('keeps a value held for a style query inside its component, the root of it too', async () => {
+    /* one card made in winter, one in summer, each asking about its own root */
+    const css = (name: string) => `@container style(--season: winter){.${name},.${name} b{opacity:.5}}`
+    const winter = cards({ slider: corners(16) + season('winter'), css: css('card') })
+    const { canvasId } = winter
+    const second = addFrame(
+      canvasId,
+      page(
+        `${season('summer')}<style>${css('small')}</style>`,
+        '<div class="small" data-doop-id="aaaaaa"><b>x</b></div>',
+      ),
+    )
+    makeCard(canvasId, second, 'Small')
+    const rules = 'p{color:rgb(1, 1, 1)}@container style(--season: winter){p{color:rgb(9, 9, 9)}}'
+    const uses = `${USE}<doop-use component="Small"></doop-use><p>Mine</p>`
+
+    const browser = await pages.open()
+    const looks = async (head: string) => {
+      await browser.setContent(framed(addFrame(canvasId, page(head, uses))))
+      return browser.$$eval('.card, .card b, .small, .small b, p', (all) =>
+        all.map((el) => (el.tagName === 'P' ? getComputedStyle(el).color : getComputedStyle(el).opacity)),
+      )
+    }
+    /* neither component takes the season of the other, and the rules of the frame are its own */
+    expect(await looks(`<style>${rules}</style>`)).toEqual(['0.5', '0.5', '1', '1', 'rgb(1, 1, 1)'])
+    /* a variable of the frame with the same name changes neither */
+    const own = `<style>body{--season:winter}${rules}</style>`
+    expect(await looks(own)).toEqual(['0.5', '0.5', '1', '1', 'rgb(9, 9, 9)'])
   })
 })

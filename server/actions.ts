@@ -3143,15 +3143,13 @@ const quietStreams = new Map<string, { finished: string; updatedAt: number; sinc
 /** After this long, a drawing that went quiet was left for good. */
 const QUIET_FOR_GOOD_MS = 60 * 60_000
 
-/** The last finished HTML of a frame: while a drawing arrives in pieces, the one from before it. */
+/** The last finished HTML of a frame: while a drawing arrives in pieces, the one from before it. A drawing
+ *  that went quiet was not finished, whether it goes on or is begun again. */
 function lastFinished(frame: Frame): string {
-  return streams.get(frame.id)?.finished ?? frame.html
-}
-
-function finishedBeforePiece(frame: Frame, start: boolean | undefined): string {
+  const open = streams.get(frame.id)
+  if (open) return open.finished
   const quiet = quietStreams.get(frame.id)
-  const goesOn = !start && !streams.has(frame.id) && quiet?.updatedAt === frame.updatedAt
-  return goesOn ? quiet.finished : lastFinished(frame)
+  return quiet?.updatedAt === frame.updatedAt ? quiet.finished : frame.html
 }
 
 /** An agent's HTML with the agent's name in each slider it added or moved (shared/sliders.ts). A
@@ -3506,7 +3504,7 @@ export function appendFrameHtml(
   const prepared = opts.done
     ? prepareWrite(before.canvasId, frameId, joined, before.html, actor.name)
     : { html: joined, changed: [] as ComponentDef[] }
-  const finished = finishedBeforePiece(before, opts.start)
+  const finished = lastFinished(before)
   quietStreams.delete(frameId)
   /* piece by piece, so whatever cuts the drawing off finds its sliders signed */
   const html = signSliders(prepared.html, { html: before.html, finished }, actor)

@@ -246,6 +246,43 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
     expect(saves).toEqual([])
   })
 
+  it('keep nothing when Esc gives a press back over the mark or the number', async () => {
+    const page = await open(maya)
+    const { width } = await boxOf(page, row())
+    await press(page, width / 4)
+    await page.mouse.up()
+    await expect.poll(() => saved(), SOON).toMatchObject({ text: '20', left: '16' })
+    const saves = savesOf(page)
+
+    for (const [target, by] of [
+      [TICK, 0],
+      [TICK, 4],
+      [`${row()} [data-tune-number]`, 0],
+      [`${row()} [data-tune-number]`, 4],
+    ] as const) {
+      const box = await boxOf(page, target)
+      const y = box.y + box.height / 2
+      await page.mouse.move(box.middle, y)
+      await page.mouse.down()
+      if (by) await page.mouse.move(box.middle - by, y, { steps: 2 })
+      await nextFrames(page)
+      await page.keyboard.press('Escape')
+      await page.mouse.up()
+      await nextFrames(page)
+      expect([target, by, await value(page), await page.$(`${row()} input`), saves]).toEqual([
+        target,
+        by,
+        '20',
+        null,
+        [],
+      ])
+    }
+
+    /* the next click is a click again */
+    await page.click(TICK)
+    await expect.poll(() => saved(), SOON).toMatchObject({ text: '16' })
+  })
+
   it('are as they are drawn, the square whole at both ends, in both themes', async () => {
     const page = await open(maya)
     for (const variable of [TIME, '--mist']) {

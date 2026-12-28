@@ -22,6 +22,21 @@ export function swallowClick() {
   setTimeout(over, 0)
 }
 
+/** A press that was given back is still down: the click of its release is dealt with when it comes. A release that
+ *  is lost, outside the window, is known by the next press, which is let be. */
+function swallowReleaseOf(pointerId: number) {
+  const end = (e: PointerEvent) => {
+    if (e.pointerId !== pointerId) return
+    window.removeEventListener('pointerdown', end, true)
+    window.removeEventListener('pointerup', end, true)
+    window.removeEventListener('pointercancel', end, true)
+    if (e.type === 'pointerup') swallowClick()
+  }
+  window.addEventListener('pointerdown', end, true)
+  window.addEventListener('pointerup', end, true)
+  window.addEventListener('pointercancel', end, true)
+}
+
 export interface NumberPull {
   slider: NumberSlider
   /** the value that shows */
@@ -122,6 +137,8 @@ export function useNumberPull(pull: NumberPull) {
       dispose()
       setPulled(false)
       if (from !== null) latest.current.onGiveBack()
+      /* the hand is still down: its release must not click what it is over, the mark or the number */
+      swallowReleaseOf(pointerId)
     }
     leave.current = keep
     row.addEventListener('pointermove', move)
