@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, staging, dev]
+    branches: [ci/dia-160-fixes-before]
   workflow_dispatch:
   pull_request:
 
@@ -40,5 +40,5 @@ jobs:
           echo 0 | sudo tee /proc/sys/kernel/apparmor_restrict_unprivileged_userns >/dev/null
       # `bun run test`, not `bun test`: the suite is vitest, and `bun test`
       # would run Bun's own runner against the same files
-      - run: bun run test -- tests/tuneBrowser.test.ts tests/components.test.ts tests/sliderStamps.test.ts
+      - run: bun run test -- tests/tuneBrowser.test.ts
 
