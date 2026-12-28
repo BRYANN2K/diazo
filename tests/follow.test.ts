@@ -12,27 +12,42 @@ import type { Canvas, Frame, Presence } from '../shared/types'
 describe('cameraToFollow', () => {
   it('reproduces the leader camera exactly on an identical stage', () => {
     const leader = { x: -120, y: 40, zoom: 0.5, width: 1200, height: 800 }
-    expect(cameraToFollow(leader, { width: 1200, height: 800 })).toEqual({ x: -120, y: 40, zoom: 0.5 })
+    expect(cameraToFollow(leader, { left: 0, top: 0, width: 1200, height: 800 })).toEqual({ x: -120, y: 40, zoom: 0.5 })
   })
 
   it('keeps everything the leader sees on a smaller stage by zooming out and centring', () => {
     const leader = { x: 0, y: 0, zoom: 1, width: 1000, height: 1000 }
-    const cam = cameraToFollow(leader, { width: 500, height: 250 })
+    const cam = cameraToFollow(leader, { left: 0, top: 0, width: 500, height: 250 })
     expect(cam.zoom).toBeCloseTo(0.25)
     /* the leader's world centre (500,500) lands on our screen centre (250,125) */
     expect(cam.x).toBeCloseTo(250 - 500 * 0.25)
     expect(cam.y).toBeCloseTo(125 - 500 * 0.25)
   })
 
+  it('shows what the leader sees in the room beside a column', () => {
+    const leader = { x: 0, y: 0, zoom: 1, width: 1000, height: 1000 }
+    const cam = cameraToFollow(leader, { left: 292, top: 52, width: 500, height: 500 })
+    expect(cam).toEqual({ x: 292, y: 52, zoom: 0.5 })
+  })
+
   it('never zooms past the stage limits', () => {
     const leader = { x: 0, y: 0, zoom: 16, width: 10, height: 10 }
-    expect(cameraToFollow(leader, { width: 4000, height: 4000 }).zoom).toBe(16)
+    expect(cameraToFollow(leader, { left: 0, top: 0, width: 4000, height: 4000 }).zoom).toBe(16)
   })
 })
 
 describe('cameraOnCursor', () => {
   it('centres the cursor at our current zoom', () => {
-    expect(cameraOnCursor({ x: 100, y: 200 }, { width: 800, height: 600 }, 2)).toEqual({ x: 200, y: -100, zoom: 2 })
+    expect(cameraOnCursor({ x: 100, y: 200 }, { left: 0, top: 0, width: 800, height: 600 }, 2)).toEqual({
+      x: 200,
+      y: -100,
+      zoom: 2,
+    })
+  })
+
+  it('takes the middle of the room beside a column', () => {
+    const room = { left: 300, top: 50, width: 800, height: 600 }
+    expect(cameraOnCursor({ x: 100, y: 200 }, room, 2)).toEqual({ x: 500, y: -50, zoom: 2 })
   })
 })
 

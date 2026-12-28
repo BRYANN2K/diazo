@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type Ref } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
 import type { ListedRun } from '../../../shared/runList'
 import { useClock } from '../../lib/clock'
 import { useT, type PlainMessageKey } from '../../lib/i18n'
+import { moveBetweenRows } from '../../lib/moveBetweenRows'
 import { canShow, groupRuns, runsIn, useRunList, viewKey, type RunsShown } from '../../lib/runList'
 import { useFrameNames, useReader, useRunsTold } from '../../lib/runFacts'
 import { narrowRuns, runsScroll, useRunsPlace } from '../../lib/runsView'
@@ -12,6 +13,7 @@ import { cn } from '@/lib/utils'
 import { DuelCards } from '../DuelCards'
 import { Button } from '../ui/button'
 import { Skeleton } from '../ui/skeleton'
+import { NothingYet } from './NothingYet'
 import { RunRow } from './RunRow'
 import { RunsFilters } from './RunsFilters'
 
@@ -77,7 +79,7 @@ export function RunsList({
         ref={scroller}
         data-runs-scroll=""
         onScroll={(e) => runsScroll.keep(canvasId, e.currentTarget.scrollTop)}
-        onKeyDown={moveBetweenRows}
+        onKeyDown={moveBetweenRows('[data-run-row]')}
         className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-2 pb-2"
       >
         {reader.canEdit && <DuelCards canvasId={canvasId} />}
@@ -97,18 +99,6 @@ export function RunsList({
       {!none && <RunsFoot today={snapshot.today} waiting={!paging?.read && !paging?.failed} />}
     </section>
   )
-}
-
-/** Up, Down, Home and End walk the rows; the canvas behind must not hear them. */
-function moveBetweenRows(e: KeyboardEvent<HTMLDivElement>) {
-  if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key) || e.altKey || e.metaKey || e.ctrlKey) return
-  const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-run-row]')]
-  const at = rows.findIndex((row) => row === document.activeElement)
-  if (at < 0) return
-  e.preventDefault()
-  e.stopPropagation()
-  const to = { ArrowUp: at - 1, ArrowDown: at + 1, Home: 0, End: rows.length - 1 }[e.key] ?? at
-  rows[Math.max(0, Math.min(rows.length - 1, to))]?.focus()
 }
 
 function RunGroups({
@@ -236,12 +226,7 @@ function RunsEnd({
           : t(shown.filter === 'needs_me' && !canEdit ? 'runs.emptyNeedsAny' : EMPTY[shown.filter!])}
       </p>
     )
-  return (
-    <div key="empty" data-runs-empty="" className="m-auto flex max-w-72 flex-col gap-1.5 px-4 py-6 text-center">
-      <h3 className="m-0 text-body font-medium text-ink">{t('runs.emptyTitle')}</h3>
-      <p className="m-0 text-body text-balance text-ink-3">{t('runs.emptyBody')}</p>
-    </div>
-  )
+  return <NothingYet key="empty" data-runs-empty="" title={t('runs.emptyTitle')} body={t('runs.emptyBody')} />
 }
 
 /** A row's own footprint, so the runs land where the wait was. */

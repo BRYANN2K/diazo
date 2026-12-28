@@ -29,7 +29,7 @@ runs on **GPT, Claude, Gemini, DeepSeek, Kimi or Qwen** models
   OpenAI, Claude, Gemini, DeepSeek, Kimi or OpenRouter key), or on the server's `ANTHROPIC_API_KEY` for as many
   free tasks as `RESIDENT_TASK_LIMIT` grants (none by default) ([setup](#the-doop-agent)); the
   first-canvas welcome performance is scripted and runs without any of it.
-- **Pages within a canvas** — organize frames into named pages from the Layers panel. Add, rename,
+- **Pages within a canvas** — organize frames into named pages from the Layers tab. Add, rename,
   drag to reorder, double-click to rename, or right-click to rename and delete empty pages.
   Page edits support Undo/Redo; selected frames can move between pages. Agents can list pages
   with `get_canvas`, manage them with `set_canvas_pages` (passing the original list as
@@ -42,7 +42,7 @@ runs on **GPT, Claude, Gemini, DeepSeek, Kimi or Qwen** models
   HTML, then click through the flow with Play or share `/c/<id>/proto`. Agents use the same
   `data-doop-*` attributes plus `get_prototype` / `set_prototype_start`.
 - **A real canvas editor** — draw frames, shapes, pen paths and text, edit any element's fill,
-  type and flex layout, snap to rulers and guides, zoom from 8% to 1600%
+  type and flex layout, snap to rulers and guides, zoom from 2% to 1600%
   ([the editor](#the-canvas-editor)).
 - **True multiplayer** — live cursors, presence, follow mode, per-frame editing indicators,
   undo/redo, threaded comments on elements or the canvas, and an activity feed, all over one
@@ -145,7 +145,7 @@ layers of that frame, so agents read and edit them like any other markup.
   move it within or across frames. The **Design** tab edits fill, stroke, text (font, size, weight,
   alignment), opacity, corner radius, rotation, position, flex layout (direction, gap, padding,
   wrap, alignment) and image fills; **HTML** shows its source; **Prototype** wires interactions. The
-  floating toolbar adds Comment, **Ask AI** (pre-fills an `@mention`), Code, Edit text and Copy link.
+  small bar over it has **Ask**, Comment, Edit text, Code, Copy link and "…", the menu of a right click.
 - **Rich text** — double-click text to edit it. Select words and use the formatting toolbar for
   bold, italic, underline, strikethrough, bulleted lists or numbered lists. ⌘/Ctrl+B, I and U toggle
   inline formatting; ⌘/Ctrl+⇧+7 or 8 toggles numbered or bulleted lists. Enter continues a list;
@@ -161,10 +161,13 @@ layers of that frame, so agents read and edit them like any other markup.
   and Copy link to element.
 - **Rulers and guides** — ⇧R shows rulers; drag out of one to add a guide. Guides belong to the page,
   undo like any edit, and everything snaps to them within 8 screen pixels.
-- **Zoom** — 8% to 1600%. Wheel pans, ⌘/Ctrl + wheel or a pinch zooms; a 1px pixel grid fades in from
-  300%. The zoom menu has 50/100/200% presets and the rulers toggle.
-- **Panels** — **Ask** rises from the bar; the runs, the comments, the agent activity, Memory and
-  the usage open in the same sheet from the bar's "…" menu. L shows Layers, and ⌘. hides all UI.
+- **Zoom** — 2% to 1600%, from 8% on a phone. Wheel pans, ⌘/Ctrl + wheel or a pinch zooms; a 1px pixel grid fades in from
+  300%. The zoom menu has 50/100/200% presets, the Zoom tool (Z) and the rulers toggle.
+- **Panels** — **Ask** is the tab Agent of the column at the right; the runs are behind Runs
+  under its tabs, and the comments open in the same column from their button at the top right. On a phone all of these are
+  in the "…" of the bar. On a computer the "…" beside the tabs of the left
+  column has Memory, Usage, everything that happened, Connect an agent, the linked folder, and the link and the ID of the
+  canvas. L shows Layers, and ⌘. hides all UI.
 - **Themes** — Light, Dark or System under Settings → Appearance.
 - **Phones** — the canvas works on a phone: one-finger pan, pinch zoom, tap to comment, and bottom
   sheets for canvas actions, Layers and the Inspector.
@@ -234,8 +237,8 @@ Integrations page shows Linear, Slack and Meta Ads.
 comment is created, replied to or resolved, when a frame is created, or when an agent finishes or
 fails a board card, with retries and a test ping ([events and signatures](webhooks.md)).
 
-To reference a specific element in feedback, select it and choose **Copy link**
-in its floating toolbar, or right-click its Layers row and choose **Copy link to
+To reference a specific element in feedback, select it and choose **Copy link to
+element** in the small bar over it, or right-click its Layers row and choose **Copy link to
 element**. Opening the link selects the element and opens its properties on the
 correct page. The URL includes the canvas ID, frame ID and URL-encoded CSS
 `selector`, so an AI agent can locate it in the frame HTML. Canvas access rules
@@ -284,7 +287,8 @@ returns `409` when the reviewed revision is stale. A workspace admin replaces th
 
 ## Clickable prototypes
 
-Turn frames into a flow you can click through. Switch on **Prototype mode** (top bar), pick an
+Turn frames into a flow you can click through. Switch on **Prototype mode** (in the bar, in View in
+the main menu, or in the "…" of the bar on a phone), pick an
 element and add an interaction in its **Prototype** tab, or drag the handle on its right edge
 onto another frame. Each interaction is a trigger (click, hover, press, a key or a delay) and an
 action (go to a frame, open one as an overlay, go back, close the overlay, scroll, open a link),
@@ -954,9 +958,10 @@ going silent) ends the open task. Agents that never call `set_status` still show
 infers a task from what they visibly do (_"Designing 'Hero'"_, italicized in the panel), closes it
 when the stream finishes, and nudges them in tool results to start announcing — so the panel works
 even for sessions that connected before the tool existed or skipped the guide. **Runs**, in the head of
-Ask and in the bar's "…" menu, lists the work of every agent with where it stands and how long it
-took, and opens each one line by line ([runs.md](runs.md#runs-in-ask)); **Agent activity**, in the
-same menu, is the raw event feed. Task history survives agents leaving and is sent to late joiners.
+Ask, lists the work of every agent with where it stands and how long it
+took, and opens each one line by line ([runs.md](runs.md#runs-in-ask)); **Everything that
+happened**, in the "…" beside the tabs of the left column, is the raw event feed. On a phone both are in the "…" of the
+bar, where the feed is called "Agent activity". Task history survives agents leaving and is sent to late joiners.
 
 ### Steering agents: feedback on tasks
 
@@ -1119,7 +1124,26 @@ Frame HTML renders in `<iframe sandbox="allow-scripts">` — scripts run, but no
 no reach into the app. Each iframe loads a small bootstrap once; new HTML is `postMessage`d in and
 **DOM-morphed in place** (`src/lib/frameRuntime.ts`), so updates and streaming ticks never white-flash
 the frame with a full document reload. Changed `<script>`s re-execute; unchanged styles/fonts are
-untouched. The realtime layer is plain JSON over a per-canvas WebSocket room;
+untouched. A `<canvas>` keeps the size its script gave it (`width`, `height`, and the same two inline
+styles), and so its drawing, until the HTML's own value changes. A new `width` or `height` in the HTML also
+takes the place of the inline one its script had set, and the canvas is empty until a reload; a new inline
+size alone keeps the pixels and the drawing. It follows its own element when the page
+around it changes (by its `id`, else by the HTML, the text or the script of the box it is in, else by its
+order); when nothing tells which one it was, it is a new, empty canvas. When a script that draws in it
+changes or goes, the canvas is replaced by the one of the HTML, the old one gives up its WebGL context (a
+browser keeps about sixteen for all the frames), and any other script that draws in it runs again
+(`src/lib/frameCanvasRuntime.ts`). Once a page has a canvas, a script that changed or went does nothing more
+to one: its timers, frames and listeners do not run, and a promise of it gets a canvas that nobody sees.
+What a function of another script draws later, after an `await`, a timer or an image, belongs to the script
+that called it, and ends with it; one loop that draws for several scripts goes on for those that are there.
+Only a script that really called counts, not one that holds the call for a button or a timer: a function that a
+script calls and does not declare has a stand-in that notes its callers (a `Proxy`, with the same name, length and
+text; a `const` that holds such a function runs as a `let`).
+A changed script may declare its `const`, `let` or `class` again (it then runs inside a block), and a script
+that reads a name it declares runs again after it (`src/lib/frameScriptNames.ts` reads the names of a script).
+A script that declares the same name (`var c` in each card) does not: it keeps its canvas, and the name has the
+value of the last script of the page again, as in a fresh load. Any other attribute a script sets is
+dropped by the next change. The realtime layer is plain JSON over a per-canvas WebSocket room;
 REST/MCP mutations are broadcast to the room by the shared actions layer, so human and agent edits go
 through identical plumbing.
 

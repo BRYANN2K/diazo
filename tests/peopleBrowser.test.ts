@@ -65,11 +65,16 @@ describe.skipIf(!findBrowserPath())('two people on one canvas', { timeout: 60_00
     await expect.poll(() => squares(theirs), SOON).toEqual({ count: 4, colours: [PINK] })
     expect(await there.$$eval('[data-frame-resize-handle]', (all) => all.length)).toBe(0)
 
-    /* the same three faces at the top of the canvas, each seen from its own side */
-    await expect.poll(() => faces(here, '[data-presence]'), SOON).toHaveLength(3)
-    expect(await faces(here, '[data-presence]')).toEqual(expect.arrayContaining([MY_FACE, MY_FACE, RUI_FACE]))
-    await expect.poll(() => faces(theirs, '[data-presence]'), SOON).toHaveLength(3)
-    const seenByRui = await faces(theirs, '[data-presence]')
+    /* the same three faces at the top of the canvas, each seen from its own side: yours first */
+    const everybody = async (page: Page) => {
+      await expect.poll(async () => (await faces(page, '[data-presence]')).length, SOON).toBe(3)
+      return faces(page, '[data-presence]')
+    }
+    const seenByMaya = await everybody(here)
+    expect(seenByMaya[0]).toEqual(MY_FACE)
+    expect(seenByMaya).toHaveLength(3)
+    expect(seenByMaya).toEqual(expect.arrayContaining([MY_FACE, MY_FACE, RUI_FACE]))
+    const seenByRui = await everybody(theirs)
     expect(seenByRui[0]).toEqual(['RC', YELLOW, BLACK, true])
     expect(seenByRui.slice(1)).toEqual([
       ['MO', PINK, BLACK, true],
@@ -102,5 +107,33 @@ describe.skipIf(!findBrowserPath())('two people on one canvas', { timeout: 60_00
     await expect
       .poll(() => faces(workspace, '[data-slot=person-row]'), SOON)
       .toEqual(expect.arrayContaining([MY_FACE, RUI_FACE]))
+  })
+
+  it('shows names alone in Share to somebody who came by the link, each in the middle of its row', async () => {
+    await maya.client.patch(`/api/canvases/${board.canvasId}`, { linkAccess: 'edit' })
+    const visitor = await rig.signUp('vera-people@test.dev', 'Vera Lind')
+    /** The two people of the window: their words, and how far the name is from the middle of the row. */
+    const rows = async (person: EditorPerson) => {
+      const page = await person.open(board.canvasId)
+      await page.locator('[data-share]').click()
+      await page.waitForFunction(() => document.querySelectorAll('[data-slot=modal] [data-slot=avatar]').length === 2)
+      return page.$$eval('[data-slot=modal] [data-slot=person-row]:has([data-slot=avatar])', (all) =>
+        all.map((row) => {
+          const box = row.getBoundingClientRect()
+          const [name, ...under] = [...row.children[1]!.children]
+          const line = name!.getBoundingClientRect()
+          const off = line.top + line.height / 2 - (box.top + box.height / 2)
+          return [name!.textContent, under.map((el) => el.textContent), Math.abs(off) < 1]
+        }),
+      )
+    }
+    expect(await rows(visitor)).toEqual([
+      ['Maya Olsen', [], true],
+      ['Rui Costa', [], true],
+    ])
+    expect(await rows(rui)).toEqual([
+      ['Maya Olsen', [MAYA], false],
+      ['Rui Costa(you)', [RUI], false],
+    ])
   })
 })

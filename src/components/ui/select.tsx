@@ -3,6 +3,7 @@ import * as SelectPrimitive from '@radix-ui/react-select'
 import { cva, type VariantProps } from 'class-variance-authority'
 
 import { cn } from '@/lib/utils'
+import { useStripPadding } from './app-inset'
 import { TALL, useControlScale } from './control-scale'
 import { useFieldError } from './field-context'
 import { CheckIcon, ChevronDownIcon } from './icons'
@@ -92,7 +93,7 @@ function SelectContent({
         data-slot="select-content"
         position={position}
         sideOffset={position === 'popper' ? sideOffset : undefined}
-        collisionPadding={12}
+        collisionPadding={useStripPadding(12)}
         className={cn(
           'relative z-[70] max-h-[min(320px,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-menu glass-strong',
           'animate-[menu-in_200ms_var(--ease-out)] data-[state=closed]:animate-none',

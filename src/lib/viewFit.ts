@@ -1,5 +1,5 @@
 /* Fitting world boxes into the part of the stage nothing covers. The stage
-   spans the whole window, but the top bar and the floating panels sit over
+   spans the whole window, but the columns, the head and the bar sit over
    its edges; a fit measured against the full stage centres the selection
    under them. The insets say how far in from each edge the open canvas
    begins. */
@@ -24,6 +24,24 @@ export interface Camera {
   x: number
   y: number
   zoom: number
+}
+
+/** A part of the stage, in stage px. */
+export interface Room {
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
+/** What the insets leave of the stage. */
+export function roomIn(stage: { width: number; height: number }, insets: StageInsets): Room {
+  return {
+    left: insets.left,
+    top: insets.top,
+    width: Math.max(1, stage.width - insets.left - insets.right),
+    height: Math.max(1, stage.height - insets.top - insets.bottom),
+  }
 }
 
 /** the room the fitted box keeps from the visible area's edges, in screen px */
@@ -58,45 +76,4 @@ export function fitBox(
     y: down.from + (down.length - box.height * zoom) / 2 - box.y * zoom,
     zoom,
   }
-}
-
-/** Something that lies over the middle of the stage and stands on the bar (the
- *  Ask sheet), in stage px. */
-export interface Cover {
-  left: number
-  top: number
-  right: number
-}
-
-/** the room a box keeps around it beside that, in screen px */
-export const CLEAR_PAD = 32
-/** a strip narrower than this shows nothing worth the trip */
-const CLEAR_MIN = 160
-
-/** The parts of the stage it leaves open, as insets: above it, on its right,
- *  on its left. */
-function openParts(
-  stage: { width: number; height: number },
-  insets: StageInsets,
-  { left, top, right }: Cover,
-): StageInsets[] {
-  return [
-    { ...insets, bottom: Math.max(insets.bottom, stage.height - top) },
-    { ...insets, left: Math.max(insets.left, right) },
-    { ...insets, right: Math.max(insets.right, stage.width - left) },
-  ].filter((part) => Math.min(stage.width - part.left - part.right, stage.height - part.top - part.bottom) >= CLEAR_MIN)
-}
-
-/** `fitBox` in the open part where the box reads largest, or nothing when
- *  none has the room to show it. */
-export function fitBeside(
-  box: WorldBox,
-  stage: { width: number; height: number },
-  insets: StageInsets,
-  limits: { min: number; max: number },
-  cover: Cover,
-): Camera | undefined {
-  return openParts(stage, insets, cover)
-    .map((part) => fitBox(box, stage, part, limits, CLEAR_PAD))
-    .reduce<Camera | undefined>((best, camera) => (best && best.zoom >= camera.zoom ? best : camera), undefined)
 }
