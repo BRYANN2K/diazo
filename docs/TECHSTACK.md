@@ -1488,6 +1488,10 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   - Words are made each time somebody reads: `wordsOf` in the browser, `shownToAgent` for an agent (`shows` in
     `get_review` and `get_comments`). A stroke that only is on a thing (`mark`) is told to an agent by `whatWasDrawn`.
   - Tests: `strokeWordsBrowser.test.ts`, `frameThings.test.ts`, `aboutComment.test.ts`, `reviewTools.test.ts`.
+- What a sketch is made of is found the same way in `shared/sketchWords.ts`, which nothing calls until
+  DIA-150: `readSketch` counts the photos, the lines and the buttons in the largest closed stroke,
+  `personSketch` and `agentSketch` say it, and `parseSketch` reads facts from anybody. When one stroke is
+  something else, there are no parts. Tests: `sketchWords.test.ts`, on `tests/fixtures/sketchWords.json`.
 - Reviews are from before. `sendReview`, `reviewMarks`, `claimMarks` and `settleReview` stay
   (`server/actions.ts`), for the ones already sent and for DIA-74; no route sends one, so `review.sent` does
   not leave today. `POST …/reviews/:reviewId/send` tells a tab opened before the change to reload. The marks
