@@ -97,6 +97,10 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   segments, on or off a switch and a word a field: kept as soon as one chooses, a word with Enter or when one leaves it.
   A square beside their name says who set them, and goes back. Off while an agent draws, and in a locked frame. On a
   computer only.
+- **Where a slider breaks the layout** — Diazo tries both ends of each number, at 375px and at the size of the frame, once
+  its rows show or when an agent calls `check_frame`. Past the last value that holds, the line is red; there, the number is
+  red too and one sentence says what happens ("Past 72, the title is cut on a phone."). A value in the red is kept like
+  any other ([sliders.md](sliders.md#how-far-a-number-may-go)).
 - **Pull the thing itself** — a number that names what it moves has the same square on that thing, on the frame one has
   picked. Pull the sun along its arc, the water, the round of a corner: the value is the one that brings it under the
   hand, a dotted line shows where it can go and a dashed one where the agent had left it. What hardly moves is pulled

@@ -1,10 +1,12 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { movedTo, placeOf, shownValue, standingAt, typedText, type NumberSlider } from '../../../shared/sliders'
+import { breakAt } from '../../../shared/sliderTrial'
 import { useT } from '../../lib/i18n'
 import { givesValueBack, isComposingEnter } from '../../lib/keys'
 import type { Who } from '../../lib/presence'
 import { Input } from '../ui/input'
 import { Tooltip } from '../ui/tooltip'
+import { BreakLine, BreakSentence, type NumberBreak } from './SliderBreaks'
 import { SliderLine, SliderSquare, SliderTick } from './SliderLine'
 import { useHeldKey } from './use-held-key'
 import { useNumberPull } from './use-number-pull'
@@ -20,6 +22,8 @@ export interface NumberRowProps {
   says: string
   /** where the agent had left it, once the value is somebody's */
   tick: { text: string; says: string } | null
+  /** where it breaks the layout, toward each end */
+  breaks?: { under?: NumberBreak; past?: NumberBreak }
   /** its thing is pulled on the canvas */
   isHeld?: boolean
   /** why it cannot be changed now, or null. Empty: it can in a moment */
@@ -50,7 +54,21 @@ const DIRECTION: Record<string, 1 | -1> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft
 /** One number of a frame: its name, its value and its line, 42px in all. The whole row is pulled sideways,
  *  a click on the number types it, and the row is one stop of Tab. */
 export function NumberRow(props: NumberRowProps) {
-  const { slider, text, who, says, tick, isHeld = false, off, onShow, onKeep, onKeepSoon, onLeave, onGiveBack } = props
+  const {
+    slider,
+    text,
+    who,
+    says,
+    tick,
+    breaks,
+    isHeld = false,
+    off,
+    onShow,
+    onKeep,
+    onKeepSoon,
+    onLeave,
+    onGiveBack,
+  } = props
   const t = useT()
   const id = useId()
   const square = useRef<HTMLSpanElement>(null)
@@ -59,6 +77,7 @@ export function NumberRow(props: NumberRowProps) {
   const [byHand, setByHand] = useState(false)
   const isOff = off !== null
   const value = shownValue(slider, text)
+  const broken = breakAt(breaks, standingAt(slider, text))
   const focusRow = () => square.current?.focus({ preventScroll: true })
   const goBack = () => tick && onKeep(tick.text)
   const pull = useNumberPull({
@@ -79,6 +98,8 @@ export function NumberRow(props: NumberRowProps) {
     onKeep,
     onGiveBack,
   })
+  /* on its row, or on the canvas */
+  const isPulled = pull.pulled || isHeld
   const held = useHeldKey()
 
   function onKeyDown(e: KeyboardEvent) {
@@ -109,7 +130,7 @@ export function NumberRow(props: NumberRowProps) {
     <div
       data-tune-row={slider.variable}
       className={cn(
-        'group/tune relative h-[42px] select-none text-body',
+        'group/tune relative min-h-[42px] select-none text-body',
         off && 'opacity-50',
         !isOff && 'cursor-ew-resize',
       )}
@@ -135,7 +156,7 @@ export function NumberRow(props: NumberRowProps) {
           <span
             data-tune-number=""
             aria-hidden
-            className="max-w-[calc(100%-56px)] flex-none truncate"
+            className={cn('max-w-[calc(100%-56px)] flex-none truncate', broken && 'text-danger')}
             title={value}
             /* a finger, whose press does not pull */
             onClick={isOff ? undefined : () => setTyping(true)}
@@ -145,16 +166,30 @@ export function NumberRow(props: NumberRowProps) {
         )}
       </div>
       <SliderLine place={placeOf(slider, text)}>
+        {(['under', 'past'] as const).map((side) => {
+          const part = breaks?.[side]
+          return (
+            part && (
+              <BreakLine
+                key={side}
+                side={side}
+                place={placeOf(slider, String(part.holds))}
+                says={part.says}
+                off={isOff || isPulled || part === broken}
+              />
+            )
+          )
+        })}
         <SliderSquare
           ref={square}
           place={placeOf(slider, text)}
           who={who}
           says={says}
-          pulled={pull.pulled || isHeld}
+          pulled={isPulled}
           off={isOff}
           tabIndex={0}
           aria-labelledby={`${id}name`}
-          aria-describedby={`${id}says`}
+          aria-describedby={broken ? `${id}says ${id}break` : `${id}says`}
           aria-valuemin={slider.min}
           aria-valuemax={slider.max}
           aria-valuenow={standingAt(slider, text)}
@@ -179,6 +214,7 @@ export function NumberRow(props: NumberRowProps) {
       <span id={`${id}says`} hidden>
         {[off, says, ends].filter(Boolean).join('. ')}
       </span>
+      <BreakSentence id={`${id}break`} says={broken?.says ?? null} pulled={isPulled} />
       {/* a layer of its own: the row may already have the pointer when it goes off, and a tip opens as one comes in */}
       {off && (
         <Tooltip label={off} side="bottom" sideOffset={-6}>

@@ -64,6 +64,8 @@ back. The name of a person is never written in a frame.
   set it. "Time 18:45, from 5:00 to 21:00, set by Noé". Somebody who is not on the canvas is "somebody". The HTML it
   gives has no `data-set-by`, which is the ID of an account: Diazo puts it back when the value stays.
 - `get_canvas` says how many each frame has (`sliderCount`).
+- `check_frame` says how far each number may go before something breaks. See
+  [How far a number may go](#how-far-a-number-may-go).
 - `export_frame_code` gives the values, with nothing that is only for Diazo.
 - After a whole frame is written, one note says what to mend: a slider that is broken, one with the name of a token, one that
   nothing reads, more than five, or fewer than three in a new frame. The frame is saved either way. A picture, an
@@ -167,6 +169,31 @@ A broken slider is skipped, with the reason in words. The others still work, and
 
 Two sliders of one variable are the worst case: the second one is skipped, but its `<style>` still counts for the
 browser, and hides what the first one says.
+
+## How far a number may go
+
+The two ends are chosen at one size of screen. So Diazo tries each number at both ends, while the others keep their value:
+at 375px wide, and at the size of the frame. It counts what breaks there and holds at the value the agent left:
+
+| What breaks                                | At 375px                                                                     | At the size of the frame        |
+| ------------------------------------------ | ---------------------------------------------------------------------------- | ------------------------------- |
+| Something wider than the screen            | is wider than a phone, or is cut on a phone when the page hides what is past |                                 |
+| A text that is cut                         | is cut on a phone                                                            | is cut                          |
+| Something past the edge of the frame       |                                                                              | goes past the edge of the frame |
+| Two texts or controls on top of each other |                                                                              | is partly covered               |
+
+- When an end breaks, a search by halves finds the last value that holds, to one step. When several things break at that
+  step, the first of the table is the one that is said, the title before the rest.
+- The thing is named by its words, or "the title" for the first `h1`. For a text that is cut, it is the text itself, never the
+  box around it. For the three others, a box that holds the first `h1` is the title too.
+- **The middle of a line is not tried**: a value that breaks there while both ends hold is not found.
+- What was broken already at the value the agent left is not counted.
+- It takes five seconds at most. A slider that was not tried to its end has no limit, and nothing is said of it.
+- A new value of a slider keeps the result until the next trial. Any other change of the frame, or a new size, drops it.
+- The page has to draw what a value gives at the next picture after `doop:tune`. A script that gets there little by little
+  is measured on its way. CSS transitions and animations are taken to their end.
+
+`check_frame` has one line for each side that breaks, and says which sliders were not tried. Nothing holds a hand back.
 
 ## While one pulls, and after
 

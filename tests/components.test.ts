@@ -26,8 +26,9 @@ import {
   updateComponent,
 } from '../server/componentActions.ts'
 import { findBrowserPath } from '../server/screenshot.ts'
+import { trySliders } from '../server/sliderTrial.ts'
 import { COMPONENT_ATTR, INSTANCE_ATTR, type ComponentDef } from '../shared/components.ts'
-import { readSliders, writeSlider, type SliderStamps } from '../shared/sliders.ts'
+import { readSliders, writeSlider, type NumberSlider, type SliderStamps } from '../shared/sliders.ts'
 import type { Actor, ServerMessage } from '../shared/types.ts'
 import { pagePerTest } from './browser'
 
@@ -834,5 +835,27 @@ describe.skipIf(!findBrowserPath())('a component beside a slider, on the screen'
     /* a variable of the frame with the same name changes neither */
     const own = `<style>body{--season:winter}${rules}</style>`
     expect(await looks(own)).toEqual(['0.5', '0.5', '1', '1', 'rgb(9, 9, 9)'])
+  })
+
+  it('is tried as one sees it: a slider breaks the layout where the instances that follow it do', async () => {
+    const css = '.card{width:calc(200px + var(--corners) * 6px)}'
+    const { prices } = cards({ css: `body{margin:0}${css}` })
+    const html = framed(prices)
+    const browser = await pages.open()
+    await browser.setViewport({ width: 375, height: 812 })
+    const widthAt = async (value: string) => {
+      await browser.setContent(writeSlider(html, '--corners', value, { setBy: 'account' })!)
+      return browser.$eval(`[${INSTANCE_ATTR}]`, (el) => el.getBoundingClientRect().width)
+    }
+    expect([await widthAt('29'), await widthAt('30')]).toEqual([374, 380])
+
+    await browser.setContent(html)
+    const { limits } = await trySliders(
+      browser,
+      { html, width: 640, height: 400 },
+      readSliders(html).sliders as readonly NumberSlider[],
+      { until: Date.now() + 5_000, isWanted: () => true },
+    )
+    expect(limits['--corners']?.past).toMatchObject({ holds: 29, ruleId: 'FC-OVERFLOW', onPhone: true })
   })
 })
