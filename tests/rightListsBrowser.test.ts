@@ -253,7 +253,7 @@ describe.skipIf(!findBrowserPath())('a list in the right column', { timeout: 60_
         [
           'a comment left on a frame',
           async () => {
-            await press('c')
+            await press('m')
             await page.mouse.click(ONE.x, ONE.y)
             await page.waitForSelector('[data-comment-ui] textarea')
             await shows('comments')

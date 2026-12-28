@@ -72,7 +72,7 @@ import type { TextFormatState } from '../lib/richText'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from './ui/context-menu'
 import { posthog } from '../lib/posthog'
 import { clickedOn } from '../lib/frameThings'
-import { keepClick } from '../lib/keptComments'
+import { keepClick, type Kept } from '../lib/keptComments'
 import { setThings } from '../lib/pinPlaces'
 import { toolTakesEscape } from '../lib/escapeTurn'
 import { mayWrite, openWindow, useMarkWindow } from '../lib/markWindow'
@@ -318,7 +318,7 @@ interface ProbeHit {
 }
 
 /* what a surface click's probe is for; see `probeIntent` */
-type ProbeIntent = 'toolbar' | 'comment' | 'toggle'
+type ProbeIntent = 'toolbar' | 'toggle'
 
 /* a key the frame runtime relays from its own document, over its port */
 interface KeyRelay {
@@ -331,15 +331,6 @@ interface KeyRelay {
   altKey: boolean
   repeat: boolean
 }
-
-/* a comment on the frame as a whole, anchored at the point clicked */
-function frameCommentHit(x: number, y: number): ProbeHit {
-  return { selector: FRAME_COMMENT_SELECTOR, tag: 'frame', text: '', snippet: '', rect: { x, y, width: 0, height: 0 } }
-}
-
-/* where a comment made from the frame's name is pinned: just inside its
-   top-left corner, under the name it was made from */
-const FRAME_NAME_COMMENT_AT = 12
 
 /* `doop:locate` request ids for the outlines of a multi-element pick */
 const PICK_REQ = '__pick__:'
@@ -392,8 +383,8 @@ export const FrameView = memo(function FrameView({
      the Stage and pans instead of vanishing into the editable iframe */
   const panMode = useStore((s) => s.panMode)
   const fileDragging = useStore((s) => s.fileDragging)
-  /* the canvas tool: Hand lets presses fall through to the Stage, Comment
-     turns a click on the surface into a comment on the element under it */
+  /* the canvas tool: Hand lets presses fall through to the Stage, and Mark
+     takes them before the frame has them (CanvasInk.tsx) */
   const tool = useStore((s) => s.tool)
   /* a view or comment link: the frame can be selected and looked at, never
      moved, resized or edited — the server refuses those writes anyway */
@@ -480,23 +471,6 @@ export const FrameView = memo(function FrameView({
     /* a pan (Hand, space held, middle button): let the event reach the
        Stage, which pans */
     if (action === 'pan') return
-    if (action === 'comment') {
-      /* the Comment tool: no drag — the frame is selected and a click on its
-         surface opens the window for two words on the element under the pointer */
-      e.stopPropagation()
-      e.preventDefault()
-      if (!mayWrite()) return
-      if (!s.selectedIds.includes(frame.id)) select(frame.id)
-      if (probeOnClick) {
-        const at = designOffset(e, frame.rotation)
-        probeAt(at.x, at.y, 'comment')
-      } else if (panelOnClick) {
-        /* the frame's name: a comment on the frame as a whole, the one a
-           frame filled edge to edge by its layers leaves no background for */
-        commentOnFrame()
-      }
-      return
-    }
     /* a locked frame is not the stage's to select, move or resize: the press
        falls through to the Stage, which treats it as empty canvas */
     if (action !== 'frame-drag' || frame.locked) return
@@ -1338,21 +1312,17 @@ export const FrameView = memo(function FrameView({
      the outline of what was clicked, for the line round what the comment is about, which
      may be the button and not its label. What is picked, with its grips, keeps its own */
   const composing = useMarkWindow((s) => s.open?.place?.frameId === frame.id && !s.open.comment?.ink)
-  /* the Comment tool over the frame's name: the whole frame is outlined,
+  /* Mark over the frame's name: the whole frame is outlined,
      as an element under the pointer is */
   const [nameHovered, setNameHovered] = useState(false)
-  const frameCommentHover = nameHovered && tool === 'comment'
+  const frameCommentHover = nameHovered && tool === 'mark'
   const probeReq = useRef(0)
   const probeTimer = useRef<number | null>(null)
-  /* what the pending probe is for: the element toolbar, (Comment tool) a
-     composer opened straight away on the hit, or (⇧-click) adding the hit
-     to the picked set or dropping it */
+  /* what the pending probe is for: the element toolbar, or (⇧-click)
+     adding the hit to the picked set or dropping it */
   const probeIntent = useRef<ProbeIntent>('toolbar')
   /* the design-space point the pending probe asks about */
   const probePoint = useRef({ x: 0, y: 0 })
-  /* a click of the Comment tool on a frame that is a picture of itself: it
-     waits for the document that picking the frame brings, then is asked once */
-  const keptClick = useRef<{ x: number; y: number } | null>(null)
   const activeSelRef = useRef<string | null>(null)
 
   /* ---- hover inspection (paper.design-style element outlines) ---- */
@@ -1455,7 +1425,6 @@ export const FrameView = memo(function FrameView({
 
   function cancelProbe() {
     probeReq.current += 1
-    keptClick.current = null
     if (probeTimer.current) {
       window.clearTimeout(probeTimer.current)
       probeTimer.current = null
@@ -1473,25 +1442,13 @@ export const FrameView = memo(function FrameView({
     setProbe(null)
   }
 
-  function commentOnFrame() {
-    closeElementPopovers()
-    /* a frame smaller than the inset keeps the pin on itself, at its middle */
-    const hit = frameCommentHit(
-      Math.min(FRAME_NAME_COMMENT_AT, frame.width / 2),
-      Math.min(FRAME_NAME_COMMENT_AT, frame.height / 2),
-    )
-    setProbe(hit)
-    writeOn(hit)
-  }
-
-  /** Open the window for two words on what was clicked. Its comment keeps the point
-   *  until the element moves, and goes on the frame when the saved HTML does not
-   *  have the element. */
-  function writeOn(hit: ProbeHit, words = '') {
+  /** Open the window for two words on what is picked, from its small bar. Its comment
+   *  keeps the point that was clicked until the element moves, and goes on the frame when
+   *  the saved HTML does not have the element. */
+  function writeOn(hit: ProbeHit) {
     const { canvas } = useStore.getState()
     if (!canvas || !mayWrite()) return
-    const isFrame = hit.selector === FRAME_COMMENT_SELECTOR
-    const { thing, targets } = clickedOn(frame, isFrame ? null : hit, canvas.components)
+    const { thing, targets } = clickedOn(frame, hit, canvas.components)
     const x = hit.point?.x ?? hit.rect.x
     const y = hit.point?.y ?? hit.rect.y
     const kept = keepClick(canvas.id, {
@@ -1505,36 +1462,29 @@ export const FrameView = memo(function FrameView({
       elementOrigin: thing?.origin ?? { x, y },
       ...(targets.length ? { targets } : {}),
     })
-    if (words) kept.queue.write(words)
+    writtenOnPick.current = kept
     openWindow(kept)
   }
-  const writeOnRef = useRef(writeOn)
-  useEffect(() => {
-    writeOnRef.current = writeOn
-  })
-  /* the window closed: what it was on is let go, unless its text is being edited */
-  const wasComposing = useRef(composing)
+  /* the window of the small bar closed: what it was on is let go, unless its text is being
+     edited. A click with Mark picked nothing, so it lets go of nothing */
+  const writtenOnPick = useRef<Kept | null>(null)
+  const openKept = useMarkWindow((s) => s.open)
   useLayoutEffect(() => {
-    const closed = wasComposing.current && !composing
-    wasComposing.current = composing
+    if (!writtenOnPick.current || writtenOnPick.current === openKept) return
+    writtenOnPick.current = null
     // eslint-disable-next-line react/set-state-in-effect -- queued on purpose, as the resets below
-    if (closed && !editing) setProbe(null)
-  }, [composing, editing])
+    if (!editing) setProbe(null)
+  }, [openKept, editing])
 
   /* delayed slightly so the second click of a double-click (→ edit mode)
-     cancels it instead of flashing the toolbar; a comment click has no
+     cancels it instead of flashing the toolbar; a ⇧-click has no
      double-click to wait out, so it probes at once */
   function probeAt(x: number, y: number, intent: ProbeIntent = 'toolbar') {
-    /* a frame whose HTML is not here yet: only a comment waits for it */
-    if (editing || (!frame.html && !(intent === 'comment' && frame.htmlDeferred))) return
+    if (!frame.html || editing) return
     /* the current pick stays until the probe answers: clearing it here would
        close the element panel and reopen it a beat later on the next
        element. A probe that hits nothing clears it then. */
     closeElementPopovers()
-    if (intent === 'comment' && !runtimeDocument) {
-      keptClick.current = { x, y }
-      return
-    }
     probeIntent.current = intent
     probePoint.current = { x, y }
     probeTimer.current = window.setTimeout(
@@ -1547,15 +1497,6 @@ export const FrameView = memo(function FrameView({
     )
   }
 
-  /* the document has come: ask it about the click it was brought for. Another
-     tool ends the wait, also for an answer on its way; Esc, another frame and a
-     deleted one let go of this frame, which closes what hangs off it
-     (closePopovers) */
-  useEffect(() => {
-    if (tool !== 'comment' && (keptClick.current || probeIntent.current === 'comment')) cancelProbe()
-    const at = keptClick.current
-    if (at && runtimeDocument) probeAt(at.x, at.y, 'comment')
-  }, [runtimeDocument, tool]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!runtimeReady || !commented) return
     const things = Object.fromEntries(commented.split(' ').map((id) => [id, elementIdSelector(id)]))
@@ -1566,7 +1507,7 @@ export const FrameView = memo(function FrameView({
      agent edits) the same way pins do */
   const probeSel = probe?.selector ?? null
   useEffect(() => {
-    if (!runtimeReady || !probeSel || probeSel === FRAME_COMMENT_SELECTOR) return
+    if (!runtimeReady || !probeSel) return
     iframeRef.current?.contentWindow?.postMessage(
       { type: 'doop:locate', reqId: '__probe__', selector: probeSel, about: true },
       '*',
@@ -1613,12 +1554,7 @@ export const FrameView = memo(function FrameView({
     /* the pick moved on between that answer and this effect (a paste picked
        its copies): handing the store the old element back would undo it */
     if (resolved && (cur?.frameId !== frame.id || cur.selector !== probeSel)) return
-    if (probeSel === FRAME_COMMENT_SELECTOR) {
-      /* a comment on the whole frame is no element pick: `body` in the
-         selection would hand Delete, Duplicate and the Design panel the
-         frame's entire document */
-      if (cur?.frameId === frame.id) useStore.getState().setSelectedElement(null)
-    } else if (probeSel) {
+    if (probeSel) {
       useStore.getState().pickElement({ frameId: frame.id, selector: probeSel })
     } else if (previous && cur?.frameId === frame.id && cur.selector === previous) {
       /* Only clear a probe we actually removed. A link or Layers pick can
@@ -1641,7 +1577,7 @@ export const FrameView = memo(function FrameView({
      removes the previous element's toolbar and outline. */
   useLayoutEffect(() => {
     // eslint-disable-next-line react/set-state-in-effect -- queued on purpose, see above
-    if (!wantedSel) setProbe((p) => (p?.selector === FRAME_COMMENT_SELECTOR ? p : null))
+    if (!wantedSel) setProbe(null)
   }, [wantedSel])
   /* the frame itself is picked, not something in it */
   const linePicked = selected && (!wantedSel || shellPicked) && !pathEdit
@@ -1669,8 +1605,8 @@ export const FrameView = memo(function FrameView({
   const picked = JSON.parse(pickedKey) as string[]
   const multiPick = picked.length > 1
   /* the picked element's grips and rotate zones: only where a drag can
-     change the box, and never on a locked layer or frame, or under the
-     Comment tool — nor on a multi-element pick, where a drag would size
+     change the box, and never on a locked layer or frame, or under
+     another tool — nor on a multi-element pick, where a drag would size
      only one */
   const furnitureShown =
     !!probe &&
@@ -1754,13 +1690,9 @@ export const FrameView = memo(function FrameView({
       if (ev.source !== iframeRef.current?.contentWindow) return
       if (ev.data?.type === 'doop:probe-result' && ev.data.reqId === probeReq.current) {
         const probed = (ev.data.hit ?? null) as ProbeHit | null
-        /* the Comment tool on the frame's own background comments on the frame */
-        const at = probePoint.current
-        const hit = probed
-          ? { ...probed, point: at }
-          : probeIntent.current === 'comment'
-            ? frameCommentHit(at.x, at.y)
-            : null
+        /* Mark was taken since that click: it picks nothing */
+        if (useStore.getState().tool === 'mark') return
+        const hit = probed && { ...probed, point: probePoint.current }
         if (probeIntent.current === 'toggle') {
           /* the store moves the primary; the frame resolves it like a Layers pick */
           if (hit) useStore.getState().toggleElement({ frameId: frame.id, selector: hit.selector })
@@ -1770,9 +1702,6 @@ export const FrameView = memo(function FrameView({
         if (hit && probeIntent.current === 'toolbar')
           useStore.getState().pickElement({ frameId: frame.id, selector: hit.selector }, true)
         setProbe(hit)
-        /* the Comment tool skips the element toolbar: the window opens on
-           the hit, the same one the toolbar's own Comment button opens */
-        if (hit && probeIntent.current === 'comment') writeOnRef.current(hit)
       }
       if (ev.data?.type === 'doop:select-result' && ev.data.reqId === selectReq.current) {
         /* the answer is only acted on while the asked-for element is still
@@ -1983,9 +1912,8 @@ export const FrameView = memo(function FrameView({
     window.setTimeout(() => setSuspendPost(false), 500)
   }
 
-  /* switching to Hand or Comment ends a text-edit session: both put the
-     shield back over the document, and a comment click has to probe the
-     frame, which an open edit blocks. The iframe is told to leave edit mode
+  /* switching to Hand or Mark ends a text-edit session: both put the
+     shield back over the document. The iframe is told to leave edit mode
      too, so this is a sync with it rather than a state reset. */
   useEffect(() => {
     // eslint-disable-next-line react/set-state-in-effect -- exitEdit syncs the iframe's edit mode
@@ -2255,8 +2183,8 @@ export const FrameView = memo(function FrameView({
               !isCanvasElement(frame.html) &&
                 "before:absolute before:inset-[calc(1px/var(--zoom,1))] before:bg-white before:content-['']",
               /* Select keeps the arrow, like Figma: the frame is a thing to
-                 point at, not a handle. The Hand tool's grab and the Comment
-                 tool's bubble come from the Stage, which overrides every
+                 point at, not a handle. The Hand tool's grab and Mark's
+                 pencil come from the Stage, which overrides every
                  cursor under it. */
               elementMove.moving ? 'cursor-move' : 'cursor-default',
               /* a hairline of one screen pixel and barely rounded corners, the
@@ -2491,7 +2419,6 @@ export const FrameView = memo(function FrameView({
                 </>
               )}
               {probe &&
-                probe.selector !== FRAME_COMMENT_SELECTOR &&
                 probe.selector !== shellSel &&
                 selected &&
                 !editing &&
@@ -2544,7 +2471,7 @@ export const FrameView = memo(function FrameView({
                     )
                   })}
               {/* the grips: only where a drag can change the box, and never on
-              a locked layer or frame, or under the Comment tool — nor on a
+              a locked layer or frame, or under another tool — nor on a
               multi-element pick, where a drag would size only one */}
               {furnitureShown && probe && (
                 <ElementResizeHandles
@@ -2583,7 +2510,7 @@ export const FrameView = memo(function FrameView({
 
             {/* the element toolbar, in frame coords. The toolbar anchors to the probed element normally, and to
           the actively edited element in edit mode. `data-comment-ui`: the
-          Comment tool's cursor is forced over the whole stage except inside
+          pencil of Mark is forced over the whole stage except inside
           the comment UI, which keeps its own cursors. */}
             {(() => {
               const anchor = editing ? activeHit : probe

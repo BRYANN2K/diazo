@@ -377,11 +377,11 @@ describe.skipIf(!findBrowserPath())('the small bar over what is picked', { timeo
     await nextFrames(page)
     expect(await boxOf(page, BAR)).toEqual(before)
 
-    /* never the bar of the text and the box of a comment: the Comment tool ends the writing,
-       and a double click with it opens the box again, not the text */
+    /* never the bar of the text and the window of a comment: Mark ends the writing, and a
+       double click with it opens the window again, not the text */
     await page.click(button('Edit text'))
     await page.waitForSelector(TEXT_BAR)
-    await head.set({ tool: 'comment' })
+    await head.set({ tool: 'mark' })
     await page.waitForSelector(TEXT_BAR, { hidden: true })
     const text = [right - 160 + 120, 200 + 125] as const
     for (const count of [1, 2]) {

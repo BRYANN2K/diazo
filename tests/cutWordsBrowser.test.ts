@@ -54,7 +54,7 @@ describeWords('the words of the interface', {
     focus: true,
     async open(visit, words) {
       const page = await words.openCanvas(visit)
-      await page.keyboard.press('c')
+      await page.keyboard.press('m')
       await page.locator('[data-frame-title]').click()
       await page.waitForSelector('[data-mark-window] textarea:focus')
       await page.keyboard.type('@Diazo ')
