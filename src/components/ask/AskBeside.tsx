@@ -300,6 +300,7 @@ function Line({
           <ModelPicker
             disabled={sending}
             over={boxRef}
+            follows
             side={side === 'under' ? 'bottom' : 'top'}
             onCompare={() => setDuel(true)}
           />

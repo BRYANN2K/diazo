@@ -1,0 +1,69 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module">
+      import React from 'react'
+      import { createRoot } from 'react-dom/client'
+      import { UnderStrip } from '/src/components/ui/app-inset.tsx'
+      import * as Context from '/src/components/ui/context-menu.tsx'
+      import * as Dropdown from '/src/components/ui/dropdown-menu.tsx'
+      import { Popover, PopoverContent, PopoverTrigger } from '/src/components/ui/popover.tsx'
+      import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '/src/components/ui/select.tsx'
+      import { Tooltip } from '/src/components/ui/tooltip.tsx'
+      import '/src/styles.css'
+
+      /* each shared piece that floats, with more in it than the window holds. `?strip=40`
+         lays a strip of that height over the page, as the app does (src/App.tsx) */
+      const h = React.createElement
+      const strip = Number(new URLSearchParams(location.search).get('strip'))
+      const rows = (Row) => Array.from({ length: 40 }, (_, at) => h(Row, { key: at, value: `${at}` }, `Row ${at + 1}`))
+      const at = (id, left, top) => ({ id, style: { position: 'fixed', left, top, width: 90, height: 24 } })
+      const button = (id, left, top) => h('button', at(id, left, top), id)
+
+      const pieces = [
+        h(
+          Popover,
+          { key: 'popover' },
+          h(PopoverTrigger, { asChild: true }, button('popover', 20, 380)),
+          h(PopoverContent, { side: 'top' }, rows('p')),
+        ),
+        h(
+          Dropdown.DropdownMenu,
+          { key: 'dropdown' },
+          h(Dropdown.DropdownMenuTrigger, { asChild: true }, button('dropdown', 320, 380)),
+          h(
+            Dropdown.DropdownMenuContent,
+            { side: 'top', align: 'start', width: 'sm' },
+            h(
+              Dropdown.DropdownMenuSub,
+              null,
+              h(Dropdown.DropdownMenuSubTrigger, { id: 'submenu' }, 'More'),
+              h(Dropdown.DropdownMenuSubContent, { width: 'sm' }, rows(Dropdown.DropdownMenuItem)),
+            ),
+            rows(Dropdown.DropdownMenuItem),
+          ),
+        ),
+        h(
+          Select,
+          { key: 'select', defaultValue: '0' },
+          h(SelectTrigger, at('select', 680, 330), h(SelectValue)),
+          h(SelectContent, { side: 'top' }, rows(SelectItem)),
+        ),
+        h(
+          Context.ContextMenu,
+          { key: 'context' },
+          h(Context.ContextMenuTrigger, { asChild: true }, button('context', 800, 440)),
+          h(Context.ContextMenuContent, null, rows(Context.ContextMenuItem)),
+        ),
+        h(Tooltip, { key: 'tip', label: 'A tip' }, button('tip', 900, strip + 4)),
+      ]
+      createRoot(document.getElementById('root')).render(
+        strip ? h(UnderStrip, { height: strip }, pieces) : h('div', null, pieces),
+      )
+    </script>
+  </body>
+</html>
