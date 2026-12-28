@@ -125,6 +125,40 @@ function hasPlace(comment: ElementComment, canvas: Canvas): boolean {
 
 actions.onWordsRested((commentId) => void finishWords(commentId))
 
+/**
+ * Undo a deletion: the comment is as it was, and nobody is told again. A request
+ * that waited for its agent spends the task it gave back; with none left the
+ * comment comes back without it, and the limit is the answer. Words that were not
+ * finished are now, since no window is open on them.
+ */
+export async function undoDeletion(
+  commentId: string,
+): Promise<{ comment: ElementComment; limit?: TaskLimit } | undefined> {
+  const payer = actions.removedComment(commentId)?.payer
+  const gate = payer ? await allowance.consumeResidentTask(payer) : undefined
+  const held = gate && payer ? allowance.heldTask(gate, payer) : undefined
+  const comment = actions.restoreComment(commentId, { held, unasked: gate?.ok === false })
+  if (!comment) {
+    /* undone twice at once */
+    await giveTaskBack(held)
+    return undefined
+  }
+  if (gate?.ok === false) return { comment, limit: { used: gate.used, limit: gate.limit } }
+  const limit = actions.isUnfinished(commentId) ? await finishWords(commentId) : undefined
+  return { comment, ...(limit ? { limit } : {}) }
+}
+
+/** The page or the frame of a comment is gone, so its words cannot change here. */
+export function lostPlace(comment: ElementComment): boolean {
+  const canvas = store.getCanvas(comment.canvasId)
+  return !canvas || !hasPlace(comment, canvas)
+}
+
+/** Once a comment that is on its way under this id is here, or was refused. */
+export async function arrived(id: string): Promise<void> {
+  await arriving.get(id)
+}
+
 /* ---- no task left ---- */
 
 /* the comments saved without asking the role they name, as no task was left. A

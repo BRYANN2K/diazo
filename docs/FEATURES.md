@@ -498,11 +498,15 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   does anything else. There is nothing to send, and no agent starts. Ink sits above the frames in canvas
   space and never changes how they look; the first thing under it takes its `data-doop-id`, as under a click.
   It is yellow for who drew it and pink for everybody else, and on something light one reads the words under
-  it. Its words come after, in its note: a person
-  or a role they name with @ is told then, once. The server can also take words that are still being
-  written: whoever they name hears of it once, when they are finished or have rested for two minutes.
-  The name of a role is only a word from somebody who cannot edit, or when no task is left. Its author may change the words or delete the drawing until
-  somebody answers or an agent has it. The hit-test records the elements the ink encloses, crosses or points
+  it. Its words come after, in the window for two words.
+- **The window for two words** — it opens beside what one drew, or clicked with the Comment tool: one field and a
+  bin, no Save and no Send. Words are saved one second after the last key and when the window closes, also when one
+  leaves for another page, Home or another site. A person or a role they name with @ is told once, when the
+  window closes or two minutes after the last key. What the server does not take stays in the window, which says why.
+  A click without words leaves nothing. The bin has an Undo that brings the same comment back.
+  The name of a role is only a word from somebody who cannot edit, or when no task is left. Its author may change
+  the words or delete the comment until somebody answers or an agent has it.
+- **What a drawing tells an agent** — the hit-test records the elements the ink encloses, crosses or points
   at (`data-doop-id` or a selector, tag, text, box in frame px), an image region on a pasted screenshot, and
   the frame a stroke ran on to. `get_comments` gives agents an `ink` summary, and `reply_to_comment` and
   `resolve_comment` work on a drawing as on any thread. A **review**, marks in three colours sent together,

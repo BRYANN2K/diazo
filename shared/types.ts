@@ -612,6 +612,9 @@ export interface ElementComment {
   forAgent?: boolean
   /** which resident agent was mentioned; defaults to Doop */
   targetAgent?: string
+  /** a click whose words its author may still change or delete, while
+   *  `drawingLock` (shared/comments.ts) lets them; a drawing's always may */
+  changes?: true
   claimedBy?: string
   claimedAt?: number
   /** unsuccessful agent attempt; the comment remains paused until retried */

@@ -124,28 +124,35 @@ export function elementCommentPosition(
   return { x: origin.x, y: origin.y }
 }
 
-/** Why a drawing may no longer be changed or deleted by this person. */
-export type DrawingLock = 'author' | 'click' | 'answered' | 'agent'
+/** The most letters the words of a comment have. Nothing cuts them: past this the
+ *  window says so while one types, and the server refuses them whole. In a request
+ *  they are 30 KB at most, whatever the letters, so the last save of a page that
+ *  closes fits in what a browser lets out (64 KB). */
+export const MAX_WORDS = 10_000
+
+/** Why a comment may no longer be changed or deleted by this person. */
+export type DrawingLock = 'author' | 'click' | 'solved' | 'answered' | 'agent'
 
 /**
  * Who may change the words of a drawing, or delete it: its author, while nobody
- * has answered and no agent has it. An agent's answer is an answer, and so is
+ * has answered or solved it and no agent has it. An agent's answer is an answer, and so is
  * the author's own. The marks of a review that was sent are with the agents.
  * Undefined when nothing stands in the way. The server decides with it; the
- * browser asks it to know what to show. `changes` says that its words may change:
- * a drawing's always do, and the server says yes for a click whose browser told
- * it that they were not finished.
+ * browser asks it to know what to show. Its words must be of the kind that may
+ * change: a drawing's always are, and a click's when its browser told the server
+ * that they were not finished (`changes`).
  */
 export function drawingLock(
   comment: ElementComment,
   comments: readonly ElementComment[],
   review: ReviewStatus | undefined,
   userId: string | undefined,
-  changes = isMark(comment),
+  changes = isMark(comment) || comment.changes === true,
 ): DrawingLock | undefined {
   if (!userId || comment.fromUserId !== userId) return 'author'
   if (!changes) return 'click'
   if (comments.some((c) => c.parentId === comment.id)) return 'answered'
   if (review === 'sent' || review === 'done' || (comment.claimedBy && !comment.failedAt)) return 'agent'
+  if (comment.resolvedAt) return 'solved'
   return undefined
 }

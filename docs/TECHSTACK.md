@@ -1290,9 +1290,9 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   person's `@mention` answer queues fresh work carrying the whole conversation. MCP agents have
   had the same two tools all along. Tests: `residentComments.test.ts`, `agentToolParity.test.ts`.
 - People are @mentioned the same way (`shared/personMentions.ts`): `@` and the person's name as
-  their account spells it, matched without case, longest name first. Typing `@` in a comment, a
-  reply, the Comments panel or the note of a drawing opens a picker (`src/components/MentionPicker.tsx`,
-  ↑/↓, ↩ or Tab, Esc) listing the people the canvas is shared with (`GET
+  their account spells it, matched without case, longest name first. Typing `@` in the window for two words, a
+  reply or the Comments panel opens a picker (`src/components/MentionPicker.tsx`,
+  ↑/↓, ↩ or Tab, Esc; six lines, of which people and agents keep three each) listing the people the canvas is shared with (`GET
 /api/canvases/:id/people`, `server/canvasPeople.ts`: owner, members, workspace members, banned
   accounts left out, names only) and, for those who may edit, the agents. The text is the whole
   record: nothing new is stored. A name several people share goes to the ones picked (the
@@ -1311,9 +1311,8 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `residentComments.test.ts`, `reviewTools.test.ts`.
 - A drawing is a comment at once (`shared/reviewInk.ts`, `isMark`: a root comment with ink). In the browser
   `CanvasInk.tsx` holds the pen and the strokes that may still be joined (`joinsMark`), and
-  `src/lib/drawings.ts` saves them: the page, its frames and what is under the ink are read when the pen
-  is lifted, so another page, another canvas, Home or a closed tab loses nothing. The browser chooses the
-  id, so a save made twice is one comment; one that fails is made again and its person is told. Each stroke
+  `src/lib/drawings.ts` says what a save holds: the page, its frames and what is under the ink are read when the
+  pen is lifted. Each stroke
   keeps what it lies on (`ground` in `ink.strokes`, `src/lib/inkGround.ts`): the frame's runtime says what is
   behind the first thing under it (`doop:ink-elements`), and what is at a point (`doop:ink-ground`) for the pen
   before it goes down and for any other frame the stroke meets. The server drops a ground it does not know. On the
@@ -1322,12 +1321,37 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   id is a new version of the frame and no change of its design: `carryDrawings` brings `ink.frameVersion` of
   the open drawings along, in memory and, once the frame is written, in their rows
   (`persist.moveDrawnVersion`). `writeWords` and `deleteDrawing` are behind `drawingLock`
-  (`shared/comments.ts`): the author alone, until an answer or an agent. Two events stay inside the server
-  (`isInternalEvent`): `comment.mentioned`, a name written after the stroke, told at once, and
-  `comment.deleted`, which takes the drawing out of the mail that waits. `settleCommentedFrame` moves a frame
+  (`shared/comments.ts`): the author alone, until an answer or an agent. Three events stay inside the server
+  (`isInternalEvent`): `comment.mentioned`, a name written after the stroke, told at once,
+  `comment.deleted`, which takes the drawing out of the mail that waits, and `comment.restored`, which puts it back. `settleCommentedFrame` moves a frame
   in Changes requested to Ready for review with its last open comment. Tests: `reviewInk.test.ts`,
   `reviewTools.test.ts`, `reviewLoop.test.ts`, `drawingHttp.test.ts`, `drawBrowser.test.ts`,
   `reviewNotesBrowser.test.ts`, `inkGround.test.ts`, `inkLookBrowser.test.ts`.
+- The words one writes on a comment, drawn or clicked (`src/components/MarkWindow.tsx`). Its author's one place to
+  write; answers are written in the thread.
+  - `src/lib/commentQueue.ts` saves one comment, and knows neither React nor the network. It holds what its author wants
+    and what the server has, and each step is the one request between the two. So only the last words wait behind a
+    request, an older save never lands last, and a comment in the bin does not come back. A save without an answer
+    (15 s) is made again after 1, 3, 8 and 20 s, and when the network returns; a refusal is not. A 409 on the id takes
+    another one.
+  - `src/lib/keptComments.ts` holds the comments this page writes, with their queues, and is the only place that knows
+    what is not saved. They outlive the window and the canvas page. On `pagehide` what is left goes with
+    `keepalive`, which a browser allows for 64 KB in all: 10,000 letters take 30 KB at most, and a drawing of more
+    than 60 KB that is not sent yet makes the browser ask first. `src/lib/markWindow.ts` says which window is
+    open, and `setLeaveGuard` (`src/lib/navigate.ts`) asks before one leaves with words that are not saved.
+  - `hasWords` (`src/lib/commentWords.ts`) says whether anything is left once names and spaces are out. A click with
+    nothing left is never saved, or is deleted when its window closes.
+  - `MAX_WORDS` (`shared/comments.ts`) is the one length, 10,000 letters. Longer words are a 400 with `limit`, never cut. A
+    whole comment from an older tab has no limit, as that tab cannot say it.
+  - `changes: true` on a click says that its author may still change it, so the browser can ask `drawingLock`. It is only for the
+    browser: `get_comments` leaves it out.
+  - Undo: `deleteDrawing` keeps the comment five minutes in memory (`UNDO_MS`), with its life, its place and what it had in the
+    waiting mail. `POST /api/comments/:id/restore`, for its author, brings it back and tells nobody again; a task that was given
+    back is spent again. After a restart, or five minutes, it is a 410. A frame or a page that is gone is a 409 with
+    `gone`, on this route and on a change of words, and nothing is saved.
+  - Tests: `commentQueue.test.ts`, `commentWords.test.ts`, `windowPlace.test.ts`, `thingName.test.ts`,
+    `mentionOptions.test.ts`, `markWindowBrowser.test.ts`, `drawingHttp.test.ts`, `comments.test.ts`,
+    `commentNotifications.test.ts`.
 - When the words of a comment are told. A comment that comes whole is told as it is posted. One whose words
   may still change is saved and shown to the room, and nothing else leaves until they are finished.
   - How the browser says it, one word for every route: `done: false` in the body of

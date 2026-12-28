@@ -34,7 +34,8 @@ over MCP.
 are not finished, it leaves with the whole words once they are, or two minutes
 after the last change. It still comes before `comment.replied` and
 `comment.resolved` for that comment. Words changed after it send no second event,
-and a comment deleted before its words are finished sends none.
+and a comment deleted before its words are finished sends none. A comment that its
+author deletes and brings back sends nothing more.
 
 ## Delivery
 

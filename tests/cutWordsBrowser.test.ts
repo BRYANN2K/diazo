@@ -48,6 +48,20 @@ describeWords('the words of the interface', {
       return page
     },
   },
+  /* with the longest foot it has while all is well */
+  'the window for two words': {
+    views: EVERY,
+    focus: true,
+    async open(visit, words) {
+      const page = await words.openCanvas(visit)
+      await page.keyboard.press('c')
+      await page.locator('[data-frame-title]').click()
+      await page.waitForSelector('[data-mark-window] textarea:focus')
+      await page.keyboard.type('@Diazo ')
+      await page.waitForSelector('#mark-window-foot > span:last-child:not([role])')
+      return page
+    },
+  },
   'Settings on General': {
     views: EVERY,
     async open(visit) {

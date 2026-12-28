@@ -1438,6 +1438,7 @@ function commentOf(row: typeof t.comments.$inferSelect): ElementComment {
     ...(row.timeEnd != null ? { timeEnd: row.timeEnd } : {}),
     ...(row.ink != null ? { ink: row.ink } : {}),
     ...(isMarkIntent(row.intent) ? { intent: row.intent } : {}),
+    ...(row.ink == null && !row.parentId && fromNote(row.intent) ? { changes: true } : {}),
     ...(row.targets != null ? { targets: row.targets } : {}),
     ...(row.refs != null ? { refs: row.refs } : {}),
     ...(row.reviewId != null ? { reviewId: row.reviewId } : {}),
@@ -1498,7 +1499,8 @@ export async function readComment(id: string): Promise<ElementComment | undefine
   return row && commentOf(row)
 }
 
-/** Only a comment whose words may change is ever deleted, by its author (shared/comments.ts, `drawingLock`). */
+/** Only a comment whose words may change is ever deleted, by its author (shared/comments.ts, `drawingLock`).
+ *  Undone within a few minutes, it is written again whole (server/actions.ts, `restoreComment`). */
 export function deleteComment(id: string) {
   const remove = () => inTurn(id, () => db.delete(t.comments).where(eq(t.comments.id, id)))
   swallow(remove(), remove)
