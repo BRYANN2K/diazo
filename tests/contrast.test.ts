@@ -88,7 +88,6 @@ const WORDS: [words: string[], behind: string[]][] = [
   [['--danger'], ['--paper', '--ground', '--danger-wash --paper']],
   [['--on-ink'], ['--ink', '--danger']],
   [['--on-mark'], ['--you', '--life', '--others']],
-  [['--on-review'], ['--fix', '--keep', '--idea']],
   /* the names Abyss gave: each still resolves to a role that can be read */
   [
     ['--ink-soft', '--ink-faint', '--action-ink', '--ok', '--life-ink', '--agent-ink', '--caution-ink', '--accent-ink'],
@@ -143,6 +142,6 @@ describe.each(THEMES)('the %s theme', (_theme, tokens) => {
 
 it('keeps the colours of who is there, and of a review, the same in both themes', () => {
   const dark = tokensOf('.dark')
-  const same = ['--you', '--life', '--others', '--on-mark', '--fix', '--keep', '--idea', '--on-review']
+  const same = ['--you', '--life', '--others', '--on-mark', '--fix', '--keep', '--idea']
   expect(same.filter((name) => dark.has(name))).toEqual([])
 })

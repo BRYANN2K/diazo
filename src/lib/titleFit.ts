@@ -2,10 +2,9 @@
  * What the title line of a frame shows at a given width. The line is as wide as
  * its frame on the screen, so it folds as one zooms out, in this order: the name
  * is cut, each word becomes its mark, then the marks of a synced and of a GitHub
- * frame leave, the lock, the count of what to keep, the count of the ideas, and
- * last the name. The shape of the status is never part of what leaves.
+ * frame leave, the lock, and last the name. The shape of the status is never part of what leaves.
  */
-export const TITLE_LEVEL = { words: 0, marks: 1, noSource: 2, noLock: 3, noKeep: 4, noIdea: 5, noName: 6 } as const
+export const TITLE_LEVEL = { words: 0, marks: 1, noSource: 2, noLock: 3, noName: 4 } as const
 export type TitleLevel = (typeof TITLE_LEVEL)[keyof typeof TITLE_LEVEL]
 
 /** One thing of the line, measured in screen px. */
@@ -53,7 +52,7 @@ function widthAt({ name, parts }: TitleSizes, level: TitleLevel): number {
   const least =
     level === TITLE_LEVEL.words
       ? NAME_LEAST.beforeWords
-      : level < TITLE_LEVEL.noIdea
+      : level < TITLE_LEVEL.noLock
         ? NAME_LEAST.beforeMarks
         : NAME_LEAST.last
   const widths = [
