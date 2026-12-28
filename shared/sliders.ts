@@ -577,11 +577,15 @@ function withoutRepeatedStamps(html: string): string {
   return edits.length ? applyEdits(html, edits) : html
 }
 
+const SET_BY_TEXT = /(?<![\w-])data-set-by[ \t\r\n\f]*=[ \t\r\n\f]*(?:"[^"<>]*"?|'[^'<>]*'?|[^ \t\r\n\f"'<>]*)/gi
+
 /** The frame as an agent reads it: who set a value is an account, and no agent has to know its id.
- *  The server puts it back when the agent writes the same value again (`withAgentStamps`). */
+ *  It is taken out of the text, by its name. The server puts it back when the agent writes the same
+ *  value again (`withAgentStamps`). */
 export function withoutSetBy(html: string): string {
-  if (!/data-set-by/i.test(html)) return html
-  const edits = findSliders(html).found.flatMap((target) => stampEdits(html, target, { setBy: null }))
+  const edits = Array.from(html.matchAll(SET_BY_TEXT), ({ 0: found, index }) =>
+    dropAttr(html, { startOffset: index, endOffset: index + found.length }),
+  )
   return edits.length ? applyEdits(html, edits) : html
 }
 
