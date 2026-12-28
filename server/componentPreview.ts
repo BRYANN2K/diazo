@@ -3,6 +3,7 @@ import { CSS_ATTR, type ComponentDef, type InstanceOverrides } from '../shared/c
 import type { Frame } from '../shared/types.ts'
 import { contextFor } from './components.ts'
 import { renderInstance } from './componentEngine.ts'
+import { cssInFrame } from './componentSliders.ts'
 
 /**
  * A sheet of one component in every combination of its enum props, for people in
@@ -31,7 +32,7 @@ function stylesFor(canvasId: string, def: ComponentDef, seen = new Set<string>()
     const dependency = contextFor(canvasId).find(match[1]!)
     return dependency ? stylesFor(canvasId, dependency, seen) : ''
   })
-  return `${nested.join('')}${def.head.join('\n')}<style ${CSS_ATTR}="${def.id}">\n${def.css}\n</style>\n`
+  return `${nested.join('')}${def.head.join('\n')}<style ${CSS_ATTR}="${def.id}">\n${cssInFrame(def, '')}\n</style>\n`
 }
 
 const label = (combo: Record<string, string>) =>
