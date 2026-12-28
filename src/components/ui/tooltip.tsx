@@ -2,6 +2,7 @@ import * as React from 'react'
 import * as TooltipPrimitive from '@radix-ui/react-tooltip'
 
 import { cn } from '@/lib/utils'
+import { useStripPadding } from './app-inset'
 
 /* Labels for controls that show an icon and nothing else. A `title` attribute
    would do the same job in a browser's own styling, on its own ~1s delay, and
@@ -40,6 +41,7 @@ function Tooltip({
 }) {
   const [open, setOpen] = React.useState(false)
   const provided = React.useContext(ProvidedContext)
+  const collisionPadding = useStripPadding(8)
   if (!label) return <>{children}</>
   const tooltip = (
     <TooltipPrimitive.Root open={open && !disabled} onOpenChange={setOpen}>
@@ -50,7 +52,7 @@ function Tooltip({
           side={side}
           align={align}
           sideOffset={7}
-          collisionPadding={8}
+          collisionPadding={collisionPadding}
           className={cn(
             'z-[90] min-h-6 max-w-[260px] rounded-row on-black px-2 py-[3.5px] text-caption text-ink',
             '[&_[data-slot=kbd]]:h-auto [&_[data-slot=kbd]]:min-w-0 [&_[data-slot=kbd]]:bg-transparent [&_[data-slot=kbd]]:p-0 [&_[data-slot=kbd]]:text-ink-2',
