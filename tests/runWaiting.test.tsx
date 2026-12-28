@@ -10,7 +10,7 @@ import {
   type RunFrame,
   type RunState,
 } from '../shared/runs'
-import type { Canvas, ChatMessage } from '../shared/types'
+import type { Canvas, ChatMessage, Frame } from '../shared/types'
 
 /* What the editor offers a run that waits on a person (docs/runs.md): the
    answers to its question, the frames it left with Keep and Revert, on its
@@ -18,10 +18,14 @@ import type { Canvas, ChatMessage } from '../shared/types'
 
 const calls = vi.hoisted(() => ({
   answerRun: vi.fn(),
+  createComponent: vi.fn(),
   decideRunFrames: vi.fn(),
   getRunFrames: vi.fn(),
   getRun: vi.fn(),
   listRunPage: vi.fn(),
+  rollbackRun: vi.fn(),
+  runTimeline: vi.fn(),
+  updateFrame: vi.fn(() => Promise.resolve({})),
   stopRun: vi.fn(() => Promise.resolve({})),
   stopChatAsk: vi.fn(() => Promise.resolve({})),
   retryChatAsk: vi.fn(() => Promise.resolve({})),
@@ -45,9 +49,14 @@ vi.mock('../src/lib/api', async (importOriginal) => {
 })
 
 const { ApiError } = await import('../src/lib/api')
+const { useYeses } = await import('../src/lib/asksYes')
 const { useStore } = await import('../src/lib/store')
 const { receiveRuns } = await import('../src/lib/runSync')
 const { AskPanel } = await import('../src/components/ask/AskPanel')
+const { RunReplayModal } = await import('../src/components/RunReplayModal')
+const { saveFramesHtml } = await import('../src/lib/actions/edits')
+const { makeComponent } = await import('../src/lib/components')
+const { clearHistory, undo } = await import('../src/lib/history')
 const { RunDetail } = await import('../src/components/runs/RunDetail')
 const { TooltipProvider } = await import('../src/components/ui/tooltip')
 
@@ -236,6 +245,76 @@ describe('a review', () => {
     })
   })
 
+  /** Ann keeps Hero, and the reply waits while the room tells what Ben decided on Pricing. */
+  async function decideBeside(room: () => void) {
+    const kept = (...names: string[]) =>
+      [...both, frame('Footer')].map((one) =>
+        names.includes(one.frameId) ? { ...one, decision: 'kept' as const } : one,
+      )
+    let reply!: () => void
+    calls.getRunFrames.mockResolvedValue({ run: left, frames: kept() })
+    calls.decideRunFrames.mockReturnValue(
+      new Promise((resolve) => {
+        reply = () => resolve({ run: left, frames: kept('Hero'), restored: [], deleted: [] })
+      }),
+    )
+    await showRun(left)
+    await press(labelled('Keep Hero'))
+    calls.getRunFrames.mockResolvedValue({ run: left, frames: kept('Hero', 'Pricing') })
+    await act(async () => room())
+    await act(async () => reply())
+  }
+
+  it('stays over when somebody else ended it before the reply came', async () => {
+    await decideBeside(() => useStore.getState().upsertRun({ ...left, state: 'done', outcome: 'kept' }))
+    expect(useStore.getState().runs[0]?.state).toBe('done')
+  })
+
+  it('keeps the frames as somebody else left them before the reply came', async () => {
+    const payload = { frameId: 'Pricing', name: 'Pricing', decision: 'keep', by: 'Ben' } as const
+    await decideBeside(() => useStore.getState().addRunEvents('run_1', events([{ type: 'review_decision', payload }])))
+    expect(container.querySelectorAll('[data-run-frame="kept"]')).toHaveLength(2)
+  })
+
+  /** Ann presses, Ben's edit comes from the room, then the reply brings the frame as it was put back before it. */
+  async function editBeside(call: typeof calls.decideRunFrames, rest: object, ask: () => Promise<void>) {
+    const hero = (html: string, updatedAt: number) =>
+      ({ id: 'Hero', canvasId: 'c', name: 'Hero', html, width: 100, height: 100, updatedAt }) as Frame
+    const held = () => useStore.getState().canvas!.frames[0]!
+    useStore.setState((s) => ({ canvas: { ...s.canvas!, frames: [hero('<p>Agent</p>', 9)] } }))
+    let reply!: () => void
+    call.mockReturnValue(
+      new Promise((resolve) => {
+        const replaced = { html: '<p>Agent</p>', width: 100, height: 100 }
+        reply = () => resolve({ ...rest, restored: [{ frame: hero('<p>Before</p>', 10), replaced }], deleted: [] })
+      }),
+    )
+    await ask()
+    expect(call).toHaveBeenCalled()
+    await act(async () => useStore.getState().upsertFrame(hero('<p>Before</p><p>Ben</p>', 11)))
+    await act(async () => reply())
+    expect(held().html).toBe('<p>Before</p><p>Ben</p>')
+    act(() => saveFramesHtml([{ frame: held(), html: held().html.replace('Before', 'Ann') }]))
+    expect(calls.updateFrame).toHaveBeenCalledWith('Hero', { html: '<p>Ann</p><p>Ben</p>' })
+  }
+
+  it('keeps what somebody else wrote in a frame before the reply to a revert came', async () => {
+    calls.getRunFrames.mockResolvedValue({ run: left, frames: both })
+    await editBeside(calls.decideRunFrames, { run: left, frames: both }, async () => {
+      await showRun(left)
+      await press(labelled('Revert Hero'))
+    })
+  })
+
+  it('keeps what somebody else wrote in a frame before the reply to a rollback came', async () => {
+    const change = { frameId: 'Hero', name: 'Hero', exists: true, created: false, editedSince: false }
+    calls.runTimeline.mockResolvedValue({ runId: 'run_1', events: [], frames: [change] })
+    await editBeside(calls.rollbackRun, {}, async () => {
+      await show(<RunReplayModal canvasId="c" runId="run_1" onClose={() => {}} />)
+      await press(button('Roll back this run'))
+    })
+  })
+
   it('decides on all of them at once', async () => {
     calls.getRunFrames.mockResolvedValue({ run: left, frames: both })
     const settled = run('done', { frameIds: left.frameIds, outcome: 'kept' })
@@ -246,7 +325,10 @@ describe('a review', () => {
     })
     await showRun(left)
     expect(button('Revert all')).toBeDefined()
+    /* the bar is told that this run waits for a yes */
+    expect(useYeses.getState().shown).toBe(1)
     await press(button('Keep all'))
+    expect(useYeses.getState().shown).toBe(0)
     expect(calls.decideRunFrames).toHaveBeenCalledWith('run_1', { decision: 'keep', force: false })
     expect(container.querySelector('[data-run-standing]')!.textContent).toBe('Done · kept')
     expect(container.querySelector('[data-run-decides]')).toBeNull()
@@ -291,6 +373,37 @@ describe('a review', () => {
   })
 })
 
+describe('a component made from a frame somebody else edits', () => {
+  const at = (id: string, html: string, updatedAt: number) =>
+    ({ id, canvasId: 'c', name: id, html, updatedAt }) as Frame
+  const shown = () => useStore.getState().canvas!.frames.map(({ id, html }) => [id, html])
+
+  /** Ben's edit of Hero comes from the room, then the reply brings Hero as it was before it, and a frame not seen yet. */
+  beforeEach(async () => {
+    clearHistory()
+    const hero = at('Hero', '<p>Card</p>', 9)
+    useStore.setState((s) => ({ canvas: { ...s.canvas!, frames: [hero] } }))
+    calls.createComponent.mockImplementation(async () => {
+      useStore.getState().upsertFrame(at('Hero', '<p>Main</p><p>Ben</p>', 11))
+      const frames = [at('Hero', '<p>Main</p>', 10), at('Pricing', '<p>Instance</p>', 10)]
+      return { component: { id: 'k', name: 'Card' }, converted: [{ frameId: 'Pricing', instances: 1 }], frames }
+    })
+    await makeComponent(hero, 'p', 'Card', true)
+  })
+
+  it('keeps the newer frame, and adds the one the page does not have', () => {
+    expect(shown()).toEqual([
+      ['Hero', '<p>Main</p><p>Ben</p>'],
+      ['Pricing', '<p>Instance</p>'],
+    ])
+  })
+
+  it('leaves no undo step that would take the edit away', async () => {
+    await undo()
+    expect(calls.updateFrame).not.toHaveBeenCalled()
+  })
+})
+
 describe('where they are found', () => {
   it('keeps an answered ask in its conversation until its frames are decided on', async () => {
     const ask: ChatMessage = {
@@ -308,7 +421,7 @@ describe('where they are found', () => {
     calls.getRunFrames.mockResolvedValue({ run: left, frames: [frame('Hero')] })
     await show(
       <TooltipProvider>
-        <AskPanel canvasId="c" onClose={() => {}} />
+        <AskPanel canvasId="c" host={{ in: 'sheet' }} />
       </TooltipProvider>,
     )
     /* and Ask opens on it, however long ago it was asked */

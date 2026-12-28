@@ -5,7 +5,7 @@ import { findBrowserPath } from '../server/screenshot'
 import { entered, fixtureUrl, pagePerTest } from './browser'
 
 /* The Layers panel and the Inspector as the editor shows them: glass islands as
-   tall as their content, down to the bar, then scrolling inside. */
+   tall as the room they have, their lists scrolling inside. */
 
 interface Harness {
   sidePanels: {
@@ -79,7 +79,7 @@ describe.skipIf(!findBrowserPath())('the side panels', { timeout: 30_000 }, () =
     expect(await order()).toEqual(listed)
   })
 
-  it('goes down to the bar with the pages at its foot, however many frames it lists', async () => {
+  it('goes down to the foot of the window with the pages over the layers, however many frames it lists', async () => {
     const edges = async (selector: string) => {
       await entered(page, selector)
       return page.$eval(selector, (el) => {
@@ -90,8 +90,12 @@ describe.skipIf(!findBrowserPath())('the side panels', { timeout: 30_000 }, () =
     for (const count of [2, 60]) {
       await seed(Array.from({ length: count }, (_, i) => frame(`f${i}`)))
       await page.waitForFunction((n) => document.querySelectorAll('[data-row-key]').length === n, {}, count)
-      expect(await edges('[data-layers-panel]')).toEqual({ top: 60, bottom: 900 - 96 })
-      expect((await edges('[data-testid="pages-foot"]')).bottom).toBeGreaterThan(900 - 96 - 12)
+      expect(await edges('[data-layers-panel]')).toEqual({ top: 12, bottom: 900 - 12 })
+      const pagesList = await edges('[data-pages-section]')
+      const layers = await edges('[role="tree"]')
+      expect(pagesList.top).toBeGreaterThan(12)
+      expect(layers.top).toBeGreaterThan(pagesList.bottom)
+      expect(layers.bottom).toBeGreaterThan(900 - 12 - 12)
     }
   })
 
@@ -135,11 +139,6 @@ describe.skipIf(!findBrowserPath())('the side panels', { timeout: 30_000 }, () =
     expect(await text()).toContain('Responsive and accessibility')
     const issue = await page.waitForSelector('::-p-xpath(//button[contains(., "renders text as a gradient")])')
     expect((await issue!.boundingBox())!.y).toBeGreaterThan(closed.y + closed.height - 1)
-    await issue!.click()
-    expect(await page.evaluate(() => (window as unknown as Harness).sidePanels.selectedElement())).toEqual({
-      frameId: 'a',
-      selector: '[data-doop-id="a-main"]',
-    })
 
     /* the same press folds it, from the keyboard too */
     await line!.focus()
@@ -156,6 +155,14 @@ describe.skipIf(!findBrowserPath())('the side panels', { timeout: 30_000 }, () =
       const body = document.querySelector('[data-testid="frame-quality"]')!.closest('[data-slot="panel-body"]')!
       return !!issue && issue.getBoundingClientRect().bottom <= body.getBoundingClientRect().bottom
     })
+
+    /* an issue picks its element, whose settings take the place of the list */
+    await page.locator('::-p-xpath(//button[contains(., "renders text as a gradient")])').click()
+    expect(await page.evaluate(() => (window as unknown as Harness).sidePanels.selectedElement())).toEqual({
+      frameId: 'a',
+      selector: '[data-doop-id="a-main"]',
+    })
+    await page.waitForSelector('[data-right-column="element"]')
   })
 
   /* letters typed with the focus elsewhere are the canvas's shortcuts: a field
@@ -177,7 +184,6 @@ describe.skipIf(!findBrowserPath())('the side panels', { timeout: 30_000 }, () =
           { id: 'p2', name: 'Pricing' },
         ],
       )
-      await page.click('[data-testid="pages-foot"]')
       const row = await page.waitForSelector('[data-page-id="p2"]')
       await row!.click({ button: 'right' })
       const rename = await page.waitForSelector('::-p-xpath(//*[@role="menuitem"][.="Rename"])')

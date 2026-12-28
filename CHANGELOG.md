@@ -11,6 +11,143 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 - The place where an agent will draw next has a dashed line and still grey blocks, under the agent's name and
   "Works here next". It no longer looks as if the agent were drawing there already.
+- Diazo has a new logo, a ring of six shapes, everywhere the old one showed: the app, the browser tab, the README, the
+  extension and the plugins. The icon of the desktop app changes with its next version.
+- A notice never passes in front of the buttons of the timeline, on its way in or when the timeline opens under it.
+- The small bar above what you picked is about half as wide, with everything one click away: Ask first, then a comment, the
+  words, the code, the link, and "…" for the menu of a right click. Ask opens the line right beside the thing and leaves no
+  comment. It stays between the two columns on a computer, and while you write only the bar of the text is there.
+- In Prototype mode you pull a yellow square from what you picked to another frame, and its link is yellow too.
+- With the Comment tool, one click opens the box on a frame that is tiny on the screen. It took two.
+- "Edit text" opens the text of a box that has a `<style>` before it. It opened nothing.
+- With the keyboard inside the page of a frame, its title line says what the checks found, as it does under the pointer.
+- Signing up asks for the name that people will see.
+- In the desktop app, no menu, list or tip goes under the tabs at the top of the window any more. One that is too tall for
+  the room scrolls.
+- The menus of the line beside what you picked, "+" and the models, stay with that line while you pan or zoom.
+- When you answer the agent, or keep or revert its frames, your screen shows where the work stands. On a slow
+  connection it could stay on "queued" while the agent worked, or bring back frames that somebody else had
+  already decided on. What somebody else writes in a frame while you revert it, roll back a run, restore a
+  version, draw in it or move it to another page now stays on your screen, and your next edit keeps it. The same goes
+  for a layer that could not be moved: only a frame that nobody else changed goes back to how it was.
+- In Share, somebody who came by the link sees the people on a canvas by name and face, each on one line.
+- A canvas always opens on Agent, the first of the two tabs at the right. Settings is the tab beside it, one press away.
+  Your browser no longer remembers the tab, only whether the column is folded.
+- What you ask right beside a thing shows in Agent as soon as it is sent: your words, then the agent at work. When you
+  are writing something in Agent, its conversation stays.
+- The canvas zooms out to 2% on a computer. A page with twelve wide frames side by side is whole when it opens, and with
+  Zoom to fit. Under 8%, a frame smaller than the line over it goes without that line.
+- "Edit text", in the small bar above a text, edits that text at once, all of it selected.
+- In Motion, every button at the head of the timeline stays whole when the two columns are open.
+- The line beside what you picked has the lists of Agent: `/` for the skills and the actions, `@` for a frame or a page.
+  What you name goes with the thing. The list opens away from it, and never lies on the line.
+- That line takes pictures: paste one, drop it on the line, or choose it with "+". When a request fails they stay with
+  your words, and trying again does not put them on the canvas twice.
+- What you wrote there and did not send comes back after a reload too, on the same thing, with its hour: "Kept from
+  14:02". Your browser keeps it for thirty days, for your account alone, and forgets it when you sign out. A picture does
+  not come back after a reload.
+- The "+" of the tab Agent and of that line opens one menu with all that goes with your words: attach images, point at a
+  frame or a page, use a skill, compare models, connect an agent. The paper clip of Agent is gone on a computer.
+- Past conversations are one press away: a clock at the top of Agent, before Runs, lists all that the canvas keeps, the
+  last one first, with where the work stands. It is in "+" and in the list of `/` too, also from the line beside what you
+  picked. If you can only comment or read, you have the clock as well. On a phone nothing changes.
+- "Skills", beside the "+" of the line, opens the list of your skills. Each one says when to use it, and "New skill" makes
+  one without leaving your words.
+- Until you have opened that line once, picking something shows its key above the bar.
+- Nothing covers that line any more: with a thing low on the page, the cards of the agents, the chip of a review and the
+  line of a tool leave it its place.
+- A file that is not an image says so when you attach it to a request. It was left out without a word.
+- The bar at the bottom of the editor holds the tools and nothing else, on a computer: Select, Hand, Mark, then Frame,
+  Rectangle, Circle, Vector path, Text, then Comment and Prototype mode. If you can only comment it has four of them, and
+  if you can only read, Select and Hand.
+- Ask is the black button at the end of the bar, with its key on yellow. It is outlined while the agent waits for your
+  yes in the tab Agent, so that one button at a time asks for a click.
+- In a small window the tools scroll sideways, with a tool cut in half at the edge, and Ask stays in view. The tool you
+  use comes into view when it changes.
+- Talk and the "…" of the bar are gone on a computer. Dictation is the microphone in the field of Agent. The rest is in
+  the main menu, in the "…" of the left column, in the menu of the zoom, and at the top right. On a phone nothing changes.
+- A "…" beside the tabs of the left column has what is about the whole canvas: Memory, Usage, everything that happened,
+  Connect an agent, the folder that is linked, and the link and the ID to copy, with the ID in full. If you can only
+  comment or read, it has the conversation and the two copies, and with a link and no account the two copies.
+- A microphone in the field of the tab Agent writes what you say after what is there, and you can type meanwhile. It
+  is the same dictation as Talk: the two buttons light and stop together. It stops when you send, and as soon as the
+  field is out of view. A screen reader hears when it starts and when it stops.
+- Prototype mode and Motion are in the View menu and in the command palette, with a tick while they are on. The Zoom
+  tool is in the menu of the zoom, with its key, Z.
+- Version history says why it is off in the main menu too, also to somebody who uses the keyboard or a screen reader.
+- Home, End, the arrows and the letters pressed in an open menu stay in the menu. They no longer pick another frame or
+  another tool behind it.
+- The comments, Memory and Usage open in the column at the right, in the place of its two tabs, each with a name and a
+  cross. The cross gives the column back as it was. So does picking something, on the canvas or in Layers. Agent always
+  opens on the conversation.
+- The comments button at the top right closes the comments too, and is lit while they are open. A click on a comment
+  goes to its place and keeps the list open.
+- A reply you did not send, or a rule or a skill you were writing, is still there when you come back to it, as long as
+  the canvas stays open.
+- If you can only comment or read a canvas, the button at the top right folds your column and opens it again, and your
+  browser remembers it. The column no longer closes at each visit. The suggestions of Memory are for editors only.
+- Everything in the tab Agent fits its column, also at its narrowest: a plan, a question, a run, the menus, a very long
+  word. Our words go on a second line instead of ending in "…", and the column never moves sideways. The same holds for
+  what you see if you can only comment or read.
+- In the tab Agent, a table in an answer is a real table and a block of code keeps its lines. When one is wider than
+  the column it scrolls in its own box, with the arrows too.
+- "Getting started" is at the top of Agent, until a conversation is open. It no longer floats over the canvas. A step that an agent does while you look at something else is ticked all the same.
+- `/`, or Ask in the bar, opens one line right beside what you picked: a frame, several, an element, or the page when
+  nothing is. A yellow tag says what will change. Type, press Enter, and the agent starts. The line never covers what
+  it is about, and follows it when you pan or zoom.
+- Each request from that line starts a conversation of its own. The canvas stays where it is, and you
+  can ask for something else while the first is on its way.
+- A request that could not be sent from that line says why, keeps your words and can be tried again, without ever being
+  sent twice.
+- ⌘/ still opens the tab Agent. `/` and ⌘/ now work on keyboards where `/` needs Shift, French ones among them.
+- The column at the right of the editor has two tabs, Agent and Settings. The conversation with the agent is in the
+  first one, and nothing covers the canvas any more. Runs and the activity open there too.
+- A square on the tab Agent says where the agents stand while you do something else: yellow when a run waits for an
+  answer, cyan while one works.
+- What you picked stays picked while you read, type or send, and its settings wait in the other tab. Esc in the
+  conversation gives the keyboard back to the canvas, and closes nothing.
+- The keys you press in the conversation no longer move or delete what is picked on the canvas.
+- If you can only comment or read a canvas, the comments, the runs and the conversation open in the same column, with
+  a cross that closes it. It is closed the first time.
+- `/` and ⌘/ now work for people who can only comment: they open the field that writes to the room.
+- Adapt, on a block you just added, opens the plan that comes back.
+- In the menus, the row of the left column is "Layers, assets".
+- While a drawing tool is on, one line above the bar says how it works: its name, its key and one sentence. It
+  replaces the hint at the top of the page. While you draw a path, Finish and Cancel are in it. A phone keeps its
+  hint.
+- What stands above the bar no longer covers itself: the hint of Mark, a review you have not sent, the cards of the
+  agents. A notice in the corner goes up when it would lie on one of them.
+- What you may do on a canvas you cannot edit is written at the foot of the left column. A guest has Sign up and
+  Sign in there, or above the bar when the column is closed. If you can only comment, one line above the bar
+  says so, until you close it.
+- The column at the left of the editor has two tabs. Layers holds the pages, with a plus that adds one, then the
+  layers, with their search, a new frame and collapse all. Assets holds the components, the tokens, and the
+  libraries once you have one. Your browser opens the tab you used last. The menu that switched views stays on
+  a phone.
+- While a page of the list has the focus, ⌫, Delete and the arrows stay in the list: they no longer delete or
+  move what is picked on the canvas.
+- A guest is no longer offered the libraries, which only an account can open.
+- The editor has one column at the left, from the top to the bottom of the window. At its head are the Diazo
+  mark, the name of the canvas, its page and the button that closes the column. The layers are under it. It is
+  open the first time, and your browser remembers when you close it (L, or the button).
+- Who is here, the zoom, the comments, Play and Share are together at the top right, and never move. The faces
+  that do not fit become a number, which opens the list of everybody: follow somebody there, or change your own
+  name. The zoom has left the bottom right corner. The comments have a button with how many are open.
+- The editor has one column at the right too, under the head, from the top to the bottom of the window. It shows the
+  settings of the frame or the element you picked, how many frames when you picked several, and the page when you
+  picked nothing: its name, how many frames it has and its background. It is open the first time. A button at the
+  top right folds it, and your browser remembers it. Click the open page in Layers to let go of what is picked; a
+  double click still renames it.
+- One undo takes back a new background of the page, also right after a drag in the colour picker.
+- A right click on the canvas no longer changes the settings beside it until its menu closes.
+- The cards of the agents at work stay whole, with their button, while the settings are open.
+- Esc in a field of the settings gives the old value back, then the keyboard to the canvas. What you picked stays
+  picked until the next Esc. Esc in a menu closes
+  that menu alone.
+- What is on the page stays where it is when the column opens, closes or changes width, and when ⌘. hides the
+  interface. Zoom to fit, links, pastes and new frames aim at the middle of the room that is left.
+- The columns lie on the edges of the window by default. A browser that chose Floating in Settings,
+  Appearance keeps it.
 - Buttons, fields, menus and dialogs have their new shapes. A button has small corners in place of round ends,
   and there are two heights: a small one in the editor and in a list, a taller one on a page and in a dialog.
   A view has one black button at most. The others have a thin line, or nothing until you point at them. What
@@ -177,6 +314,15 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   removes a new one, asks first if someone edited it since, and can be undone from the version
   history. It works for cards finished by the agents you connect yourself too, and for what a
   stopped or failed request left behind.
+- Fix a page that draws its background or a chart by script, in a canvas: any change to the frame,
+  and its undo, left a few giant blurred shapes until a reload. Changing a text or a style elsewhere
+  in the page now leaves the drawing as it was. A change to the script draws it anew, also when it
+  starts with a `const` or when another script reads its values, and a script that is removed draws
+  nothing more, even if it was still waiting, or a function that it called was, also when a button
+  could call that function again. When a card with a chart is changed, removed, added or moved, the
+  others keep their own chart, also when their scripts use the same names.
+- Fix a script that ran twice while an agent wrote a page piece by piece: a menu heard each click
+  twice, and a chart came out at twice its size.
 - Fix a request that ended as failed, "with unresolved lint errors", although its page was drawn.
   The contrast check took every dark ground for white, so light text on a dark button or page
   counted as unreadable. It now measures the ground the text is on, and each frame is checked again

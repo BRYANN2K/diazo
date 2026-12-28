@@ -237,6 +237,8 @@ describe('stamping an element for a new comment', () => {
     const [a, b] = await Promise.all([first, second])
     expect(b?.id).toBe(a?.id)
     expect(writes).toEqual(['frame:f1'])
+    /* no screen shows it as an edit */
+    expect(broadcast).toHaveBeenCalledWith('c1', expect.objectContaining({ type: 'frame:updated', annotation: true }))
   })
 
   it('writes a stamp left unsaved by a failed write before handing its id out again', async () => {

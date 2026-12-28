@@ -5,6 +5,7 @@ import { canEditOpenCanvas, pickedSelectors, useStore } from '../lib/store'
 import { isCanvasElement } from '../lib/drawing'
 import { isGithubPlaceholder } from '../lib/github'
 import { isLayerLocked, setFrameHidden, standaloneSelector } from '../lib/layerEdits'
+import { useAskBeside } from '../lib/askBeside'
 import { layerAt, layerName } from '../lib/layers'
 import { backdropTone, type Backdrop } from '../lib/backdrop'
 import { usePaper } from '../lib/paper'
@@ -15,9 +16,9 @@ import { FrameLabelLayer } from './FrameLabelLayer'
 import { PathEditor } from './PathEditor'
 import { loadPathEdit, type PathEditSource } from '../lib/pathEditing'
 import { currentPageCanvas } from '../lib/pages'
+import { pickedByHand } from '../lib/rightView'
 import { noteFrameDocument, registerFrameWindow, requestFrame, unregisterFrameWindow } from '../lib/frameBridge'
 import { api } from '../lib/api'
-import { copyElementLink } from '../lib/elementLink'
 import { sendWs } from '../lib/ws'
 import { throttle } from '../lib/throttle'
 import { useFrameHolders } from '../lib/frameHolders'
@@ -46,7 +47,7 @@ import {
   resizedImage,
   type ImageBox,
 } from '../lib/imageCrop'
-import { replayWithKeys, snapBypassHeld, swallowAltKeyupOnce } from '../lib/keys'
+import { isTypingTarget, replayWithKeys, snapBypassHeld, swallowAltKeyupOnce } from '../lib/keys'
 import { snapFrame } from '../lib/snap'
 import { visibleGuides } from '../lib/guides'
 import { gesture } from '../lib/gesture'
@@ -63,7 +64,6 @@ import { CodePanel } from './CodePanel'
 import { TextFormatToolbar } from './TextFormatToolbar'
 import type { TextFormatState } from '../lib/richText'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from './ui/context-menu'
-import { DEFAULT_ROLE_ID, roleById, roleHandle } from '../../shared/agents'
 import { posthog } from '../lib/posthog'
 import { isResidentLimit } from './TeamAllowance'
 import { CommentComposer, CommentPin, CommentThread } from './CommentPopovers'
@@ -74,9 +74,11 @@ import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
 import { Kbd } from './ui/kbd'
 import { Tag } from './ui/tag'
-import { CodeIcon, CommentIcon, EditIcon, EyeClosedIcon, SparkIcon } from './ui/icons'
+import { EyeClosedIcon } from './ui/icons'
 import { isLiveFrame, liveFrameReload, liveFrameUrl } from '../../shared/liveFrame'
 import { canRenderLiveFrame, onLiveFrameReload } from '../lib/liveFrame'
+import { ElementBar } from './ElementBar'
+import { ElementTools } from './ElementTools'
 import { ElementResizeHandles, type ElementGeometry } from './ElementResizeHandles'
 import { selectionBox } from '../lib/elementRotate'
 import { FrameResizeHandles } from './FrameResizeHandles'
@@ -132,13 +134,9 @@ function designOffset(e: React.PointerEvent<HTMLElement>, rotation = 0): { x: nu
 
 /* Chrome that keeps its size on the screen divides by the `--zoom` variable the
    Stage publishes. A tag or a pin stops growing at 2.4×, so it never dwarfs the
-   frame it sits on. The element toolbar and the composer have no such cap, like
-   the rest of the comment UI (CommentPopovers): what one reads and types in
+   frame it sits on. The element toolbar and the composer (ElementBar) have no such cap,
+   like the rest of the comment UI (CommentPopovers): what one reads and types in
    keeps its size at every zoom, the way Figma's comment pins do. */
-const POPOVER_SCALE = '[transform:scale(calc(1/var(--zoom,1)))_translateY(calc(-100%_-_8px))]'
-/* the same popover over a selection wearing its grips: it sits clear of
-   the rotate zones outside the top corners, which reach 25px above */
-const POPOVER_SCALE_CLEAR = '[transform:scale(calc(1/var(--zoom,1)))_translateY(calc(-100%_-_30px))]'
 
 /* screen px between a frame's name and its top edge, at every zoom */
 const LABEL_GAP = 5
@@ -152,8 +150,6 @@ function badgeBottom(frame: Frame): number {
    the page (whose z-indexes are their ranks in the paint order), so a layer
    in front never covers the selection being worked on */
 const SELECTION_CHROME_Z = 1_000_000
-/* the element toolbar's buttons sit on ink and stay compact */
-const EL_TOOLBAR_BTN = 'px-2 text-ink'
 
 /** A dashed line of one screen pixel just outside its parent. It is drawn, not
  *  a border: a border comes out at a whole number of pixels, and its dashes
@@ -551,7 +547,11 @@ export const FrameView = memo(function FrameView({
       /* the frame stays selected: a drag moves it, a click picks */
     } else if (mode === 'move' && e.shiftKey && !e.altKey) {
       useStore.getState().toggleSelect(frame.id)
-      if (!useStore.getState().selectedIds.includes(frame.id)) return
+      if (!useStore.getState().selectedIds.includes(frame.id)) {
+        /* it may leave one frame picked */
+        window.addEventListener('pointerup', pickedByHand, { once: true })
+        return
+      }
     } else if (!useStore.getState().selectedIds.includes(frame.id)) {
       /* clicking a frame already in a group keeps the group — the drag
          moves all of them */
@@ -562,6 +562,7 @@ export const FrameView = memo(function FrameView({
       useStore.getState().pickElement(null)
       closePopovers() // and its outline, so a stale target never lingers
     }
+    const wasPicked = s.selectedIds.includes(frame.id)
     setDragging(true)
     clearHover()
     const start = { x: e.clientX, y: e.clientY }
@@ -998,6 +999,7 @@ export const FrameView = memo(function FrameView({
       else if (moved) closePopovers()
       /* a click (no drag) on the frame name opens the details panel */
       if (!moved && panelOnClick) useStore.getState().setInspectorOpen(true)
+      if (mode === 'move' && (!moved || !wasPicked)) pickedByHand()
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
@@ -1310,6 +1312,9 @@ export const FrameView = memo(function FrameView({
   const probeIntent = useRef<ProbeIntent>('toolbar')
   /* the design-space point the pending probe asks about */
   const probePoint = useRef({ x: 0, y: 0 })
+  /* a click of the Comment tool on a frame that is a picture of itself: it
+     waits for the document that picking the frame brings, then is asked once */
+  const keptClick = useRef<{ x: number; y: number } | null>(null)
   const activeSelRef = useRef<string | null>(null)
 
   /* ---- hover inspection (paper.design-style element outlines) ---- */
@@ -1401,9 +1406,8 @@ export const FrameView = memo(function FrameView({
     if (!layerHover) setHover(null)
   }
 
-  /* source view + composer prefill for the element toolbar */
+  /* source view for the small bar */
   const [codeView, setCodeView] = useState<string | null>(null)
-  const [composePrefill, setComposePrefill] = useState('')
   const codeReq = useRef(0)
 
   function requestCode(selector: string) {
@@ -1413,6 +1417,7 @@ export const FrameView = memo(function FrameView({
 
   function cancelProbe() {
     probeReq.current += 1
+    keptClick.current = null
     if (probeTimer.current) {
       window.clearTimeout(probeTimer.current)
       probeTimer.current = null
@@ -1423,7 +1428,6 @@ export const FrameView = memo(function FrameView({
   function closeElementPopovers() {
     cancelProbe()
     setComposing(false)
-    setComposePrefill('')
     setCodeView(null)
     setOpenThread(null)
   }
@@ -1442,7 +1446,6 @@ export const FrameView = memo(function FrameView({
         Math.min(FRAME_NAME_COMMENT_AT, frame.height / 2),
       ),
     )
-    setComposePrefill('')
     setComposing(true)
   }
 
@@ -1450,11 +1453,16 @@ export const FrameView = memo(function FrameView({
      cancels it instead of flashing the toolbar; a comment click has no
      double-click to wait out, so it probes at once */
   function probeAt(x: number, y: number, intent: ProbeIntent = 'toolbar') {
-    if (!frame.html || editing) return
+    /* a frame whose HTML is not here yet: only a comment waits for it */
+    if (editing || (!frame.html && !(intent === 'comment' && frame.htmlDeferred))) return
     /* the current pick stays until the probe answers: clearing it here would
        close the element panel and reopen it a beat later on the next
        element. A probe that hits nothing clears it then. */
     closeElementPopovers()
+    if (intent === 'comment' && !runtimeDocument) {
+      keptClick.current = { x, y }
+      return
+    }
     probeIntent.current = intent
     probePoint.current = { x, y }
     probeTimer.current = window.setTimeout(
@@ -1466,6 +1474,16 @@ export const FrameView = memo(function FrameView({
       intent === 'toolbar' ? 250 : 0,
     )
   }
+
+  /* the document has come: ask it about the click it was brought for. Another
+     tool ends the wait, also for an answer on its way; Esc, another frame and a
+     deleted one let go of this frame, which closes what hangs off it
+     (closePopovers) */
+  useEffect(() => {
+    if (tool !== 'comment' && (keptClick.current || probeIntent.current === 'comment')) cancelProbe()
+    const at = keptClick.current
+    if (at && runtimeDocument) probeAt(at.x, at.y, 'comment')
+  }, [runtimeDocument, tool]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /* keep comment pins glued to their elements: re-locate whenever the frame's
      html or the comment set changes, or a pin is moved onto another element */
@@ -1539,8 +1557,8 @@ export const FrameView = memo(function FrameView({
   }, [requestedThread])
 
   /* the outlined element is shared with the Layers panel through the store:
-     what is probed here is picked (which also opens its properties panel,
-     the same as a click on its Layers row), and a row picked there is
+     what is probed here is picked (which also shows its settings, the same as a click
+     on its Layers row), and a row picked there is
      resolved into a probe by asking the runtime for the element behind the
      selector */
   const previousProbe = useRef<string | null>(null)
@@ -1563,10 +1581,7 @@ export const FrameView = memo(function FrameView({
          frame's entire document */
       if (cur?.frameId === frame.id) useStore.getState().setSelectedElement(null)
     } else if (probeSel) {
-      const el = { frameId: frame.id, selector: probeSel }
-      /* the Comment tool outlines the element without sliding its properties panel in */
-      if (useStore.getState().tool === 'comment') useStore.getState().setSelectedElement(el)
-      else useStore.getState().pickElement(el)
+      useStore.getState().pickElement({ frameId: frame.id, selector: probeSel })
     } else if (previous && cur?.frameId === frame.id && cur.selector === previous) {
       /* Only clear a probe we actually removed. A link or Layers pick can
          select an element before this frame has mounted its runtime. */
@@ -1656,6 +1671,8 @@ export const FrameView = memo(function FrameView({
     hoverSel && hoverSel === shellSel
       ? frame.name
       : (hoverComponent ?? (hoverLayer ? layerName(hoverLayer) : hover?.tag))
+  /* the line that asks about what is picked is open: it stands where the size does */
+  const asking = useAskBeside((s) => !!s.line)
   /* `data-backdrop` for what is drawn over one of its elements */
   const seeThrough = isCanvasElement(frame.html)
   const waiting = isGithubPlaceholder(frame.html)
@@ -1718,7 +1735,6 @@ export const FrameView = memo(function FrameView({
         /* the Comment tool skips the element toolbar: the composer opens on
            the hit, the same one the toolbar's own Comment button opens */
         if (hit && probeIntent.current === 'comment') {
-          setComposePrefill('')
           setComposing(true)
         }
       }
@@ -1823,11 +1839,15 @@ export const FrameView = memo(function FrameView({
     return () => window.removeEventListener('message', onMsg)
   }, [frame.id])
 
-  /* Esc dismisses popovers (edit mode has its own Esc path inside the iframe) */
+  /* Esc dismisses popovers (edit mode has its own Esc path inside the iframe). In a
+     field Esc is the field's own, but for the comment one writes, which it drops */
   useEffect(() => {
     if (!probe && !openThread) return
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') closePopovers()
+      if (e.key !== 'Escape' || (isTypingTarget(e.target) && !e.target.closest('[data-comment-ui]'))) return
+      /* the menu of the line that asks about it has taken it */
+      if (e.defaultPrevented && useAskBeside.getState().line) return
+      closePopovers()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -1893,28 +1913,26 @@ export const FrameView = memo(function FrameView({
       closePopovers()
       clearHover()
       setPathEdit(path)
-    } else if (canEdit) enterEdit('x' in where ? where : undefined)
+    } else if (canEdit) enterEdit(where)
   }
 
-  /** `caret`: the caret goes to the point (the Text tool's click), else the whole text is selected */
-  function enterEdit(at?: { x: number; y: number }, caret = false) {
+  /** Edits the text at a point, or the one of an element. `caret`: the caret goes to the
+   *  point (the Text tool's click), else the whole text is selected */
+  function enterEdit(where: { x: number; y: number } | { selector: string }, caret = false) {
     select(frame.id)
     closeElementPopovers()
     clearHover()
     /* A fast double-click can precede the delayed single-click probe.
-       Resolve its element now so the properties panel opens in that case too. */
-    if (at) {
+       Resolve its element now so its settings show in that case too. */
+    if ('x' in where) {
       probeIntent.current = 'toolbar'
       probeReq.current += 1
-      iframeRef.current?.contentWindow?.postMessage(
-        { type: 'doop:probe', reqId: probeReq.current, x: at.x, y: at.y },
-        '*',
-      )
+      iframeRef.current?.contentWindow?.postMessage({ type: 'doop:probe', reqId: probeReq.current, ...where }, '*')
     }
     setEditing(true)
-    /* the point goes along so the runtime edits the text under it straight
-       away, all of it selected, as a double-click does in Figma */
-    iframeRef.current?.contentWindow?.postMessage({ type: 'doop:edit', on: true, x: at?.x, y: at?.y, caret }, '*')
+    /* it goes along so the runtime edits that text straight away, all of it
+       selected, as a double-click does in Figma */
+    iframeRef.current?.contentWindow?.postMessage({ type: 'doop:edit', on: true, ...where, caret }, '*')
   }
   /* focus held by the frame's document (a text edit) comes back to the page,
      so the canvas's keyboard shortcuts hear the next key */
@@ -2051,10 +2069,12 @@ export const FrameView = memo(function FrameView({
         if (!open) {
           menuRequest.current++
           setMenuProbe(null)
-          return store.closeCtxMenu()
+          store.closeCtxMenu()
+          /* what the menu was opened on, unless the menu took it away */
+          return pickedByHand()
         }
         /* deferPanel: when this right-click is what selects the frame, the
-           Inspector waits until the menu closes — it must not slide in
+           settings wait until the menu closes — the column must not open
            underneath the menu the user just opened */
         const alreadySelected = store.selectedIds.includes(frame.id)
         /* a right-click inside a group keeps the group, so Delete takes all */
@@ -2123,6 +2143,7 @@ export const FrameView = memo(function FrameView({
             !shapeMoving &&
             !editing &&
             !pathEdit &&
+            !asking &&
             (!wantedSel || shellPicked) &&
             createPortal(
               <SizeTag
@@ -2529,6 +2550,9 @@ export const FrameView = memo(function FrameView({
           the comment UI, which keeps its own cursors. */}
             {(() => {
               const anchor = editing ? activeHit : probe
+              /* the line of a request takes the place of the small bar, not of a comment being written */
+              const barShown =
+                (editing || !multiPick) && selected && !contextMenuOpen && !elementMove.moving && (!asking || composing)
               return (
                 <div data-comment-ui className="pointer-events-none absolute inset-0">
                   {comments.map((c) => {
@@ -2582,94 +2606,45 @@ export const FrameView = memo(function FrameView({
                     )
                   })}
 
-                  {anchor && (editing || !multiPick) && selected && !contextMenuOpen && !elementMove.moving && (
-                    <div
-                      className={cn(
-                        'pointer-events-auto absolute z-[7] origin-top-left',
-                        furnitureShown && !composing ? POPOVER_SCALE_CLEAR : POPOVER_SCALE,
-                      )}
-                      style={{
-                        left: Math.min(
+                  {barShown && anchor && (
+                    <ElementBar
+                      frame={frame}
+                      at={{
+                        x: Math.min(
                           Math.max(composing ? (anchor.point?.x ?? anchor.rect.x) : anchor.rect.x, 4),
                           Math.max(4, frame.width - 60),
                         ),
-                        top: Math.max(composing ? (anchor.point?.y ?? anchor.rect.y) : anchor.rect.y, 2),
+                        y: Math.max(composing ? (anchor.point?.y ?? anchor.rect.y) : anchor.rect.y, 2),
                       }}
-                      onPointerDown={(e) => e.stopPropagation()}
+                      /* the box of a comment hangs from the point that was clicked */
+                      thing={composing && anchor.point ? { ...anchor.point, width: 0, height: 0 } : anchor.rect}
+                      clear={furnitureShown && !composing}
                     >
-                      {!composing ? (
+                      {editing ? (
+                        <TextFormatToolbar
+                          state={textFormat}
+                          onFormat={(command) =>
+                            iframeRef.current?.contentWindow?.postMessage({ type: 'doop:text-format', command }, '*')
+                          }
+                        />
+                      ) : !composing ? (
                         <>
-                          {editing && (
-                            <div className="glass-strong mb-1 flex w-fit rounded-control p-1">
-                              <TextFormatToolbar
-                                state={textFormat}
-                                onFormat={(command) =>
-                                  iframeRef.current?.contentWindow?.postMessage(
-                                    { type: 'doop:text-format', command },
-                                    '*',
-                                  )
-                                }
-                              />
-                            </div>
-                          )}
-                          <div className="glass-strong flex items-center gap-1 whitespace-nowrap rounded-bar px-[7px] py-[5px]">
-                            <span className="rounded-[5px] bg-fill-2 px-[5px] py-px text-caption font-medium text-ink-2">
-                              {anchor.tag}
-                            </span>
-                            <Button
-                              variant="ghost"
-                              className={EL_TOOLBAR_BTN}
-                              onClick={() => {
-                                setComposePrefill('')
-                                setComposing(true)
-                              }}
-                            >
-                              <CommentIcon size="rail" /> {t('stage.elementComment')}
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              className={EL_TOOLBAR_BTN}
-                              onClick={() => {
-                                /* pre-mentioned → the comment dispatches as an agent
-                             job scoped to this element's selector + snippet */
-                                setComposePrefill(`@${roleHandle(roleById(DEFAULT_ROLE_ID)!)} `)
-                                setComposing(true)
-                              }}
-                            >
-                              <SparkIcon size="rail" /> {t('stage.askAi')}
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              className={EL_TOOLBAR_BTN}
-                              onClick={() => (codeView === null ? requestCode(anchor.selector) : setCodeView(null))}
-                            >
-                              <CodeIcon size="button" /> {t('stage.code')}
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              className={EL_TOOLBAR_BTN}
-                              aria-label={t('stage.copyLinkToElement')}
-                              onClick={() => void copyElementLink(frame, anchor)}
-                            >
-                              {t('stage.copyLink')}
-                            </Button>
-                            {!editing && canEdit && anchor.text !== '' && (
-                              <Button
-                                variant="ghost"
-                                className={EL_TOOLBAR_BTN}
-                                onClick={() => {
-                                  enterEdit()
-                                }}
-                              >
-                                <EditIcon size="rail" /> {t('stage.editText')}
-                              </Button>
-                            )}
-                          </div>
+                          <ElementTools
+                            frame={frame}
+                            picked={anchor}
+                            codeOpen={codeView !== null}
+                            onComment={() => setComposing(true)}
+                            onEditText={
+                              canEdit && !anchor.locked && anchor.text !== ''
+                                ? () => enterEdit({ selector: anchor.selector })
+                                : undefined
+                            }
+                            onCode={() => (codeView === null ? requestCode(anchor.selector) : setCodeView(null))}
+                          />
                           {codeView !== null && <CodePanel key={anchor.selector} code={codeView} />}
                         </>
                       ) : (
                         <CommentComposer
-                          initialText={composePrefill}
                           placeholder={
                             anchor.selector === FRAME_COMMENT_SELECTOR ? t('stage.commentOnFrame') : undefined
                           }
@@ -2693,13 +2668,12 @@ export const FrameView = memo(function FrameView({
                                 if (isResidentLimit(err)) useStore.getState().setLimitWall(true)
                                 else console.error(err)
                               })
-                            if (editing) setComposing(false)
-                            else closePopovers()
+                            closePopovers()
                           }}
-                          onCancel={() => (editing ? setComposing(false) : closePopovers())}
+                          onCancel={closePopovers}
                         />
                       )}
-                    </div>
+                    </ElementBar>
                   )}
                 </div>
               )

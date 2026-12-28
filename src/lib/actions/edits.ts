@@ -12,6 +12,7 @@ import { api } from '../api'
 import { t } from '../i18n'
 import { canEditOpenCanvas, pickedSelectors, useStore } from '../store'
 import { currentPageCanvas } from '../pages'
+import { pickedByHand } from '../rightView'
 import { LAYER_TEXT_PROPERTIES } from '../richText'
 import { recordUpdates, trackSave } from '../history'
 import { isCanvasElement } from '../drawing'
@@ -699,6 +700,7 @@ export function stepFrame(dir: 1 | -1, zoom: boolean): boolean {
   const next = frames[at === -1 ? (dir === 1 ? 0 : frames.length - 1) : (at + dir + frames.length) % frames.length]!
   s.select(next.id)
   s.pickElement(null)
+  pickedByHand()
   if (zoom) s.requestFlyTo(next.id)
   else s.requestFlyToPoint(next.x + next.width / 2, next.y + next.height / 2)
   return true

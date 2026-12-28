@@ -269,7 +269,7 @@ export function ShareModal({
             }
             name={person.name}
             tag={person.userId === meId ? t('panels.shareYouTag') : undefined}
-            detail={<span className="text-body text-ink-3">{person.email}</span>}
+            detail={person.email ? <span className="text-body text-ink-3">{person.email}</span> : undefined}
             trailing={
               person.owner ? (
                 <span className="text-body text-ink-3">{t('panels.shareOwner')}</span>

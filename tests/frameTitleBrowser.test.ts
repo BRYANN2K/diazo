@@ -3,11 +3,14 @@ import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot'
 import { DEFAULT_FRAME_STATUSES } from '../shared/frameStatuses'
 import { liveFrameHtml } from '../shared/liveFrame'
+import { lintDocKey } from '../shared/lintDocument'
+import { SLOP_RULES_VERSION } from '../shared/slopRules'
 import type { Run } from '../shared/runs'
 import type { ElementComment, Frame, FrameApproval, Presence } from '../shared/types'
 import { entered, nextFrames, pagePerTest } from './browser'
 import { canvasFrame, prepareCanvasPage, showCanvasPage } from './canvasPageFixture'
 import { cutWords } from './cutWords'
+import { openSettings } from './doors'
 import { countOf, screenPixels } from './screenPixels'
 import { EditorRig, type EditorPerson } from './editorRig.ts'
 import { RunBoard } from './runRig.ts'
@@ -348,6 +351,79 @@ describe.skipIf(!findBrowserPath())('the title line of a frame', { timeout: 60_0
     expect(await words()).toBeNull()
   })
 
+  it('says what the checks found while the keyboard is inside the page of a frame, and only then', async () => {
+    const html = HTML.replace('</h1>', '</h1><button>Buy</button>')
+    const live = liveFrameHtml('http://localhost:4321')
+    const names = ['one', 'two', 'live']
+    await open(
+      names.map((name, i) => {
+        const drawn = frame(name, i * 450, { ...CHECKED, html: name === 'live' ? live : html })
+        /* the verdict of this very document: the editor scores any other one
+           again after a second and a half, which the walk with Tab can pass */
+        return { ...drawn, lint: { ...CHECKED.lint!, version: SLOP_RULES_VERSION, doc: lintDocKey(drawn) } }
+      }),
+    )
+    await nameLines()
+    await page.mouse.move(...NOWHERE)
+    await page.waitForFunction(() => document.querySelectorAll('iframe[data-doop-frame]').length >= 2)
+    /** the frames whose line says it, and whether the focus is on the button of a page */
+    const read = async () => {
+      const shown = await page.$$eval('[data-frame-title]', (titles) =>
+        (titles as HTMLElement[])
+          .filter((title) => title.querySelector('[data-checks]')?.checkVisibility())
+          .map((title) => title.dataset.name),
+      )
+      const at = await page.evaluate(() => {
+        const on = document.activeElement
+        return on instanceof HTMLIFrameElement
+          ? on.title
+          : on?.closest('[data-frame-title]')
+            ? 'menu of live'
+            : 'editor'
+      })
+      return { at, shown }
+    }
+    /** press the real key until the focus is in `where` */
+    const tabTo = async (where: string, back = false) => {
+      for (let press = 0; press < 80; press++) {
+        if (back) await page.keyboard.down('Shift')
+        await page.keyboard.press('Tab')
+        if (back) await page.keyboard.up('Shift')
+        await nextFrames(page)
+        if ((await read()).at === where) return
+      }
+      throw new Error(`Tab never came to ${where}`)
+    }
+    const buttonHasFocus = async (name: string) => {
+      const box = await page.$(`iframe[title="${name}"]`)
+      const inside = await box!.contentFrame()
+      return inside!.evaluate(() => document.activeElement?.textContent)
+    }
+    expect((await read()).shown).toEqual([])
+    await tabTo('one')
+    expect(await buttonHasFocus('one')).toBe('Buy')
+    await expect.poll(read).toEqual({ at: 'one', shown: ['one'] })
+    expect(await page.$eval(`${line('one')} [data-checks]`, (el) => el.textContent)).toBe(
+      '2 design problems, 1 on a phone',
+    )
+    /* straight from one page to the next: the window of the editor hears nothing */
+    await tabTo('two')
+    expect(await buttonHasFocus('two')).toBe('Buy')
+    await expect.poll(read).toEqual({ at: 'two', shown: ['two'] })
+    await tabTo('menu of live')
+    await expect.poll(read).toEqual({ at: 'menu of live', shown: ['live'] })
+    await tabTo('two', true)
+    await expect.poll(read).toEqual({ at: 'two', shown: ['two'] })
+    /* a picked frame leaves the words to its settings, and has them back after */
+    await set({ selectedId: 'two', selectedIds: ['two'] })
+    expect(await page.$(`${line('two')} [data-checks]`)).toBeNull()
+    await set({ selectedId: null, selectedIds: [] })
+    await expect.poll(read).toEqual({ at: 'two', shown: ['two'] })
+    await tabTo('menu of live')
+    await tabTo('editor')
+    await expect.poll(read).toEqual({ at: 'editor', shown: [] })
+  })
+
   describe('while one zooms out', () => {
     const mark = (id: string, intent: 'fix' | 'keep' | 'idea') =>
       ({
@@ -382,12 +458,14 @@ describe.skipIf(!findBrowserPath())('the title line of a frame', { timeout: 60_0
         refs: [],
       }) as unknown as ElementComment
 
-    /** Hold the zoom key of the wheel and turn it, as a person does, until the frame is small. */
+    /** Hold the zoom key of the wheel and turn it, as a person does, until the line itself goes. */
     async function zoomOut() {
       const seen: string[][] = []
       await page.mouse.move(100, 260)
       await page.keyboard.down('Control')
       for (let turn = 0; turn < 60; turn++) {
+        /* under 8% a frame that small has no line at all */
+        if (!(await page.$('[data-frame-title][data-name="one"]'))) break
         const parts = await partsOf('one')
         if (JSON.stringify(parts) !== JSON.stringify(seen.at(-1))) seen.push(parts)
         await page.mouse.wheel({ deltaY: 6 })
@@ -483,7 +561,7 @@ describe.skipIf(!findBrowserPath())('the title line of a frame', { timeout: 60_0
       const show = async (locked: boolean) => {
         await open([frame('one', 500, { locked }), frame('two', 950)], {
           presences: room({ ...INES, activeFrameId: 'one' }),
-          layersOpen: true,
+          columnOpen: true,
         })
         await entered(page, row)
         await page.mouse.move(...NOWHERE)
@@ -508,7 +586,7 @@ describe.skipIf(!findBrowserPath())('the title line of a frame', { timeout: 60_0
       await open([frame('one', 500, { approval: given('changes', 'draft') })], {
         ...DRAWS,
         presences: room(agentOn('one')),
-        layersOpen: true,
+        columnOpen: true,
       })
       await entered(page, row)
       await page.mouse.move(...NOWHERE)
@@ -526,7 +604,7 @@ describe.skipIf(!findBrowserPath())('the title line of a frame', { timeout: 60_0
     })
 
     it('has the clock alone for a frame changed since its approval', async () => {
-      await open([frame('one', 500, { approval: REOPENED })], { layersOpen: true })
+      await open([frame('one', 500, { approval: REOPENED })], { columnOpen: true })
       await entered(page, row)
       const read = await page.$eval(`${row} [data-status]`, (el) => [
         el.textContent,
@@ -576,6 +654,7 @@ describe.skipIf(!findBrowserPath())('a status somebody gives', { timeout: 60_000
     const { id } = await board.addFrame('Pricing')
     const page = await ines.open(board.canvasId)
     await page.locator('[data-frame-title] ::-p-text(Pricing)').click()
+    await openSettings(page)
     await page.waitForSelector('[data-frame-status]')
     if (!(await page.$(`[data-row-key="${id}"]`))) await page.keyboard.press('l')
     await page.waitForSelector(`[data-row-key="${id}"]`)
@@ -612,6 +691,11 @@ describe.skipIf(!findBrowserPath())('a status somebody gives', { timeout: 60_000
       await expect.poll(shapes, SOON).toEqual([shape, shape, shape])
     }
     await page.waitForSelector('[role=menu]', { hidden: true })
+
+    /* the settings lie over the end of the title until the frame is fitted beside them */
+    await page.keyboard.down('Shift')
+    await page.keyboard.press('Digit2')
+    await page.keyboard.up('Shift')
 
     const day = new Date().toLocaleDateString('en', { month: 'short', day: 'numeric' })
     const tip = async () => {

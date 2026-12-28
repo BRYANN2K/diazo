@@ -147,7 +147,7 @@ describe.skipIf(!findBrowserPath())('frame and element context menus', () => {
     }
     const row = kind === 'image' ? '[data-row-key="f|#photo"]' : '[role="treeitem"][data-row-key="f"]'
     const editor = 'input[aria-label="Item name"]'
-    await page.click(`${row} > span:nth-of-type(3)`, { count: 2 })
+    await page.click(`${row} > span:not([data-icon])`, { count: 2 })
     await page.waitForSelector(editor)
     await page.keyboard.type('Double-click name')
     await page.keyboard.press('Enter')
@@ -184,7 +184,7 @@ describe.skipIf(!findBrowserPath())('frame and element context menus', () => {
       await page.click('[role="treeitem"][data-row-key="f"]')
       const row = `[data-row-key="f|${selector}"]`
       const editor = 'input[aria-label="Item name"]'
-      await page.click(`${row} > span:nth-of-type(3)`, { count: 2 })
+      await page.click(`${row} > span:not([data-icon])`, { count: 2 })
       await page.waitForSelector(editor)
       await page.keyboard.type('Nested label')
       await page.keyboard.press('Enter')
@@ -340,7 +340,7 @@ describe.skipIf(!findBrowserPath())('frame and element context menus', () => {
     await page.mouse.click(box!.x + 20, box!.y + 10, { count: 2 })
     await doc.waitForSelector('style[data-v-edit]')
     const row = '[data-row-key="f|#text"]'
-    await page.click(`${row} > span:nth-of-type(3)`, { count: 2 })
+    await page.click(`${row} > span:not([data-icon])`, { count: 2 })
     await page.waitForSelector('input[aria-label="Item name"]')
     await page.keyboard.type('Renamed text')
     await page.keyboard.press('Enter')

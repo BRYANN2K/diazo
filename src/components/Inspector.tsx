@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Frame } from '../../shared/types'
 import { canEditOpenCanvas, useStore } from '../lib/store'
 import { api, errorMessage } from '../lib/api'
@@ -17,7 +17,7 @@ import { FrameQuality } from './FrameQuality'
 import { FrameRootStyle } from './FrameRootStyle'
 import { InspectorGroup, InspectorNumber } from './InspectorGroup'
 import { cn } from '@/lib/utils'
-import { Panel, PanelBody, PanelClose, PanelHeader, type PanelSurface } from './ui/panel'
+import { PanelBody, PanelClose, PanelHeader } from './ui/panel'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -51,6 +51,7 @@ import { Tooltip } from './ui/tooltip'
 import { normalizeRotation } from '../../shared/frameRotation'
 import { MIN_FRAME_SIZE } from '../lib/frameResize'
 import { getLocale, t as translate, useT, type PlainMessageKey } from '../lib/i18n'
+import { givesValueBack } from '../lib/keys'
 import { timeShort } from '../lib/time'
 
 const HTML_OPEN_KEY = 'doop:inspector-html'
@@ -70,18 +71,9 @@ function boxOf(frame: Frame): FrameBox {
   return { x: frame.x, y: frame.y, width: frame.width, height: frame.height, rotation: frame.rotation ?? 0 }
 }
 
-export function Inspector({
-  frame,
-  surface = 'floating',
-  className,
-  style,
-}: {
-  frame: Frame
-  /* 'inline' when the inspector is filling a mobile Sheet */
-  surface?: PanelSurface
-  className?: string
-  style?: CSSProperties
-}) {
+/** The settings of a frame: in the column at the right, or on a phone in a sheet,
+ *  which has a cross. */
+export function Inspector({ frame, inSheet = false }: { frame: Frame; inSheet?: boolean }) {
   const t = useT()
   const select = useStore((s) => s.select)
   const canEdit = useStore(canEditOpenCanvas)
@@ -223,19 +215,8 @@ export function Inspector({
   const rotated = !!frame.rotation || rotationFor === frame.id
 
   return (
-    <Panel
-      surface={surface}
-      className={cn(
-        /* as tall as its content; the page sets how far down it may go */
-        surface === 'floating' &&
-          'top-2.5 max-h-[calc(100%-24px)] w-[288px] rounded-panel transition-[right] duration-150',
-        surface === 'docked' && 'w-[288px] border-l',
-        'max-md:overflow-y-auto max-md:overscroll-contain',
-        className,
-      )}
-      style={style}
-    >
-      <PanelHeader className="h-auto border-b-0 pt-3.5 pr-4 pb-0 pl-2">
+    <>
+      <PanelHeader className={cn('border-b-0 pr-4 pl-2', inSheet && 'h-auto pt-3.5 pb-0')}>
         <span className="flex min-w-0 flex-1 items-center gap-1">
           <FrameIcon className="mr-0.5 size-[15px] flex-none text-ink-3" />
           <NameInput key={frame.id} value={frame.name} onCommit={(v) => v.trim() && commitMeta({ name: v.trim() })} />
@@ -352,7 +333,7 @@ export function Inspector({
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          <PanelClose className="size-[26px] max-md:size-10" onClick={() => select(null)} />
+          {inSheet && <PanelClose className="size-[26px] max-md:size-10" onClick={() => select(null)} />}
         </span>
       </PanelHeader>
       <div className="flex flex-none items-center justify-between gap-1.5 px-4 pt-3 pb-3">
@@ -459,7 +440,7 @@ export function Inspector({
             key={mainOf ? `component:${mainOf.id}` : `frame:${frame.id}`}
             canvasId={frame.canvasId}
             canEdit={canEdit}
-            inSheet={surface === 'inline'}
+            inSheet={inSheet}
             target={mainOf ? { kind: 'component', id: mainOf.id, name: mainOf.name } : { kind: 'frame', id: frame.id }}
           />
         </InspectorGroup>
@@ -495,7 +476,7 @@ export function Inspector({
       {codeOpen && <FrameCodeModal frameId={frame.id} onClose={() => setCodeOpen(false)} />}
       {exportOpen && <FrameExportModal frame={frame} onClose={() => setExportOpen(false)} />}
       {historyOpen && <FrameHistoryModal frame={frame} onClose={() => setHistoryOpen(false)} />}
-    </Panel>
+    </>
   )
 }
 
@@ -520,11 +501,15 @@ function NameInput({ value, onCommit }: { value: string; onCommit: (v: string) =
       variant="bare"
       inputSize="auto"
       aria-label={t('inspector.frameName')}
+      title={value}
       className="h-[26px] min-w-0 flex-1 truncate rounded-tag px-1 text-lead font-medium hover:bg-fill focus:bg-fill focus:shadow-field-focus md:text-lead max-md:min-h-10"
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => draft !== value && onCommit(draft)}
-      onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+        if (givesValueBack(e)) setDraft(value)
+      }}
     />
   )
 }

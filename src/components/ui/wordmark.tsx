@@ -1,30 +1,38 @@
 import * as React from 'react'
 
+import { LOCKUP_WIDTH, MARK_SIDE, WORD_PATH } from '@/lib/diazoMark'
 import { cn } from '@/lib/utils'
-import { DiazoWordmark, Logo } from '../Logo'
+import { MarkRing } from '../Logo'
 
-/** The mark + "diazo" lockup used in headers, the auth card and the footer.
- *  The word is the outlined Familjen Grotesk wordmark, in the text colour
- *  with its blue dot, and reads as "Diazo" to assistive tech. */
+const HEIGHT = { sm: 22, md: 28 } as const
+
+/** The mark with the word "Diazo" beside it, in one colour, that of the text:
+ *  the head of the sign-in, of a page that is not there and of the phone's
+ *  pages. It reads as "Diazo" to assistive tech. */
 function Wordmark({
   size = 'md',
   className,
   ...props
-}: Omit<React.ComponentProps<'span'>, 'children'> & {
-  size?: 'sm' | 'md'
+}: Omit<React.ComponentProps<'svg'>, 'children'> & {
+  size?: keyof typeof HEIGHT
 }) {
+  const height = HEIGHT[size]
   return (
-    <span
+    <svg
       data-slot="wordmark"
-      className={cn('flex items-center', size === 'sm' ? 'gap-[9px]' : 'gap-2', className)}
+      data-mark="diazo-wordmark"
+      className={cn('flex-none', className)}
+      width={(height * LOCKUP_WIDTH) / MARK_SIDE}
+      height={height}
+      viewBox={`0 0 ${LOCKUP_WIDTH} ${MARK_SIDE}`}
+      fill="currentColor"
+      role="img"
+      aria-label="Diazo"
       {...props}
     >
-      <Logo className={size === 'sm' ? 'size-[22px]' : 'size-[28px]'} />
-      <DiazoWordmark
-        height={size === 'sm' ? 14 : 22}
-        className={size === 'sm' ? '-translate-y-px' : 'translate-y-px'}
-      />
-    </span>
+      <MarkRing />
+      <path d={WORD_PATH} />
+    </svg>
   )
 }
 

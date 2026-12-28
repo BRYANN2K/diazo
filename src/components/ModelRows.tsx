@@ -103,6 +103,7 @@ export function MenuScroll({ className, children }: { className?: string; childr
   return (
     <div
       ref={ref}
+      data-menu-scroll=""
       onScroll={fade}
       className={cn(
         '-mx-1.5 flex-1 scroll-py-7.5 overflow-y-auto overscroll-contain px-1.5',

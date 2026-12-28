@@ -89,7 +89,7 @@ async function typeInAsk(text: string) {
   await act(async () =>
     root.render(
       <TooltipProvider>
-        <AskPanel canvasId="c" onClose={() => {}} />
+        <AskPanel canvasId="c" host={{ in: 'sheet' }} />
       </TooltipProvider>,
     ),
   )

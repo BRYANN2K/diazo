@@ -253,3 +253,67 @@ describe('canvas access model', () => {
     expect(await owner.joinWs('this-canvas-id-was-never-created')).toEqual({ kind: 'closed', code: 4404 })
   })
 })
+
+/* The share window's list: everyone who can open the canvas gets the names,
+   and only those who have it for good get the addresses. */
+describe('who reads the addresses of the people on a canvas', () => {
+  const OWNER = 'people-owner@test.dev'
+  const INVITED = 'people-invited@test.dev'
+  let owner: Client
+  let invited: Client
+  let teammate: Client
+  let visitor: Client
+  let workspaceId: string
+  let members: string
+
+  beforeAll(async () => {
+    owner = await new Client(server).signUp(OWNER, 'Olga')
+    invited = await new Client(server).signUp(INVITED, 'Ivan')
+    teammate = await new Client(server).signUp('people-mate@test.dev', 'Tina')
+    visitor = await new Client(server).signUp('people-visitor@test.dev', 'Vera')
+    const canvas = await (await owner.post('/api/canvases', { name: 'People' })).json()
+    members = `/api/canvases/${canvas.id}/members`
+    await owner.post(members, { email: INVITED })
+    workspaceId = (await (await owner.post('/api/workspaces', { name: 'Studio' })).json()).id
+    await owner.post(`/api/workspaces/${workspaceId}/members`, { email: 'people-mate@test.dev' })
+    expect((await owner.put(`/api/canvases/${canvas.id}/workspace`, { workspaceId })).status).toBe(200)
+  })
+
+  const setLink = async (linkAccess: string) =>
+    expect((await owner.patch(members.replace('/members', ''), { linkAccess })).status).toBe(200)
+  /** The list as this person gets it, without the ids. */
+  const people = async (reader: Client) => {
+    const res = await reader.get(members)
+    expect(res.status).toBe(200)
+    return ((await res.json()) as { userId: string }[]).map(({ userId: _userId, ...shown }) => shown)
+  }
+  const WITH_ADDRESSES = [
+    { name: 'Olga', email: OWNER, owner: true },
+    { name: 'Ivan', email: INVITED, owner: false },
+  ]
+  const NAMES_ONLY = [
+    { name: 'Olga', owner: true },
+    { name: 'Ivan', owner: false },
+  ]
+
+  it('gives them to the owner', async () => expect(await people(owner)).toStrictEqual(WITH_ADDRESSES))
+  it('gives them to somebody invited', async () => expect(await people(invited)).toStrictEqual(WITH_ADDRESSES))
+  it('gives them to a member of the workspace', async () =>
+    expect(await people(teammate)).toStrictEqual(WITH_ADDRESSES))
+
+  it.each(['edit', 'comment', 'view'])('gives names alone to a link that gives %s', async (link) => {
+    await setLink(link)
+    expect(await people(visitor)).toStrictEqual(NAMES_ONLY)
+    /* nor can they learn one by inviting: that answer is the owner's alone */
+    expect((await visitor.post(members, { email: INVITED })).status).toBe(403)
+  })
+
+  it('stops giving them to somebody who left the workspace, or whose invitation was taken back', async () => {
+    const idOf = async (person: Client) => (await (await person.get('/api/me')).json()).id
+    await setLink('edit')
+    expect((await owner.delete(`/api/workspaces/${workspaceId}/members/${await idOf(teammate)}`)).status).toBe(200)
+    expect(await people(teammate)).toStrictEqual(NAMES_ONLY)
+    expect((await owner.delete(`${members}/${await idOf(invited)}`)).status).toBe(200)
+    expect(await people(invited)).toStrictEqual([NAMES_ONLY[0]])
+  })
+})

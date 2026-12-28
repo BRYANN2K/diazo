@@ -36,6 +36,19 @@ export const ROW_MARK = 10
 const NAME_LEAST = { beforeWords: 44, beforeMarks: 28, last: 16 }
 const LEVELS = Object.values(TITLE_LEVEL)
 
+/* below this zoom frames get smaller than the line over them; from it up, each has its line */
+const EVERY_LINE_FROM = 0.08
+/* the line and its gap over the frame, and the least that shows a square and a shape */
+const LINE_ROOM = { width: 26, height: 22 }
+
+/** Whether the line over a frame is drawn. A frame lower than its line would
+ *  have the line of the frame under it across its own, so there the line goes:
+ *  no two of them ever lie on each other below 8%. */
+export function hasTitleLine(frame: { width: number; height: number }, zoom: number): boolean {
+  if (zoom >= EVERY_LINE_FROM) return true
+  return frame.width * zoom >= LINE_ROOM.width && frame.height * zoom >= LINE_ROOM.height
+}
+
 function widthAt({ name, parts }: TitleSizes, level: TitleLevel): number {
   const least =
     level === TITLE_LEVEL.words

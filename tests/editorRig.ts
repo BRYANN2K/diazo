@@ -1,4 +1,6 @@
 import type { Page, Viewport } from 'puppeteer-core'
+import { Client as McpClient } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { LOCALE_STORAGE_KEY, type Locale } from '../src/lib/i18n/locale.ts'
 import { openBrowser, serveBuilt, type BuiltServer, type TestBrowser } from './browser.ts'
 import { Client, freePort, startServer, type Server } from './harness.ts'
@@ -43,6 +45,24 @@ export class EditorRig {
     await person.client.signUp(email, name)
     await person.signIn(email)
     return person
+  }
+
+  /** One tool called by an agent from outside, with a key of this person. */
+  async callTool(person: EditorPerson, name: string, args: Record<string, unknown>): Promise<void> {
+    const key = await person.client.post('/api/agent-keys', { name: 'Outside agent' })
+    const { secret } = (await key.json()) as { secret: string }
+    const agent = new McpClient({ name: 'editor-rig', version: '1.0.0' })
+    await agent.connect(
+      new StreamableHTTPClientTransport(new URL('/mcp', this.server.base), {
+        requestInit: { headers: { Authorization: `Bearer ${secret}` } },
+      }),
+    )
+    try {
+      const result = await agent.callTool({ name, arguments: args })
+      if (result.isError) throw new Error(`${name} failed: ${JSON.stringify(result.content)}`)
+    } finally {
+      await agent.close()
+    }
   }
 
   /** Close what the test opened: its requests stop with its pages. */
@@ -91,20 +111,27 @@ export class EditorPerson {
     await page.goto(`${this.origin}/c/${canvasId}`)
     await page.waitForSelector('[data-editor-bar]')
     await page.waitForFunction(() => {
-      const name = document.querySelector('[data-top-island="left"]')?.textContent
+      const name = document.querySelector('[data-canvas-title]')?.textContent
       return !!name && !name.includes('…')
     })
     return page
   }
 
   /** Any address of the app, in the language this browser would have picked. */
-  async visit(path: string, viewport: Viewport, locale: Locale): Promise<Page> {
+  async visit(
+    path: string,
+    viewport: Viewport,
+    locale: Locale,
+    /** what this browser keeps beside the language */
+    kept: Record<string, string> = {},
+  ): Promise<Page> {
     const page = await this.page()
     await page.setViewport(viewport)
     await page.evaluateOnNewDocument(
-      (key, picked) => localStorage.setItem(key, picked),
-      LOCALE_STORAGE_KEY,
-      locale as string,
+      (kept) => {
+        for (const [key, value] of Object.entries(kept)) localStorage.setItem(key, value)
+      },
+      { ...kept, [LOCALE_STORAGE_KEY]: locale as string },
     )
     await page.goto(`${this.origin}${path}`)
     return page
@@ -125,4 +152,11 @@ export class EditorPerson {
     this.pages.push(page)
     return page
   }
+}
+
+/** Opens the tab Agent with its key, the cursor in its field. */
+export async function openAgent(page: Page): Promise<void> {
+  await page.keyboard.down('Meta')
+  await page.keyboard.press('/')
+  await page.keyboard.up('Meta')
 }
