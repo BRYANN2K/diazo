@@ -3,6 +3,7 @@ import { FRAME_REPLAY_RUNTIME } from './frameReplayRuntime'
 import { FRAME_DROP_RUNTIME } from './frameDropRuntime'
 import { FRAME_PROTO_RUNTIME } from './frameProtoRuntime'
 import { FRAME_TUNE_RUNTIME } from './frameTuneRuntime'
+import { FRAME_GRIP_RUNTIME } from './frameGripRuntime'
 import { FRAME_TEXT_RUNTIME } from './frameTextRuntime'
 import { CANVAS_MOD_CHORDS } from './keys'
 import { SLOP_COLLECTOR_SOURCE } from '../../shared/slopCollect'
@@ -44,6 +45,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
   ${FRAME_DROP_RUNTIME}
   ${FRAME_PROTO_RUNTIME}
   ${FRAME_TUNE_RUNTIME}
+  ${FRAME_GRIP_RUNTIME}
   ${SLOP_COLLECTOR_SOURCE}
   /* horizontal overscroll inside a frame must not chain to the parent page,
      where the browser turns it into a history back/forward swipe. Adopted
@@ -1708,6 +1710,13 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       }
     }
     if (d.type === 'doop:tune' && d.values && typeof d.values === 'object') showTunes(d.values)
+    /* the squares of what the sliders move: looked at while the page shows them */
+    if (d.type === 'doop:grips' && Array.isArray(d.names)) {
+      parent.postMessage({ type: 'doop:grips-result', reqId: d.reqId, grips: setGripWatch(d.names) }, '*')
+    }
+    if (d.type === 'doop:grip-path' && Array.isArray(d.values)) {
+      parent.postMessage({ type: 'doop:grip-path-result', reqId: d.reqId, path: tryGrip(d.name, d.values, d.left) }, '*')
+    }
     /* the kept values of the sliders, without the rest of the document: also
        while a text is edited, so that its next save has them */
     if (d.type === 'doop:sliders' && Array.isArray(d.sliders)) {

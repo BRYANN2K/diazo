@@ -231,6 +231,10 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   It always keeps a letter: under 312px of room (`data-short`) the gaps and the ends of the
   buttons tighten, and beside a floating column its own 12px of air are enough (`--line-room`).
   `ToolLineSaid` says it to a screen reader once, when the tool changes.
+- `TuneLine` is in the same place and has the same look. While one pulls a slider: its name in 500, then "Let go, it is
+  kept. ⌘Z goes back.". On a picked frame that has sliders: "4 sliders", then what one can pull, until one has changed
+  a slider in this browser, of any kind and in any way. `TuneLineSaid` says each to a screen reader once, and never the value. Two lines never stand
+  there at once: `barLine()` (`src/lib/barLine.ts`) says which goes first.
 - `AccessNote` says what one may do here, at the foot of the left column under the open tab, with no cross: a guest
   has Sign up in black and Sign in, somebody who can only look has two sentences. With the column closed a guest has
   it above the bar, and a viewer has "View only" in the head.
@@ -496,6 +500,15 @@ The rules are in [interface.md, What is picked](design/interface.md#what-is-pick
   included, and one can grab 14px there. The line one pulls from it is yellow, 3px, with a 1px black edge on each side and
   the same square at its end. The frame under the pointer has `trace-line`. The link of what is picked keeps that look, with
   no head of an arrow (`PrototypeOverlay.tsx`). The black is `--on-mark`, on every page.
+- The square on what a slider moves (`src/components/grips/`) is the one of its row: 11px at every zoom, an edge of 1px in
+  `--on-mark`, white while the value is the agent's, else the colour of who set it. It is caught from 12px on each side,
+  the nearest one first. Under the pointer and in the hand it has 2px of `--trace` round it, and `GripLabel`: the name and
+  the value on `on-black`, 24px tall, 6px over the ring, or under it where there is no room, never under a column.
+- While it is pulled, dots of 1.25px in `--trace` show where the thing can go, and a dashed line of 1px at 60% where the
+  agent had left it, with its round corners. All of it turns with the frame, as the squares of the frame do; the label
+  stays level.
+- Where a square meets a corner or an edge of the frame, or the pin of a comment, the square is on top and is caught on
+  its own 11px; all round it, the corner, the edge and the pin are. A pin that is open is over the squares.
 
 ## Who is there
 

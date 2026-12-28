@@ -317,6 +317,8 @@ const SCREENS: Record<string, Screen> = {
         all.flatMap((el) => (el.scrollWidth > el.clientWidth ? [el.textContent] : [])),
       )
       expect(cut).toEqual([WEATHERS[0]])
+      /* and the line above the bar that counts them */
+      await page.waitForSelector('[data-tune-says]')
       return page
     },
   },

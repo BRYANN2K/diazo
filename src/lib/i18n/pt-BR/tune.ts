@@ -16,4 +16,11 @@ export const tune: Catalog['tune'] = {
   ends: 'De {min} a {max}',
   drawing: '{name} está desenhando este frame',
   locked: 'Este frame está bloqueado',
+  letGo: 'Solte para manter assim. {mod}Z desfaz.',
+  count: { one: '1 controle', other: '{count} controles' },
+  pullThing: {
+    one: 'Arraste-o, ou arraste o próprio elemento na página.',
+    other: 'Arraste um, ou arraste o próprio elemento na página.',
+  },
+  pullRow: { one: 'Arraste-o na coluna da direita.', other: 'Arraste um na coluna da direita.' },
 }
