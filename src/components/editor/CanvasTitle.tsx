@@ -40,7 +40,7 @@ export function MarkMenu({ guest }: { guest: boolean }) {
           aria-label={t('actions.mainMenu')}
           title={t('actions.mainMenu')}
         >
-          <DiazoMark size={18} tone="color" className="block" />
+          <DiazoMark size={18} className="block" />
         </Button>
       }
     />

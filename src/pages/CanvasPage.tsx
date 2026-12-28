@@ -1030,7 +1030,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
                   className="pr-1 pl-3 text-ink hover:bg-transparent"
                   onClick={() => openView('memory')}
                 >
-                  <DiazoMark size={12} /> {t('canvas.memorySuggestionReview')}
+                  <DiazoMark size={16} /> {t('canvas.memorySuggestionReview')}
                 </Button>
                 <Button
                   variant="bare"
