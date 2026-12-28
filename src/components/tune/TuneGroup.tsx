@@ -4,6 +4,7 @@ import { speaksOf, type SliderBreak, type SliderLimits } from '../../../shared/s
 import type { Frame } from '../../../shared/types'
 import { useMentionPeople } from '@/hooks/use-mention-people'
 import { moverOf, useAgentMoves } from '../../lib/agentMoves'
+import type { AskPlace } from '../../lib/askForSlider'
 import { breakSentence, watchSliderTrial } from '../../lib/frameChecks'
 import { useT, type Translate } from '../../lib/i18n'
 import { useMyself, whoIs, type Who } from '../../lib/presence'
@@ -11,6 +12,7 @@ import { handIsFree, holdInHand, useSliderHand } from '../../lib/sliderHand'
 import { giveSlidersBack, keepSliders, keepSlidersNow, keepSlidersSoon, showSliders } from '../../lib/sliderEdits'
 import { useShownSliders } from '../../lib/sliderSaves'
 import { useStore } from '../../lib/store'
+import { isComponentsPage, takesSliders } from '../../lib/tunable'
 import { InspectorGroup } from '../InspectorGroup'
 import { ChoiceRow } from './ChoiceRow'
 import { ColourRow } from './ColourRow'
@@ -19,38 +21,57 @@ import type { NumberBreak } from './SliderBreaks'
 import { QuestionSaid, SliderQuestion } from './SliderQuestion'
 import type { SliderRowProps } from './SliderRow'
 import { SwitchRow } from './SwitchRow'
+import { AskPlus, NoSliders, TuneAsks, useGroupAsks } from './TuneAsks'
 import { WordRow } from './WordRow'
+import { useStill, useStillRows } from './use-still'
 import { movingName, useOtherHand, type OtherOn } from './use-other-hand'
 import { useTuneSliders } from './use-tune-sliders'
 
-/** "Tune": the sliders that the agent left in this frame, in the order of the frame. Nothing when it has
- *  none, or when its HTML is not here yet. While an agent draws the frame, the rows are those it had. */
+/** "Tune": the sliders that the agent left in this frame, in the order of the frame, and the way to ask for one
+ *  more. Nothing before its HTML is here, nor for a frame that takes none. While an agent draws the frame, the rows
+ *  are those it had. */
 export function TuneGroup({ frame }: { frame: Frame }) {
   const t = useT()
   const drawnBy = useStore((s) => s.streams[frame.id]?.name)
   const sliders = useTuneSliders(frame)
+  const isPulled = useSliderHand(({ held }) => held?.frameId === frame.id && !held.among)
+  const rows = useStillRows(sliders, isPulled)
+  const place = useMemo((): AskPlace => ({ kind: 'frames', frameIds: [frame.id] }), [frame.id])
+  const asks = useStill(
+    useGroupAsks(place, () => sliders.map(({ variable }) => variable)),
+    isPulled,
+  )
   const limits = useLimits(
     frame,
     sliders.some(({ kind }) => kind === 'number'),
   )
-  if (!sliders.length) return null
-  const off = drawnBy ? t('tune.drawing', { name: drawnBy }) : frame.locked ? t('tune.locked') : null
+  const isAside = useStore((s) => isComponentsPage(s.canvas, frame.pageId))
+  if (!rows.length && (isAside || !takesSliders(frame))) return null
+  const locked = frame.locked ? t('tune.locked') : null
+  const off = drawnBy ? t('tune.drawing', { name: drawnBy }) : locked
   return (
-    <InspectorGroup title={t('tune.title')}>
-      <div className="-mt-1.5 -mb-1" data-tune="">
-        {sliders.map((slider) => (
-          <Fragment key={slider.variable}>
-            <FrameNumber
-              frameId={frame.id}
-              slider={slider}
-              limits={drawnBy ? undefined : limits?.[slider.variable]}
-              off={off}
-            />
-            {slider.ask && <SliderQuestion frameId={frame.id} slider={slider} ask={slider.ask} isOff={off !== null} />}
-          </Fragment>
-        ))}
-      </div>
-      <QuestionSaid frameId={frame.id} sliders={sliders} />
+    <InspectorGroup title={t('tune.title')} action={<AskPlus asks={asks} off={locked} />}>
+      {rows.length > 0 ? (
+        <div className="-mt-1.5 -mb-1" data-tune="">
+          {rows.map((slider) => (
+            <Fragment key={slider.variable}>
+              <FrameNumber
+                frameId={frame.id}
+                slider={slider}
+                limits={drawnBy ? undefined : limits?.[slider.variable]}
+                off={off}
+              />
+              {slider.ask && (
+                <SliderQuestion frameId={frame.id} slider={slider} ask={slider.ask} isOff={off !== null} />
+              )}
+            </Fragment>
+          ))}
+        </div>
+      ) : (
+        <NoSliders asks={asks} off={locked} />
+      )}
+      <TuneAsks asks={asks} isEmpty={!rows.length} />
+      <QuestionSaid frameId={frame.id} sliders={rows} />
     </InspectorGroup>
   )
 }

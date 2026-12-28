@@ -169,14 +169,15 @@ afterEach(async () => {
 })
 
 describe('the rows', () => {
-  it('are the sliders of the frame that work, in its order, and there is no group without one', () => {
+  it('are the sliders of the frame that work, in its order, and a frame without one says so', () => {
     expect([...box.querySelectorAll<HTMLElement>('[data-tune-row]')].map((el) => el.dataset.tuneRow)).toEqual([
       '--time',
       '--mist',
     ])
     expect(box.querySelector('h3')!.textContent).toBe('Tune')
     write('<p>Boats</p>')
-    expect(box.innerHTML).toBe('')
+    expect(box.querySelector('[data-tune]')).toBeNull()
+    expect(box.querySelector('[data-tune-none]')!.textContent).toBe('No sliders on this page yet.Give me some')
   })
 
   it('tell a screen reader the name, the value as it is written, the two ends and who set it', () => {
@@ -191,7 +192,8 @@ describe('the rows', () => {
   })
 
   it('are one stop of Tab each, and the tick is another', async () => {
-    const stops = () => [...box.querySelectorAll<HTMLElement>('*')].filter((el) => el.tabIndex >= 0).length
+    const rows = () => box.querySelector('[data-tune]')!.querySelectorAll<HTMLElement>('*')
+    const stops = () => [...rows()].filter((el) => el.tabIndex >= 0).length
     expect(stops()).toBe(2)
     act(() => square().focus())
     press('ArrowRight')
@@ -681,6 +683,20 @@ describe('whose value it is', () => {
     expect(square().hasAttribute('aria-disabled')).toBe(false)
   })
 
+  it('leaves its colour to a value that one set between two drawings that follow at once', () => {
+    const draw = (html: string) => {
+      act(() => agentBegan('f', 'Claude Code'))
+      write(html, 'Claude Code')
+      act(() => agentEnded('f'))
+    }
+    const wind = (more: string, value: number) => lake() + slider('Wind', MIST + more, value)
+    draw(wind('', 3))
+    expect(colour('--wind')).toBe('agent')
+    write(wind(' data-set-by="maya" data-left="3"', 5))
+    draw(wind(' data-set-by="maya" data-left="3"', 5) + slider('Rain', MIST, 1))
+    expect([colour('--wind'), colour('--rain')]).toEqual(['you', 'agent'])
+  })
+
   it('cannot be changed in a locked frame, which says so', async () => {
     write(by('maya'))
     act(() => useStore.getState().upsertFrame({ ...now(), locked: true }))
@@ -1144,7 +1160,9 @@ describe('what an agent asks', () => {
 
   it('adds two stops of Tab, and none for its cyan square', () => {
     open(ofTime())
-    const stops = [...box.querySelectorAll<HTMLElement>('*')].filter((el) => el.tabIndex >= 0)
+    const stops = [...box.querySelector('[data-tune]')!.querySelectorAll<HTMLElement>('*')].filter(
+      (el) => el.tabIndex >= 0,
+    )
     expect(stops.map((el) => el.textContent || el.getAttribute('role'))).toEqual([
       'slider',
       'Move it',
@@ -1169,6 +1187,21 @@ describe('what an agent asks', () => {
     act(() => void undo())
     await settled()
     expect([saved().text, !!question()]).toEqual(['18.75', true])
+  })
+
+  it('comes and goes once the hand has let go, so that no row moves under it', () => {
+    write(ofTime())
+    act(() => holdInHand({ frameId: 'f', variable: '--mist', name: 'Mist' }))
+    const time = (more: string, value: string) => lake(slider('Time', `${TIME + BY} data-set-by="maya"${more}`, value))
+    write(time('', '12'))
+    expect([!!question(), square().getAttribute('aria-valuetext')]).toEqual([true, '12:00'])
+    act(handIsFree)
+    expect(question()).toBeNull()
+    act(() => holdInHand({ frameId: 'f', variable: '--mist', name: 'Mist' }))
+    write(ofTime(7003))
+    expect([question(), said()]).toEqual([null, ''])
+    act(handIsFree)
+    expect([!!question(), said()]).toEqual([true, `Codex asks you about Time. ${WHY}`])
   })
 
   it('is answered once, with its own time, and says why an answer did nothing', async () => {

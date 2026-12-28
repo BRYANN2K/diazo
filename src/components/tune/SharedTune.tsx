@@ -1,32 +1,61 @@
 import { memo, useLayoutEffect, useMemo, useRef } from 'react'
 import { useShallow } from 'zustand/react/shallow'
+import { MAX_CONTEXT_FRAMES } from '../../../shared/askContext'
 import { isApproved } from '../../../shared/frameStatuses'
 import { shownValue, type Slider } from '../../../shared/sliders'
 import type { Frame } from '../../../shared/types'
 import { useSharedSliders } from '../../hooks/use-shared-sliders'
+import type { AskPlace } from '../../lib/askForSlider'
 import { useT, type Translate } from '../../lib/i18n'
 import { useMyself } from '../../lib/presence'
 import { rangeOf, sharedValue, type Member, type SharedSlider, type SharedValue } from '../../lib/sharedSliders'
 import { giveSlidersBack, keepSliders, keepSlidersNow, keepSlidersSoon, showSliders } from '../../lib/sliderEdits'
 import { handIsFree, holdInHand, useSliderHand } from '../../lib/sliderHand'
 import { useShownSliders } from '../../lib/sliderSaves'
+import { variablesOf } from '../../lib/sliderAsks'
 import { useStore } from '../../lib/store'
+import { isComponentsPage, takesSliders } from '../../lib/tunable'
 import { InspectorGroup } from '../InspectorGroup'
 import { NumberRow } from './NumberRow'
+import { AskPlus, NoSliders, TuneAsks, useGroupAsks } from './TuneAsks'
 import { OtherRow, tickAt, useSetter } from './TuneGroup'
+import { useStill } from './use-still'
 import { movingName, useOtherHand, useOtherTexts } from './use-other-hand'
 
-/** The sliders that several frames share, one row for all of them. Nothing when they share none. */
-export function SharedTune({ title, frames }: { title: string; frames: readonly Frame[] }) {
-  const rows = useSharedSliders(frames)
-  if (!rows.length) return null
+/** The sliders that several frames share, one row for all of them, and the way to ask for one more. Nothing when
+ *  they share none, but on a page, `pageId`, where two frames could have some. */
+export function SharedTune({ title, frames, pageId }: { title: string; frames: readonly Frame[]; pageId?: string }) {
+  const t = useT()
+  const { rows, hasCome } = useSharedSliders(frames)
+  const could = useMemo(() => frames.filter(takesSliders), [frames])
+  const free = could.flatMap(({ id, locked }) => (locked ? [] : [id])).join()
+  const place = useMemo((): AskPlace => {
+    const frameIds = free ? free.split(',') : []
+    return pageId === undefined ? { kind: 'frames', frameIds } : { kind: 'page', pageId, frameIds }
+  }, [free, pageId])
+  const isPulled = useSliderHand(({ held }) => !!held?.among)
+  const asks = useStill(useGroupAsks(place, variablesOf), isPulled)
+  const isAside = useStore((s) => isComponentsPage(s.canvas, pageId))
+  const isAsked = asks.rows.length > 0 || asks.field !== null
+  if (!rows.length && !isAsked && (pageId === undefined || isAside || !hasCome || could.length < 2)) return null
+  const off =
+    could.length > MAX_CONTEXT_FRAMES
+      ? t('tune.tooMany', { count: MAX_CONTEXT_FRAMES })
+      : place.frameIds.length < 2
+        ? t('tune.allLocked')
+        : null
   return (
-    <InspectorGroup title={title}>
-      <div className="-mt-1.5 -mb-1" data-tune="shared">
-        {rows.map((row) => (
-          <SharedRow key={row.key} row={row} />
-        ))}
-      </div>
+    <InspectorGroup title={title} action={<AskPlus asks={asks} off={off} />}>
+      {rows.length > 0 ? (
+        <div className="-mt-1.5 -mb-1" data-tune="shared">
+          {rows.map((row) => (
+            <SharedRow key={row.key} row={row} />
+          ))}
+        </div>
+      ) : (
+        <NoSliders asks={asks} off={off} />
+      )}
+      <TuneAsks asks={asks} isEmpty={!rows.length} />
     </InspectorGroup>
   )
 }

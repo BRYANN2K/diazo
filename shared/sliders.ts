@@ -538,7 +538,7 @@ function readSlider(
   const text = css.slice(value.start, value.end)
   const problem = valueProblem(shape, text)
   if (problem) return problem
-  if (before.length === MAX_SLIDERS) return `a frame has ${MAX_SLIDERS} sliders at most`
+  if (before.length === MAX_SLIDERS) return TOO_MANY
   const setBy = attr(SET_BY_ATTR) || null
   const written = attr(LEFT_ATTR)
   const isKnown = written !== undefined && !valueProblem(shape, written)
@@ -562,6 +562,33 @@ function readAsk(slider: Slider, attr: (name: string) => string | undefined): Sl
 export function readSliders(html: string): { sliders: readonly Slider[]; skipped: readonly SkippedSlider[] } {
   const { found, skipped } = findSliders(html)
   return { sliders: found.map(({ slider }) => slider), skipped }
+}
+
+const TOO_MANY = `a frame has ${MAX_SLIDERS} sliders at most`
+
+/** What an agent's write added, against the last finished version of the frame: the new variables, and the names of
+ *  the new ones that nobody can pull. Null when it added none. One that a person set is never new: it was there, and
+ *  the guard kept it (server/sliderGuard.ts), under the variable the agent gave it, or past the twelfth. */
+export function slidersAdded(
+  before: string,
+  after: string,
+): { added: string[]; skipped: string[]; isFull?: true } | null {
+  if (!HAS_SLIDERS.test(after)) return null
+  const [old, next] = [findSliders(before), findSliders(after)]
+  const isKept = ({ attrs }: SliderTag) => !!attrs[SET_BY_ATTR]
+  const had = new Set(old.found.map(({ slider }) => slider.variable))
+  const wasSkipped = new Set(old.skipped.map(({ name, reason }) => `${name}\n${reason}`))
+  const added = next.tags.flatMap((tag) =>
+    tag.slider && !had.has(tag.slider.variable) && !isKept(tag) ? [tag.slider.variable] : [],
+  )
+  /* in the order of `skipped` */
+  const broken = next.tags.filter(({ slider }) => !slider)
+  const skipped = next.skipped.filter(
+    ({ name, reason }, at) => !isKept(broken[at]!) && !wasSkipped.has(`${name}\n${reason}`),
+  )
+  if (!added.length && !skipped.length) return null
+  const isFull = skipped.some(({ reason }) => reason === TOO_MANY)
+  return { added, skipped: skipped.map(({ name }) => name), ...(isFull ? { isFull } : {}) }
 }
 
 /** Every `<style>` that says it is a slider, in the order they are written. */

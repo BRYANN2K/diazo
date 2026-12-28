@@ -46,12 +46,18 @@ Each run has an append-only list of events numbered by `seq` from 1, with no gap
 | `step_start`      | the tool, a short human summary, the frame it targets                                    |
 | `step_end`        | the same step, `ok` or the first line of its error                                       |
 | `frame_touched`   | a frame the step created or changed                                                      |
+| `sliders`         | a frame, the sliders the run `added` to it, by variable, and those nobody can pull       |
 | `plan`            | the summary and screens of a `propose_plan`, and the chat line it is                     |
 | `question`        | `id`, `text`, `options`, `suggested`, `why`; without an `id`, a comment reply that waits |
 | `answer`          | `text`, `by`, the `questionId` it settles, the `option` picked and the `context`, if any |
 | `review_decision` | the frame, `keep` or `revert`, `by`, and `deleted` when it was deleted by hand           |
 | `usage`           | tokens in and out for one model turn                                                     |
 | `error`           | the reason, and whether a retry may help                                                 |
+
+`sliders` is told at the write, before the room has the frame, against the last finished version of it. So whoever
+asked for one knows whose it is, whatever its name, also after a reload. A value that moves is not one, nor a slider
+that a person adds, nor one that a person set and that the server [kept](sliders.md#an-agent-asks), whatever the agent
+made of it. `isFull` says that they were skipped because the frame has all it can.
 
 Text deltas never change what the model receives: the adapters (`server/agentModel.ts`,
 `server/openaiAgent.ts`, `server/chatCompletionsAgent.ts`) stream when the caller passes

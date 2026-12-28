@@ -19,6 +19,11 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   about paying, and the plans are in Portuguese for who reads Portuguese.
 - On Home, the plus of the prompt box no longer offers to connect designs from Figma, Canva and Photoshop: Diazo
   cannot import them. "Import a design" is still there, for a website or a GitHub repository.
+- Ask for a slider where it is missing. "+" beside "Tune" opens a field under the last row: write "birds", press Enter,
+  and Diazo makes it. A row says so meanwhile, also after a reload, and the slider takes its place. If Diazo has a
+  question, you answer it there. If no slider comes, the row says why. It works for one frame, for several and for the
+  whole page.
+- A frame without sliders says so, with one button: "Give me some".
 - A slider that you set stays where you put it, whatever an agent writes in the frame. When the agent has a reason to
   change it, it asks: its question waits under the row, with the value it would like as a cyan square on the line and
   on the thing itself. "Move it" gives it that value, "Keep mine" ends the question, and pulling the slider answers too.

@@ -1,5 +1,7 @@
+import { nanoid } from 'nanoid'
 import { expect } from 'vitest'
 import type { Page } from 'puppeteer-core'
+import type { Run } from '../shared/runs.ts'
 import {
   AGENT,
   ASKING,
@@ -13,12 +15,14 @@ import {
   PERSON,
   PHONE,
   QUESTION,
+  REFUSAL,
   REMARK,
   REMEMBERED,
   RULE,
   RULE_TEXT,
   SETTINGS,
   SLIDERS,
+  WANTED,
   WEATHERS,
   WIDE,
   describeWords,
@@ -29,6 +33,7 @@ import {
 import { openSettings, toRuns } from './doors.ts'
 import { openAgent } from './editorRig.ts'
 import { RunBoard } from './runRig.ts'
+import { hang } from './stubModel.ts'
 
 /* No word of the interface is cut on the screens that show the column at the right, or
    its head at its fullest. The others are in tests/cutWordsBrowser.test.ts. */
@@ -90,6 +95,76 @@ async function makeTuned({ person, longest }: Words): Promise<void> {
   await askAbout(person, tunedId)
   shared = await RunBoard.open(person.client, SETTINGS)
   for (const html of [TUNED_ONE, TUNED_TOO]) await add(shared.canvasId, html)
+}
+
+/** A canvas where somebody asked for sliders and each request stands somewhere else: `asked` is what their browser
+ *  keeps of them. Then one where they asked for some. */
+let waiting: { board: RunBoard; frameId: string; userId: string; asked: Record<string, string> }
+let some: typeof waiting
+/** The keys of the two that wait for a model: new ones for each screen. */
+let twoMore: string[] = []
+
+const askKey = (userId: string, canvasId: string, id: string) => `doop:slider-ask:${userId}:${canvasId}:${id}`
+
+async function makeAsked({ person, rig }: Words): Promise<void> {
+  const session = (await (await person.client.get('/api/auth/get-session')).json()) as { user: { id: string } }
+  const place = async (name: string) => {
+    const board = await RunBoard.open(person.client, SETTINGS)
+    return { board, frameId: (await board.addFrame(name)).id, userId: session.user.id, asked: {} }
+  }
+  waiting = await place(FRAME)
+  /* two of its sliders were set by hand, and an agent asks about each: both kinds of question in one group */
+  await person.client.req(`/api/frames/${waiting.frameId}`, { method: 'PATCH', body: JSON.stringify({ html: TUNED }) })
+  await askAbout(person, waiting.frameId)
+  some = await place(FRAME)
+  const options = [...WEATHERS]
+  rig.stub.says(() => ({
+    calls: [{ name: 'ask_in_chat', args: { question: QUESTION, options, suggested: options[0] } }],
+  }))
+  Object.assign(waiting.asked, await askFor(waiting, WANTED, 1, 'needs_input'))
+  rig.stub.says(() => ({ calls: [{ name: 'ask_in_chat', args: { question: QUESTION } }] }))
+  Object.assign(waiting.asked, await askFor(waiting, WANTED, 2, 'needs_input'))
+  const screens = [{ name: FRAME, width: 800, height: 600, outline: QUESTION }]
+  rig.stub.says(() => ({ calls: [{ name: 'propose_plan', args: { summary: QUESTION, screens } }] }))
+  Object.assign(waiting.asked, await askFor(waiting, WANTED, 3, 'needs_input'))
+  rig.stub.says(() => ({ text: REFUSAL }))
+  Object.assign(waiting.asked, await askFor(waiting, WANTED, 4, 'done'))
+  Object.assign(some.asked, await askFor(some, null, 1, 'done'))
+}
+
+/** Ask for a slider there, and wait until its run is in one of these states. What a browser keeps of it. */
+async function askFor(
+  { board, frameId, userId }: typeof waiting,
+  words: string | null,
+  at: number,
+  ...states: Parameters<RunBoard['runOf']>[1][]
+): Promise<Record<string, string>> {
+  const id = nanoid()
+  const sent = await board.client.post(`/api/canvases/${board.canvasId}/chat`, {
+    ...{ id, text: words === null ? 'Give me some sliders.' : `A slider for ${words}.` },
+    context: { frames: [frameId] },
+  })
+  expect(sent.ok).toBe(true)
+  if (states.length) await board.runOf({ id }, ...states)
+  const kept = { id, place: { kind: 'frames', frameIds: [frameId] }, words, step: 'sent', at }
+  return { [askKey(userId, board.canvasId, id)]: JSON.stringify({ text: 'x', at: Date.now(), ask: kept }) }
+}
+
+/** One request that is being made and one that comes next, both new. A model that says nothing for five minutes has
+ *  its run ended by the server, and the file takes longer than that: so nothing is held from one screen to another. */
+async function askForTwoMore({ rig }: Words): Promise<void> {
+  const { board, asked } = waiting
+  const isOn = ({ state }: Run) => state === 'running' || state === 'queued'
+  for (const run of (await board.runs()).filter(isOn)) {
+    await board.client.post(`/api/runs/${run.id}/stop`, {})
+    await board.runWhere((one) => one.id === run.id && !isOn(one), 'the run to be over')
+  }
+  /* the pages share one browser: it forgets the two that were asked for the screen before */
+  for (const key of twoMore) asked[key] = ''
+  rig.stub.says(hang)
+  const two = { ...(await askFor(waiting, WANTED, 5, 'running')), ...(await askFor(waiting, WANTED, 6, 'queued')) }
+  twoMore = Object.keys(two)
+  Object.assign(asked, two)
 }
 
 /** An agent of this person writes the frame with other values and its reasons: two questions wait. */
@@ -404,6 +479,36 @@ const SCREENS: Record<string, Screen> = {
       return readShared(page)
     },
   },
+  'requests for a slider': {
+    views: COLUMN,
+    /* the field closes when its page loses the focus */
+    focus: true,
+    async open(visit, words) {
+      await askForTwoMore(words)
+      const { board, frameId, asked } = waiting
+      const page = await words.openCanvas(visit, `?frame=${frameId}`, board, SETTINGS, asked)
+      await openSettings(page)
+      await page.waitForFunction(() => document.querySelectorAll('[data-tune-ask]').length === 6)
+      expect(await page.$$eval('[data-tune-question]', (all) => all.length)).toBe(2)
+      await page.waitForSelector('[data-tune-wait="making"]')
+      await page.waitForSelector('[data-tune-wait="next"]')
+      /* the cards of the agents are not of this screen */
+      await page.addStyleTag({ content: '[data-run-cards] { display: none !important }' })
+      await page.locator('[data-tune-plus]').click()
+      await page.waitForSelector('[data-tune-says="ask"]')
+      return page
+    },
+  },
+  'no slider came': {
+    views: COLUMN,
+    async open(visit, words) {
+      const { board, frameId, asked } = some
+      const page = await words.openCanvas(visit, `?frame=${frameId}`, board, SETTINGS, asked)
+      await openSettings(page)
+      await page.waitForSelector('[data-tune-none] [data-tune-ask-why]')
+      return page
+    },
+  },
   /* on a computer a frame is picked: its settings are beside it */
   'a path being drawn': {
     views: [WIDE, MIDDLE, PHONE],
@@ -440,6 +545,7 @@ describeWords('the words beside the column at the right', SCREENS, (words) =>
   Promise.all([
     fillMemory(words),
     makeTuned(words),
+    makeAsked(words),
     ...Array.from({ length: 99 }, (_, at) => words.busy.comment(`${QUESTION} ${at}`)),
   ]),
 )

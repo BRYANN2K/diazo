@@ -11,6 +11,7 @@ import { withShownBackgrounds } from './pageEdits'
 import { agentBegan, agentEnded, agentWrote, agentsDrawing } from './agentMoves'
 import { forgetHands, receiveHand } from './otherHands'
 import { receiveRunEvent, receiveRuns } from './runSync'
+import { sliderAsksMet } from './sliderAsks'
 
 let socket: WebSocket | null = null
 let currentCanvasId: string | null = null
@@ -206,6 +207,7 @@ function handle(msg: ServerMessage) {
       s.setReviews(msg.reviews ?? [])
       s.setChat(msg.chat)
       receiveRuns(msg.canvas.id, msg.runs ?? [])
+      sliderAsksMet(msg.canvas.id, msg.runs ?? [])
       s.setFrameWork({ pendingFrames: msg.pendingFrames ?? {}, streams: msg.streams ?? {} })
       agentsDrawing(msg.streams ?? {})
       s.setDecisions(msg.decisions)

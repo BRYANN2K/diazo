@@ -443,7 +443,7 @@ Status: current, updated 2026-12-27
   - `src/lib/agentMoves.ts` notes, in this tab only, what an agent has just moved or added, from the `actor` of
     `frame:updated`. A drawing in pieces is compared once it is over with the frame from before it, and the rows stay
     those of before meanwhile. A note goes when the frame was picked alone and let go, or when the value changes.
-  - Tests: `tuneGroup.test.tsx`, `tuneBrowser.test.ts` (two accounts and an agent), and a screen of `cutWordsBrowser`.
+  - Tests: `tuneGroup.test.tsx`, `tuneBrowser.test.ts` (two accounts and an agent), and a screen of `cutWordsRightBrowser`.
 - One slider of several frames (`src/components/tune/SharedTune.tsx`), for the frames picked (`FramesPicked`) and for the
   open page (`PagePanel`):
   - `src/lib/sharedSliders.ts` has the sums, with no DOM: `sharedSliders` says what is shared, with which ends, step and
@@ -457,7 +457,19 @@ Status: current, updated 2026-12-27
   - `showValues` marks a frame that is pulled alone, and `use-frame-lods.ts` makes only that one live: of several, a
     picture stays a picture, so a page of fifty keeps its budget of live frames.
   - Tests: `sharedSliders.test.ts`, `sharedTune.test.tsx`, `severalSlidersBrowser.test.ts`, a part of `sliderHistory`, and two
-    screens of `cutWordsBrowser`.
+    screens of `cutWordsRightBrowser`.
+- Asking for one more slider (`src/components/tune/TuneAsks.tsx`), in both groups:
+  - `src/lib/askForSlider.ts` has the states, with no React and no store. A request keeps a step alone (written, sending,
+    refused, sent). The rest is read again each time from its run: whose turn it is, a question, the end. A new state
+    goes there, and its words in `sliderAskWords.ts`.
+  - The slider that answers is the one that the run says it added: the event `sliders` ([runs.md](runs.md)), which
+    `tellSliders` (`server/actions.ts`) writes where an agent's HTML is finished. Its name plays no part.
+  - `src/lib/sliderAsks.ts` sends, once for each id (`putRequest`), and keeps: one entry of `parkedWords.ts` for each
+    request, 24 on a canvas, 12 canvases, thirty days. `sliderAsksMet` forgets, once the room is in, a request whose run
+    the server gives no more. `watchSliderAsks` follows them while the canvas is open, whatever is picked.
+  - While a slider of the group is in the hand, no row comes (`use-still.ts`). `tunable.ts` says which frames take sliders.
+  - Tests: `askForSlider.test.ts`, `tuneAsks.test.tsx`, `runSliders.test.ts` (the event, on a real server),
+    `askSliderBrowser.test.ts`, and two screens of `cutWordsRightBrowser`.
 - Pulling the thing itself (`src/components/grips/`), one element in `FrameView` while its own squares show (`gripsShown`):
   - `frameGripRuntime.ts`, in the frame, measures. `followGrips` (`frameBridge.ts`) asks for the things of some sliders:
     the frame looks at them once for each drawing of the browser and sends `doop:grips-moved` when one has moved by half
@@ -489,7 +501,7 @@ Status: current, updated 2026-12-27
   - Tests: `sliderGuard.test.ts`, `sliderQuestionBrowser.test.ts` (two accounts and an agent), and a part of
     `tuneGroup`, `sliderHistory` and `cutWordsBrowser`.
 - The black line above the bar is one at a time: `barLine()` (`src/lib/barLine.ts`) alone says which goes first. The tool
-  in hand, the pull, the sliders one could pull, then what a commenter may do. A new line takes its place there, and in
+  in hand, the pull, the slider one asks for, the sliders one could pull, then what a commenter may do. A new line takes its place there, and in
   `STANDS_ABOVE` of `use-notice-lift.ts`.
 - Sliders and components (`server/componentSliders.ts`): the stylesheet of a component made beside a slider holds the
   slider's value in a rule of its own, `:where(:root [data-doop-instance="…"])`, one for each variable.

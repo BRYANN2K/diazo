@@ -45,7 +45,8 @@ import { GettingStartedSheet } from '../components/GettingStarted'
 import { AccessBanner } from '../components/AccessBanner'
 import { AccessNote, AccessNoteSaid, useLimitedTo } from '../components/editor/AccessNote'
 import { CommentLine } from '../components/editor/ToolLine'
-import { TuneLine, TuneLineSaid } from '../components/editor/TuneLine'
+import { AskSliderLine, TuneLine, TuneLineSaid } from '../components/editor/TuneLine'
+import { SliderAskSaid } from '../components/tune/TuneAsks'
 import { ShareModal } from '../components/ShareModal'
 import { ExportModal } from '../components/ExportModal'
 import { AppIcon } from '../components/ui/brand-mark'
@@ -129,6 +130,8 @@ import { useOpenShell } from '../lib/stageRoom'
 import { ABOVE_BAR, BAR_BOTTOM, EDGE, HEAD_H, editorShell } from '../lib/editorShell'
 import { barLine } from '../lib/barLine'
 import { useSliderHand } from '../lib/sliderHand'
+import { SLIDER_AGENT, placeKey } from '../lib/askForSlider'
+import { inField, useSliderAsks, watchSliderAsks } from '../lib/sliderAsks'
 import { watchGettingStarted } from '../lib/gettingStarted'
 import { toggleLayers, useLayersOpen } from '../lib/layersOpen'
 import { loadCanvasFonts } from '../lib/customFonts'
@@ -212,6 +215,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
   const readOnly = useStore((s) => guest || !canEditOpenCanvas(s))
   const editorReady = useStore((s) => !guest && s.canvas?.id === canvasId && canEditOpenCanvas(s))
   useEffect(() => (editorReady ? watchGettingStarted() : undefined), [editorReady])
+  useEffect(() => (readOnly ? undefined : watchSliderAsks(canvasId)), [readOnly, canvasId])
   const isMobile = useIsMobile()
   const [columnWidth, setColumnWidth] = useState(readColumnWidth)
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth)
@@ -810,10 +814,15 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
   const held = useSliderHand((s) => s.held)
   const toPull = useSlidersToPull()
   const toAsk = useAskHint(lineFits && !uiHidden && !readOnly)
+  /* the words in the field that asks for a slider, while it shows */
+  const askedFor = useSliderAsks(({ asks, field }) =>
+    field === null ? null : (asks.find((ask) => inField(ask) && placeKey(ask.place) === field)?.words ?? null),
+  )
   /* the one black line above the bar */
   const line = barLine({
     tool,
     isPulling: !!held,
+    isAsking: askedFor !== null,
     hasSliders: !!toPull,
     hasHint: !!toAsk,
     isCommenter: limited === 'comment' && !accessRead,
@@ -1087,6 +1096,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
           {isMobile && !readOnly && <GettingStartedSheet canvasId={canvasId} onConnect={() => setShowConnect(true)} />}
           {!isMobile && <AccessNoteSaid guest={guest} />}
           {!isMobile && <TuneLineSaid words={tuneWords} />}
+          {!isMobile && !readOnly && <SliderAskSaid />}
           {!isMobile && <AskHintSaid on={line === 'hint'} />}
           {/* the bar, and what stands on it, 12px apart. On a computer, from the bar up:
               the line that asks, when it stands there, a guest's note, the one black line
@@ -1118,6 +1128,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
                 <ReviewDraftChip />
                 <div ref={setToolSlot} data-short={shell.line.short || undefined} className="contents" />
                 {tuneWords && <TuneLine words={tuneWords} />}
+                {line === 'ask' && askedFor !== null && <AskSliderLine words={askedFor} agent={SLIDER_AGENT} />}
                 {line === 'hint' && toAsk && <AskHint name={toAsk} />}
                 {line === 'comment' && <CommentLine onDismiss={() => setAccessRead(true)} />}
                 {!columnOpen && guest && <AccessNote place="bar" guest onSignUp={onSignUp} onSignIn={onSignIn} />}
