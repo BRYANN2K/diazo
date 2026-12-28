@@ -87,6 +87,7 @@ export function PinTip({
           {wordsOf(canvas, root, t, locale)}
         </span>
         {answers > 0 && <span className="text-ink-2">{t('stage.replies', { count: answers })}</span>}
+        {root.onlyYou && <span className="text-ink-2">{t('ink.onlyYou')}</span>}
         {unsent && <UnsentLine kept={unsent} />}
         {isStuck && canComment && <span className="text-ink-2">{t('common.noConnection')}</span>}
       </span>

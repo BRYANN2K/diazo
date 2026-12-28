@@ -168,6 +168,7 @@ const Pin = memo(function Pin({ root, answers, agent, who, x, y, rank, isOpen, u
   const isPhone = useIsMobile()
   const label = [
     `${root.from}: ${said ? `${said}: ` : ''}${words}`,
+    root.onlyYou && t('ink.onlyYou'),
     answers && t('stage.replies', { count: answers }),
     unsent && t(isRefused ? 'ink.notSaved' : isPhone ? 'ink.savedPhone' : 'ink.savedComputer'),
   ]
@@ -183,7 +184,7 @@ const Pin = memo(function Pin({ root, answers, agent, who, x, y, rank, isOpen, u
           disabled={isOpen || isDragged || isUnderGrip}
         >
           {/* its name says it all, so a reader does not hear the tip after it */}
-          <ContextMenuTrigger asChild aria-describedby={undefined} disabled={!!unsent}>
+          <ContextMenuTrigger asChild aria-describedby={undefined} disabled={!!unsent || root.onlyYou}>
             <Pressable
               data-comment-pin={root.id}
               data-who={who}

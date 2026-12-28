@@ -22,6 +22,10 @@ export const ink = {
   drawingDeleted: 'Drawing deleted.',
   commentDeleted: 'Comment deleted.',
   undo: 'Undo',
+  /* a mark drawn in a review and never sent */
+  onlyYou: 'Only you see this',
+  share: 'Share',
+  notShared: 'It was not shared. {why}',
   stays: 'It was not deleted. {why}',
   removeWaits: 'No answer yet. We keep trying.',
   lost: 'It could not be brought back.',

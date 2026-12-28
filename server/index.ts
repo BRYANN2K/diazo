@@ -603,7 +603,12 @@ setInterval(() => {
   for (const { canvasId, agent } of externalRuns.idleClaims(now)) actions.endAgentTasks(canvasId, agent)
 }, 5000)
 
-actions.wire(broadcast, agentTouch)
+/** Tell the tabs of one account, and nobody else: not an admin who views as them. */
+function tellAccount(canvasId: string, userId: string, msg: ServerMessage) {
+  for (const c of room(canvasId)) if (c.userId === userId && !c.silent) send(c.ws, msg)
+}
+
+actions.wire(broadcast, agentTouch, tellAccount)
 wireRuns(broadcast)
 wireRunFrames(broadcast)
 wireDevTasks(broadcast)
@@ -1168,7 +1173,7 @@ app.use('/api/live-activities', logLiveActivityRequests)
 /* what a browser asks of a comment is written before it is answered: it does not
    wait for ever for a database that is slow, the one behind the session included */
 app.post(['/api/frames/:id/comments', '/api/canvases/:id/comments', '/api/canvases/:id/marks'], answerInTime())
-app.post('/api/comments/:id/restore', answerInTime())
+app.post(['/api/comments/:id/restore', '/api/comments/:id/share'], answerInTime())
 app.patch('/api/comments/:id/mark', answerInTime())
 app.delete('/api/comments/:id/mark', answerInTime())
 app.use('/api', async (req, res, next) => {
@@ -1229,7 +1234,7 @@ app.use(
 )
 app.use(
   '/api/comments/:id',
-  loadFirst((id) => actions.findComment(id)?.canvasId),
+  loadFirst((id) => (actions.findComment(id) ?? actions.findUnsent(id))?.canvasId),
 )
 
 /* Whether a newer build of this fork is out (server/updateCheck.ts). 404 to
@@ -4788,6 +4793,12 @@ app.delete(
   '/api/comments/:id/mark',
   inTurn(async (req, res) => {
     const { id } = req.params
+    const unsent = actions.findUnsent(id)
+    if (unsent && unsent.fromUserId === req.user!.id) {
+      if (!requireCanvas(req, res, unsent.canvasId, 'comment')) return
+      await actions.removeUnsent(unsent)
+      return res.json({ ok: true })
+    }
     const found = await commentWrites.findWritten(id)
     const untold = found ? undefined : await commentWrites.findUntold(id, req.user!.id)
     if (untold) {
@@ -4803,6 +4814,20 @@ app.delete(
   }),
 )
 
+/* A mark that was never sent (server/actions.ts), shared by its author: an open comment
+   from here on. To anybody else there is none. */
+app.post(
+  '/api/comments/:id/share',
+  inTurn(async (req, res) => {
+    const { id } = req.params
+    const found = actions.findUnsent(id) ?? actions.findComment(id)
+    if (!found || found.fromUserId !== req.user!.id) return res.status(404).json({ error: 'This comment is gone.' })
+    if (!requireCanvas(req, res, found.canvasId, 'comment')) return
+    /* asked again by a tab that did not hear the answer, it is shared already */
+    await answerStored(res, actions.findUnsent(id) ? await actions.shareUnsent(found) : found)
+  }),
+)
+
 /* Undo of that deletion, for the person who made it, while the server remembers the
    comment (server/actions.ts, `UNDO_MS`). Asked twice, it is the comment as it stands. */
 app.post(
@@ -4810,8 +4835,10 @@ app.post(
   inTurn(async (req, res) => {
     const id = req.params.id
     commentWrites.mayCome(id, req.user!.id)
-    const comment = actions.removedComment(id)?.comment ?? actions.findComment(id)
-    if (!comment) return res.status(410).json({ error: 'This comment cannot come back any more.' })
+    const comment = actions.removedComment(id)?.comment ?? actions.findComment(id) ?? actions.findUnsent(id)
+    /* nobody else is told that a mark was never sent, nor that it was deleted */
+    if (!comment || (actions.isNeverSent(comment) && comment.fromUserId !== req.user!.id))
+      return res.status(410).json({ error: 'This comment cannot come back any more.' })
     if (!requireCanvas(req, res, comment.canvasId, 'comment')) return
     if (comment.fromUserId !== req.user!.id)
       return res.status(403).json({ error: LOCKED.author.error(!!comment.ink), lock: 'author' })
@@ -4823,7 +4850,7 @@ app.post(
         gone: what,
       })
     const back = await commentWrites.undoDeletion(id)
-    const here = back?.comment ?? actions.findComment(id)
+    const here = back?.comment ?? actions.findComment(id) ?? actions.findUnsent(id)
     if (!here) return res.status(410).json({ error: 'This comment cannot come back any more.' })
     await answerStored(res, here, back?.limit)
   }),
@@ -5445,7 +5472,10 @@ wss.on('connection', (ws, upgradeReq) => {
         activity: actions.getActivity(msg.canvasId),
         tasks: actions.getTasks(msg.canvasId),
         feedback: actions.getFeedback(msg.canvasId),
-        comments: actions.getComments(msg.canvasId),
+        comments: [
+          ...actions.getComments(msg.canvasId),
+          ...(silent ? [] : actions.unsentFor(msg.canvasId, session.user.id)),
+        ],
         unfinishedComments: actions.unfinishedComments(msg.canvasId),
         reviews: actions.reviewsForRoom(msg.canvasId),
         chat: actions.getChat(msg.canvasId),

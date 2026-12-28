@@ -73,7 +73,7 @@ Code: `ThreadWindow.tsx`, `parent_id` on `comments`. Avoid: conversation, note.
 **Mark.** The tool that draws (the bar, key M). In a review from before, also one of its drawings: red fix, green keep or blue idea, numbered.
 Code: `intent`, `review_id` on `comments`, `isReviewMark`.
 
-**Review.** From before drawings were comments: one person's batch of marks on a page, sent to the agents together. They read it with `get_review` and its id; it is done once every mark is resolved. Nothing makes a new one, and the marks of one never sent are ordinary comments.
+**Review.** From before drawings were comments: one person's batch of marks on a page, sent to the agents together. They read it with `get_review` and its id; it is done once every mark is resolved. Nothing makes a new one, and the marks of one never sent stay their author's alone, to share or delete one at a time.
 Code: `reviews` table, `status` (`draft`, `sent`, `done`). Avoid: feedback round.
 
 **Frame status.** Where a frame stands, picked from its workspace's list (Draft, Changes requested, Ready for review, Approved, Implemented by default). Solving the last open comment of a frame in Changes requested moves it to Ready for review.

@@ -509,8 +509,12 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   at (`data-doop-id` or a selector, tag, text, box in frame px), an image region on a pasted screenshot, and
   the frame a stroke ran on to. `get_comments` gives agents an `ink` summary with what was drawn in words, and `reply_to_comment` and
   `resolve_comment` work on a drawing as on any thread. A **review**, marks in three colours sent together,
-  is from before: those already sent stay, and `get_review` still reads one by its id. The marks of one never
-  sent are open comments of their author.
+  is from before: those already sent stay, and `get_review` still reads one by its id.
+- **A mark that was never sent** — what was drawn in a review and not sent is its author's alone: the server sends it
+  to their own tabs and to nobody else, no tool gives it to an agent, and it counts in no status. It says "Only you
+  see this" on the page and in the list, with Share and the bin. Shared, it is an open comment under their name, and
+  nobody is told. Deleted, Undo brings it back, still private. One with no known account is shown to nobody and stays
+  in the database.
 - **An agent reads the open comments** — "take my comments on Landing Hero", said to an agent in its own window.
   `get_review` gives them oldest first, twenty at most, drawn or left by a click: as JSON, in words that say
   what the ink means ("struck: take it away") with the code each one touches (the HTML of `get_frame`, ready for

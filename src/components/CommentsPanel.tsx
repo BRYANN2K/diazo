@@ -25,6 +25,7 @@ import {
 import { openWindow } from '../lib/markWindow'
 import { authClient } from '../lib/auth'
 import { OnlineButton } from './OnlineButton'
+import { OnlyYou } from './OnlyYou'
 import { UnsentLine } from './UnsentLine'
 import { cn } from '@/lib/utils'
 import { Avatar } from './ui/avatar'
@@ -248,8 +249,9 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
   return (
     <div className="mx-1.5 py-1">
       <ContextMenu>
-        {/* a resolved thread has no pin for a link to open */}
-        <ContextMenuTrigger asChild disabled={resolved}>
+        {/* a resolved thread has no pin for a link to open, and nobody else could follow one
+        to a mark that is its author's alone */}
+        <ContextMenuTrigger asChild disabled={resolved || root.onlyYou}>
           <div
             role="button"
             tabIndex={0}
@@ -330,7 +332,8 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
           </ol>
         </Disclosure>
       )}
-      {!resolved && canComment && (
+      {root.onlyYou && <OnlyYou mark={root} className="py-1 pr-1.5 pl-[28px]" />}
+      {!resolved && canComment && !root.onlyYou && (
         <div className="flex items-center gap-1.5 py-1 pr-1.5 pl-[28px] in-data-right-column:flex-wrap in-data-right-column:pl-1.5 in-data-right-column:justify-end">
           <div className="relative min-w-0 flex-1 in-data-right-column:basis-full">
             <Input
