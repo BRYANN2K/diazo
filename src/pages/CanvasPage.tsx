@@ -858,9 +858,17 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
     image: avatarUrl(session?.user.image),
   }
 
+  /* opened from the field of Agent, it gives the field its keyboard back */
+  const connectFromField = useRef(false)
   function openConnect() {
     posthog.capture('agent_connection_opened')
+    connectFromField.current = !isMobile && !!document.activeElement?.closest('[data-ask-field]')
     setShowConnect(true)
+  }
+  function closeConnect() {
+    setShowConnect(false)
+    if (connectFromField.current) useStore.getState().requestComposerFocus()
+    connectFromField.current = false
   }
 
   /* the canvas is there but not for this account: say so, with the way
@@ -1196,7 +1204,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
 
       {renaming && <RenameSelfModal current={me.name} onClose={() => setRenaming(false)} />}
       {/* ?connect=1 and ?import=1 can ask for these on any link; only an editor gets them */}
-      {showConnect && editorReady && <ConnectModal canvasId={canvasId} onClose={() => setShowConnect(false)} />}
+      {showConnect && editorReady && <ConnectModal canvasId={canvasId} onClose={closeConnect} />}
       {presenting && <PresentMode frameId={presenting} onClose={() => setPresenting(null)} />}
       {paletteOpen && (
         <CommandPalette

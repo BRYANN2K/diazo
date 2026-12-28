@@ -147,7 +147,8 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
 - **Ask** — one conversation with the agent and one field, in the tab Agent of the right column (on
   a phone, a sheet from the bottom). It never covers the canvas: what you select attaches itself to the
   next ask, `@` points at a frame or a page, `/` names a skill or runs an action (new thread, attach
-  images, compare models, connect AI), and images come by the paperclip, a paste or a drop. Everyone
+  images, compare models, connect an agent), and images come by the "+", a paste or a drop. On a computer the "+" of the
+  field has all of it, and the list of `/` makes a new skill. Everyone
   on the canvas follows the agent's turn live: where it stands and for how long, its steps, its words
   as they come, then what it leaves you to settle. That is a question with answers to pick from, a
   plan (Go design, Revise, Edit, Cancel) whose screens you then follow in place, or frames to keep or
@@ -163,14 +164,15 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
 - **Ask beside what is picked** — `/`, or Ask in the bar, opens one line beside the frame, the frames or the element you
   picked, or for the whole page when nothing is. It names what will change, never hides it, and starts a conversation of
   its own. `/` lists the skills and the actions, `@` names a frame or a page, and a picture is pasted, dropped or chosen,
-  as in Agent. Its menu of the models stays with it while you pan or zoom. Words you did not send wait for the same
-  thing, for thirty days, in your browser and for your account alone. A request tried again is never sent twice. Until
-  you have opened it once, a line above the bar says its key. For an editor on a computer.
+  as in Agent. It has the same "+", "Skills" opens the list of `/`, and its menus stay with it while you pan or zoom.
+  Words you did not send wait for the same thing, for thirty days, in your browser and for your account alone. A request
+  tried again is never sent twice. Until you have opened it once, a line above the bar says its key. For an editor on a
+  computer.
 - **Canvas skills** (upstream issue #380) — named know-how per canvas: a saved brief, or "how we
   do a pricing page here". Agents see each skill's "when to use it" line and load the matching
   one on their own (`list_skills`, `get_skill`, `set_skill` over MCP, and the same tools for the
   resident agent). Typing `/name` in an ask, or picking it from the field's `/` list, loads it
-  for sure. You manage skills in the Memory panel.
+  for sure. You manage skills in the Memory panel, and make one from that list too.
 - **Link a local project** (desktop app) — link a canvas to a folder on your Mac. The agent can
   only list, read and search it (`repo_list`, `repo_read`, `repo_search`); the path stays on the
   machine.
