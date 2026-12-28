@@ -65,8 +65,11 @@ describe.skipIf(!findBrowserPath())('who is on a comment', { timeout: 60_000 }, 
     expect(asked).toHaveLength(3)
 
     const both = [await ann.open(id), await ben.open(id)]
-    const names = async (wanted: string[]) => {
-      for (const page of both) await expect.poll(async () => (await pinNames(page)).sort()).toEqual([...wanted].sort())
+    /* Ann wrote them and asked: what the agent solved stays black for her until she opens it */
+    const names = async (wanted: string[], solved: number[] = []) => {
+      const black = solved.map((i) => `Ann: ${NOTES[i]}. Solved by ${AGENT}`)
+      for (const [i, page] of both.entries())
+        await expect.poll(async () => (await pinNames(page)).sort()).toEqual([...wanted, ...(i ? [] : black)].sort())
     }
     /** The one drawing on the page is the one at this height, on both screens. */
     const inkAt = async (y: number) => {
@@ -101,12 +104,18 @@ describe.skipIf(!findBrowserPath())('who is on a comment', { timeout: 60_000 }, 
     await rig.callTool(ann, 'resolve_comment', { canvas_id, agent_name, comment_id: drawn[0] })
     await expect.poll(() => line(page)).toContain(`${AGENT} is on it`)
     await page.keyboard.press('Escape')
-    await names([`Ann: ${NOTES[1]}. 1 reply. ${AGENT} is on it`, `Ann: ${NOTES[2]}. Next for ${AGENT}`])
+    await names([`Ann: ${NOTES[1]}. 1 reply. ${AGENT} is on it`, `Ann: ${NOTES[2]}. Next for ${AGENT}`], [0])
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
     await inkAt(140)
     for (const comment_id of drawn.slice(1))
       await rig.callTool(ann, 'resolve_comment', { canvas_id, agent_name, comment_id })
-    await names([])
+    const last = [
+      `Ann: ${NOTES[0]}. Solved by ${AGENT}`,
+      `Ann: ${NOTES[1]}. 1 reply. Solved by ${AGENT}`,
+      `Ann: ${NOTES[2]}. Solved by ${AGENT}`,
+    ]
+    await expect.poll(async () => (await pinNames(both[0]!)).sort()).toEqual(last.sort())
+    await expect.poll(() => pinNames(both[1]!)).toEqual([])
     for (const one of both) await waitForInk(one, 0)
   })
 })
