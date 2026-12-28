@@ -3,6 +3,8 @@ import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot'
 import { DEFAULT_FRAME_STATUSES } from '../shared/frameStatuses'
 import { liveFrameHtml } from '../shared/liveFrame'
+import { lintDocKey } from '../shared/lintDocument'
+import { SLOP_RULES_VERSION } from '../shared/slopRules'
 import type { Run } from '../shared/runs'
 import type { ElementComment, Frame, FrameApproval, Presence } from '../shared/types'
 import { entered, nextFrames, pagePerTest } from './browser'
@@ -353,7 +355,14 @@ describe.skipIf(!findBrowserPath())('the title line of a frame', { timeout: 60_0
     const html = HTML.replace('</h1>', '</h1><button>Buy</button>')
     const live = liveFrameHtml('http://localhost:4321')
     const names = ['one', 'two', 'live']
-    await open(names.map((name, i) => frame(name, i * 450, { ...CHECKED, html: name === 'live' ? live : html })))
+    await open(
+      names.map((name, i) => {
+        const drawn = frame(name, i * 450, { ...CHECKED, html: name === 'live' ? live : html })
+        /* the verdict of this very document: the editor scores any other one
+           again after a second and a half, which the walk with Tab can pass */
+        return { ...drawn, lint: { ...CHECKED.lint!, version: SLOP_RULES_VERSION, doc: lintDocKey(drawn) } }
+      }),
+    )
     await nameLines()
     await page.mouse.move(...NOWHERE)
     await page.waitForFunction(() => document.querySelectorAll('iframe[data-doop-frame]').length >= 2)
