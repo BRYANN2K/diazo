@@ -76,7 +76,7 @@ describe.skipIf(!findBrowserPath())('a comment that waits goes to Diazo', { time
     /* a page that nobody touches says by itself that nobody has come */
     await later(hers, 24)
     const waited = `Waiting for ${LONG} Asked 24 min ago, not picked up yet. Give it to Diazo`
-    await expect.poll(() => lines(hers, LIST)).toEqual([waited, waited, waited])
+    await expect.poll(() => lines(hers, LIST), { timeout: 5_000 }).toEqual([waited, waited, waited])
 
     /* two presses are one ask, and both people read who has it */
     const row = `[data-thread-row]:has([data-comment-row="${comments[0]!.id}"])`

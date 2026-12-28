@@ -15,7 +15,7 @@ const OPEN_AGAIN = '[data-open-again]'
 const LINES = '[data-comment-row]'
 
 /** The words of each line of the list, in the tab that is open. */
-const listed = (page: Page) => page.$$eval(`${LINES} > .break-words`, (all) => all.map((el) => el.textContent))
+const listed = (page: Page) => page.$$eval(`${LINES} [data-row-words]`, (all) => all.map((el) => el.textContent))
 const openTab = (page: Page) =>
   page.evaluate(
     () => [...document.querySelectorAll('[aria-pressed="true"], [aria-selected="true"]')].map((el) => el.textContent), // prettier-ignore
@@ -72,9 +72,13 @@ describe.skipIf(!findBrowserPath())('a solved comment, opened again', { timeout:
     for (const of of [page, other]) await secondPage(of)
     expect(await showsNoPin(page)).toBe(true)
     await page.click(COMMENTS)
-    await (await page.waitForSelector(button('Resolved')))!.click()
-    await page.waitForSelector(OPEN_AGAIN)
+    await page.locator('[data-comments-tab="resolved"]').click()
+    await page.waitForSelector(LINES)
     expect(await listed(page)).toEqual(['Too small'])
+    expect(await page.$(OPEN_AGAIN)).toBeNull()
+    await page.focus(LINES)
+    await page.keyboard.press('Enter')
+    await page.waitForSelector(OPEN_AGAIN)
     for (let i = 0; i < 12 && !(await page.$(`${OPEN_AGAIN}:focus`)); i++) await page.keyboard.press('Tab')
     await page.keyboard.press('Enter')
 
@@ -112,7 +116,7 @@ describe.skipIf(!findBrowserPath())('a solved comment, opened again', { timeout:
     await page.click(NOTICE_ACTION)
     await page.waitForSelector(`${LINES}[aria-current="true"]`)
     expect(await listed(page)).toEqual(['Too small'])
-    expect((await openTab(page)).some((words) => words?.startsWith('Resolved'))).toBe(true)
+    expect((await openTab(page)).some((words) => words?.startsWith('Solved'))).toBe(true)
     /* the link is read once: one stays on the page where one goes */
     await page.click('[title="First"]')
     await page.waitForSelector('[data-frame-surface]', { hidden: true })

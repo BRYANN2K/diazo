@@ -11,8 +11,7 @@ import type { TaggedPiece } from '../lib/nameTags'
 import { WHO_COLOR } from '../lib/presence'
 import { cn } from '../lib/utils'
 import { useControlScale } from './ui/control-scale'
-import { Input } from './ui/input'
-import { composerTextClass, Textarea, textareaVariants } from './ui/textarea'
+import { Textarea, textareaVariants } from './ui/textarea'
 
 /* The names in the words of a comment, drawn as tags: in the words one reads, and in a field,
    where the tags are a layer behind it (src/lib/nameTags.ts says which name has which colour). */
@@ -104,17 +103,9 @@ function Behind({
 }
 
 /** The field keeps its place in the page when the first name comes, and with it the keyboard. */
-function Named({
-  layer,
-  className,
-  children,
-}: {
-  layer: ReactElement | false
-  className?: string | false
-  children: ReactElement
-}) {
+function Named({ layer, children }: { layer: ReactElement | false; children: ReactElement }) {
   return (
-    <div className={cn('group/named relative', className)}>
+    <div className="group/named relative">
       {layer}
       {children}
     </div>
@@ -163,43 +154,6 @@ export function NamedTextarea({
       }
     >
       <Textarea ref={fieldRef} className={cn(className, isNamed && overLayer(isComposing))} {...props} {...on} />
-    </Named>
-  )
-}
-
-/** The same for the one line of a row's own field, 28px tall. */
-export function NamedInput({
-  fieldRef,
-  pieces,
-  className,
-  ...props
-}: NamedProps<HTMLInputElement> & Omit<ComponentProps<typeof Input>, 'ref' | 'variant' | 'inputSize'>) {
-  const isNamed = hasName(pieces)
-  const { isComposing, on } = useComposing()
-  return (
-    <Named
-      className={isNamed && 'rounded-row bg-paper'}
-      layer={
-        isNamed && (
-          <Behind
-            fieldRef={fieldRef}
-            pieces={pieces}
-            isComposing={isComposing}
-            className={cn(
-              composerTextClass /* one line stands in its field by the height of its letters, and is cut before its edge */,
-              '[line-height:normal]! mx-1.5 flex items-center px-0.5 whitespace-pre text-ink',
-            )}
-          />
-        )
-      }
-    >
-      <Input
-        ref={fieldRef}
-        inputSize="sm"
-        className={cn(className, isNamed && overLayer(isComposing))}
-        {...props}
-        {...on}
-      />
     </Named>
   )
 }
