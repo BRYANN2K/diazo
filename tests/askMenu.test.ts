@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answering, askTrigger, withoutTrigger } from '../src/lib/askMenu'
+import { answering, askTrigger, withSign, withoutTrigger } from '../src/lib/askMenu'
 
 /* What is being typed at the caret of the Ask field, and what answers it. */
 
@@ -35,6 +35,23 @@ it('takes the trigger out, with one space left between the words', () => {
   expect(taken('/new|')).toBe('|')
   expect(taken('Tighten @Her|')).toBe('Tighten |')
   expect(taken('One\n@Her|\nTwo')).toBe('One\n|\nTwo')
+})
+
+it.each([
+  ['|', '/|'],
+  ['Warmer|', 'Warmer /|'],
+  ['Warmer |', 'Warmer /|'],
+  ['One\n|', 'One\n/|'],
+  ['(|', '(/|'],
+  ['Warmer |please', 'Warmer /|please'],
+  ['War|mer', 'War /|mer'],
+  ['Warmer /|', 'Warmer /|'],
+  ['and/|', 'and/ /|'],
+  ['Warmer @|', 'Warmer @ /|'],
+])('writes the sign of a list in %s', (marked, written) => {
+  const next = withSign(...at(marked), '/')
+  expect(`${next.text.slice(0, next.caret)}|${next.text.slice(next.caret)}`).toBe(written)
+  expect(askTrigger(next.text, next.caret)).toMatchObject({ kind: 'act', query: '' })
 })
 
 describe('the rows that answer', () => {

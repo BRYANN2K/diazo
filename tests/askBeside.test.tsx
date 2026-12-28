@@ -713,6 +713,21 @@ describe('its lists', () => {
     expect(line()).toBeNull()
   })
 
+  it('cannot be opened by "+" or "Skills" while the line sends', async () => {
+    const off = () =>
+      ['[data-ask-plus]', '[data-ask-beside-skills]'].map(
+        (one) => container.querySelector<HTMLButtonElement>(one)!.disabled,
+      )
+    const request = hold()
+    await open()
+    await type('bigger')
+    expect(off()).toEqual([false, false])
+    await press('Enter')
+    expect(off()).toEqual([true, true])
+    await request.refuse(new Error('The server is away'))
+    expect(off()).toEqual([false, false])
+  })
+
   it('start a duel with the words, which are not kept once it began', async () => {
     await open()
     await type('two heroes /comp')
