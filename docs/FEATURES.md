@@ -97,6 +97,10 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   segments, on or off a switch and a word a field: kept as soon as one chooses, a word with Enter or when one leaves it.
   A square beside their name says who set them, and goes back. Off while an agent draws, and in a locked frame. On a
   computer only.
+- **Pull the thing itself** — a number that names what it moves has the same square on that thing, on the frame one has
+  picked. Pull the sun along its arc, the water, the round of a corner: the value is the one that brings it under the
+  hand, a dotted line shows where it can go and a dashed one where the agent had left it. What hardly moves is pulled
+  right or up. Keys, save and ⌘Z are those of the row, and one line above the bar says that letting go keeps it.
 - **Design libraries** — a canvas becomes a library (File → Turn into a library…): its frames are
   indexed as items, a family with its variants, each with a kind, a category and tags, read from
   the frame names (`<id> — <label>`), `§` section frames and the sheets' cells, or from

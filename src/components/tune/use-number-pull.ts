@@ -8,9 +8,9 @@ import { movedTo, standingAt, type NumberSlider } from '../../../shared/sliders'
 
 const TRAVEL_PX = 3
 
-/** The click that the browser makes of a release has been dealt with. There may be none, when what was pressed is
+/** The click that the browser makes of a release has been dealt with: call it on `pointerup`. There may be none, when what was pressed is
  *  gone, and the next one may be Enter on a button: a click of the keyboard, which has no `detail`, is let be. */
-function swallowClick() {
+export function swallowClick() {
   const stop = (e: MouseEvent) => {
     if (e.detail === 0) return
     e.preventDefault()

@@ -12,6 +12,7 @@ import {
   sliderKey,
   type SliderValue,
 } from './sliderSaves'
+import { sliderChanged } from './sliderHand'
 import { useStore } from './store'
 
 export { useShownSliders } from './sliderSaves'
@@ -98,6 +99,7 @@ export function keepSlidersNow() {
 export function sendWaitingSliders() {
   const taken = takeWaiting()
   if (!taken) return
+  noteChange(taken.pulls)
   sendLeavingSliders(taken.pulls, taken.by)
   giveSlidersBack(taken.pulls)
 }
@@ -128,6 +130,7 @@ export async function keepSliders(pulls: readonly SliderPull[], by: string): Pro
     trackSave(loading)
     await loading
   }
+  noteChange(pulls)
   const kept = pulls.flatMap((pull) => {
     const now = valueNow(pull)
     const before = pulled.get(sliderKey(pull.frameId, pull.variable)) ?? now
@@ -160,6 +163,16 @@ function holdsAlready({ frameId, variable, text }: SliderPull, now: SliderValue)
   const frame = useStore.getState().canvas?.frames.find((one) => one.id === frameId)
   const slider = frame && sliderIn(frame.html, variable)
   return slider ? isSameValue(slider, now.text, text) : now.text === text
+}
+
+/** Every value that a person changes comes by here: pulled, typed, chosen, set with a key or given back
+ *  to the agent. One that is there already is no change, and neither is one whose slider is gone. */
+function noteChange(pulls: readonly SliderPull[]) {
+  const isChange = (pull: SliderPull) => {
+    const now = valueNow(pull)
+    return !!now && !holdsAlready(pull, now)
+  }
+  if (pulls.some(isChange)) sliderChanged()
 }
 
 /** A frame that is not loaded yet has no value to go back to: its HTML comes first. */
