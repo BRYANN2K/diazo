@@ -49,15 +49,33 @@ const TUNED = `<!doctype html><html><head>
 <style data-doop-slider="${PERSON}" data-kind="switch" data-set-by="nobody" data-left="off">:root{--birds:on}</style>
 <style data-doop-slider="${SLIDERS[3]}" data-kind="word">:root{--sign:"${PERSON} and daughters"}</style>
 </head><body><p>Boats</p></body></html>`
-/** The frame with the sliders: made before the first screen. */
+/* two frames that share all of them, and no value. Two numbers with a unit as long as the one above end in "…", and are
+   whole under the pointer */
+const TUNED_ONE = TUNED.replace(' millimetres', ' mm')
+const TUNED_TOO = TUNED_ONE.replace('--water:98765432.5', '--water:12.5')
+  .replace('--time:18.75', '--time:6.25')
+  .replaceAll('--paint:#1F5C43', '--paint:#8A3324')
+  .replace('--ink:#1F5C43', '--ink:#8A3324')
+  .replace('--season:late-summer', '--season:first-snow')
+  .replace('--weather:clear-sky', '--weather:snow-on-the-mountain-top')
+  .replace('--birds:on', '--birds:off')
+  .replace(`${PERSON} and daughters`, 'Boats')
+
+/** The frame with the sliders, and the canvas of the two that share them: made before the first screen. */
 let tunedId: string
+let shared: RunBoard
 
 async function makeTuned({ person, longest }: Words): Promise<void> {
-  const made = await person.client.post(`/api/canvases/${longest.canvasId}/frames`, {
-    ...{ name: FRAME, width: 1440, height: 900 },
-    html: TUNED,
-  })
-  tunedId = ((await made.json()) as { id: string }).id
+  const add = async (canvasId: string, html: string) => {
+    const made = await person.client.post(`/api/canvases/${canvasId}/frames`, {
+      ...{ name: FRAME, width: 1440, height: 900 },
+      html,
+    })
+    return ((await made.json()) as { id: string }).id
+  }
+  tunedId = await add(longest.canvasId, TUNED)
+  shared = await RunBoard.open(person.client, SETTINGS)
+  for (const html of [TUNED_ONE, TUNED_TOO]) await add(shared.canvasId, html)
 }
 
 /** The numbers of the group, and which of them are cut. */
@@ -65,6 +83,24 @@ const numbersOf = (page: Page) =>
   page.$$eval('[data-tune-number]', (all) =>
     all.map((el) => (el.scrollWidth > el.clientWidth ? `${el.textContent} is cut` : el.textContent)),
   )
+
+/** The rows for several frames, whose two numbers are whole. */
+async function readShared(page: Page): Promise<Page> {
+  await page.waitForSelector('[data-tune="shared"]')
+  expect(await numbersOf(page)).toEqual([
+    expect.stringMatching(/^12\.5 (to|a) 98765432\.5 mm$/),
+    expect.stringMatching(/^6:15 (to|a) 18:45$/),
+  ])
+  return page
+}
+
+async function pickAll(page: Page): Promise<void> {
+  const mod = await page.evaluate(() => (/mac/i.test(navigator.platform) ? 'Meta' : 'Control'))
+  await page.keyboard.down(mod)
+  await page.keyboard.press('a')
+  await page.keyboard.up(mod)
+  await page.waitForSelector('[data-right-column="frames"]')
+}
 
 /** The settings of one thing on the canvas of the longest ones, once they have read it. */
 async function settingsOf(visit: Visit, words: Words, query: string, ready: string): Promise<Page> {
@@ -297,11 +333,7 @@ const SCREENS: Record<string, Screen> = {
       const page = await words.openCanvas(visit)
       await openSettings(page)
       await page.waitForSelector('[data-right-column="page"]')
-      const mod = await page.evaluate(() => (/mac/i.test(navigator.platform) ? 'Meta' : 'Control'))
-      await page.keyboard.down(mod)
-      await page.keyboard.press('a')
-      await page.keyboard.up(mod)
-      await page.waitForSelector('[data-right-column="frames"]')
+      await pickAll(page)
       return page
     },
   },
@@ -320,6 +352,24 @@ const SCREENS: Record<string, Screen> = {
       /* and the line above the bar that counts them */
       await page.waitForSelector('[data-tune-says]')
       return page
+    },
+  },
+  'the settings of the page with sliders': {
+    views: COLUMN,
+    async open(visit, words) {
+      const page = await words.openCanvas(visit, '', shared, SETTINGS)
+      await openSettings(page)
+      return readShared(page)
+    },
+  },
+  'several frames picked, with sliders': {
+    views: COLUMN,
+    async open(visit, words) {
+      const page = await words.openCanvas(visit, '', shared, SETTINGS)
+      await openSettings(page)
+      await page.waitForSelector('[data-tune="shared"]')
+      await pickAll(page)
+      return readShared(page)
     },
   },
   /* on a computer a frame is picked: its settings are beside it */

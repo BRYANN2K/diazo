@@ -1,6 +1,7 @@
 /** The sliders of a frame, at the top of its settings (src/components/tune/). */
 export const tune = {
   title: 'Tune',
+  wholeApp: 'Tune the whole app',
   setByYou: 'Set by you',
   setBy: 'Set by {name}',
   somebodyElse: 'somebody else',
@@ -13,10 +14,23 @@ export const tune = {
   off: 'off',
   noWord: 'no word',
   ends: 'From {min} to {max}',
+  /* several frames that do not agree. {low} and {high} are two values of one number, "12 to 20px" */
+  range: '{low} to {high}',
+  mixed: 'mixed',
+  valueSetByYou: '{value}, set by you',
+  valueSetBy: '{value}, set by {name}',
+  valueAsLeft: '{value}, as {name} left it',
+  valueAsAgentLeft: '{value}, as the agent left it',
+  valueJustMoved: '{value}, {name} has just moved it',
   drawing: '{name} is drawing this frame',
   locked: 'This frame is locked',
   /* the line above the bar (src/components/editor/TuneLine.tsx) */
   letGo: 'Let go, it is kept. {mod}Z goes back.',
+  framesFollow: { one: 'The frame follows while you pull.', other: 'The {count} frames follow while you pull.' },
+  approvedToo: {
+    one: '{count} of them is approved, and goes back to review.',
+    other: '{count} of them are approved, and go back to review.',
+  },
   count: { one: '1 slider', other: '{count} sliders' },
   pullThing: {
     one: 'Pull it, or pull the thing itself on the page.',

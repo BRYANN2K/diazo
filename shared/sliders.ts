@@ -230,8 +230,10 @@ export function typedText(slider: NumberSlider, typed: string): string | null {
   return textFor(slider, words.replace(',', '.'))
 }
 
-/** Where a number stands on its line, from 0 to 1: one out of its ends is at the end it passed. */
+/** Where a number stands on its line, from 0 to 1: one out of its ends is at the end it passed. Several frames
+ *  may leave a line of one place, whose two ends are the same. */
 export function placeOf(slider: NumberSlider, text = slider.text): number {
+  if (slider.min === slider.max) return 0
   return (standingAt(slider, text) - slider.min) / (slider.max - slider.min)
 }
 
@@ -391,15 +393,34 @@ const isInSvg = (el: Tree.Element) => el.namespaceURI !== 'http://www.w3.org/199
 const NONE: Reading = { found: [], skipped: [] }
 /* the last answers, the newest at the end: a page asks many times about the same frame */
 const KEPT_READINGS = 16
+let kept = KEPT_READINGS
 const readings = new Map<string, Reading>()
+const HAS_SLIDERS = /data-doop-slider/i
+
+/** How many answers to keep, 16 at least. Whoever works on many frames at once says how many: each is then
+ *  read once for each HTML it has. */
+export function keepReadings(count: number) {
+  kept = Math.max(KEPT_READINGS, count)
+  dropOldReadings()
+}
+
+function dropOldReadings() {
+  for (const html of readings.keys()) {
+    if (readings.size <= kept) return
+    readings.delete(html)
+  }
+}
+
+/** Whether `readSliders` has its answer for this HTML without reading it again. */
+export const isRead = (html: string): boolean => readings.has(html) || !HAS_SLIDERS.test(html)
 
 function findSliders(html: string): Reading {
   /* most frames have none: one look for the name, and no parse */
-  if (!/data-doop-slider/i.test(html)) return NONE
+  if (!HAS_SLIDERS.test(html)) return NONE
   const reading = readings.get(html) ?? parseSliders(html)
   readings.delete(html)
   readings.set(html, reading)
-  if (readings.size > KEPT_READINGS) readings.delete(readings.keys().next().value!)
+  dropOldReadings()
   return reading
 }
 

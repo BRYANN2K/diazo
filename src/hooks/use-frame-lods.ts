@@ -38,8 +38,9 @@ export function useFrameLods(
       .filter(Boolean)
       .join('\n'),
   )
-  /* a picture cannot show the value of a slider that is pulled */
-  const tunedIds = useShownSliders((s) => Object.keys(s.shown).join('\n'))
+  /* a picture cannot show the value of a slider that is pulled. One of several frames stays one, and
+     follows once it is drawn again */
+  const tunedIds = useShownSliders((s) => Object.keys(s.alone).join('\n'))
 
   useEffect(() => {
     const stage = stageRef.current

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { isSameValue, MAX_WORD, shownValue, textFor, type PlainSlider } from '../../../shared/sliders'
+import { useT } from '../../lib/i18n'
 import { givesValueBack, isComposingEnter } from '../../lib/keys'
 import { Input } from '../ui/input'
 import { SliderRow, type SliderRowProps } from './SliderRow'
@@ -8,6 +9,7 @@ import { SliderRow, type SliderRowProps } from './SliderRow'
  *  focus to the row, where ⌘Z is the canvas's. What one types stays when somebody else changes the word. */
 export function WordRow(props: SliderRowProps<PlainSlider>) {
   const { slider, text, off, onKeep } = props
+  const t = useT()
   const word = text === null ? '' : shownValue(slider, text)
   /* null: nobody types, and the field has the word of the frame */
   const [draft, setDraft] = useState<string | null>(null)
@@ -48,6 +50,7 @@ export function WordRow(props: SliderRowProps<PlainSlider>) {
           className="h-7 w-33 flex-none rounded-row bg-fill px-2 text-ellipsis focus:outline-1 focus:-outline-offset-1 focus:outline-ink group-focus-visible/tune:outline-2 group-focus-visible/tune:outline-offset-2 group-focus-visible/tune:outline-ink md:text-body"
           value={draft ?? word}
           title={draft ?? word}
+          placeholder={text === null ? t('tune.mixed') : undefined}
           maxLength={MAX_WORD}
           /* a word that is being typed when an agent begins to draw is still one's own, and waits for its end */
           readOnly={off !== null && draft === null}

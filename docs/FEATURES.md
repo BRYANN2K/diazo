@@ -97,6 +97,11 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   segments, on or off a switch and a word a field: kept as soon as one chooses, a word with Enter or when one leaves it.
   A square beside their name says who set them, and goes back. Off while an agent draws, and in a locked frame. On a
   computer only.
+- **One slider for several frames** — with several frames picked, "Tune" has what two of them or more share: the same
+  variable, kind and unit. With none picked, "Tune the whole app" has what the frames of the page share. A row says "12
+  to 20px" when they differ, and "mixed" for a colour, a choice, a switch or a word. Its ends are those that suit all.
+  A pull gives all of them one value, the hidden ones too, never a locked one nor one that an agent draws. It is one
+  step of ⌘Z, and each gets its own value back. One notice names the frames that could not be saved.
 - **Where a slider breaks the layout** — Diazo tries both ends of each number, at 375px and at the size of the frame, once
   its rows show or when an agent calls `check_frame`. Past the last value that holds, the line is red; there, the number is
   red too and one sentence says what happens ("Past 72, the title is cut on a phone."). A value in the red is kept like

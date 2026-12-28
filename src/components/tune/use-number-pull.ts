@@ -39,8 +39,10 @@ function swallowReleaseOf(pointerId: number) {
 
 export interface NumberPull {
   slider: NumberSlider
-  /** the value that shows */
+  /** the value the hand starts from */
   text: string
+  /** several frames do not agree on it: once the hand has moved them, letting go there keeps it in all */
+  isMixed: boolean
   /** what a press may not start: the row is off */
   isOff: boolean
   onPress: () => void
@@ -72,17 +74,20 @@ export function useNumberPull(pull: NumberPull) {
     if (latest.current.isOff) return
     latest.current.onPress()
     const { pointerId, clientX: startX } = event
+    const { isMixed } = latest.current
     const { width } = row.getBoundingClientRect()
     /* null until the hand has gone far enough to be a pull */
     let from: string | null = null
     let last = ''
+    /* where letting go changes nothing */
+    let unchanged: string | null = null
     let value = 0
     let lastX = startX
     let cursor: HTMLStyleElement | null = null
     row.setPointerCapture(pointerId)
 
     function begin() {
-      from = last = latest.current.text
+      from = last = unchanged = latest.current.text
       value = standingAt(latest.current.slider, from)
       cursor = document.createElement('style')
       cursor.textContent = '* { cursor: ew-resize !important; user-select: none !important; }'
@@ -103,6 +108,7 @@ export function useNumberPull(pull: NumberPull) {
       const next = movedTo(slider, from!, value, e.shiftKey ? 10 : 1)
       if (next === last) return
       last = next
+      if (isMixed) unchanged = null
       onShow(next)
     }
     function dispose() {
@@ -120,7 +126,7 @@ export function useNumberPull(pull: NumberPull) {
       dispose()
       setPulled(false)
       if (from === null) return
-      if (last === from) latest.current.onGiveBack()
+      if (last === unchanged) latest.current.onGiveBack()
       else latest.current.onKeep(last)
     }
     function release(e: PointerEvent) {
