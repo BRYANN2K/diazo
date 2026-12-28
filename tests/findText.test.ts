@@ -64,3 +64,11 @@ describe('replaceInHtml', () => {
     expect(bodyOf(replaceInHtml(doc('<p>a.b (c)</p>'), '(c)', '[d]')!.html)).toBe('<p>a.b [d]</p>')
   })
 })
+
+it('never touches a slider: not its name, its options or its word', () => {
+  const slider =
+    '<style data-doop-slider="Winter" data-kind="choice" data-options="Winter,Summer" data-left="winter">:root{--winter:winter}</style>'
+  const html = doc(`${slider}<p data-doop-grip="--winter">Winter</p>`)
+  expect(findInHtml(html, 'winter')).toHaveLength(1)
+  expect(replaceInHtml(html, 'winter', 'spring')!.html).toContain(`${slider}<p data-doop-grip="--winter">spring</p>`)
+})
