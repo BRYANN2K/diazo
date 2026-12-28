@@ -239,6 +239,11 @@ export const stage = {
   goneThing: ', not here any more',
   goneNameless: 'Not here any more',
   pointAgain: 'Point at it again',
+  /* after a name: "Inès changed it 5 min ago" */
+  somebodyChanged: ' changed it {when}',
+  youChanged: 'You changed it {when}',
+  changedNow: 'just now',
+  changedMinutes: '{count} min ago',
   notPointed: 'The comment could not be moved.',
   send: 'Send',
   replyLabel: 'Your reply',

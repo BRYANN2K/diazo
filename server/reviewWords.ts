@@ -1,4 +1,5 @@
 import { store } from './store.ts'
+import { changedLines } from './changedWords.ts'
 import type { FoundThing } from './frameCode.ts'
 import type { TakenInHand } from './actions.ts'
 import type { Choice } from './commentChoice.ts'
@@ -200,6 +201,7 @@ function commentWords(read: ReadComment, another?: string): string {
     ...statusOf(read, another),
     ...(read.isHidden ? ['  The frame is hidden on the canvas now.'] : []),
     ...(entry.frameChanged ? ['  The frame changed since it was drawn.'] : []),
+    ...changedLines(comment),
     ...(isTogether(comment) ? eachThing(read) : [...codeOf(read), ...alsoOn(read)]),
     ...aloneOn(read),
   ].join('\n')

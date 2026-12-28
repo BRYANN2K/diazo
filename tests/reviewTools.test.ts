@@ -1121,6 +1121,11 @@ describe('the open comments, for an agent', () => {
         OWNER_ID,
       )
     }
+    /** The thing of a click that said nothing of it: which one it is, and the HTML it had. */
+    const bare = (elementId: string, tag: string, { x, y }: { x: number; y: number }) => ({
+      ...{ frameId: 'f1', elementId, kind: 'element', relation: 'points', tag },
+      ...{ bbox: { x, y, width: 0, height: 0 }, was: expect.any(String) },
+    })
     const reading = (run: (read: Reader) => Promise<void>) => withComments(actions.getComments(BOARD.id), run)
 
     it('is in the words, in the JSON and in get_comments, with what it means', async () => {
@@ -1186,7 +1191,7 @@ describe('the open comments, for an agent', () => {
       })
       expect((await first({ does: 'explode', thing })).facts).toMatchObject({ does: 'mark' })
       for (const nonsense of [null, 'strike', [], { does: 'strike' }, { does: 'many', count: 1e9 }, { does: 7 }])
-        expect(await first(nonsense)).toEqual({ ...under, elementId: 'price1' })
+        expect(await first(nonsense)).toEqual({ ...under, elementId: 'price1', was: expect.any(String) })
       /* a page that is not where the line goes, or no page at all */
       const opens = { does: 'open', thing: { kind: 'button' }, to: 'My bank', frame: 'Quests' }
       expect((await first(opens, {}, toNext)).facts).toMatchObject({ does: 'open', to: 'Next' })
@@ -1208,9 +1213,12 @@ describe('the open comments, for an agent', () => {
       expect(await first(struck, { goes })).not.toHaveProperty('goes')
       expect(await first(move, { goes: { side: 'left', bbox } })).not.toHaveProperty('goes')
       /* a click says one of two things, and not that it is on the page when it is on a thing */
-      expect(await clickWith([{ ...under, facts: struck }])).not.toHaveProperty('targets')
-      expect(await clickWith([{ ...under, facts: { does: 'page' } }])).not.toHaveProperty('targets')
-      expect(await clickWith([{ ...under, frameId: 'f2', facts: { does: 'page' } }])).not.toHaveProperty('targets')
+      for (const thing of [
+        { ...under, facts: struck },
+        { ...under, facts: { does: 'page' } },
+        { ...under, frameId: 'f2', facts: { does: 'page' } },
+      ])
+        expect((await clickWith([thing]))!.targets).toEqual([bare('buynow', 'button', { x: 50, y: 70 })])
       await reading(async (read) => {
         const { words, ids } = await read()
         expect(ids).toHaveLength(19)
@@ -1328,7 +1336,8 @@ describe('the open comments, for an agent', () => {
       expect(actions.findComment(answer.id)).toMatchObject({ elementId: 'title1' })
       expect(actions.findComment(answer.id)).not.toHaveProperty('targets')
       /* an older tab says nothing: the comment goes by the name of its thing again */
-      expect(await moveTo({ ...spot, elementId: 'price1', snippet: '<p>' })).not.toHaveProperty('targets')
+      const older = await moveTo({ ...spot, elementId: 'price1', snippet: '<p>' })
+      expect(older!.targets).toEqual([bare('price1', 'p', { x: 1, y: 2 })])
       const page = on({ does: 'page', frame: 'x' }, { selector: 'body', tag: 'body' })
       expect((await moveTo({ ...spot, targets: [page] }))!.targets).toMatchObject([{ facts: { frame: 'Quests' } }])
       expect(await moveTo({ pageId: PAGE, x: 1, y: 2 })).not.toHaveProperty('targets')

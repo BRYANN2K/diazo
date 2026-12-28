@@ -1,4 +1,5 @@
 import * as actions from './actions.ts'
+import { changedSince } from './changedWords.ts'
 import type { Choice } from './commentChoice.ts'
 import { findThings, type FoundThing, type ThingRef } from './frameCode.ts'
 import { thingOf, type ReadComment } from './reviewWords.ts'
@@ -240,7 +241,9 @@ const shown = (comment: ElementComment): { shows?: string } => {
 }
 
 /** One entry of the JSON. */
-type BriefMark = BriefEntry & { shows?: string; thing?: typeof NOT_ON_THE_PAGE; unfinished?: true }
+type BriefMark = BriefEntry & { shows?: string; thing?: typeof NOT_ON_THE_PAGE; unfinished?: true } & ReturnType<
+    typeof changedSince
+  >
 
 /** The first text. `diazo wait` reads this one, in every version installed: `review`,
  *  `marks`, `frames` and `reviews` keep their names, their types and their meaning. */
@@ -252,6 +255,7 @@ export function answerJson(canvas: Canvas, reads: readonly ReadComment[], choice
       ...shown(comment),
       ...sketchForAgent(comment, entry.frame ? store.getFrame(entry.frame) : undefined),
       ...(isGone ? { thing: NOT_ON_THE_PAGE } : {}),
+      ...changedSince(comment),
       ...(isUnfinished ? { unfinished: true } : {}),
     })),
     frames: frameStatuses(canvas.id, reads),

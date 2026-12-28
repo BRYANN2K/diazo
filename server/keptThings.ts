@@ -41,7 +41,7 @@ const MOST_ELEMENTS = 200_000
 class TooBig extends Error {}
 
 /** The page as a tree, or nothing when it is deeper or holds more than any page does. */
-function treeOf(html: string): Tree.Document | undefined {
+export function treeOf(html: string): Tree.Document | undefined {
   let depth = 0
   let count = 0
   const treeAdapter = {
