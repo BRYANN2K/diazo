@@ -254,3 +254,14 @@ describe('the component system notes', () => {
     expect(systemNotes(componentWriteNotes(demo, { review: true }))).toEqual([])
   })
 })
+
+describe('sliders in reuse notes', () => {
+  it('never asks to take a slider away, for a token of its name or for its colour', () => {
+    const canvasId = canvasWithTokens()
+    const colour = (variable: string) =>
+      `<style data-doop-slider="${variable}" data-kind="colour" data-options="#E5533C,#222222">:root{${variable}:#E5533C}</style>`
+    const head = ['--color-ink', '--a', '--b', '--c'].map(colour).join('')
+    const notes = write(canvasId, page('<p style="color:var(--color-ink)">Hi</p>', head))
+    expect(notes.filter((note) => note.startsWith('TOKENS:'))).toEqual([])
+  })
+})

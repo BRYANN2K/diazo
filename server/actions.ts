@@ -86,6 +86,7 @@ import { hasElementId, stampElementId } from './elementIds.ts'
 import { decodeEscapedHtml, looksEscapedHtml, repairEscapedHtml } from './escapedHtml.ts'
 import { fontsForCanvas } from './fonts.ts'
 import { withFontFaces } from '../shared/fonts.ts'
+import { readSliders } from '../shared/sliders.ts'
 import { withWebFontLinks } from '../shared/webFonts.ts'
 import {
   MAX_TOKENS,
@@ -4273,6 +4274,8 @@ function restyleTokenFrames(canvasId: string, actor: Actor, rename?: TokenRename
 }
 
 function renameTokenRefs(html: string, from: string, to: string): string {
+  /* a slider of this name is what the frame reads, not the token */
+  if (readSliders(html).sliders.some(({ variable }) => variable === from)) return html
   const escaped = from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   return html.replace(new RegExp(`var\\(\\s*${escaped}(?=\\s*[,)])`, 'g'), `var(${to}`)
 }

@@ -270,3 +270,35 @@ describe('design tokens on frame writes', () => {
     expect(copy.tokens?.map((t) => t.name)).toEqual(['--color-ink', '--color-primary', '--spacing-4'])
   })
 })
+
+describe('a slider with the name of a token', () => {
+  const SLIDER =
+    '<style data-doop-slider="Space" data-min="0" data-max="40" data-step="1">:root{--spacing-4:12}</style>'
+
+  it('goes through a new value, a rename and a write with its value, and only wakes the frame when it has to', () => {
+    const canvasId = setup()
+    const frame = actions.createFrame(
+      canvasId,
+      {
+        name: 'Hero',
+        html: `<html><head>${SLIDER}</head><body style="gap:calc(var(--spacing-4) * 1px)"></body></html>`,
+      },
+      agent,
+    )!
+    const html = store.getFrame(frame.id)!.html
+    expect(html).not.toContain(TOKEN_BLOCK_ATTR)
+    sent.length = 0
+    actions.setTokens(canvasId, [{ name: '--spacing-4', value: '20px' }], human)
+    actions.setTokens(canvasId, [{ name: '--spacing-4', newName: '--gap' }], human)
+    expect(store.getFrame(frame.id)!.html).toBe(html)
+    expect(sent.filter(({ type }) => type === 'frame:updated')).toEqual([])
+  })
+
+  it('comes back in the block at the next save once the slider is gone', () => {
+    const canvasId = setup()
+    const html = `<html><head>${SLIDER}</head><body style="gap:var(--spacing-4)"></body></html>`
+    const frame = actions.createFrame(canvasId, { name: 'Hero', html }, agent)!
+    actions.updateFrame(frame.id, { html: html.replace(SLIDER, '') }, human)
+    expect(store.getFrame(frame.id)!.html).toContain(':root{--spacing-4:16px}')
+  })
+})
