@@ -302,6 +302,37 @@ describe('a drawing that comes in pieces', () => {
     expect(stampsOf(htmlOf(moved))).toEqual(agents)
   })
 
+  /* a drawing that was cut by a silence and begun again is held against the last one that was finished */
+  const AGAIN: [string, (frameId: string, html: string) => Promise<string[]>][] = [
+    ['start and done at once', (id, html) => append(id, html, { start: true, done: true }, 'Other')],
+    [
+      'start, then the rest',
+      async (id, html) => {
+        await begin(id)
+        return append(id, html.slice(html.indexOf('</title>')), { done: true })
+      },
+    ],
+    ['set_frame_html', (id, html) => mcp('set_frame_html', { frame_id: id, html }, 'Other')],
+  ]
+  const whole = (head: string) => page(`<title>L</title>${head}`)
+
+  it.each(AGAIN)('cut, then begun again with %s: who had set the value and the mark stay', async (_, again) => {
+    const frameId = saved(page(water(60, SET)))
+    await begin(frameId)
+    idle()
+    await again(frameId, whole(water(60, FALSE)))
+    for (const stamp of SET.trim().split(/ (?=data)/)) expect(htmlOf(frameId)).toContain(stamp)
+    expect(htmlOf(frameId)).not.toMatch(/Nobody|ghost-id|"99"/)
+  })
+
+  it.each(AGAIN)('cut in a new frame, then begun again with %s: it is still new', async (_, again) => {
+    const frameId = saved('')
+    await begin(frameId)
+    idle()
+    const said = await again(frameId, whole(''))
+    expect(said.join('\n')).toContain('this new frame has none')
+  })
+
   it('what an agent left in a piece stays its own when another one ends the drawing', async () => {
     const frameId = saved('')
     await append(frameId, `<!doctype html><html><head>${water(75)}`, { start: true })
