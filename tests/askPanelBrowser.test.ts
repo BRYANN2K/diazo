@@ -1,11 +1,11 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import type { Page } from 'puppeteer-core'
+import type { HTTPRequest, Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot.ts'
 import { CHAT_LOG_CAP } from '../shared/chat.ts'
 import type { ChatMessage } from '../shared/types.ts'
 import { EditorRig, openAgent, type EditorPerson } from './editorRig.ts'
 import { createFrame, editFrame, isChatTurn, RunBoard, startDesign } from './runRig.ts'
-import { StubRefusal } from './stubModel.ts'
+import { hang, StubRefusal } from './stubModel.ts'
 
 /* Ask in the real editor, over the real server and a stub model: one person
    with the keyboard alone, then two people who watch the same work and settle
@@ -298,6 +298,116 @@ describe.skipIf(!findBrowserPath())('Ask, in the editor', { timeout: 60_000 }, (
     expect(reasons[0]).toEqual([expect.stringMatching(/\w/)])
     expect(reasons[1]).toEqual(reasons[0])
   })
+
+  /* 336px leaves Ask the 320 of a column */
+  it.each([
+    {
+      locale: 'en' as const,
+      viewport: { width: 1400, height: 900 },
+      unsent: 'That did not go through. Check your connection and try again.',
+    },
+    {
+      locale: 'en' as const,
+      viewport: { width: 336, height: 800 },
+      unsent: 'That did not go through. Check your connection and try again.',
+    },
+    {
+      locale: 'pt-BR' as const,
+      viewport: { width: 336, height: 800 },
+      unsent: 'Não foi enviado. Verifique sua conexão e tente de novo.',
+    },
+  ])(
+    'says that an edit, a Go design and a Stop did not go through, $locale at $viewport.width px',
+    async ({ locale, viewport, unsent }) => {
+      rig.stub.says((turn) => {
+        if (!isChatTurn(turn)) return hang()
+        const screens = [{ name: 'Pricing', width: 1280, height: 800, outline: 'Three tiers and a short FAQ.' }]
+        return { calls: [{ name: 'propose_plan', args: { summary: 'A pricing page.', screens } }] }
+      })
+      await board.ask('Plan the pricing')
+      const page = await ann.visit(`/c/${board.canvasId}`, viewport, locale)
+      await page.waitForSelector('[data-editor-bar]')
+      /* the network, cut for what a press sends */
+      let cut = true
+      await page.setRequestInterception(true)
+      page.on('request', (request: HTTPRequest) => {
+        const pressed = /\/(plan|launch|stop)$/.test(request.url())
+        void (cut && pressed ? request.abort('internetdisconnected') : request.continue())
+      })
+      await page.locator('[data-ask]').click()
+
+      /** The line, once it is there and still: its words, whether they are
+       *  whole and in sight, and how far it is from the button. */
+      const line = (button: string) =>
+        page.waitForSelector('[data-ask-thread] [role="alert"]').then(() =>
+          page.evaluate(async (wanted) => {
+            await Promise.all(document.getAnimations().map((one) => one.finished.catch(() => {})))
+            const alert = document.querySelector<HTMLElement>('[data-ask-thread] [role="alert"]')!
+            const pressed = [...document.querySelectorAll('[data-ask-thread] button')].filter((el) =>
+              el.matches(wanted),
+            )
+            const box = alert.getBoundingClientRect()
+            const near = pressed.at(-1)!.getBoundingClientRect()
+            const view = alert.closest('[data-ask-thread]')!.parentElement!.getBoundingClientRect()
+            return {
+              words: alert.innerText.trim(),
+              whole: [alert, ...alert.querySelectorAll<HTMLElement>('span')].every(
+                (el) => el.scrollWidth <= el.clientWidth || el.clientWidth === 0,
+              ),
+              inSight:
+                box.left >= view.left && box.right <= view.right && box.top >= view.top && box.bottom <= view.bottom,
+              beside: Math.max(box.top - near.bottom, near.top - box.bottom) < 16,
+            }
+          }, button),
+        )
+      const said = { words: unsent, whole: true, inSight: true, beside: true }
+      const gone = () => page.waitForSelector('[data-ask-thread] [role="alert"]', { hidden: true })
+
+      const save = '[data-ask-plan] textarea ~ div:last-child > button:first-child'
+      await page.locator('[data-ask-plan] > div:last-child > button:nth-of-type(2)').click()
+      await page.waitForSelector('[data-ask-plan] textarea')
+      await page.keyboard.type('Yearly first. ')
+      await page.locator(save).click()
+      expect(await line(save)).toEqual(said)
+      cut = false
+      await page.locator(save).click()
+      await page.waitForSelector('[data-ask-plan="approved"]')
+      await gone()
+      expect((await board.chat()).find((said) => said.plan)?.plan?.summary).toContain('Yearly first.')
+
+      cut = true
+      const go = '[data-ask-plan] > div:last-child span > button:last-child'
+      await page.locator(go).click()
+      expect(await line(go)).toEqual(said)
+      expect(await board.runs()).toHaveLength(1)
+      cut = false
+      await page.locator(go).click()
+      await page.waitForSelector('[data-ask-plan="launched"]')
+      await gone()
+
+      const stop = '[data-ask-plan] li button:last-child'
+      const card = await board.runWhere((run) => run.kind === 'task' && run.state === 'running', 'the card to run')
+      await page.waitForSelector('[data-ask-plan] [data-ask-state="running"]')
+      cut = true
+      await page.locator(stop).click()
+      expect(await line(stop)).toEqual(said)
+      await shot(page, `unsent-${locale}-${viewport.width}`)
+      expect((await board.run(card.id)).run.state).toBe('running')
+      cut = false
+      await page.locator(stop).click()
+      await page.waitForSelector('[data-ask-plan] [data-ask-state="stopped"]')
+      await gone()
+      expect((await board.run(card.id)).run.state).toBe('stopped')
+
+      /* what was saved in the edit is still on the plan after a reload */
+      await page.reload()
+      await page.waitForSelector('[data-editor-bar]')
+      if (!(await page.$('[data-ask-plan]'))) await page.locator('[data-ask]').click()
+      await page.waitForFunction(() =>
+        document.querySelector<HTMLElement>('[data-ask-plan]')?.innerText.includes('Yearly first.'),
+      )
+    },
+  )
 
   /* a canvas keeps the last lines said on it: past that many, each new one
      takes the oldest away, above whoever reads */

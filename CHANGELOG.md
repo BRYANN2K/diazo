@@ -9,6 +9,9 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- In Ask, a Stop, a Go design, a Retry or a change to a plan that does not go through says so beside its button,
+  and why: without a network, it tells you to check your connection. Pressing again sends it.
+- Save plan, in the edit of a plan, keeps what you wrote. The server refused it each time, and nothing said so.
 - The window of the plans says where the receipts go only to the owner of the workspace, who pays.
 - When a workspace does not load, the window of the plans says so and offers to try again. Only the owner reads
   about paying, and the plans are in Portuguese for who reads Portuguese.

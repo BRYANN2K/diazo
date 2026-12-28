@@ -1281,7 +1281,7 @@ export const api = {
     input: { id?: string; text: string; threadId?: string; runner?: RunnerPick; context?: AskContextInput },
   ) => req<ChatMessage>(`/api/canvases/${canvasId}/chat`, { method: 'POST', body: JSON.stringify(input) }),
   editChatPlan: (messageId: string, plan: Pick<ChatPlan, 'summary' | 'screens' | 'openQuestions'>) =>
-    req<ChatMessage>(`/api/chat/${messageId}/plan`, { method: 'PATCH', body: JSON.stringify(plan) }),
+    req<ChatMessage>(`/api/chat/${messageId}/plan`, { method: 'PATCH', body: JSON.stringify({ plan }) }),
   launchChatPlan: (messageId: string) => req<ChatMessage>(`/api/chat/${messageId}/launch`, { method: 'POST' }),
   cancelChatPlan: (messageId: string) => req<ChatMessage>(`/api/chat/${messageId}/cancel`, { method: 'POST' }),
   removeChatPlanReference: (messageId: string, screen: number, libraryId: string) =>

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { isOpenPlan } from '../../../shared/chat'
 import { isWorkOver, openAsk, reviewOutcome, type Run, type RunEvent, type RunFrame } from '../../../shared/runs'
 import type { ChatMessage, ChatPlan, ChatPlanReference, ChatPlanScreen } from '../../../shared/types'
-import { isFirstClick, reportLimit } from '../../lib/agentUi'
+import { isFirstClick } from '../../lib/agentUi'
 import { api } from '../../lib/api'
 import { stoppedBy } from '../../lib/askRun'
 import { goToFrame } from '../../lib/goTo'
@@ -12,8 +12,10 @@ import { posthog } from '../../lib/posthog'
 import { answerRun } from '../../lib/runAnswer'
 import { syncRun } from '../../lib/runSync'
 import { canEditOpenCanvas, useStore } from '../../lib/store'
+import { useAskAction } from '@/hooks/use-ask-action'
 import { useRunReview } from '@/hooks/use-run-review'
 import { cn } from '@/lib/utils'
+import { FailureLine } from '../FailureLine'
 import { FrameDecision, FrameNotes, isPending, ReviewNotes, RunFrames } from '../RunFrames'
 import { RunQuestion } from '../RunQuestion'
 import { Button } from '../ui/button'
@@ -52,20 +54,15 @@ export function AskPlan({ message, plan }: { message: ChatMessage; plan: ChatPla
   const t = useT()
   const canEdit = useStore(canEditOpenCanvas)
   const [editing, setEditing] = useState(false)
-  const [busy, setBusy] = useState(false)
   const past = plan.status === 'revised' || plan.status === 'canceled'
   const [unfolded, setUnfolded] = useState(false)
   const open = isOpenPlan(plan)
   const acts = open && canEdit
   const cards = usePlanCards(plan)
 
-  const act = (send: () => Promise<unknown>) => {
-    if (busy) return
-    setBusy(true)
-    send()
-      .catch(reportLimit)
-      .finally(() => setBusy(false))
-  }
+  const { busy, problem, act } = useAskAction(acts && !editing)
+  /* the screen whose reference was pressed; none for the plan's own buttons */
+  const [pressed, setPressed] = useState<number>()
 
   return (
     <section
@@ -109,7 +106,11 @@ export function AskPlan({ message, plan }: { message: ChatMessage; plan: ChatPla
                 screenOf={cards.screenOf}
                 removable={acts}
                 busy={busy}
-                onRemove={(libraryId) => act(() => api.removeChatPlanReference(message.id, i, libraryId))}
+                problem={pressed === i ? problem : undefined}
+                onRemove={(libraryId) => {
+                  setPressed(i)
+                  act(() => api.removeChatPlanReference(message.id, i, libraryId))
+                }}
               />
             ))}
           </ol>
@@ -133,7 +134,10 @@ export function AskPlan({ message, plan }: { message: ChatMessage; plan: ChatPla
                 size="sm"
                 disabled={busy}
                 title={t('ask.planCancelTitle')}
-                onClick={() => act(() => api.cancelChatPlan(message.id))}
+                onClick={() => {
+                  setPressed(undefined)
+                  act(() => api.cancelChatPlan(message.id))
+                }}
               >
                 {t('ask.planCancel')}
               </Button>
@@ -154,13 +158,15 @@ export function AskPlan({ message, plan }: { message: ChatMessage; plan: ChatPla
                   size="sm"
                   disabled={busy}
                   title={t('ask.planLaunchTitle')}
-                  onClick={() =>
+                  onClick={() => {
+                    setPressed(undefined)
                     act(() => api.launchChatPlan(message.id).then(() => posthog.capture('chat_plan_launched')))
-                  }
+                  }}
                 >
                   {t('ask.planLaunch')}
                 </YesButton>
               </span>
+              {problem && pressed === undefined && <FailureLine className="basis-full">{problem}</FailureLine>}
             </div>
           )}
         </>
@@ -179,6 +185,7 @@ function PlanScreen({
   screenOf,
   removable,
   busy,
+  problem,
   onRemove,
 }: {
   index: number
@@ -191,6 +198,8 @@ function PlanScreen({
   screenOf: ReadonlyMap<string, number>
   removable: boolean
   busy: boolean
+  /** why one of its references is still there */
+  problem: string | undefined
   onRemove: (libraryId: string) => void
 }) {
   const t = useT()
@@ -244,6 +253,7 @@ function PlanScreen({
                 ))}
               </div>
             )}
+            {problem && <FailureLine>{problem}</FailureLine>}
           </>
         )}
       </div>
@@ -292,6 +302,11 @@ function PlanCard({
   const frame = own.length === 1 && own[0]!.name === name ? own[0] : undefined
   const outcome = frame || own.some(isPending) ? null : reviewOutcome(own.map(({ decision }) => decision))
   const keeps = run.state === 'needs_review'
+  const stops = canEdit && !isWorkOver(run.state)
+  const retries = canEdit && !!canvasId && !!run.taskId && (run.state === 'failed' || run.state === 'stopped')
+  const stop = useAskAction(stops)
+  const retry = useAskAction(retries)
+  const problem = stop.problem ?? retry.problem
   const quiet = '-my-1 h-6 flex-none px-2 md:h-7 text-meta [&_svg]:size-3'
   return (
     <>
@@ -324,27 +339,27 @@ function PlanCard({
               />
             </span>
           )}
-          {canEdit && !isWorkOver(run.state) && (
+          {stops && (
             <Button
               variant="ghost"
               size="sm"
               className={quiet}
               title={t('panels.activityStopTitle')}
               onClick={(e) => {
-                if (isFirstClick(e)) void api.stopRun(run.id).catch(console.error)
+                if (isFirstClick(e)) stop.act(() => api.stopRun(run.id))
               }}
             >
               <StopIcon size={12} />
               {t('panels.runStop')}
             </Button>
           )}
-          {canEdit && canvasId && run.taskId && (run.state === 'failed' || run.state === 'stopped') && (
+          {retries && (
             <Button
               variant="ghost"
               size="sm"
               className={quiet}
               onClick={(e) => {
-                if (isFirstClick(e)) void api.retryCard(canvasId, run.taskId!).catch(reportLimit)
+                if (isFirstClick(e)) retry.act(() => api.retryCard(canvasId, run.taskId!))
               }}
             >
               {t('panels.activityRetry')}
@@ -352,6 +367,7 @@ function PlanCard({
           )}
         </span>
       </div>
+      {problem && <FailureLine>{problem}</FailureLine>}
       {question && (
         <RunQuestion
           key={question.id}
@@ -455,16 +471,19 @@ function PlanEditor({
   const change = (at: number, patch: Partial<ChatPlanScreen>) =>
     setScreens((list) => list.map((screen, i) => (i === at ? { ...screen, ...patch } : screen)))
 
+  const { problem, act } = useAskAction(true)
+
   const save = () => {
     if (!summary.trim() || !screens.length) return
-    api
-      .editChatPlan(message.id, {
-        summary: summary.trim(),
-        screens,
-        ...(plan.openQuestions ? { openQuestions: plan.openQuestions } : {}),
-      })
-      .then(onDone)
-      .catch(reportLimit)
+    act(() =>
+      api
+        .editChatPlan(message.id, {
+          summary: summary.trim(),
+          screens,
+          ...(plan.openQuestions ? { openQuestions: plan.openQuestions } : {}),
+        })
+        .then(onDone),
+    )
   }
 
   return (
@@ -500,6 +519,7 @@ function PlanEditor({
           />
         </div>
       ))}
+      {problem && <FailureLine>{problem}</FailureLine>}
       <div className="flex items-center gap-1">
         <YesButton size="sm" disabled={busy || !summary.trim()} onClick={save}>
           {t('ask.planSave')}
