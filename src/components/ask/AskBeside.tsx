@@ -31,15 +31,15 @@ import { IMAGE_TYPES, type AskAttachment } from '../../lib/askExtras'
 import type { AskThing } from '../../lib/askThing'
 import {
   besidePlace,
+  besideRoom,
   besideWidth,
   boxRound,
   listPlace,
-  type BesideRoom,
   type BesideSide,
   type Box,
   type ListSide,
 } from '../../lib/besidePlace'
-import { HEAD_H, type EditorShell } from '../../lib/editorShell'
+import type { EditorShell } from '../../lib/editorShell'
 import { inspectElement, onFrameChange, type ElementInfo } from '../../lib/frameBridge'
 import { useT, type Translate } from '../../lib/i18n'
 import { keepAskKeys } from '../../lib/keepAskKeys'
@@ -127,7 +127,7 @@ function Line({
     field?.setSelectionRange(field.value.length, field.value.length)
   }, [])
   /* the words wrap elsewhere when a column is dragged */
-  const width = besideWidth(roomOf(shell, { width: window.innerWidth, height: window.innerHeight }).view)
+  const width = besideWidth(besideRoom(shell, { width: window.innerWidth, height: window.innerHeight }).view)
   useLayoutEffect(() => {
     if (fieldRef.current) autosize(fieldRef.current, MAX_LINES)
   }, [text, width])
@@ -360,11 +360,6 @@ function PicturesSaid({ attachments }: { attachments: AskAttachment[] }) {
 
 /* ---- where it stands ---- */
 
-interface Size {
-  width: number
-  height: number
-}
-
 /** What stands above the bar, where it is when no line lifts it, in px of the stage. */
 function stackOf(stage: HTMLElement): Box[] {
   const dock = stage.querySelector<HTMLElement>('[data-bar-dock]')
@@ -384,19 +379,6 @@ function stackOf(stage: HTMLElement): Box[] {
         bottom: top + el.offsetHeight,
       }
     })
-}
-
-/** What the columns, the bar and the heads leave of a stage of this size. */
-function roomOf({ shows, column, head, bar }: EditorShell, { width, height }: Size): BesideRoom {
-  const view = { left: shows.left, top: shows.top, right: width - shows.right, bottom: height - shows.bottom }
-  return {
-    view,
-    middle: bar.middle,
-    heads: [
-      { left: column.left, top: column.top, right: column.left + column.width, bottom: column.top + HEAD_H },
-      { left: width - head.right - head.width, top: head.top, right: width - head.right, bottom: head.top + HEAD_H },
-    ],
-  }
 }
 
 /** The corners of an element, turned or not, in the px of its frame. */
@@ -442,7 +424,10 @@ function usePlace(boxRef: RefObject<HTMLElement | null>, thing: AskThing, shell:
     const box = boxRef.current
     const stage = box?.parentElement
     if (!box || !stage || (frameId && !corners.current)) return
-    const room = { ...roomOf(shell, { width: stage.clientWidth, height: stage.clientHeight }), stack: stackOf(stage) }
+    const room = {
+      ...besideRoom(shell, { width: stage.clientWidth, height: stage.clientHeight }),
+      stack: stackOf(stage),
+    }
     box.style.width = `${besideWidth(room.view)}px`
     const height = box.offsetHeight
     const at = besidePlace(onScreen(thing, corners.current), height, room, was.current)
