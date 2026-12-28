@@ -86,7 +86,7 @@ bun run doc-lint                       # docs layout and relative links
 bunx vitest run tests/<file>.test.ts   # the tests you touched
 ```
 
-CI runs the same checks, a build and the whole test suite in four shards, on every pull request and on `dev`, `staging` and `main`. It takes about five minutes. `bun run test` runs the whole suite on your machine; it is slow there.
+CI runs the same checks, a build and the whole test suite in four shards, on every pull request and on `dev`, `staging` and `main`. It takes about five minutes. To have it on a branch before its pull request, push the branch and run `gh workflow run ci.yml --ref <branch>`. `bun run test` runs the whole suite on your machine; it is slow there.
 
 A pre-commit hook (husky and lint-staged) runs oxlint, ESLint and Prettier on staged files. A pre-push hook reads the names of new [branches](#branches). The hooks install with `bun install`. Code style details: [docs/CODESTYLE.md](docs/CODESTYLE.md). UI rules: [docs/DESIGN.md](docs/DESIGN.md).
 
