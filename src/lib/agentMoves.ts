@@ -60,9 +60,10 @@ function setMoves(frameId: string, moves: Readonly<Record<string, Move>>) {
   }))
 }
 
-/** Note what the agent `by` moved or added between two versions of a frame. */
+/** Note what the agent `by` moved or added between two versions of a frame. A value that a person set is never its
+ *  own, also when they set it between two pieces of one drawing: the server keeps those from every agent. */
 function compare(frameId: string, before: string, after: string, by: string) {
-  const { sliders } = readSliders(after)
+  const sliders = readSliders(after).sliders.filter(({ setBy }) => setBy === null)
   if (!sliders.length) return
   const old = new Map(readSliders(before).sliders.map((slider) => [slider.variable, slider]))
   const isMoved = (slider: Slider) => {

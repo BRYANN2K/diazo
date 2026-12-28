@@ -49,6 +49,7 @@ The first piece of the sliders is under way. An agent leaves a few of them in it
 | [DIA-159] | A component keeps following the slider it was made under.           | now   |
 | [DIA-160] | The thing that a slider moves is pulled right on the canvas.        | now   |
 | [DIA-161] | The same slider is pulled on several frames, or on the whole page.  | now   |
+| [DIA-162] | One more slider is asked for right where it is missing.             | now   |
 | [DIA-163] | A value set by hand stays, and an agent asks before it moves it.    | now   |
 | [DIA-164] | The line of a slider is red where it breaks the layout.             | now   |
 | [DIA-165] | One sees somebody else pull a slider, while they pull.              | now   |
@@ -180,6 +181,7 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 [DIA-159]: https://linear.app/bryann2k/issue/DIA-159
 [DIA-160]: https://linear.app/bryann2k/issue/DIA-160
 [DIA-161]: https://linear.app/bryann2k/issue/DIA-161
+[DIA-162]: https://linear.app/bryann2k/issue/DIA-162
 [DIA-163]: https://linear.app/bryann2k/issue/DIA-163
 [DIA-164]: https://linear.app/bryann2k/issue/DIA-164
 [DIA-165]: https://linear.app/bryann2k/issue/DIA-165

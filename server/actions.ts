@@ -22,6 +22,7 @@ import {
   runForTask,
   setRunEffort,
   setRunRoute,
+  slidersPut,
 } from './runs.ts'
 import * as thumbs from './thumbs.ts'
 import { colorFor } from '../shared/types.ts'
@@ -93,6 +94,7 @@ import {
   isSameValue,
   readSliders,
   shownValue,
+  slidersAdded,
   withQuestionsOf,
   writeSlider,
 } from '../shared/sliders.ts'
@@ -3177,6 +3179,14 @@ interface GuardedWrite {
   givenBack?: readonly string[]
 }
 
+/** The run that an agent works for is told which sliders this write added to the finished frame. Before the
+ *  room has the frame: whoever waits for one knows whose it is as they see it. */
+function tellSliders(frame: Frame, finished: string, actor: Actor) {
+  if (actor.kind !== 'agent' || !actor.runId || finished === frame.html) return
+  const put = slidersAdded(finished, frame.html)
+  if (put) slidersPut(actor.runId, { frameId: frame.id, ...put })
+}
+
 /** The one door between what is written in a frame and what is kept. An agent never changes a value that a
  *  person set (server/sliderGuard.ts). The command line is the hand of the person whose key it has. What a
  *  person saves keeps its values, and the questions are those of the frame. */
@@ -3351,10 +3361,13 @@ export function expireIdleStreams(now = Date.now()) {
       before && prepared
         ? guarded(prepared.html, { before: { html: before.html, finished: s.finished }, actor: s.actor, stage: 'cut' })
         : ''
+    /* its pieces were signed as they came: when nothing is left to write, what it added is told all the same */
+    if (before && html === before.html) tellSliders(before, s.finished, s.actor)
     if (before && prepared && html !== before.html) {
       const prior = priorState(before)
       const frame = store.updateFrame(frameId, { html }, s.actor.name)!
       noteHtmlChange(prior, s.actor, { tweak: true })
+      tellSliders(frame, s.finished, s.actor)
       /* viewers get it healed, like every chunk, so a script cut off mid-way never runs */
       broadcast(frame.canvasId, {
         type: 'frame:updated',
@@ -3563,6 +3576,7 @@ export function appendFrameHtml(
   s.lastActivity = Date.now()
   s.escaped = escaped
 
+  if (opts.done) tellSliders(frame, finished, actor)
   /* the chunk renders the moment it arrives — viewers see the agent's real progress */
   broadcast(frame.canvasId, {
     type: 'frame:updated',
@@ -3804,6 +3818,7 @@ export function updateFrame(
   const htmlChanged = patch.html !== undefined && patch.html !== prevHtml
   if (patch.html !== undefined) {
     noteDrawing(frame, finished, actor)
+    tellSliders(frame, finished, actor)
     quietStreams.delete(frameId)
   }
   const { prefix, shared } = htmlChanged ? sharedSpan(prevHtml, frame.html) : { prefix: 0, shared: 0 }

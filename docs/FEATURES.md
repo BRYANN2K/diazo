@@ -104,6 +104,12 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   to 20px" when they differ, and "mixed" for a colour, a choice, a switch or a word. Its ends are those that suit all.
   A pull gives all of them one value, the hidden ones too, never a locked one nor one that an agent draws. It is one
   step of ⌘Z, and each gets its own value back. One notice names the frames that could not be saved.
+- **Ask for one more slider** — "+" beside "Tune" opens a field for a few words, sixty letters at most, and Enter sends
+  them to Diazo with the frame, the frames picked or the page. The conversation is one of its own, and nothing on the
+  screen moves. A dashed row says that Diazo makes it, or makes it next, for whoever asked and in their browser alone,
+  after a reload too. The slider then takes its place. A question of Diazo is answered there with one press, or in Agent;
+  a request that ends without a slider says why, until one puts it away. A frame without sliders, or a page whose frames
+  share none, has "Give me some". Not in a locked frame nor past twelve frames, and on a computer only.
 - **Where a slider breaks the layout** — Diazo tries both ends of each number, at 375px and at the size of the frame, once
   its rows show or when an agent calls `check_frame`. Past the last value that holds, the line is red; there, the number is
   red too and one sentence says what happens ("Past 72, the title is cut on a phone."). A value in the red is kept like

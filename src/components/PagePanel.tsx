@@ -70,7 +70,7 @@ export function PagePanel() {
             />
           </div>
         </section>
-        <SharedTune key={page.id} title={t('tune.wholeApp')} frames={frames} />
+        <SharedTune key={page.id} title={t('tune.wholeApp')} frames={frames} pageId={page.id} />
       </PanelBody>
     </>
   )

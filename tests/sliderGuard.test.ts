@@ -3,7 +3,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { guardSliders, type AgentWrite } from '../server/sliderGuard.ts'
-import { readSliders, withoutSetBy, withoutSliderMarks } from '../shared/sliders.ts'
+import { MAX_SLIDERS, readSliders, slidersAdded, withoutSetBy, withoutSliderMarks } from '../shared/sliders.ts'
 import type { Actor, FrameVersion } from '../shared/types.ts'
 
 const versions = vi.hoisted(() => new Map<string, unknown>())
@@ -24,6 +24,11 @@ vi.mock('../server/db/persist.ts', () => ({
 vi.mock('../server/canvasPeople.ts', async (original) => ({
   ...(await original<object>()),
   mentionablePeople: async () => [{ id: 'noe-id', name: 'Noé' }],
+}))
+const told = vi.hoisted(() => [] as unknown[])
+vi.mock('../server/runs.ts', async (original) => ({
+  ...(await original<object>()),
+  slidersPut: (runId: string, put: object) => void told.push({ runId, ...put }),
 }))
 const events = vi.hoisted(() => [] as string[])
 vi.mock('../server/events.ts', async (original) => ({
@@ -416,6 +421,43 @@ describe.each(WRITERS)('%s', (_, write) => {
   it('says nothing when nothing was held back', async () => {
     const id = saved()
     expect(await write(id, page(time(18.75) + '<title>Winter</title>'))).not.toMatch(/stays at|SLIDERS: Time/)
+  })
+})
+
+describe('what the run is told that it added', () => {
+  const added = (written: string, before = MINE) =>
+    slidersAdded(before, guardSliders(written, { finished: before, now: before, agent: 'Codex', at: 1000 }).html)
+  const more = (count: number) =>
+    Array.from({ length: count }, (_, at) => time(9, { name: `S${at}`, variable: `--s${at}` })).join('')
+  const birds = time(9, { name: 'Birds', variable: '--birds' })
+
+  it.each([
+    ['another value, which it did not get', time(16, { attrs: why('Dusk') })],
+    ['another variable', time(18.75, { variable: '--hour' })],
+    ['both', time(16, { variable: '--hour', attrs: why('Dusk') })],
+    ['options that cannot hold it', time('dusk', { shape: 'data-kind="choice" data-options="Dusk,Dawn"' })],
+    ['nothing, while the frame reads it', ''],
+  ])('is the new slider, and not the one a person had set that it wrote with %s', (_what, written) => {
+    expect(added(page(written))).toBeNull()
+    expect(added(page(written + birds))).toEqual({ added: ['--birds'], skipped: [] })
+  })
+
+  it('is not that one either when it comes back past the twelfth', () => {
+    const before = page(time(18.75, { attrs: SET }) + more(MAX_SLIDERS - 1))
+    expect(added(page(more(MAX_SLIDERS - 1) + birds), before)).toEqual({ added: ['--birds'], skipped: [] })
+  })
+
+  it('is told for a drawing that nobody finished, once', () => {
+    const id = saved()
+    const codex = { ...actions.resolveActor({ name: 'Codex', kind: 'agent' }), runId: 'r1' }
+    told.length = 0
+    actions.appendFrameHtml(id, `<!doctype html><html><head>${time(18.75)}${birds}</head><body>`, codex, {
+      start: true,
+    })
+    expect(told).toEqual([])
+    actions.expireIdleStreams(Date.now() + 60_000)
+    actions.expireIdleStreams(Date.now() + 60_000)
+    expect(told).toEqual([{ runId: 'r1', frameId: id, added: ['--birds'], skipped: [] }])
   })
 })
 

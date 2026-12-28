@@ -10,7 +10,7 @@ const NONE: readonly SharedSlider[] = []
 
 /** The rows that these frames share. They come once, all together: when the HTML of each frame is here and
  *  has been read. A frame that comes later joins when it is ready, and the others do not wait for it. */
-export function useSharedSliders(frames: readonly Frame[]): readonly SharedSlider[] {
+export function useSharedSliders(frames: readonly Frame[]): { rows: readonly SharedSlider[]; hasCome: boolean } {
   const streams = useStore((s) => s.streams)
   const read = useReadings((s) => s.read)
   const [hasCome, setHasCome] = useState(false)
@@ -31,7 +31,7 @@ export function useSharedSliders(frames: readonly Frame[]): readonly SharedSlide
   const isWhole = here.length === free.length
   if (isWhole && !hasCome) setHasCome(true)
   const rows = useMemo(() => (hasCome ? sharedSliders(here).rows : NONE), [here, hasCome])
-  return useHeldStill(rows, here)
+  return { rows: useHeldStill(rows, here), hasCome }
 }
 
 /** While the hand pulls a row, the rows stay as they were: the line gets no other ends under the hand, and no

@@ -235,7 +235,8 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - `TuneLine` is in the same place and has the same look. While one pulls a slider: its name in 500, then "Let go, it is
   kept. ⌘Z goes back.". On a picked frame that has sliders: "4 sliders", then what one can pull, until one has changed
   a slider in this browser, of any kind and in any way. For several frames it says how many follow, and how many are
-  approved. `TuneLineSaid` says each to a screen reader once, and never the value. Two lines never stand
+  approved. While the field that asks for a slider is open (`AskSliderLine`): what one types in 500, Enter on yellow, then
+  "Diazo makes the slider, and tries it from one end to the other." `TuneLineSaid` says each to a screen reader once, and never the value. Two lines never stand
   there at once: `barLine()` (`src/lib/barLine.ts`) says which goes first.
 - `AccessNote` says what one may do here, at the foot of the left column under the open tab, with no cross: a guest
   has Sign up in black and Sign in, somebody who can only look has two sentences. With the column closed a guest has
@@ -735,6 +736,8 @@ Each has a story.
   under one's own (`SliderWish`). The other kinds have one more sentence, with a swatch of 16px for a colour. A frame that asks you
   something has a yellow `RowMark` after its name, on the canvas and in Layers. It stands under the sentence in danger, when
   there is one. While somebody else pulls that slider the two buttons are off, and a row of several frames has no question.
+  One that comes or goes while one pulls a slider of the frame waits until the hand lets go (`use-still.ts`), as a new
+  row does. The requests of `TuneAsks` stand under all of them, so the question on a value comes first.
 - `SharedTune` (`src/components/tune/`) - the same rows for several frames: "Tune" under how many are picked, "Tune the
   whole app" after the background of the page. When they do not agree, a number says "12 to 20px" with its square on the
   highest, in the colour of who set that one. A colour and a choice have nothing chosen, a switch is off and a word is
@@ -742,6 +745,14 @@ Each has a story.
   the agent had left them all at one value. The group comes once, whole, and never row by row. Its lines have no red.
   While somebody else pulls some of its frames, the row stands where those frames are now, and the square is theirs, with
   their name, when the frame it stands for is in their hand.
+- `TuneAsks` (`src/components/tune/`) - what one asks for, in both groups. `AskPlus` is a 14px "+" at the right of the
+  title, off with its reason under the pointer. Under the last row: the requests, then the field, 28px, "Enter" at its
+  end and "Say what you want to pull." under it. A click elsewhere closes it when it is empty and leaves it with its
+  words. A request that waits is about 62px: the words, a dashed line in `--edge`, then "Diazo makes it" beside a cyan
+  `RowMark` that pulses, or "Diazo makes it next" beside a white one that does not. One that did not come has a danger
+  square and "No slider for birds" in danger, then why in soft ink, two lines at most and whole under the pointer, and a
+  cross. The rows over it never move; what is under it goes up when the slider, which is lower, takes its place.
+  `NoSliders` is a group without a row: one sentence and "Give me some", outlined.
 - `Card` (`tone` default/flat/raised/dashed, `shape` hero for the 18px empty-state corner),
   `SettingsCard` - one section of a settings pane (Settings, Workspace, Admin): no box, a 16px
   title and a line of description, its rows on hairlines, separated from the next section by
