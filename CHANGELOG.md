@@ -50,6 +50,9 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   already there gets some only when you ask.
 - The value of a slider can be shown live and saved once, without drawing the frame again, for everybody who has it
   open. A change that somebody else makes at the same moment is kept, and ⌘Z changes that one value alone.
+- While somebody pulls a slider, the frame follows on the screen of everybody who has it open, also of people who can
+  only look. In "Tune", the square of that row is pink with their name beside it. Nothing is saved until they let go,
+  and the saved value is back if they leave in the middle.
 - A component follows the slider of the frame it is in, with all its instances there. Moving a slider no longer writes the
   other frames that use the component, nor takes their approval: there, it keeps the look it was made with. A component
   made before follows again after its next change for good.

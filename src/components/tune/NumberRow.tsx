@@ -7,7 +7,7 @@ import type { Who } from '../../lib/presence'
 import { Input } from '../ui/input'
 import { Tooltip } from '../ui/tooltip'
 import { BreakLine, BreakSentence, type NumberBreak } from './SliderBreaks'
-import { SliderLine, SliderSquare, SliderTick } from './SliderLine'
+import { SliderHand, SliderLine, SliderSquare, SliderTick } from './SliderLine'
 import { useHeldKey } from './use-held-key'
 import { useNumberPull } from './use-number-pull'
 import { cn } from '@/lib/utils'
@@ -22,6 +22,8 @@ export interface NumberRowProps {
   /** who set it, null while it is as the agent left it, and the words that say so */
   who: Who | null
   says: string
+  /** the name of somebody else who pulls it now */
+  hand?: string
   /** where the agent had left it, once the value is somebody's */
   tick: { text: string; says: string } | null
   /** where it breaks the layout, toward each end */
@@ -56,7 +58,7 @@ const DIRECTION: Record<string, 1 | -1> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft
 /** One number of a frame: its name, its value and its line, 42px in all. The whole row is pulled sideways,
  *  a click on the number types it, and the row is one stop of Tab. */
 export function NumberRow(props: NumberRowProps) {
-  const { slider, text, mixed, who, says, tick, breaks, isHeld = false, off } = props
+  const { slider, text, mixed, who, says, hand, tick, breaks, isHeld = false, off } = props
   const { onShow, onKeep, onKeepSoon, onLeave, onGiveBack } = props
   const t = useT()
   const id = useId()
@@ -187,7 +189,7 @@ export function NumberRow(props: NumberRowProps) {
           aria-valuenow={standingAt(slider, text)}
           aria-valuetext={value}
           aria-disabled={isOff || undefined}
-          className={cn(byHand && 'focus-visible:outline-0')}
+          className={cn(byHand && 'focus-visible:outline-0', hand && 'shadow-[0_0_0_2px_var(--ink)]')}
           onBlur={() => {
             setByHand(false)
             onLeave()
@@ -202,11 +204,16 @@ export function NumberRow(props: NumberRowProps) {
             onGone={focusRow}
           />
         )}
+        {hand && who && <SliderHand place={placeOf(slider, text)} who={who} name={hand} />}
       </SliderLine>
       <span id={`${id}says`} hidden>
         {[off, says, ends].filter(Boolean).join('. ')}
       </span>
-      <BreakSentence id={`${id}break`} says={broken?.says ?? null} pulled={isPulled} />
+      <BreakSentence id={`${id}break`} says={broken?.says ?? null} pulled={isPulled} isMoving={!!hand} />
+      {/* said once, when the pull begins: the words stay the same until it ends */}
+      <span role="status" className="sr-only">
+        {hand && t('tune.pulls', { name: hand, slider: slider.name })}
+      </span>
       {/* a layer of its own: the row may already have the pointer when it goes off, and a tip opens as one comes in */}
       {off && (
         <Tooltip label={off} side="bottom" sideOffset={-6}>

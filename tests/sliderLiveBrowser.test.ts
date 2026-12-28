@@ -12,6 +12,7 @@ declare global {
     /** the app's own modules (fixtures/sliderApp.html) */
     sliderApp: typeof import('../src/lib/sliderEdits.ts') &
       Pick<typeof import('../src/lib/store.ts'), 'useStore'> &
+      Pick<typeof import('../src/lib/otherHands.ts'), 'useOtherHands'> &
       Pick<typeof import('../src/lib/frameBridge.ts'), 'snapshotFrame'>
     /** what the room has said and the page has not heard */
     late: (() => void)[]
@@ -25,7 +26,7 @@ declare global {
 const MAYA = 'maya-sliders@test.dev'
 const RUI = 'rui-sliders@test.dev'
 const SOON = { timeout: 15_000 }
-const IS_OF_SLIDER = /data-doop-slider|--time|--water/
+const IS_OF_SLIDER = /data-doop-slider|slider:pull|--time|--water/
 
 const TIME = `<style data-doop-slider="Time" data-min="5" data-max="21" data-step="0.25" data-unit="time">:root{--time:16}</style>`
 const WATER = `<style data-doop-slider="Water" data-min="0" data-max="100" data-step="1">:root{--water:40}</style>`
@@ -161,7 +162,7 @@ describe.skipIf(!findBrowserPath())('a slider that is pulled', { timeout: 60_000
   /** What the app sends from here on about a slider: the saves of a frame, and whatever else has a slider
    *  or its value in it, a request or a word in the room. */
   async function sentBy(page: Page) {
-    const sent = { saves: [] as string[], said: [] as string[] }
+    const sent = { saves: [] as string[], said: [] as string[], at: [] as number[] }
     page.on('request', (request) => {
       const { pathname } = new URL(request.url())
       if (request.method() !== 'GET' && /^\/api\/frames\/[^/]+$/.test(pathname))
@@ -171,7 +172,9 @@ describe.skipIf(!findBrowserPath())('a slider that is pulled', { timeout: 60_000
     const session = await page.createCDPSession()
     await session.send('Network.enable')
     session.on('Network.webSocketFrameSent', ({ response }) => {
-      if (IS_OF_SLIDER.test(response.payloadData)) sent.said.push(response.payloadData)
+      if (!IS_OF_SLIDER.test(response.payloadData)) return
+      sent.said.push(response.payloadData)
+      sent.at.push(Date.now())
     })
     return sent
   }
@@ -215,7 +218,7 @@ describe.skipIf(!findBrowserPath())('a slider that is pulled', { timeout: 60_000
     (await inside(page, 'Lake')).$eval('.sun', (el) => el.getBoundingClientRect().width)
   const notice = (page: Page) => page.evaluate(() => window.sliderApp.useStore.getState().notice?.text)
 
-  it('shows sixty values and sends nothing, then shows the saved one again', async () => {
+  it('shows sixty values and saves nothing, then shows the saved one again', async () => {
     const page = await open(maya)
     const before = await seen(page)
     const sent = await sentBy(page)
@@ -232,7 +235,11 @@ describe.skipIf(!findBrowserPath())('a slider that is pulled', { timeout: 60_000
     expect(await seen(page)).toEqual(before)
     expect((await heard(page)).at(-1)).toBe('--time=16')
     expect(await width(page)).toBe(160)
-    expect(sent).toEqual({ saves: [], said: [] })
+    expect(sent.saves).toEqual([])
+    /* the room is told: ten times a second at most for both frames, then once for each that is given back */
+    const seconds = (sent.at.at(-1)! - sent.at[0]!) / 1000
+    expect(sent.said.length).toBeLessThanOrEqual(10 * seconds + 3)
+    expect(JSON.parse(sent.said.at(-1)!)).toEqual({ type: 'slider:pull', pulls: [] })
     expect(await posted(page)).not.toContain('doop:html')
     expect(await saved(sky)).toBe(SKY)
   })
@@ -280,20 +287,23 @@ describe.skipIf(!findBrowserPath())('a slider that is pulled', { timeout: 60_000
     const before = await Promise.all([seen(mine), seen(theirs)])
     const [sent, sentByOther] = await Promise.all([sentBy(mine), sentBy(theirs)])
     await show(mine, '--time', ['17', '18'], sky, lake)
-    /* the other one sees nothing before it is let go */
-    expect(await seen(theirs)).toEqual(before[1])
-    await keep(mine, '--time', '18', mayaId, sky, lake)
+    /* the other one sees it before it is let go */
     const now = { time: '18', drawnTo: 90, circle: '18' }
+    await expect.poll(() => seen(theirs), SOON).toEqual({ ...before[1], ...now })
+    expect(await saved(sky)).toBe(SKY)
+    await keep(mine, '--time', '18', mayaId, sky, lake)
     await expect.poll(() => seen(theirs), SOON).toEqual({ ...before[1], ...now })
     await expect.poll(() => width(theirs), SOON).toBe(180)
     await frameBarrier(mine, 'iframe[title="Sky"]')
     expect(await seen(mine)).toEqual({ ...before[0], ...now })
     expect(sent.saves.sort()).toEqual([`PATCH /api/frames/${lake.id}`, `PATCH /api/frames/${sky.id}`].sort())
-    expect(sentByOther).toEqual({ saves: [], said: [] })
+    expect(sentByOther).toEqual({ saves: [], said: [], at: [] })
     /* not one character changed but in the slider, and the value never went back on the way */
     expect(await saved(sky)).toBe(writeSlider(SKY, '--time', '18', { setBy: mayaId }))
     expect(await heard(mine)).toEqual(['--time=17', '--time=18', '--time=18'])
-    expect(await heard(theirs)).toEqual(['--time=18'])
+    const theyHeard = await heard(theirs)
+    expect(theyHeard.at(-1)).toBe('--time=18')
+    expect(theyHeard).not.toContain('--time=16')
     for (const page of [mine, theirs]) expect(await posted(page)).not.toContain('doop:html')
 
     /* one press of ⌘Z for both frames */

@@ -507,7 +507,8 @@ The rules are in [interface.md, What is picked](design/interface.md#what-is-pick
 - The square on what a slider moves (`src/components/grips/`) is the one of its row: 11px at every zoom, an edge of 1px in
   `--on-mark`, white while the value is the agent's, else the colour of who set it. It is caught from 12px on each side,
   the nearest one first. Under the pointer and in the hand it has 2px of `--trace` round it, and `GripLabel`: the name and
-  the value on `on-black`, 24px tall, 6px over the ring, or under it where there is no room, never under a column.
+  the value on `on-black`, 24px tall, 6px over the ring, or under it where there is no room, never under a column. While
+  somebody else pulls that slider, it goes with the thing, in the colour of its row and with the ring. Their name is on the row.
 - While it is pulled, dots of 1.25px in `--trace` show where the thing can go, and a dashed line of 1px at 60% where the
   agent had left it, with its round corners. All of it turns with the frame, as the squares of the frame do; the label
   stays level.
@@ -708,6 +709,9 @@ Each has a story.
   and is caught from 6px on each side. The square lies over a tick that is closer than its own width: a press on the
   square is the square's, one beside it goes back, and Tab still reaches the tick. The square says who set the value
   in words, never by its colour alone. A name gives way before a value.
+  While somebody else pulls it (`hand`), the square has their colour and the 2px of ink, and `SliderHand` puts their name
+  in a `Tag` on the line, 6px from the square, on the side with more room. It takes no room and no click, ends in "…" when
+  it is long, and a screen reader hears it once.
   Where the layout breaks, `SliderBreaks.tsx` adds two things. `BreakLine` is the part of the line past the last value
   that holds, in `--danger`, over the ink and the grey and under the tick and the square. `BreakSentence` is one sentence
   in danger, 13px, on as many lines as it needs, 44px under the top of the row while the value is in the red; the number
@@ -726,6 +730,8 @@ Each has a story.
   highest, in the colour of who set that one. A colour and a choice have nothing chosen, a switch is off and a word is
   empty, each with "mixed" in soft ink. A square and a tick to go back stand there only when all of them agree, or when
   the agent had left them all at one value. The group comes once, whole, and never row by row. Its lines have no red.
+  While somebody else pulls some of its frames, the row stands where those frames are now, and the square is theirs, with
+  their name, when the frame it stands for is in their hand.
 - `Card` (`tone` default/flat/raised/dashed, `shape` hero for the 18px empty-state corner),
   `SettingsCard` - one section of a settings pane (Settings, Workspace, Admin): no box, a 16px
   title and a line of description, its rows on hairlines, separated from the next section by
