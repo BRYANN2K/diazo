@@ -2,6 +2,7 @@ import type { Catalog } from '..'
 
 export const ask: Catalog['ask'] = {
   newThread: 'Nova conversa',
+  past: 'Conversas anteriores',
   back: 'Voltar ao Ask',
 
   startTitle: 'O que deve mudar?',

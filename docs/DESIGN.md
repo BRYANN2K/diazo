@@ -261,9 +261,15 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   leaves the canvas, the tab stays where one put it. Nothing that is picked or let go changes it: what is picked is
   named in the field of Agent, and its settings wait. The tab Agent keeps the room of its square, so that Settings never
   moves.
-- **The agent never covers the canvas.** Under the tabs, one line holds Runs, with its mark when a run waits, and New
-  thread. Runs, one run and the activity open in the same tab, and that line then has
-  their name and the way back (`ColumnLine`). The conversation scrolls under it, and the field stays at the foot.
+- **The agent never covers the canvas.** Under the tabs, one line holds the past conversations, Runs, with its mark when
+  a run waits, and New thread at its end. The past conversations, Runs, one run and the activity open in the same tab, and
+  that line then has their name and the way back (`ColumnLine`). The conversation scrolls under it, and the field stays at the foot.
+- **Past conversations** (`AskPast`) is a clock before Runs. Its words are beside it where the whole line fits, with the
+  mark of Runs and New thread counted in, so that nothing changes when one of them comes. Elsewhere, and always for
+  somebody who cannot edit, they are its tip. It lists all that the canvas keeps, the last to speak first, with the row
+  of Recent (`RecentThread`). The arrows, Home and End go from row to row, as in Runs (`moveBetweenRows`). It starts with
+  the keyboard on the way back. With nothing in it, it says "Nothing asked yet" (`NothingYet`, as the empty Runs). A
+  phone's sheet does not have it.
 - A `RowMark` on the tab says where the agents stand, whoever asked, also while the tab is open (`agentsStand()` in
   `src/lib/runs.ts`): yellow when a run waits for an answer, else cyan while one works. The name of the tab says it to a
   screen reader. Finished work that waits for a look has its black dot on Runs, and nothing on the tab.
@@ -292,8 +298,8 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - The two tabs keep the same keys while the keyboard is on one. Pressed with the pointer, a tab gives the keyboard back to
   the canvas (`leaveTabAfterPress`), so that ⌫ or Enter is for what is picked.
 - **"+" at the foot of the field** (`AskPlus`, "Add something") has all that goes with the words, each with its key at the
-  right: Attach images, Point at a frame or a page (`@`), Use a skill (`/`), then under a line Compare models and Connect
-  an agent. The line beside a thing has the same one, and the list of `/` the same names (`startRows()` in
+  right: Attach images, Point at a frame or a page (`@`), Use a skill (`/`), then under a line Past conversations, Compare
+  models and Connect an agent. The line beside a thing has the same one, and the list of `/` the same names (`startRows()` in
   `askEntries.tsx`): a new thing to start goes there once.
 - A sign that "+" writes goes where the cursor is, with a space before it when it needs one (`withSign()`), and its list
   opens. It is not written twice, and words that are selected stay before it. After any row the keyboard is in the
@@ -403,6 +409,8 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   stands above the bar, never on the line, a column, a head or the bar. Esc closes it alone.
 - Names go first within what one request carries, and the thing always goes: with 12 frames picked and one more named,
   the tag says "11 of 12 frames".
+- "Past conversations", in "+" and in the list of `/`, closes the line, which keeps its words, and opens Agent on that
+  list, also from a folded column or from Settings.
 - A picture is pasted, let go over the line, or chosen from "+". What is wrong with one is one line, in the words of
   Agent. A text pasted with a picture stays a text.
 - The tag names what will change: the element as Layers names it, the frame, "3 frames", "12 of 15 frames" past what one

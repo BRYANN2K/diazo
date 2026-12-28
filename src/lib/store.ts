@@ -45,7 +45,7 @@ export interface Viewport {
 
 /** What the Ask panel shows: the conversation, or one of its other views (the
  *  runs, the comments, the activity, Memory, the usage). */
-export type AskView = 'ask' | 'runs' | 'comments' | 'activity' | 'memory' | 'usage'
+export type AskView = 'ask' | 'past' | 'runs' | 'comments' | 'activity' | 'memory' | 'usage'
 
 /** A send from the Ask field: in flight, or why the last one failed. Lives in
  *  the store because the field unmounts with its panel and a failure must

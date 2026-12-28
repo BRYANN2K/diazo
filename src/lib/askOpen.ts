@@ -24,16 +24,19 @@ export function useAskInView(): boolean {
 
 /** The view of the conversation there is to see. In the column the comments, Memory and
  *  Usage are lists of their own: one that a phone's sheet left open is the conversation
- *  here. In that sheet, people who cannot edit read three of them. */
+ *  here. In that sheet, people who cannot edit read three of them, and nobody has the past
+ *  conversations: it shows the one there is. */
 export function askViewShown(s: ReturnType<typeof useStore.getState>, inSheet: boolean): AskView {
   const edits = canEditOpenCanvas(s)
+  if (inSheet && s.askView === 'past') return 'ask'
   if (inSheet) return edits || READ.includes(s.askView) ? s.askView : 'comments'
-  return s.askView === 'runs' || (s.askView === 'activity' && edits) ? s.askView : 'ask'
+  return IN_COLUMN.includes(s.askView) || (s.askView === 'activity' && edits) ? s.askView : 'ask'
 }
 const READ: readonly AskView[] = ['ask', 'runs', 'comments']
+const IN_COLUMN: readonly AskView[] = ['past', 'runs']
 
-/** Whether the field of the conversation is in view: not while the runs, one of them or
- *  the activity are in its place. What must not outlive it asks here. */
+/** Whether the field of the conversation is in view: not while the past conversations,
+ *  the runs, one of them or the activity are in its place. What must not outlive it asks here. */
 export function useAskFieldInView(): boolean {
   const phone = useIsMobile()
   return useStore((s) => inView(s, phone) && !s.uiHidden && askViewShown(s, phone) === 'ask')
@@ -82,12 +85,23 @@ export function openAskView(canvasId: string, view: AskView): void {
   if (isRightList(view) && !phoneLayout()) return openList(view)
   const from = document.activeElement?.closest('[role="menu"]') ? pressedByKey() : null
   if (view === 'runs') showRuns(canvasId)
+  else if (view === 'past') showPast()
   else useStore.getState().setAskView(view)
   openAsk()
   if (!from || phoneLayout()) return
   opener = from
   focusRight('[data-right-panel]')
 }
+
+/** The past conversations in the place of the one there is. What was pressed goes with it,
+ *  so the keyboard starts on the way back. */
+export function showPast(): void {
+  useStore.getState().setAskView('past')
+  toWayBack()
+}
+
+/** Gives the keyboard to the way back of the view in the column. */
+export const toWayBack = () => focusRight('[data-right-panel] [data-ask-back]')
 
 /** The keyboard goes to what a key opened in the column, once it is drawn. */
 function focusRight(selector: string): void {

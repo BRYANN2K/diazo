@@ -147,7 +147,7 @@ Beside the agent's name stands where the run is:
 - **A launched plan** follows its screens: the state of each card, its Stop or Retry, then Keep and
   Revert once it is drawn.
 - **The panel opens** on the last conversation with work in it or a line from the last hour. Without
-  one it starts a new one, with the recent ones listed under it.
+  one it starts a new one, with the recent ones listed under it. On a computer, "Past conversations" lists them all.
 - **Its end** stays in view while it grows, until the reader scrolls up. A button then leads back down,
   and says when something new was said.
 - **Someone who cannot edit** reads the same thread without its buttons. Who may comment writes to the

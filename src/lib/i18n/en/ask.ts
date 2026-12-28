@@ -2,6 +2,7 @@
  *  one field, and the other views it holds. */
 export const ask = {
   newThread: 'New thread',
+  past: 'Past conversations',
   back: 'Back to Ask',
 
   /* a conversation nobody has started */

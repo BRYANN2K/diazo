@@ -14,6 +14,7 @@ import {
   showAskThread,
   useAskField,
 } from '../../lib/askField'
+import { showPast } from '../../lib/askOpen'
 import { useT } from '../../lib/i18n'
 import { isComposingEnter } from '../../lib/keys'
 import { showRuns } from '../../lib/runsView'
@@ -119,6 +120,7 @@ export function AskField({
   const points = usePointEntries(picks, pickAskTarget)
   const starts = {
     onAttach: () => fileRef.current?.click(),
+    onPast: showPast,
     onDuel: () => setDuel(true),
     onConnect,
   }

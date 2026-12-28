@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState } from 'react'
+import { useContext, useEffect, useMemo, useState, type ComponentProps } from 'react'
 import { isOpen, type Run } from '../../../shared/runs'
 import { runsOfThread, type AskThread } from '../../lib/askThreads'
 import { useClock } from '../../lib/clock'
@@ -146,7 +146,7 @@ function Recent({ threads, runs }: { threads: readonly AskThread[]; runs: readon
     <section aria-label={t('ask.recent')} className="-mx-2 flex flex-col">
       <h3 className="m-0 px-2 pb-1 text-meta font-normal text-ink-3">{t('ask.recent')}</h3>
       {(all ? threads : threads.slice(0, RECENT_SHOWN)).map((thread) => (
-        <RecentThread key={thread.id} thread={thread} runs={runs} />
+        <RecentThread key={thread.id} thread={thread} runs={runs} onOpen={() => showAskThread(thread.id)} />
       ))}
       {threads.length > RECENT_SHOWN && (
         <Button
@@ -164,8 +164,17 @@ function Recent({ threads, runs }: { threads: readonly AskThread[]; runs: readon
   )
 }
 
-/** One of them: its first words, then where its work stands, or its age. */
-function RecentThread({ thread, runs }: { thread: AskThread; runs: readonly Run[] }) {
+/** One of them, here and in the past conversations: its first words, then where its work
+ *  stands, or its age. */
+export function RecentThread({
+  thread,
+  runs,
+  onOpen,
+}: {
+  thread: AskThread
+  runs: readonly Run[]
+  onOpen: ComponentProps<typeof Pressable>['onClick']
+}) {
   const open = useMemo(() => {
     const own = runsOfThread(runs, thread).filter((run) => isOpen(run.state))
     /* what waits on the person first */
@@ -176,8 +185,8 @@ function RecentThread({ thread, runs }: { thread: AskThread; runs: readonly Run[
   return (
     <Pressable
       data-ask-recent={thread.id}
-      className="flex h-8 items-center gap-3 rounded-control px-2 text-body hover:bg-fill-2 focus-visible:bg-fill-2"
-      onClick={() => showAskThread(thread.id)}
+      className="flex h-8 flex-none items-center gap-3 rounded-control px-2 text-body hover:bg-fill-2 focus-visible:bg-fill-2"
+      onClick={onOpen}
     >
       <span title={thread.title} className="min-w-0 flex-1 truncate text-ink">
         {thread.title}

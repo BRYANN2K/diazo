@@ -71,16 +71,30 @@ export function AskHeader({
 }
 
 /** A quiet word in the head: New thread, Back to Ask. One with an `icon` is
- *  only that on a small phone, where two words do not fit. */
+ *  only that on a small phone, where two words do not fit. With `folded`, the icon is
+ *  always there, and its caller says whether the words are. */
 export function HeaderAction({
   icon,
+  folded,
   children,
   ...props
-}: Omit<React.ComponentProps<typeof Button>, 'variant' | 'size' | 'className'> & { icon?: ReactNode }) {
+}: Omit<React.ComponentProps<typeof Button>, 'variant' | 'size' | 'className'> & {
+  icon?: ReactNode
+  folded?: boolean
+}) {
   if (!icon)
     return (
       <Button variant="ghost" size="sm" {...props}>
         {children}
+      </Button>
+    )
+  if (folded !== undefined)
+    return (
+      <Button variant="ghost" size="sm" className={cn('flex-none', folded && 'w-7 px-0')} {...props}>
+        <span aria-hidden className="grid">
+          {icon}
+        </span>
+        <span className={folded ? 'sr-only' : undefined}>{children}</span>
       </Button>
     )
   return (
