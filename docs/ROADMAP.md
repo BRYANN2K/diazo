@@ -49,6 +49,7 @@ Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, Ask, the
 | [DIA-144] | One calls an agent by its name in a comment.                           | now   |
 | [DIA-145] | One sees who is on a comment, and an agent does them one by one.       | now   |
 | [DIA-146] | An agent can say that it did not do a comment, and why.                | now   |
+| [DIA-148] | One looks at the page before a comment was done, and puts it back.     | now   |
 | [DIA-151] | One draws without a network, and the comments leave when it is back.   | now   |
 | [DIA-152] | A comment says that its thing left the page, and is put on it again.   | now   |
 | [DIA-168] | One agent is asked to do some comments, and that one only is told.     | now   |
@@ -237,6 +238,7 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 [DIA-165]: https://linear.app/bryann2k/issue/DIA-165
 [DIA-167]: https://linear.app/bryann2k/issue/DIA-167
 [DIA-168]: https://linear.app/bryann2k/issue/DIA-168
+[DIA-148]: https://linear.app/bryann2k/issue/DIA-148
 [DIA-169]: https://linear.app/bryann2k/issue/DIA-169
 [DIA-170]: https://linear.app/bryann2k/issue/DIA-170
 [DIA-171]: https://linear.app/bryann2k/issue/DIA-171

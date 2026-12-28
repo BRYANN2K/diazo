@@ -68,6 +68,7 @@ import { AskHint, AskHintSaid, useAskHint } from '../components/ask/AskHint'
 import { InsertedBlockBox } from '../components/InsertedBlockBox'
 import { pickInsertedBlock } from '../lib/insertedBox'
 import { LinkDialog } from '../components/LinkDialog'
+import { PutBackAsk } from '../components/PutBackAsk'
 import { FrameHistoryModal } from '../components/FrameHistoryModal'
 import { getIdentity, setName } from '../lib/identity'
 import {
@@ -1239,6 +1240,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
       )}
       {shortcutsOpen && <ShortcutsSheet onClose={() => setShortcutsOpen(false)} />}
       {linkOpen && <LinkDialog onClose={() => setLinkOpen(false)} />}
+      <PutBackAsk />
       {historyFrame && <FrameHistoryModal frame={historyFrame} onClose={() => setHistoryFrame(null)} />}
       {linkedDrift && (
         <DriftModal frame={linkedDrift.frame} initial={linkedDrift.comparison} onClose={() => setLinkedDrift(null)} />

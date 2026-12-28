@@ -652,6 +652,23 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   place, and the one that opens closes the other. What was not sent is kept. Words that nobody has, neither the server nor
   the browser, keep their window, and no line opens. When a save fails after its window closed, the window comes back once the line is closed.
 
+## The page before a comment
+
+- `PutBackLines` (`src/components/PutBackLines.tsx`) is the two lines of a comment that an agent did, inside a menu:
+  "Look at before", with "As long as you press", first, and "Put it back" last, under a line. The lines of the menu are its
+  children. A sketch says "Look at my sketch" and "Back to my sketch". Who cannot edit has neither, and neither shows for a
+  comment with no page from before. No menu of the app holds it yet: the one of the solved pin will.
+- A line that is off is soft ink with `aria-disabled` and stays reachable. "Look at before" is off until the version is
+  here. "Put it back" is off while an agent is on the page, and its tip says so.
+- **Another page for a moment** (`src/lib/pageShown.ts`, `showPages` and `showPagesOfNow`): the frame's document is told
+  another page and nothing is loaded again. Nothing on the canvas moves, the frame keeps its size, and checks, pins and
+  thumbnails read the page of now. A frame that was not there is not shown. The ink of the comment is on the page.
+  `useHoldToShow` holds it with the pointer, a finger, Enter or the space bar, and ends it however the press ends. A screen
+  reader presses once to look and once more to come back.
+- `PutBackAsk` is the window that asks before more than the comment's own work goes: one sentence for each thing that goes
+  with it, then "Cancel" and "Put it back" in danger. `putBack` (`src/lib/putBack.ts`) is the one way in, from a menu or a
+  notice.
+
 ## The window for two words
 
 One window for what one drew and what one clicked, at every width until DIA-153: `MarkWindow.tsx`.

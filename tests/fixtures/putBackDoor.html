@@ -1,0 +1,73 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module">
+      import React from 'react'
+      import { createRoot } from 'react-dom/client'
+      import { CanvasPage } from '/src/pages/CanvasPage.tsx'
+      import { PutBackLines } from '/src/components/PutBackLines.tsx'
+      import {
+        DropdownMenu,
+        DropdownMenuContent,
+        DropdownMenuItem,
+        DropdownMenuTrigger,
+      } from '/src/components/ui/dropdown-menu.tsx'
+      import { TooltipProvider } from '/src/components/ui/tooltip.tsx'
+      import { useStore } from '/src/lib/store.ts'
+      import '/src/styles.css'
+
+      window.canvasPageHarness = {
+        seed: (frames) =>
+          useStore.getState().setCanvas({
+            id: 'c',
+            name: 'Canvas',
+            pages: [{ id: 'c:page1', name: 'Home' }],
+            frames,
+            role: 'edit',
+            createdAt: 0,
+            updatedAt: 0,
+          }),
+        set: (state) => useStore.setState(state),
+        get: () => useStore.getState(),
+      }
+
+      /* the menu that will hold the two lines, until the pin of a solved comment has its own */
+      function CommentMenu() {
+        const id = new URLSearchParams(location.search).get('comment')
+        const comment = useStore((s) => s.comments.find((c) => c.id === id))
+        if (!comment) return null
+        return React.createElement(
+          'div',
+          { style: { position: 'fixed', top: 70, left: 340, zIndex: 100 } },
+          React.createElement(
+            DropdownMenu,
+            null,
+            React.createElement(DropdownMenuTrigger, { 'data-comment-menu': '' }, 'Comment menu'),
+            React.createElement(
+              DropdownMenuContent,
+              { width: 'md', align: 'start' },
+              React.createElement(
+                PutBackLines,
+                { comment },
+                React.createElement(DropdownMenuItem, null, 'Say one more thing'),
+              ),
+            ),
+          ),
+        )
+      }
+
+      createRoot(document.getElementById('root')).render(
+        React.createElement(
+          TooltipProvider,
+          null,
+          React.createElement(CanvasPage, { canvasId: 'c' }),
+          React.createElement(CommentMenu),
+        ),
+      )
+    </script>
+  </body>
+</html>

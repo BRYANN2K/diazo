@@ -255,6 +255,37 @@ export const stage = {
   openAgainRefused: 'You cannot open it again: you can only look at this canvas.',
   openAgainNoFrame: 'Its frame is deleted, so it stays solved.',
   openAgainNoPage: 'Its page is deleted, so it stays solved.',
+  /* a comment that an agent did: the page from before it (PutBackLines.tsx) */
+  lookBefore: 'Look at before',
+  lookSketch: 'Look at my sketch',
+  lookHold: 'As long as you press',
+  lookBack: 'Press again to come back',
+  putItBack: 'Put it back',
+  backToSketch: 'Back to my sketch',
+  putsBackToo: 'Puts back “{name}” too',
+  putsBackTwo: 'Puts back “{name}” and “{other}” too',
+  putsBackMore: { one: 'Puts back “{name}” and {count} more too', other: 'Puts back “{name}” and {count} more too' },
+  putBackQuestion: 'Put it back?',
+  youChangedSince: 'You changed this frame since. Putting it back takes that away too.',
+  changedSince: {
+    one: '{names} changed this frame since. Putting it back takes that away too.',
+    other: '{names} changed this frame since. Putting it back takes that away too.',
+  },
+  didSince: {
+    one: '{agents} did {count} other comment here since. It goes too, and opens again.',
+    other: '{agents} did {count} other comments here since. They go too, and open again.',
+  },
+  theyDidSince: {
+    one: '{agents} did {count} other comment here since. It goes too, and opens again.',
+    other: '{agents} did {count} other comments here since. They go too, and open again.',
+  },
+  goingComments: {
+    one: 'This page has {count} comment. It goes with it.',
+    other: 'This page has {count} comments. They go with it.',
+  },
+  stillOnPage: '{agent} is still on this page.',
+  putBackGone: 'The page before this comment is not here any more.',
+  putBackFailed: 'Could not put it back. Try again.',
   /* a link to a comment that is not open */
   linkSolved: 'This comment is solved',
   linkShow: 'Show it',

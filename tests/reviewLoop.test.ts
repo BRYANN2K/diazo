@@ -1,13 +1,17 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_FRAME_STATUSES, type FrameStatus } from '../shared/frameStatuses.ts'
 import { INTENT_OF_COLOR, type MarkColor, type Review } from '../shared/reviewInk.ts'
 import type { ElementComment, Frame } from '../shared/types.ts'
 import type { AskAnswer } from '../shared/asks.ts'
 import { agentWork } from '../shared/agentWork.ts'
+import type { PutBackFacts, PutBackRefusal } from '../shared/putBack.ts'
+import type { RollbackResult } from '../shared/runReplay.ts'
+import { openPost, type Post } from './post.ts'
 import { Client as Person, startServer, type Server } from './harness.ts'
-import { RUN_ENV, RunBoard } from './runRig.ts'
+import { page, RUN_ENV, RunBoard } from './runRig.ts'
 import { solvesComments, StubModel, type StubReply } from './stubModel.ts'
 
 /* Comments and the status of a frame: drawing and writing never move it, and
@@ -770,5 +774,416 @@ describe('an ask over the real server', { timeout: 40_000 }, () => {
     expect(await spent(owner)).toBe(2)
     const forSecond = (await reviewRuns(board)).filter((run) => run.state === 'done')
     expect(forSecond).toHaveLength(1)
+  })
+})
+
+describe('a comment put back, over the real server', { timeout: 60_000 }, () => {
+  const AGENT = 'Claude Code'
+  let server: Server
+  let post: Post
+  let env: Record<string, string>
+  let people = 0
+  const agents: Client[] = []
+
+  beforeAll(async () => {
+    post = await openPost()
+    /* a card needs a task to be left: the resident has no model here, so an outside agent takes it */
+    env = { ...RUN_ENV, ...post.env, RESIDENT_TASK_LIMIT: '25', REQUIRE_EMAIL_VERIFICATION: 'false' }
+    server = await startServer(env)
+  }, 70_000)
+  afterAll(async () => {
+    await Promise.all(agents.splice(0).map((mcp) => mcp.close()))
+    server?.stop()
+    await post?.close()
+  })
+
+  const signUp = (name: string) => new Person(server).signUp(`back-${++people}@test.dev`, name)
+
+  /** A canvas of Olive, and Claude Code connected to it. */
+  async function open() {
+    const owner = await signUp('Olive')
+    const board = await RunBoard.open(owner, 'Back')
+    const { secret } = (await (await owner.post('/api/agent-keys', { name: 'Outside' })).json()) as { secret: string }
+    const mcp = new Client({ name: 'put-back', version: '1.0.0' })
+    const headers = { Authorization: `Bearer ${secret}` }
+    await mcp.connect(new StreamableHTTPClientTransport(new URL('/mcp', server.base), { requestInit: { headers } }))
+    agents.push(mcp)
+    const on = { canvas_id: board.canvasId }
+
+    async function call(name: string, args: Record<string, unknown>): Promise<string> {
+      const result = (await mcp.callTool({ name, arguments: { agent_name: AGENT, ...args } })) as {
+        isError?: boolean
+        content: { text?: string }[]
+      }
+      const text = result.content.map((block) => block.text ?? '').join('\n')
+      if (result.isError) throw new Error(`${name}: ${text}`)
+      return text
+    }
+    const take = (...made: ElementComment[]) =>
+      call('get_review', { ...on, comment_ids: made.map((c) => c.id), claim: true, include_images: false })
+    const edit = (frame: Frame, find: string, replace: string) =>
+      call('edit_frame_html', { frame_id: frame.id, old_str: find, new_str: replace })
+    const solve = (comment: ElementComment) => call('resolve_comment', { ...on, comment_id: comment.id })
+    /** One comment, done by the agent: what `find` says is `replace` after it. */
+    async function done(words: string, frame: Frame, find: string, replace: string): Promise<ElementComment> {
+      const comment = await board.comment(words)
+      await take(comment)
+      await edit(frame, find, replace)
+      await solve(comment)
+      return comment
+    }
+    const address = `/api/canvases/${board.canvasId}/put-back`
+    async function facts(comments: ElementComment[], by = owner): Promise<PutBackFacts | null> {
+      const res = await by.get(`${address}?${comments.map((c) => `comment=${c.id}`).join('&')}`)
+      expect(res.status).toBe(200)
+      return ((await res.json()) as { facts: PutBackFacts | null }).facts
+    }
+    const press = (comments: ElementComment[], told: string, by = owner) =>
+      by.post(address, { commentIds: comments.map((c) => c.id), told })
+    /** Ask, then say yes to whatever is told. */
+    async function putBack(comments: ElementComment[], by = owner): Promise<RollbackResult> {
+      const res = await press(comments, (await facts(comments, by))!.told, by)
+      expect(res.status).toBe(200)
+      return (await res.json()) as RollbackResult
+    }
+    const html = async (frame: Frame) => (await board.frame(frame.id))?.html
+    const solvedBy = async (...comments: ElementComment[]) =>
+      Promise.all(comments.map(async (c) => (await board.commentNow(c.id))?.resolvedBy ?? 'open'))
+    const byHand = async (frame: Frame, from: string, to: string, by = owner) => {
+      const now = (await html(frame))!
+      expect(now).toContain(from)
+      expect((await by.patch(`/api/frames/${frame.id}`, { html: now.replace(from, to) })).status).toBe(200)
+    }
+    return { owner, board, on, call, take, edit, solve, done, facts, press, putBack, html, solvedBy, byHand }
+  }
+
+  it('the frame, the comment and its thread come back, for everybody and after a restart', async () => {
+    const { owner, board, on, call, take, edit, solve, facts, press, html } = await open()
+    const hook = await owner.post('/api/webhooks', { url: post.hook, events: post.kinds })
+    expect(hook.status).toBe(200)
+    const hero = await board.addFrame('Hero')
+    const bigger = await board.comment('Bigger')
+    await take(bigger)
+    await edit(hero, '<h1>Hero</h1>', '<h1>Bigger</h1>')
+    await call('reply_to_comment', { ...on, comment_id: bigger.id, text: 'It is bigger.' })
+    await solve(bigger)
+    const signed = await owner.put(`/api/frames/${hero.id}/approval`, {
+      status: 'ready_for_dev',
+      expectedUpdatedAt: (await board.frame(hero.id))!.updatedAt,
+    })
+    expect(signed.status).toBe(200)
+    await expect.poll(() => post.events.length).toBe(3)
+    const [runs, mails, events] = [(await board.runs()).length, post.mails.length, post.events.length]
+
+    const told = (await facts([bigger]))!
+    expect(told).toEqual({
+      told: expect.any(String) as string,
+      before: [{ frameId: hero.id, versionId: expect.any(String) as string }],
+      along: [],
+      since: { commentIds: [], agents: [] },
+      changedBy: [],
+      goingComments: 0,
+    })
+    const res = await press([bigger], told.told)
+    expect(res.status).toBe(200)
+    const result = (await res.json()) as RollbackResult
+    expect(result.deleted).toEqual([])
+    expect(result.restored.map((r) => r.replaced.html)).toEqual([page('Hero').replace('<h1>Hero', '<h1>Bigger')])
+
+    expect(await html(hero)).toBe(page('Hero'))
+    /* the status moves as after any edit */
+    expect((await board.frame(hero.id))!.approval?.status).toBe('needs_review')
+    const thread = await board.thread(bigger.id)
+    expect(thread.map((c) => c.text).sort()).toEqual(['Bigger', 'It is bigger.'])
+    for (const comment of thread) expect(comment).not.toHaveProperty('resolvedAt')
+    for (const comment of thread)
+      for (const key of ['resolvedBy', 'claimedBy', 'forAgent', 'targetAgent', 'failedAt'])
+        expect(comment).not.toHaveProperty(key)
+    /* what was there is in the history, as the agent's */
+    const [kept] = await board.versions(hero.id)
+    expect(kept).toMatchObject({ savedBy: AGENT })
+    const version = (await (await owner.get(`/api/frames/${hero.id}/versions/${kept!.id}`)).json()) as { html: string }
+    expect(version.html).toContain('<h1>Bigger</h1>')
+    /* nobody is asked, and nothing is sent */
+    expect((await board.runs()).length).toBe(runs)
+    expect([post.mails.length, post.events.length]).toEqual([mails, events])
+
+    expect(await facts([bigger])).toBeNull()
+    const again = await press([bigger], told.told)
+    expect([again.status, ((await again.json()) as PutBackRefusal).gone]).toEqual([409, true])
+
+    await server.crash()
+    server = await startServer(env, server.dataDir)
+    expect(await html(hero)).toBe(page('Hero'))
+    expect((await board.commentNow(bigger.id))!.resolvedAt).toBeUndefined()
+    expect(await facts([bigger])).toBeNull()
+    expect([post.mails.length, post.events.length]).toEqual([mails, events])
+  })
+
+  it('only who may edit, and only a comment that an agent did', async () => {
+    const { owner, board, done, facts, press, html, solvedBy } = await open()
+    const hero = await board.addFrame('Hero')
+    const bigger = await done('Bigger', hero, '<h1>Hero</h1>', '<h1>Bigger</h1>')
+    const byPerson = await board.comment('Done by hand')
+    await owner.post(`/api/comments/${byPerson.id}/resolve`)
+    expect(await facts([byPerson])).toBeNull()
+    const told = (await facts([bigger]))!.told
+    const carl = await signUp('Carl')
+    for (const linkAccess of ['comment', 'view']) {
+      await owner.patch(`/api/canvases/${board.canvasId}`, { linkAccess })
+      expect((await carl.get(`/api/canvases/${board.canvasId}/put-back?comment=${bigger.id}`)).status).toBe(403)
+      expect((await press([bigger], told, carl)).status).toBe(403)
+    }
+    expect(await html(hero)).toContain('<h1>Bigger</h1>')
+    expect(await solvedBy(bigger)).toEqual([AGENT])
+  })
+
+  it('nothing is offered without the page from before: never kept, or gone from the history', async () => {
+    const { owner, board, take, solve, done, facts, press, solvedBy, byHand } = await open()
+    const ines = await signUp('Inès')
+    await owner.patch(`/api/canvases/${board.canvasId}`, { linkAccess: 'edit' })
+    const hero = await board.addFrame('Hero')
+    /* closed with no write, as every comment that was solved before pages were kept */
+    const nothing = await board.comment('Nothing to do')
+    await take(nothing)
+    await solve(nothing)
+    expect(await facts([nothing])).toBeNull()
+
+    const bigger = await done('Bigger', hero, '<h1>Hero</h1>', '<h1>Bigger</h1>')
+    const { told } = (await facts([bigger]))!
+    /* a frame keeps its last fifty, and each change of hand files one */
+    await byHand(hero, '</main>', '<p>0</p></main>', ines)
+    for (let turn = 1; turn < 50; turn++)
+      await byHand(hero, `<p>${turn - 1}</p>`, `<p>${turn}</p>`, turn % 2 ? owner : ines)
+    expect(await facts([bigger])).toBeNull()
+    expect((await press([bigger], told)).status).toBe(409)
+    expect(await solvedBy(bigger)).toEqual([AGENT])
+  })
+
+  it('a change of somebody else since is told by name, also one made while the agent was at it', async () => {
+    const { owner, board, take, edit, solve, done, facts, press, html, solvedBy, byHand } = await open()
+    const ines = await signUp('Inès')
+    await owner.patch(`/api/canvases/${board.canvasId}`, { linkAccess: 'edit' })
+    const hero = await board.addFrame('Hero')
+    const bigger = await done('Bigger', hero, '<h1>Hero</h1>', '<h1>Bigger</h1>')
+    const told = (await facts([bigger]))!
+    expect(told.changedBy).toEqual([])
+    /* a move, a new name and a stamp change no design */
+    await owner.patch(`/api/frames/${hero.id}`, { x: 400, name: 'Cover' })
+    await owner.post(`/api/frames/${hero.id}/element-id`, { selector: 'body > main > h1' })
+    expect(await facts([bigger])).toEqual(told)
+
+    await byHand(hero, '</main>', '<p>Hers</p></main>', ines)
+    /* asked before she wrote, answered after: nothing moves, and it asks again */
+    const late = await press([bigger], told.told)
+    expect(late.status).toBe(409)
+    const now = ((await late.json()) as PutBackRefusal).facts!
+    expect(now.changedBy).toEqual([{ name: 'Inès', isYou: false }])
+    expect((await facts([bigger], ines))!.changedBy).toEqual([{ name: 'Inès', isYou: true }])
+    expect(await html(hero)).toContain('<p>Hers</p>')
+    expect(await solvedBy(bigger)).toEqual([AGENT])
+    expect((await press([bigger], now.told)).status).toBe(200)
+    expect(await html(hero)).not.toContain('<p>Hers</p>')
+    expect((await board.versions(hero.id))[0]).toMatchObject({ savedBy: 'Inès' })
+
+    /* between two writes of the agent */
+    const darker = await board.comment('Darker')
+    await take(darker)
+    await edit(hero, '<h1>', '<h1 class="dark">')
+    await byHand(hero, '</main>', '<p>Mine</p></main>')
+    await edit(hero, 'class="dark"', 'class="darker"')
+    await solve(darker)
+    expect((await facts([darker]))!.changedBy).toEqual([{ name: 'Olive', isYou: true }])
+  })
+
+  it('work of the same agent for no comment is told, also when it did a comment after it', async () => {
+    const { board, edit, done, facts } = await open()
+    const hero = await board.addFrame('Hero')
+    const bigger = await done('Bigger', hero, '<h1>Hero</h1>', '<h1>Bigger</h1>')
+    await edit(hero, '</main>', '<p>On its own</p></main>')
+    const darker = await done('Darker', hero, '<h1>Bigger', '<h1>Darker')
+    const told = (await facts([bigger]))!
+    expect(told.since.commentIds).toEqual([darker.id])
+    expect(told.changedBy).toEqual([{ name: AGENT, isYou: false }])
+    /* put back alone, the later comment takes only its own work */
+    expect((await facts([darker]))!.changedBy).toEqual([])
+  })
+
+  it('two other comments of the agent since go too, and those with the same page from before', async () => {
+    const { board, take, edit, solve, facts, putBack, html, solvedBy } = await open()
+    const hero = await board.addFrame('Hero')
+    const all = [
+      await board.comment('Bigger'),
+      await board.comment('Darker'),
+      await board.comment('Rounder'),
+      await board.comment('The same'),
+    ]
+    const [bigger, darker, rounder, same] = all as [ElementComment, ElementComment, ElementComment, ElementComment]
+    await take(...all)
+    await edit(hero, '<h1>Hero', '<h1>Bigger')
+    await solve(bigger)
+    await edit(hero, '<h1>Bigger', '<h1>Darker')
+    await solve(darker)
+    await edit(hero, '<h1>Darker', '<h1>Rounder')
+    await solve(rounder)
+    await solve(same)
+
+    const first = (await facts([bigger]))!
+    expect([...first.since.commentIds].sort()).toEqual([darker.id, rounder.id, same.id].sort())
+    expect([first.since.agents, first.along, first.changedBy]).toEqual([[AGENT], [], []])
+    const third = (await facts([rounder]))!
+    expect([third.along, third.since.commentIds]).toEqual([[same.id], []])
+
+    await putBack([rounder])
+    expect(await html(hero)).toBe(page('Hero').replace('<h1>Hero', '<h1>Darker'))
+    expect(await solvedBy(...all)).toEqual([AGENT, AGENT, 'open', 'open'])
+    /* what is open again is not counted a second time */
+    expect((await facts([bigger]))!.since.commentIds).toEqual([darker.id])
+    await putBack([bigger])
+    expect(await html(hero)).toBe(page('Hero'))
+    expect(await solvedBy(...all)).toEqual(['open', 'open', 'open', 'open'])
+    expect(await facts([darker])).toBeNull()
+  })
+
+  it('a comment done while one is asked makes it ask again', async () => {
+    const { board, done, facts, press, html, solvedBy } = await open()
+    const hero = await board.addFrame('Hero')
+    const bigger = await done('Bigger', hero, '<h1>Hero', '<h1>Bigger')
+    const told = (await facts([bigger]))!
+    const darker = await done('Darker', hero, '<h1>Bigger', '<h1>Darker')
+    const late = await press([bigger], told.told)
+    expect(late.status).toBe(409)
+    const now = ((await late.json()) as PutBackRefusal).facts!
+    expect(now.since).toEqual({ commentIds: [darker.id], agents: [AGENT] })
+    expect(await html(hero)).toContain('<h1>Darker')
+    expect(await solvedBy(bigger, darker)).toEqual([AGENT, AGENT])
+    expect((await press([bigger], now.told)).status).toBe(200)
+    expect(await solvedBy(bigger, darker)).toEqual(['open', 'open'])
+    expect(await html(hero)).toBe(page('Hero'))
+  })
+
+  it('nothing is put back while an agent is at work on the frame, for a comment or for a card', async () => {
+    const { board, on, call, take, edit, solve, done, facts, press, html, solvedBy } = await open()
+    const hero = await board.addFrame('Hero')
+    const bigger = await done('Bigger', hero, '<h1>Hero', '<h1>Bigger')
+    const told = (await facts([bigger]))!
+    const darker = await board.comment('Darker')
+    await take(darker)
+    await edit(hero, '<h1>Bigger', '<h1>Darker')
+
+    const busy = (await facts([bigger]))!
+    expect(busy.busy).toBe(AGENT)
+    /* the page from before is there all the same, to look at */
+    expect(busy.before).toEqual(told.before)
+    const refused = await press([bigger], busy.told)
+    expect([refused.status, ((await refused.json()) as PutBackRefusal).busy]).toEqual([409, AGENT])
+    expect(await html(hero)).toContain('<h1>Darker')
+    expect(await solvedBy(bigger)).toEqual([AGENT])
+    await solve(darker)
+    expect((await facts([bigger]))!.busy).toBeUndefined()
+
+    const run = await board.runOf(await board.queueCard('Polish the hero'), 'queued')
+    await call('claim_card', { ...on, run_id: run.id })
+    await edit(hero, '<h1>Darker', '<h1>Polished')
+    expect((await facts([bigger]))!.busy).toBe(AGENT)
+    await call('finish_card', { ...on, run_id: run.id, outcome: 'done', summary: 'Polished.' })
+    const after = (await facts([bigger]))!
+    expect(after.busy).toBeUndefined()
+    /* what it did for the card is no comment's work: it is named */
+    expect(after.changedBy).toEqual([{ name: AGENT, isYou: false }])
+  })
+
+  it('the comments left since keep their thing, and one whose thing was not there stays in the list', async () => {
+    const { owner, board, done, facts, putBack, html } = await open()
+    const hero = await board.addFrame('Hero')
+    const bigger = await done('Bigger', hero, '</h1>', '</h1><h2>Second</h2>')
+    const tall = await done('Taller', hero, '</h2>', '</h2><aside>New</aside>')
+    /* the h2 was there before "Taller", the aside was not */
+    const leave = async (words: string, selector: string) => {
+      const stamped = await owner.post(`/api/frames/${hero.id}/element-id`, { selector })
+      const { elementId } = (await stamped.json()) as { elementId: string }
+      const res = await owner.post(`/api/frames/${hero.id}/comments`, { text: words, elementId, selector, x: 4, y: 4 })
+      return (await res.json()) as ElementComment
+    }
+    const kept = await leave('Left on the second', 'body > main > h2')
+    const lost = await leave('Left on the new one', 'body > main > aside')
+    expect((await facts([tall]))!.changedBy).toEqual([])
+
+    await putBack([tall])
+    expect(await html(hero)).toContain(`<h2 data-doop-id="${kept.elementId}">Second</h2>`)
+    expect(await html(hero)).not.toContain('<aside')
+    for (const comment of [kept, lost]) {
+      const now = await board.commentNow(comment.id)
+      expect(now).toMatchObject({ elementId: comment.elementId, text: comment.text })
+      expect(now!.resolvedAt).toBeUndefined()
+    }
+    expect((await board.commentNow(bigger.id))!.resolvedBy).toBe(AGENT)
+  })
+
+  it('two frames go back together and one that was made goes, with its comments, or none moves', async () => {
+    const { owner, board, on, call, take, edit, solve, facts, press, putBack, html, solvedBy } = await open()
+    const [hero, about] = [await board.addFrame('Hero'), await board.addFrame('About')]
+    const price = await board.comment('A price page')
+    await take(price)
+    await edit(hero, '<h1>Hero', '<h1>Cheap')
+    await edit(about, '<h1>About', '<h1>Fair')
+    await call('create_frame', { ...on, name: 'Price', html: page('Price') })
+    await solve(price)
+    const made = (await board.frames()).find((frame) => frame.name === 'Price')!
+    const left = (await (
+      await owner.post(`/api/frames/${made.id}/comments`, { text: 'Too dear', x: 5, y: 5 })
+    ).json()) as ElementComment
+
+    const told = (await facts([price]))!
+    expect(told.before.map((b) => [b.frameId, !!b.versionId]).sort()).toEqual(
+      [
+        [hero.id, true],
+        [about.id, true],
+        [made.id, false],
+      ].sort(),
+    )
+    expect([told.goingComments, told.changedBy]).toEqual([1, []])
+    const result = await putBack([price])
+    expect(result.restored.map((r) => r.frame.id).sort()).toEqual([hero.id, about.id].sort())
+    expect(result.deleted.map((f) => f.id)).toEqual([made.id])
+    expect([await html(hero), await html(about), await html(made)]).toEqual([page('Hero'), page('About'), undefined])
+    expect(await board.commentNow(left.id)).toBeUndefined()
+    /* ⌘Z of the person who pressed brings the frame back by its id, and its comments with it */
+    const [gone] = result.deleted
+    expect((await owner.post(`/api/canvases/${board.canvasId}/frames`, gone)).status).toBe(200)
+    expect((await board.commentNow(left.id))?.text).toBe('Too dear')
+    expect(await solvedBy(price)).toEqual(['open'])
+
+    /* one of its frames is gone, and its history with it: none goes back */
+    const both = await board.comment('Both')
+    await take(both)
+    await edit(hero, '<h1>Hero', '<h1>One')
+    await edit(about, '<h1>About', '<h1>Two')
+    await solve(both)
+    const before = (await facts([both]))!
+    await owner.delete(`/api/frames/${about.id}`)
+    expect(await facts([both])).toBeNull()
+    expect((await press([both], before.told)).status).toBe(409)
+    expect(await html(hero)).toContain('<h1>One')
+    expect(await solvedBy(both)).toEqual([AGENT])
+  })
+
+  it('"Undo" of an ask puts back all that it did, and opens them all', async () => {
+    const { board, on, call, take, edit, solve, facts, putBack, html, solvedBy } = await open()
+    const hero = await board.addFrame('Hero')
+    const all = [await board.comment('Bigger'), await board.comment('A photo'), await board.comment('Nothing to do')]
+    const [bigger, photo, nothing] = all as [ElementComment, ElementComment, ElementComment]
+    await take(...all)
+    await edit(hero, '<h1>Hero', '<h1>Bigger')
+    await solve(bigger)
+    await edit(hero, '<h1>Bigger', '<h1>Half a photo')
+    await call('resolve_comment', { ...on, comment_id: photo.id, not_done: 'No photo here.' })
+    await solve(nothing)
+
+    const told = (await facts(all))!
+    expect([told.changedBy, told.since.commentIds, told.along]).toEqual([[], [], []])
+    await putBack(all)
+    expect(await html(hero)).toBe(page('Hero'))
+    expect(await solvedBy(...all)).toEqual(['open', 'open', 'open'])
   })
 })

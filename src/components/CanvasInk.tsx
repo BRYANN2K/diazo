@@ -36,6 +36,7 @@ import {
 import { closeThread, openThread, useOpenThread } from '../lib/openThread'
 import { usePaper } from '../lib/paper'
 import { placeOf } from '../lib/pinPlaces'
+import { usePageShown } from '../lib/pageShown'
 import { usePointed } from '../lib/pointedComment'
 import { WHO_COLOR, useWhoWrote } from '../lib/presence'
 import { useStore } from '../lib/store'
@@ -458,6 +459,8 @@ function InkLayer({ live }: { live: InkStroke | null }) {
   useKept((s) => s.list)
   const openId = useOpenThread((s) => s.id)
   const { hovered, focused } = usePointed()
+  /* the comment whose page from before is shown */
+  const lookedAt = usePageShown((s) => s.shown?.commentId ?? null)
   const work = useAgentWork()
   const isWorkShown = useStore((s) => s.viewOptions.comments || s.tool === 'mark')
   const whoOf = useWhoWrote()
@@ -470,7 +473,7 @@ function InkLayer({ live }: { live: InkStroke | null }) {
   const writtenId = written?.queue.view().id
   if (canvas) {
     const inHand = isWorkShown ? [...work].flatMap(([id, { is }]) => (is === 'on' ? [id] : [])) : []
-    const ids = new Set([openId, hovered, focused, ...inHand].filter((id) => id !== null && id !== writtenId))
+    const ids = new Set([openId, hovered, focused, lookedAt, ...inHand].filter((id) => id !== null && id !== writtenId))
     for (const c of ids.size ? shown : [])
       if (c.ink && ids.has(c.id)) add(c.id, WHO_COLOR[whoOf(c)], placeOf(canvas, c))
   }

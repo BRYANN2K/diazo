@@ -1113,6 +1113,61 @@ export async function pageBefore(commentId: string): Promise<PageBefore[]> {
   }))
 }
 
+/** A "before" as "Put it back" reads it, with when the state it holds was written. */
+export interface CommentBefore extends PageBefore {
+  commentId: string
+  savedAt?: number
+}
+
+/** Every "before" that the comments of a canvas have. */
+export async function commentBefores(canvasId: string): Promise<CommentBefore[]> {
+  await pendingVersionWrites((_, canvas) => canvas === canvasId)
+  const rows = await db
+    .select({ row: t.runFrames, versionId: t.frameVersions.id, savedAt: t.frameVersions.savedAt })
+    .from(t.runFrames)
+    .innerJoin(t.comments, eq(t.comments.id, t.runFrames.runId))
+    .leftJoin(
+      t.frameVersions,
+      and(eq(t.frameVersions.id, t.runFrames.beforeVersionId), eq(t.frameVersions.frameId, t.runFrames.frameId)),
+    )
+    .where(eq(t.runFrames.canvasId, canvasId))
+    .orderBy(t.runFrames.touchedAt, t.runFrames.frameId)
+  return rows.map(({ row, versionId, savedAt }) => ({
+    commentId: row.runId,
+    frameId: row.frameId,
+    canvasId: row.canvasId,
+    name: row.name,
+    created: row.created,
+    isPutBack: row.decision === 'reverted',
+    ...(versionId && savedAt !== null ? { versionId, savedAt } : {}),
+  }))
+}
+
+/** These comments were put back: their "befores" are spent, and the next write for one of them
+ *  takes their place (`writeBefore`). */
+export function markPutBack(
+  rows: readonly { commentId: string; frameId: string; canvasId: string; afterVersionId?: string }[],
+  by: { userId: string; name: string },
+  at: number,
+): Promise<unknown> {
+  return Promise.all(
+    rows.map((row) =>
+      queueVersionWrite(row.frameId, row.canvasId, () =>
+        db
+          .update(t.runFrames)
+          .set({
+            decision: 'reverted',
+            decidedBy: by.userId,
+            decidedByName: by.name,
+            decidedAt: at,
+            afterVersionId: row.afterVersionId ?? null,
+          })
+          .where(and(eq(t.runFrames.runId, row.commentId), eq(t.runFrames.frameId, row.frameId))),
+      ),
+    ),
+  )
+}
+
 /** Settles once every queued version write the filter picks has landed. */
 function pendingVersionWrites(pick: (frameId: string, canvasId: string) => boolean) {
   const queued = [...versionWrites].filter(([frameId, e]) => pick(frameId, e.canvasId)).map(([, e]) => e.queued)
