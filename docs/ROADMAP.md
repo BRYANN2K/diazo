@@ -40,9 +40,10 @@ Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, the laye
 | [DIA-134] | Write two words where one drew, and nothing more.                      | now   |
 | [DIA-135] | A deleted frame comes back with its comments.                          | now   |
 | [DIA-136] | Every comment is a pin, and its ink shows when one looks at it.        | now   |
+| [DIA-137] | The code has one way to show a comment.                                | now   |
 | [DIA-180] | A canvas opens on the agent, and shows a page of twelve wide frames.   | now   |
 
-The first eight are the look, the next twelve the shell of the editor. [DIA-130] to [DIA-136] are the first steps of the new Mark, where a stroke is a comment at once. Each half is tried on `staging` before the next one starts.
+The first eight are the look, the next twelve the shell of the editor. [DIA-130] to [DIA-137] are the first steps of the new Mark, where a stroke is a comment at once. Each half is tried on `staging` before the next one starts.
 
 The first piece of the sliders is under way. An agent leaves a few of them in its drawing, and the hand says how much.
 
@@ -187,6 +188,7 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 [DIA-134]: https://linear.app/bryann2k/issue/DIA-134
 [DIA-135]: https://linear.app/bryann2k/issue/DIA-135
 [DIA-136]: https://linear.app/bryann2k/issue/DIA-136
+[DIA-137]: https://linear.app/bryann2k/issue/DIA-137
 [DIA-154]: https://linear.app/bryann2k/issue/DIA-154
 [DIA-155]: https://linear.app/bryann2k/issue/DIA-155
 [DIA-156]: https://linear.app/bryann2k/issue/DIA-156
