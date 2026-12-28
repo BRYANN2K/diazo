@@ -230,7 +230,13 @@ describe('POST /api/frames/:id/comments on the frame as a whole', () => {
         y: 50,
       })
     ).json()
-    expect(comment).toMatchObject({ frameId: frame.id, x: 40, y: 50, snippet: '' })
+    expect(comment).toMatchObject({
+      frameId: frame.id,
+      x: 40,
+      y: 50,
+      snippet: '<span>made by a script</span>',
+      targets: [{ kind: 'element', tag: 'span', text: 'made by a script' }],
+    })
     expect(comment.elementId).toBeUndefined()
     /* a path that resolves, but to another element than the one clicked (a script
        put a paragraph in front of the saved one): the frame gets it, not that element */

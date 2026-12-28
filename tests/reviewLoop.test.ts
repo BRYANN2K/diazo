@@ -20,6 +20,7 @@ vi.mock('../server/db/persist.ts', () => ({
   saveTask: () => {},
   saveFeedback: () => {},
   saveComment: () => {},
+  saveCommentNow: async () => {},
   deleteComment: () => {},
   saveReview: () => {},
   deleteReview: () => {},

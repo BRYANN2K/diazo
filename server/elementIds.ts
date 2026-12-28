@@ -188,6 +188,19 @@ function matchesSnippet(el: Element, snippet: string): boolean {
   return snippet.endsWith('...') || textOf(live) === textOf(el)
 }
 
+/** Whether something else stands at the path of an element now. A path that leads
+ *  nowhere is not that: a script may make the element. */
+export function isAnotherElement(html: string, selector: string, like: string): boolean {
+  const el = resolve(parseDocument(html), selector)
+  return !!el && !matchesSnippet(el, like)
+}
+
+/** The tag and the words of an element, read in its excerpt, which may be cut short. */
+export function describeSnippet(snippet: string): { tag: string; text: string } | undefined {
+  const tag = /^\s*<([a-z][^\s/>]*)/i.exec(snippet)?.[1]
+  return tag ? { tag: tag.toLowerCase(), text: textOf(parseFragment(snippet.replace(/\.{3}$/, ''))) } : undefined
+}
+
 /** Give the element a selector names a stable id: the one it carries, or a
  *  fresh one written into its start tag. Undefined when the selector does
  *  not resolve in this HTML (the live document had drifted, or a script made

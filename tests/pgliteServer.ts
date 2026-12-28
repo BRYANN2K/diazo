@@ -56,6 +56,9 @@ export interface PgServer {
   query<T>(sql: string, params?: unknown[]): Promise<T[]>
   /** drop every connection, as a database that restarts does */
   cut(): void
+  /** the next batch that holds these words is done, and its connection is cut before
+   *  the answer: whoever sent it hears of an error */
+  loseAnswer(words: string): void
   stop(): Promise<void>
 }
 
@@ -71,11 +74,16 @@ export async function startPgServer(dataDir: string): Promise<PgServer> {
     return before.then(() => done)
   }
 
+  let unanswered: string | undefined
+
   /** Run one batch; the client gets its answer, the listeners what was notified. */
   const run = async (client: Socket, batch: Buffer): Promise<boolean> => {
     const { messages } = split(Buffer.from(await pg.execProtocolRaw(batch)))
     const answer = messages.filter((msg) => typeOf(msg) !== 'A')
-    client.write(Buffer.concat(answer))
+    if (unanswered !== undefined && batch.includes(unanswered)) {
+      unanswered = undefined
+      client.destroy()
+    } else client.write(Buffer.concat(answer))
     for (const note of messages.filter((msg) => typeOf(msg) === 'A')) {
       const channel = note.subarray(9, note.indexOf(0, 9)).toString()
       for (const [listener, channels] of clients) if (channels.has(channel)) listener.write(note)
@@ -159,6 +167,7 @@ export async function startPgServer(dataDir: string): Promise<PgServer> {
       }
     },
     cut,
+    loseAnswer: (words) => (unanswered = words),
     async stop() {
       cut()
       await new Promise<void>((resolve) => server.close(() => resolve()))

@@ -151,10 +151,14 @@ describe('drawing', () => {
   })
 
   it('says why when its page is gone', async () => {
-    expect(await json(owner.post(`/api/canvases/${canvasId}/marks`, stroke({ pageId: 'gone' })))).toEqual({
+    const late = (more: Record<string, unknown>) =>
+      json(owner.post(`/api/canvases/${canvasId}/marks`, stroke({ pageId: 'gone', ...more })))
+    expect(await late({ frameId: undefined })).toEqual({
       status: 409,
-      body: { error: 'This page is gone, so the drawing could not be saved.', gone: 'page' },
+      body: { error: 'This page is gone, so the drawing could not be saved.', gone: 'page', why: 'page' },
     })
+    /* its frame left that page before, and has it with it */
+    expect(await late({})).toMatchObject({ status: 200, body: { pageId, ink: { frameId } } })
   })
 })
 
@@ -171,7 +175,7 @@ describe('changing one’s mind', () => {
     await commenter.post(`/api/comments/${drawn.id}/replies`, { text: 'Agreed' })
     const answered = {
       status: 409,
-      body: { error: 'Somebody has answered, so this drawing stays as it is.', lock: 'answered' },
+      body: { error: 'Somebody has answered, so this drawing stays as it is.', lock: 'answered', why: 'answered' },
     }
     expect(await write(owner, drawn.id, 'Too big')).toEqual(answered)
     expect(await remove(owner, drawn.id)).toEqual(answered)
@@ -184,7 +188,9 @@ describe('changing one’s mind', () => {
     await expect
       .poll(() => room.messages.filter((m) => m.type === 'comment:deleted' && m.id === drawn.id))
       .toHaveLength(1)
-    expect(await remove(owner, drawn.id)).toEqual({ status: 404, body: { error: 'This comment is gone.' } })
+    /* it is not there, as asked */
+    expect(await remove(owner, drawn.id)).toEqual({ status: 200, body: { ok: true } })
+    expect(room.messages.filter((m) => m.type === 'comment:deleted' && m.id === drawn.id)).toHaveLength(1)
   })
 })
 
@@ -253,7 +259,7 @@ describe('words that cannot be saved', () => {
     expect((await owner.post(`/api/comments/${drawn.id}/resolve`, {})).status).toBe(200)
     expect(await write(owner, drawn.id, 'Late')).toEqual({
       status: 409,
-      body: { error: 'This drawing is solved, so it stays as it is.', lock: 'solved' },
+      body: { error: 'This drawing is solved, so it stays as it is.', lock: 'solved', why: 'solved' },
     })
   })
 
@@ -266,7 +272,7 @@ describe('words that cannot be saved', () => {
     expect((await write(owner, String(made.id), 'Half a sentence')).body).toHaveProperty('gone')
     expect(await json(owner.post(`/api/frames/${id}/comments`, click))).toEqual({
       status: 404,
-      body: { error: 'This frame is gone, so the comment could not be saved.', gone: 'frame' },
+      body: { error: 'This frame is gone, so the comment could not be saved.', gone: 'frame', why: 'frame' },
     })
     /* hidden with its frame, and the last words saved come back with it */
     const kept = async () => (await comments()).filter((c) => c.frameId === id)
@@ -333,7 +339,7 @@ describe('words that name a role', () => {
     expect(await spent()).toBe(before + 1)
     expect((await remove(owner, drawn.id)).status).toBe(200)
     expect(await spent()).toBe(before)
-    expect((await remove(owner, drawn.id)).status).toBe(404)
+    expect((await remove(owner, drawn.id)).status).toBe(200)
     expect(await spent()).toBe(before)
   })
 
