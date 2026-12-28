@@ -11,13 +11,15 @@ const SQUARE_PX = 11
 /** Where the square starts at `place` (0 to 1). It is whole at both ends of the line, and the tick goes by
  *  the same measure, so the two meet at the same value. No transform: half a pixel of one blurs a thin edge. */
 const startAt = (place: number, shift = 0) => `calc(${place} * (100% - ${SQUARE_PX}px) + ${shift}px)`
+/** The point of the line that a value stands on: the middle of its square. */
+export const middleAt = (place: number) => startAt(place, SQUARE_PX / 2)
 
 /** 2px, in ink up to the value at `place`, in a box as tall as what is caught on it. */
 export function SliderLine({ place, children }: { place: number; children: ReactNode }) {
   return (
     <div className="pointer-events-none absolute inset-x-0 top-[19px] h-[22px]">
       <div data-tune-line="" className="absolute inset-x-0 top-2.5 h-0.5 bg-edge">
-        <div className="h-full bg-ink" style={{ width: startAt(place, SQUARE_PX / 2) }} />
+        <div className="h-full bg-ink" style={{ width: middleAt(place) }} />
       </div>
       {children}
     </div>

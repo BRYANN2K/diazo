@@ -393,10 +393,29 @@ Status: current, updated 2026-12-27
   - A step of ⌘Z (`history.ts`, type `slider`) holds a value and who had set it for each frame, never an HTML.
   - Tests: `sliderHistory.test.ts`, `sliderLiveBrowser.test.ts` (over `fixtures/sliderApp.html`, the whole app with the
     door on `window`).
+- The trial of the sliders (`server/sliderTrial.ts`): how far each number may go before something breaks. `trySliders`
+  drives one page: `shared/sliderTrialCollect.ts` shows a value as the editor does, lets the page draw once, and runs the
+  collectors of the checks with their trial argument. Two values are compared by `issueKey`, never by a count. What it
+  finds is measured again at the start before it is kept, so a page that moves by itself has no limit.
+  - `tryAndStore` runs one trial at a time for a frame, stops it when the HTML or the size changes, and keeps the result in
+    `FrameChecks.sliders` (`SliderTrial`, `shared/sliderTrial.ts`), told in a second `frame:checks`. `POST
+/api/frames/:id/checks` starts it after its answer when `sliders` is true, and `check_frame` waits ten seconds for it.
+  - Its page has the priority `idle`: it opens when nobody waits, and is closed the moment somebody needs the slot. The
+    trial goes on with another page.
+  - A trial speaks of a frame (`speaksOf`) while the HTML without the values of its sliders, and the size, are the same.
+    `withKnownTrial` keeps it when checks arrive without it, in the store of the server and in the one of the page.
+  - In the page, `watchSliderTrial` (`src/lib/frameChecks.ts`) asks for the frame whose rows show, once for a document, and
+    `breakSentence` writes the sentence.
+  - Tests: `sliderTrial.test.ts`, and a part of `frameChecksRunner`, `frameChecksBrowser`, `frameChecksHttp`,
+    `frameChecksUi`, `checkFrameTool` and `renderBrowser`.
 - "Tune", the rows of the sliders (`src/components/tune/`), the first group of `Inspector` outside a phone's sheet:
   - `TuneGroup` reads the sliders of the frame. A row is keyed by its variable and subscribes to its own shown value, so
     one that is pulled is the only one to draw. `NumberRow` takes what it shows, never the frame. The line, the
     square and the tick are apart in `SliderLine.tsx`.
+  - `SliderBreaks.tsx` is the red of a line and the sentence under it. `TuneGroup` asks for the trial, reads it when it
+    speaks of the frame (`speaksOf`), and gives each row the values that hold and the sentences. A result that comes while
+    a value is in a hand, on its row or on the canvas, waits until it is let go. `BreakSentence` reads `useSliderHand`: while
+    the hand is on another slider, no sentence comes or goes.
   - `ColourRow`, `ChoiceRow`, `SwitchRow` and `WordRow` stand in `SliderRow`: the name, the square of who set it, the keys
     that never reach the canvas and the layer of a row that is off. A row takes its slider, its text (null when several
     frames do not agree), who set it and what to call. `use-options.ts` is the radio buttons of the first two. The width
