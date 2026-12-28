@@ -1468,6 +1468,12 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
     with no `elementId` and no `selector`. The page a comment names does not count when its frame is there.
   - Tests: `comments.test.ts` (a process that is killed, on a database that refuses), `reviewTools.test.ts`,
     `commentNotifications.test.ts`, `commentAnswers.test.ts`, `drawingHttp.test.ts`.
+- What a stroke means is found in `shared/strokeWords.ts`, which nothing calls until DIA-140. `readStrokes`
+  and `readClick` take the ink, the zoom and the things under it (`StrokeThing`: each field says how the page
+  reads it, and what is lost without it) and give facts: small JSON, with no box and no place. `personWords`
+  (English, Portuguese) and `agentWords` make the words from the facts alone, and `parseFacts` reads facts
+  from anybody, or from a later version. When it is not sure, the facts hold the name of the thing and no
+  more. Tests: `strokeWords.test.ts`, on strokes kept in `tests/fixtures/strokeWords.json`.
 - Reviews are from before. `sendReview`, `reviewMarks`, `claimMarks` and `settleReview` stay
   (`server/actions.ts`), for the ones already sent and for DIA-74; no route sends one, so `review.sent` does
   not leave today. `POST …/reviews/:reviewId/send` tells a tab opened before the change to reload. The marks
