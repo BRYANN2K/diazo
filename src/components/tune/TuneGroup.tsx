@@ -1,17 +1,27 @@
 import { memo, useLayoutEffect, useMemo } from 'react'
-import { isSameValue, readSliders, shownValue, type NumberSlider } from '../../../shared/sliders'
+import {
+  isSameValue,
+  readSliders,
+  shownValue,
+  type OptionSlider,
+  type PlainSlider,
+  type Slider,
+} from '../../../shared/sliders'
 import type { Frame } from '../../../shared/types'
 import { useMentionPeople } from '@/hooks/use-mention-people'
 import { moverOf, useAgentMoves } from '../../lib/agentMoves'
-import { useT } from '../../lib/i18n'
+import { useT, type Translate } from '../../lib/i18n'
 import { useMyself, whoIs, type Who } from '../../lib/presence'
 import { giveSlidersBack, keepSliders, keepSlidersNow, keepSlidersSoon, showSliders } from '../../lib/sliderEdits'
 import { useShownSliders } from '../../lib/sliderSaves'
 import { useStore } from '../../lib/store'
 import { InspectorGroup } from '../InspectorGroup'
+import { ChoiceRow } from './ChoiceRow'
+import { ColourRow } from './ColourRow'
 import { NumberRow } from './NumberRow'
-
-const isNumber = (slider: { kind: string }): slider is NumberSlider => slider.kind === 'number'
+import type { SliderRowProps } from './SliderRow'
+import { SwitchRow } from './SwitchRow'
+import { WordRow } from './WordRow'
 
 /** "Tune": the sliders that the agent left in this frame, in the order of the frame. Nothing when it has
  *  none, or when its HTML is not here yet. While an agent draws the frame, the rows are those it had. */
@@ -19,7 +29,7 @@ export function TuneGroup({ frame }: { frame: Frame }) {
   const t = useT()
   const html = useAgentMoves((s) => s.drawings[frame.id]?.shown) ?? frame.html
   const drawnBy = useStore((s) => s.streams[frame.id]?.name)
-  const sliders = useMemo(() => readSliders(html).sliders.filter(isNumber), [html])
+  const sliders = useMemo(() => readSliders(html).sliders, [html])
   if (!sliders.length) return null
   const off = drawnBy ? t('tune.drawing', { name: drawnBy }) : frame.locked ? t('tune.locked') : null
   return (
@@ -33,14 +43,14 @@ export function TuneGroup({ frame }: { frame: Frame }) {
   )
 }
 
-/** One number of one frame. Only the row of the slider that is pulled draws again at each move. */
+/** One slider of one frame. Only the row of the slider that is pulled draws again at each move. */
 const FrameNumber = memo(function FrameNumber({
   frameId,
   slider,
   off,
 }: {
   frameId: string
-  slider: NumberSlider
+  slider: Slider
   off: string | null
 }) {
   const { userId } = useMyself()
@@ -62,6 +72,9 @@ const FrameNumber = memo(function FrameNumber({
   useLayoutEffect(() => keepSlidersNow, [])
   const setter = useSetter(frameId, slider, text)
   const tick = useTick(slider, text, setter.who)
+  /* what every row takes. A value is kept with the account of who set it: a moment, until the session is here */
+  const row = { text, ...setter, tick, off: off ?? (userId ? null : ''), ...hand }
+  if (slider.kind !== 'number') return <OtherRow slider={slider} {...row} />
   return (
     <NumberRow
       slider={slider}
@@ -75,8 +88,22 @@ const FrameNumber = memo(function FrameNumber({
   )
 })
 
+/** The row of a slider that is no number, by its kind. */
+function OtherRow({ slider, ...row }: SliderRowProps<OptionSlider | PlainSlider>) {
+  switch (slider.kind) {
+    case 'colour':
+      return <ColourRow slider={slider} {...row} />
+    case 'choice':
+      return <ChoiceRow slider={slider} {...row} />
+    case 'switch':
+      return <SwitchRow slider={slider} {...row} />
+    case 'word':
+      return <WordRow slider={slider} {...row} />
+  }
+}
+
 /** Whose value it is, and the words for it. */
-function useSetter(frameId: string, slider: NumberSlider, text: string): { who: Who | null; says: string } {
+function useSetter(frameId: string, slider: Slider, text: string): { who: Who | null; says: string } {
   const t = useT()
   const me = useMyself()
   const mover = useAgentMoves((s) => moverOf(s, frameId, slider))
@@ -106,10 +133,16 @@ function useNameOf(account: string | null, mine: string | undefined): string | u
 }
 
 /** The tick stands once the value is a person's and is not where the agent left it. */
-function useTick(slider: NumberSlider, text: string, who: Who | null) {
+function useTick(slider: Slider, text: string, who: Who | null) {
   const t = useT()
   const { left, by } = slider
   if (left === null || who === null || who === 'agent' || isSameValue(slider, text, left)) return null
-  const value = shownValue(slider, left)
+  const value = valueInWords(t, slider, left)
   return { text: left, says: by ? t('tune.back', { value, name: by }) : t('tune.backUnnamed', { value }) }
+}
+
+/** A value inside a sentence: "on" in the language of the page, and an empty word has words too. */
+function valueInWords(t: Translate, slider: Slider, text: string): string {
+  if (slider.kind === 'switch') return t(text === 'on' ? 'tune.on' : 'tune.off')
+  return shownValue(slider, text) || t('tune.noWord')
 }

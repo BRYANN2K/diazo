@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { movedTo, placeOf, shownValue, standingAt, typedText, type NumberSlider } from '../../../shared/sliders'
 import { useT } from '../../lib/i18n'
 import { givesValueBack, isComposingEnter } from '../../lib/keys'
@@ -6,6 +6,7 @@ import type { Who } from '../../lib/presence'
 import { Input } from '../ui/input'
 import { Tooltip } from '../ui/tooltip'
 import { SliderLine, SliderSquare, SliderTick } from './SliderLine'
+import { useHeldKey } from './use-held-key'
 import { useNumberPull } from './use-number-pull'
 import { cn } from '@/lib/utils'
 
@@ -183,34 +184,6 @@ export function NumberRow(props: NumberRowProps) {
         </Tooltip>
       )}
     </div>
-  )
-}
-
-/** The key that is down on the row. A row that goes away under a held arrow would leave the rest of its
- *  presses to the canvas, which moves the frame with them. */
-function useHeldKey() {
-  const held = useRef<string | null>(null)
-  useLayoutEffect(
-    () => () => {
-      const key = held.current
-      if (!key) return
-      const onKey = (e: globalThis.KeyboardEvent) => {
-        if (e.key !== key || !e.repeat) return over()
-        e.preventDefault()
-        e.stopPropagation()
-      }
-      const over = () => {
-        window.removeEventListener('keydown', onKey, true)
-        window.removeEventListener('keyup', over, true)
-      }
-      window.addEventListener('keydown', onKey, true)
-      window.addEventListener('keyup', over, true)
-    },
-    [],
-  )
-  return useMemo(
-    () => ({ press: (key: string) => void (held.current = key), release: () => void (held.current = null) }),
-    [],
   )
 }
 

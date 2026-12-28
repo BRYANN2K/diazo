@@ -394,9 +394,14 @@ Status: current, updated 2026-12-27
   - Tests: `sliderHistory.test.ts`, `sliderLiveBrowser.test.ts` (over `fixtures/sliderApp.html`, the whole app with the
     door on `window`).
 - "Tune", the rows of the sliders (`src/components/tune/`), the first group of `Inspector` outside a phone's sheet:
-  - `TuneGroup` reads the numbers of the frame. A row is keyed by its variable and subscribes to its own shown value, so
+  - `TuneGroup` reads the sliders of the frame. A row is keyed by its variable and subscribes to its own shown value, so
     one that is pulled is the only one to draw. `NumberRow` takes what it shows, never the frame. The line, the
     square and the tick are apart in `SliderLine.tsx`.
+  - `ColourRow`, `ChoiceRow`, `SwitchRow` and `WordRow` stand in `SliderRow`: the name, the square of who set it, the keys
+    that never reach the canvas and the layer of a row that is off. A row takes its slider, its text (null when several
+    frames do not agree), who set it and what to call. `use-options.ts` is the radio buttons of the first two. The width
+    of the row decides where the options are, in CSS (`@container`, wrapping, options by pairs), so nothing is measured.
+    `data-keeps-space` on a row keeps Space from the hand of the canvas, also after a click (`Stage.tsx`).
   - `use-number-pull.ts` is beside `useValueSlide`: the steps are the slider's, the row is the whole range, and a pull may
     start on the number or on the tick. `movedTo` and `typedText` (`shared/sliders.ts`) turn a hand and typed words into a text.
   - A held arrow goes through `keepSlidersSoon`, kept once 500ms after the last key. `keepSlidersNow` keeps it at once: on
