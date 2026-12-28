@@ -18,9 +18,10 @@ import { useSetter } from '../tune/TuneGroup'
 import { movingName, useOtherHand, useOtherTexts } from '../tune/use-other-hand'
 import { useTuneSliders } from '../tune/use-tune-sliders'
 import { GripLabel } from './GripLabel'
+import { GripWish } from './GripWish'
 
 /* on-screen px, like the squares of what is picked */
-const px = (size: number) => `calc(${size}px / var(--zoom, 1))`
+export const px = (size: number) => `calc(${size}px / var(--zoom, 1))`
 
 interface FrameGripsProps {
   frame: Frame
@@ -202,6 +203,20 @@ function PulledThings({ frame, onOver, by }: FrameGripsProps & { by: string }) {
           {pulling.path.length > 1 && <PathLine path={pulling.path} />}
         </div>
       )}
+      {/* under every square of one's own */}
+      {shown.map(
+        ({ slider, grip }) =>
+          slider.ask && (
+            <GripWish
+              key={slider.variable}
+              frame={frame}
+              slider={slider}
+              ask={slider.ask}
+              backdrop={tone({ slider, grip })}
+              isQuiet={!!pulling || named?.slider.variable === slider.variable}
+            />
+          ),
+      )}
       {shown.map((one) => (
         <Grip
           key={one.slider.variable}
@@ -283,7 +298,7 @@ function PathLine({ path }: { path: readonly PathPoint[] }) {
 }
 
 /** Where the agent had left the thing: its box, with its round corners. */
-function LeftOutline({ shape }: { shape: GripShape }) {
+export function LeftOutline({ shape }: { shape: GripShape }) {
   return (
     <svg className="absolute inset-0 size-full overflow-visible">
       <path

@@ -211,6 +211,23 @@ describe('a number that several frames share', () => {
   })
 })
 
+describe('a question of an agent in one of the frames', () => {
+  it('shows nothing in the rows of several frames, whichever has it', async () => {
+    const asks = (value: number) =>
+      corners(value, 'data-set-by="maya" data-ask="8" data-ask-why="Calmer." data-ask-by="Codex" data-ask-at="1000"')
+    for (const frames of [
+      [asks(20), corners(12)],
+      [corners(12), asks(20)],
+      [asks(20), asks(20)],
+    ]) {
+      await open(...frames)
+      expect(['a', 'b'].some((id) => readSliders(ofFrame(id).html).sliders[0]!.ask)).toBe(true)
+      expect(square().getAttribute('aria-valuenow')).toBe('20')
+      expect(box.querySelector('[data-tune-wish], [data-tune-question], [data-question-said]')).toBeNull()
+    }
+  })
+})
+
 describe('the other kinds, when the frames do not agree', () => {
   const two = [kinds('#1f5c43', 'summer', 'on', '"Lake"'), kinds('#8a3324', 'winter', 'off', '"Sea"')] as const
 

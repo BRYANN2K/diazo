@@ -11,6 +11,9 @@ import type { NumberRowProps } from '../src/components/tune/NumberRow'
 const server = vi.hoisted(() => ({
   saves: [] as string[],
   people: [] as { id: string; name: string }[],
+  /** what the route of the answers says to the next one */
+  answers: [] as { variable: string; asked: number; answer: string }[],
+  answered: (): Promise<unknown> => Promise.resolve(),
   /** the checks that were asked for */
   checks: [] as unknown[],
   /** how many times each row was drawn, by its variable */
@@ -22,10 +25,21 @@ vi.mock('../src/lib/auth', () => {
   return { authClient: { useSession: () => session } }
 })
 vi.mock('../src/lib/api', () => ({
-  ApiError: class extends Error {},
+  ApiError: class extends Error {
+    constructor(
+      readonly status: number,
+      readonly body: Record<string, unknown> = {},
+    ) {
+      super(`${status}`)
+    }
+  },
   api: {
     canvasPeople: () => Promise.resolve(server.people),
     frame: () => Promise.resolve(now()),
+    answerSlider: (_id: string, body: { variable: string; asked: number; answer: string }) => {
+      server.answers.push(body)
+      return server.answered()
+    },
     /* the checks of a frame that waits: their answer is not of these tests */
     runFrameChecks: (_id: string, how: unknown) => {
       server.checks.push(how)
@@ -50,6 +64,7 @@ vi.mock('../src/components/tune/NumberRow', async (original) => {
 })
 
 const { useStore } = await import('../src/lib/store')
+const { ApiError } = await import('../src/lib/api')
 const { clearHistory, undo } = await import('../src/lib/history')
 const { keepSlidersNow, showSliders, giveSlidersBack, holdPageForSliders, sendWaitingSliders } =
   await import('../src/lib/sliderEdits')
@@ -97,7 +112,7 @@ function open(html: string, more: Partial<Frame> = {}) {
     useStore.getState().setCanvas({
       id: 'c',
       name: 'C',
-      role: 'owner',
+      role: 'edit',
       pages: [{ id: 'p', name: 'P' }],
       frames: [frame, other],
     } as unknown as Canvas)
@@ -134,7 +149,7 @@ const pick = (...ids: string[]) => act(() => useStore.setState({ selectedIds: id
 
 beforeEach(() => {
   vi.useFakeTimers()
-  Object.assign(server, { saves: [], people: [], checks: [], drawn: {} })
+  Object.assign(server, { saves: [], people: [], checks: [], drawn: {}, answers: [] })
   clearHistory()
   handIsFree()
   reachedCanvas.mockClear()
@@ -1041,5 +1056,209 @@ describe('a colour, a choice, a switch and a word', () => {
     click(radios('--season')[0]!)
     click(toggle())
     expect(kept).toEqual(['#1F5C43', 'late-summer', 'on'])
+  })
+})
+
+describe('what an agent asks', () => {
+  const WHY = 'It looks better <b>so</b>.'
+  /** Set by `who`, and Codex would like `wish`. */
+  const asked = (name: string, more: string, value: string, wish: string, at = 1000, who = 'maya') =>
+    slider(
+      name,
+      `${more} data-set-by="${who}" data-ask="${wish}" data-ask-why="${WHY.replaceAll('<', '&lt;')}" data-ask-by="Codex" data-ask-at="${at}"`,
+      value,
+    )
+  const question = (variable = '--time') => box.querySelector<HTMLElement>(`[data-tune-question="${variable}"]`)
+  const part = (what: string, variable?: string) => question(variable)?.querySelector(`[data-tune-${what}]`)
+  const buttons = () => [...question()!.querySelectorAll('button')]
+  const notice = () => useStore.getState().notice?.text
+  const said = () => box.querySelector('[data-question-said]')!.textContent
+  const ofTime = (at?: number, who?: string) => lake(asked('Time', TIME + BY, '18.75', '16', at, who))
+
+  it.each([
+    ['a number, which has its line', 'Time', TIME, '18.75', '16', 'You set Time to 18:45.', undefined],
+    [
+      'a colour',
+      'Paint',
+      'data-kind="colour" data-options="#1F5C43,#ffffff"',
+      '#1F5C43',
+      '#ffffff',
+      'You set Paint to #1F5C43.',
+      '#FFFFFF',
+    ],
+    [
+      'a choice',
+      'Season',
+      'data-kind="choice" data-options="Late summer,Winter"',
+      'late-summer',
+      'winter',
+      'You set Season to Late summer.',
+      'Winter',
+    ],
+    ['a switch', 'Birds', 'data-kind="switch"', 'on', 'off', 'You set Birds to on.', 'off'],
+    ['a word', 'Sign', 'data-kind="word"', '"Pier"', '&quot;Boats&quot;', 'You set Sign to Pier.', 'Boats'],
+  ])('is said in words for %s', (_what, name, more, value, wish, set, would) => {
+    open(`<html><head>${asked(name, more, value, wish)}</head><body></body></html>`)
+    const variable = `--${name.toLowerCase()}`
+    /* what comes from an agent is text */
+    expect(part('why', variable)!.textContent).toBe(`${set} ${WHY}`)
+    const sentence = part('would', variable)?.textContent
+    expect(sentence?.toLowerCase()).toBe(would && `codex would like ${would.toLowerCase()}.`)
+    expect(!!part('would-swatch', variable)).toBe(name === 'Paint')
+    expect(!!row(variable).querySelector('[data-tune-wish]')).toBe(name === 'Time')
+  })
+
+  it('says whom it asks to the others, by the name of now or with none, and they may answer', async () => {
+    server.people = [{ id: 'noe', name: 'Noé' }]
+    open(ofTime(1000, 'noe'))
+    await settled()
+    expect([part('asks')!.textContent, part('why')!.textContent]).toEqual(['asks Noé', `Noé set Time to 18:45. ${WHY}`])
+    open(ofTime(1000, 'gone'))
+    await settled()
+    expect([part('asks')!.textContent, part('why')!.textContent]).toEqual([
+      'asks somebody else',
+      `Somebody else set Time to 18:45. ${WHY}`,
+    ])
+    expect(buttons().map((el) => [el.textContent, el.disabled])).toEqual([
+      ['Move it', false],
+      ['Keep mine', false],
+    ])
+  })
+
+  it('is heard once when it comes, and read again with its group', () => {
+    write(ofTime(7001))
+    expect(said()).toBe(`Codex asks you about Time. ${WHY}`)
+    const group = question()!
+    expect([group.getAttribute('role'), group.getAttribute('aria-label')]).toEqual(['group', 'A question about Time'])
+    const read = document.getElementById(group.getAttribute('aria-describedby')!)!.textContent
+    expect(read).toContain(`Codexasks you`)
+    expect(read).toContain(WHY)
+    /* one comes back to the frame: nothing is said by itself */
+    open(ofTime(7001))
+    act(() => root.render(<div key="again" />))
+    act(() => root.render(<Column />))
+    expect(said()).toBe('')
+    write(ofTime(7002))
+    expect(said()).toBe(`Codex asks you about Time. ${WHY}`)
+  })
+
+  it('adds two stops of Tab, and none for its cyan square', () => {
+    open(ofTime())
+    const stops = [...box.querySelectorAll<HTMLElement>('*')].filter((el) => el.tabIndex >= 0)
+    expect(stops.map((el) => el.textContent || el.getAttribute('role'))).toEqual([
+      'slider',
+      'Move it',
+      'Keep mine',
+      'slider',
+    ])
+    expect(row().querySelector('[data-tune-wish]')!.getAttribute('aria-hidden')).toBe('true')
+  })
+
+  it('stays after a pull that ends where it began, and goes with one that does not', async () => {
+    open(ofTime())
+    act(() => square().focus())
+    press('ArrowRight')
+    press('ArrowLeft')
+    act(() => keepSlidersNow())
+    await settled()
+    expect(question()).not.toBeNull()
+    press('ArrowRight')
+    act(() => keepSlidersNow())
+    await settled()
+    expect([saved().text, question()]).toEqual(['19', null])
+    act(() => void undo())
+    await settled()
+    expect([saved().text, !!question()]).toEqual(['18.75', true])
+  })
+
+  it('is answered once, with its own time, and says why an answer did nothing', async () => {
+    open(ofTime(5000))
+    let refuse = (_error: unknown) => {}
+    server.answered = () => new Promise((_, reject) => (refuse = reject))
+    const [move] = buttons()
+    act(() => move!.click())
+    expect(server.answers).toEqual([{ variable: '--time', asked: 5000, answer: 'move' }])
+    expect(buttons().every((el) => el.disabled)).toBe(true)
+    const moved = { ...now(), html: lake(), updatedAt: now().updatedAt + 1 }
+    await act(async () =>
+      refuse(
+        new ApiError(409, {
+          refusal: 'over',
+          answered: { how: 'moved', name: 'Noé', shown: '16:00' },
+          frame: moved,
+        } as never),
+      ),
+    )
+    expect([notice(), question(), saved().text]).toEqual(['Noé has already moved “Time” to 16:00.', null, '16'])
+
+    for (const [error, words] of [
+      [
+        new ApiError(409, { refusal: 'locked' } as never),
+        'This frame cannot be changed now. The question still waits.',
+      ],
+      [new ApiError(500, {} as never), 'Your answer could not be saved. The question still waits.'],
+    ] as const) {
+      open(ofTime(5000))
+      server.answered = () => Promise.reject(error)
+      await act(async () => buttons()[1]!.click())
+      expect([notice(), !!question(), buttons().some((el) => el.disabled)]).toEqual([words, true, false])
+    }
+  })
+
+  it('cannot be answered in a locked frame', () => {
+    open(ofTime(), { locked: true })
+    expect(buttons().every((el) => el.disabled)).toBe(true)
+  })
+
+  it('waits while somebody else has a hand on the slider, whose value is the answer once it lets go', () => {
+    open(ofTime())
+    const pull = (text: string, kept?: true) =>
+      act(() => {
+        const pulls = text ? [{ variable: '--time', text, frameIds: ['f'], ...(kept && { kept }) }] : []
+        receiveHand({ type: 'slider:pull', pull: 'one', userId: 'rui', name: 'Rui', pulls })
+      })
+    const areOff = () => buttons().map((el) => el.disabled)
+    expect(areOff()).toEqual([false, false])
+    pull('12')
+    expect(row().querySelector('[data-tune-hand]')!.textContent).toBe('Rui')
+    expect(row().querySelector('[data-tune-wish]')).not.toBeNull()
+    expect(part('why')!.textContent).toBe(`You set Time to 18:45. ${WHY}`)
+    expect(areOff()).toEqual([true, true])
+    pull('12', true)
+    expect(areOff()).toEqual([true, true])
+    /* it gave the value back: the question is yours again */
+    pull('')
+    expect(areOff()).toEqual([false, false])
+    act(forgetHands)
+  })
+
+  it('stands under the sentence in danger, which neither its coming nor its going takes away', () => {
+    const html = lake(slider('Time', `${TIME + BY} data-left="16" data-set-by="maya"`, '18.75'))
+    const checks = {
+      version: FRAME_CHECKS_VERSION,
+      htmlHash: htmlFingerprint(html),
+      sliders: {
+        htmlHash: htmlFingerprint(html),
+        sliderlessHash: sliderlessFingerprint(html),
+        width: 800,
+        height: 600,
+        triedAt: 1,
+        limits: { '--time': { past: { holds: 18, ruleId: 'FC-CLIP', onPhone: true, title: true } } },
+      },
+    } as unknown as FrameChecks
+    const red = () => [
+      !!row().querySelector('[data-tune-break]'),
+      row().querySelector('[role="status"]')!.textContent,
+      !!question(),
+    ]
+    const SAID = 'Past 18:00, the title is cut on a phone.'
+    open(html, { width: 800, height: 600, checks })
+    expect(red()).toEqual([true, SAID, false])
+    const ask = { text: '16', why: WHY, by: 'Codex', at: 1000 }
+    write(writeSlider(html, '--time', '18.75', { setBy: 'maya', ask })!)
+    expect(red()).toEqual([true, SAID, true])
+    expect(row().compareDocumentPosition(question()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    write(writeSlider(html, '--time', '18.75', { setBy: 'maya', refused: '16' })!)
+    expect(red()).toEqual([true, SAID, false])
   })
 })

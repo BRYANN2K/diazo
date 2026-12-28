@@ -7,7 +7,7 @@ import type { Who } from '../../lib/presence'
 import { Input } from '../ui/input'
 import { Tooltip } from '../ui/tooltip'
 import { BreakLine, BreakSentence, type NumberBreak } from './SliderBreaks'
-import { SliderHand, SliderLine, SliderSquare, SliderTick } from './SliderLine'
+import { SliderHand, SliderLine, SliderSquare, SliderTick, SliderWish } from './SliderLine'
 import { useHeldKey } from './use-held-key'
 import { useNumberPull } from './use-number-pull'
 import { cn } from '@/lib/utils'
@@ -28,6 +28,8 @@ export interface NumberRowProps {
   tick: { text: string; says: string } | null
   /** where it breaks the layout, toward each end */
   breaks?: { under?: NumberBreak; past?: NumberBreak }
+  /** the value an agent would like, for the row of one frame: a question is about that frame alone */
+  wish?: string
   /** its thing is pulled on the canvas */
   isHeld?: boolean
   /** why it cannot be changed now, or null. Empty: it can in a moment */
@@ -58,7 +60,7 @@ const DIRECTION: Record<string, 1 | -1> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft
 /** One number of a frame: its name, its value and its line, 42px in all. The whole row is pulled sideways,
  *  a click on the number types it, and the row is one stop of Tab. */
 export function NumberRow(props: NumberRowProps) {
-  const { slider, text, mixed, who, says, hand, tick, breaks, isHeld = false, off } = props
+  const { slider, text, mixed, who, says, hand, tick, breaks, wish, isHeld = false, off } = props
   const { onShow, onKeep, onKeepSoon, onLeave, onGiveBack } = props
   const t = useT()
   const id = useId()
@@ -174,6 +176,7 @@ export function NumberRow(props: NumberRowProps) {
             )
           )
         })}
+        {wish !== undefined && <SliderWish place={placeOf(slider, wish)} />}
         <SliderSquare
           ref={square}
           place={placeOf(slider, text)}

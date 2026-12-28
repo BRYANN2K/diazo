@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { isSameValue, type NumberSlider, type OptionSlider, type PlainSlider } from '../../shared/sliders'
 import { ChoiceRow } from '../components/tune/ChoiceRow'
 import { ColourRow } from '../components/tune/ColourRow'
+import { SliderQuestion } from '../components/tune/SliderQuestion'
 import { NumberRow, type NumberRowProps } from '../components/tune/NumberRow'
 import { SwitchRow } from '../components/tune/SwitchRow'
 import { WordRow } from '../components/tune/WordRow'
@@ -142,3 +143,35 @@ function OtherRows({ off = null, width = 288 }: { off?: string | null; width?: n
 export const TheOtherKinds: StoryObj<typeof OtherRows> = { render: () => <OtherRows /> }
 export const TheOtherKindsNarrow: StoryObj<typeof OtherRows> = { render: () => <OtherRows width={236} /> }
 export const TheOtherKindsOff: StoryObj<typeof OtherRows> = { render: () => <OtherRows off="This frame is locked" /> }
+
+/** What an agent asks, for whoever is not signed in to the catalogue: "asks somebody else", and no answer. */
+function Asked({ width = 288 }: { width?: number }) {
+  const ask = { text: '16', why: 'Winter light looks better at 16:00.', by: 'Claude Code', at: 1_798_380_000_000 }
+  const time = { ...TIME, text: '18.75', setBy: 'noe', ask }
+  const season = { ...SEASON, setBy: 'noe', ask: { ...ask, text: 'winter', why: 'The mountain has snow now.' } }
+  return (
+    <ControlScale scale="editor">
+      <div style={{ width }}>
+        <NumberRow
+          slider={time}
+          text={time.text}
+          who="others"
+          says="Set by Noé"
+          tick={{ text: '16', says: 'Back to 16:00, as Claude Code left it' }}
+          wish={ask.text}
+          off={null}
+          onShow={() => {}}
+          onKeep={() => {}}
+          onKeepSoon={() => {}}
+          onLeave={() => {}}
+          onGiveBack={() => {}}
+        />
+        <SliderQuestion frameId="story" slider={time} ask={time.ask} isOff={false} />
+        <ChoiceRow slider={season} {...useRow(season, null)} />
+        <SliderQuestion frameId="story" slider={season} ask={season.ask} isOff={false} />
+      </div>
+    </ControlScale>
+  )
+}
+export const AnAgentAsks: StoryObj<typeof Asked> = { render: () => <Asked /> }
+export const AnAgentAsksNarrow: StoryObj<typeof Asked> = { render: () => <Asked width={236} /> }

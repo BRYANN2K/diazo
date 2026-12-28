@@ -19,6 +19,12 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   about paying, and the plans are in Portuguese for who reads Portuguese.
 - On Home, the plus of the prompt box no longer offers to connect designs from Figma, Canva and Photoshop: Diazo
   cannot import them. "Import a design" is still there, for a website or a GitHub repository.
+- A slider that you set stays where you put it, whatever an agent writes in the frame. When the agent has a reason to
+  change it, it asks: its question waits under the row, with the value it would like as a cyan square on the line and
+  on the thing itself. "Move it" gives it that value, "Keep mine" ends the question, and pulling the slider answers too.
+  ⌘Z brings all of it back. A yellow square beside the name of the frame says that a question waits for you. The agent
+  goes on with the rest meanwhile.
+- `diazo push` counts as your own hand: a slider that it changes is set by you.
 - Pull one slider for several frames. Pick a few frames, or none for the whole page, and what they share has one row:
   "Tune", or "Tune the whole app". It says "12 to 20px" when they differ, and all of them follow your hand. Letting go
   is one step of ⌘Z, and each frame gets its own value back. Locked frames are left alone, and the line above the bar
