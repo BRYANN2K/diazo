@@ -114,6 +114,72 @@ describe('diazo wait', () => {
     expect(out).toEqual(['review rev9 from Bryan: 2 marks (1 fix, 1 keep) on “Home”'])
   })
 
+  /** What get_review answers once a person has asked this agent for two comments. */
+  const asked = (id: string, agent: string, at: number, waiting = 2) => ({
+    ...{ id, status: 'sent', author: 'Bryan', marks: 2, open: 2, agent, waiting },
+    sentAt: new Date(at).toISOString(),
+  })
+  /** A canvas with these asks. A comment asked for has the id of its ask, as get_comments says it. */
+  const withAsks = (asks: () => ReturnType<typeof asked>[]) =>
+    fakeServer({
+      get_review: (args) => {
+        const one = asks().find((a) => a.id === args.review_id)
+        if (!one) return { review: null, marks: [], frames: [], reviews: asks() }
+        const read = review(one.id, Date.parse(one.sentAt))
+        return { ...read, review: { ...read.review, agent: one.agent }, reviews: asks() }
+      },
+      get_comments: () =>
+        asks().map((a) => ({ id: `c-${a.id}`, from: 'Ana', text: 'Bigger', at: 1, forAgent: true, review_id: a.id })),
+    })
+
+  it.each([
+    ['this version', run, ' for Claude Code'],
+    ['the first one published', runFirst, ''],
+  ])('wakes at once for the ask of any outside agent: %s', async (_, start, whose) => {
+    setup({ canvas: 'can1', seenAt: T0 })
+    const asks: ReturnType<typeof asked>[] = []
+    const { clock, sleeps } = fakeClock((n) => {
+      if (n === 2) asks.push(asked('ask_1', 'Claude Code', T0 + 9_000))
+    })
+    const { code, out } = await start(['wait'], withAsks(() => asks).fetch, clock)
+    expect([code, sleeps()]).toEqual([0, 2])
+    expect(out).toEqual([`review ask_1 from Bryan${whose}: 2 marks (1 fix, 1 keep) on “Home”`])
+    expect(linked().seenAt).toBe(T0 + 9_000)
+  })
+
+  it('--agent wakes for that name alone, in any capitals, and never sends it', async () => {
+    setup({ canvas: 'can1', seenAt: T0 })
+    const asks = [asked('ask_1', 'Codex', T0 + 5_000), asked('ask_2', 'My Own Agent', T0 + 1, 0)]
+    const server = withAsks(() => asks)
+    const { clock, sleeps } = fakeClock((n) => {
+      if (n === 3) asks.unshift(asked('ask_3', 'My Own Agent', T0 + 9_000))
+    })
+    const { code, out } = await run(['wait', '--agent', ' my own AGENT '], server.fetch, clock)
+    expect([code, sleeps()]).toEqual([0, 3])
+    expect(out).toEqual(['review ask_3 from Bryan for My Own Agent: 2 marks (1 fix, 1 keep) on “Home”'])
+    expect(JSON.stringify(server.calls).toLowerCase()).not.toContain('my own agent')
+    /* its mark is its own: a wait for anybody still has the ask of Codex to report */
+    expect(linked()).toMatchObject({ seenAt: T0, seenAtFor: { 'my own agent': T0 + 9_000 } })
+  })
+
+  it('--agent reports what waits already, the oldest first, one at a time', async () => {
+    setup()
+    const server = withAsks(() => [asked('ask_2', 'Codex', T0 + 2), asked('ask_1', 'Codex', T0 + 1)])
+    const { clock, sleeps } = fakeClock()
+    const wait = async () => (await run(['wait', '--agent', 'codex', '--timeout', '3'], server.fetch, clock)).out
+    expect((await wait())[0]).toMatch(/^review ask_1 /)
+    expect((await wait())[0]).toMatch(/^review ask_2 /)
+    expect(sleeps()).toBe(0)
+    expect(await wait()).toEqual([])
+  })
+
+  it('--agent needs a name', async () => {
+    setup()
+    const { code, err } = await run(['wait', '--agent', ' '], canvas().server.fetch, fakeClock().clock)
+    expect(code).toBe(2)
+    expect(err.join('\n')).toContain('--agent takes the name of an agent')
+  })
+
   it('blocks until a review is sent, prints its id and a summary, and remembers it', async () => {
     setup()
     const { state, server } = canvas()

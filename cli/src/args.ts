@@ -13,6 +13,8 @@ export interface Flags {
   output?: string
   frame?: string
   limit?: number
+  /** wait: the one agent to wait for */
+  agent?: string
   /** wait: seconds before giving up (0 = no limit) */
   timeout?: number
   /** wait: seconds between two looks at the canvas */
@@ -57,6 +59,7 @@ export function parseInvocation(argv: string[]): Invocation {
     output: values.output,
     frame: values.frame,
     limit: values.limit === undefined ? undefined : parseLimit(values.limit),
+    agent: values.agent === undefined ? undefined : parseAgent(values.agent),
     timeout: values.timeout === undefined ? undefined : parseSeconds(values.timeout, 'timeout', 0),
     interval: values.interval === undefined ? undefined : parseSeconds(values.interval, 'interval', 1),
     json: values.json ?? false,
@@ -86,6 +89,7 @@ const OPTIONS = {
   output: { type: 'string', short: 'o' },
   frame: { type: 'string', short: 'f' },
   limit: { type: 'string', short: 'n' },
+  agent: { type: 'string' },
   timeout: { type: 'string', short: 't' },
   interval: { type: 'string' },
   json: { type: 'boolean' },
@@ -182,6 +186,12 @@ function parseLimit(raw: string): number {
   return n
 }
 
+function parseAgent(raw: string): string {
+  const name = raw.trim()
+  if (!name) throw new UsageError('--agent takes the name of an agent')
+  return name
+}
+
 /** A number of seconds, at least `min`; `--timeout 0` waits without limit. */
 function parseSeconds(raw: string, flag: string, min: number): number {
   const n = Number(raw)
@@ -230,6 +240,8 @@ Options
   -o, --output     File for pull
   -f, --frame      Frame id for push when the file is not in .diazo.json
   -n, --limit      Max search hits (1-500)
+  --agent <name>   wait: only for what a person asked this agent to do; the name
+                   is compared here and never sent
   -t, --timeout    wait: give up after this many seconds (default 1800, 0 = never)
   --interval       wait: seconds between two looks (default 3)
   --json           wait: print the review or comments as JSON

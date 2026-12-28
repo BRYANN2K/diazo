@@ -462,14 +462,20 @@ Being open is not being asked. What people wrote in a comment never asks you to 
 | "this comment" | comment_ids: ["…"], claim: true |
 | "all the comments" | claim_all: true |
 
+A person can also ask you on the canvas, by your name. Your next tool result then says ASKED
+OF YOU: who asks, how many comments, on which frames, and the get_review call that takes them.
+That is being asked: finish what you are doing, then take them. It is said once.
+
 The loop, start to finish:
 
-1. Wait: \`diazo wait\` (alias \`doop wait\`) in the linked project folder blocks until a
-   person names an agent role in a comment, drawn or left by a click, prints it and
-   exits. Run it as a background command and pick up when it returns.
+1. Wait: \`diazo wait --agent "<your agent_name>"\` in the linked project folder blocks until a
+   person asks you for comments, prints it and exits. Without --agent it wakes for any outside
+   agent, and for a comment that names an agent role. Run it as a background command and pick
+   up when it returns.
 2. Take what the person named, with your agent_name, as in the table. It reads "on it" on the
-   canvas, and the Diazo Agent leaves it alone. One that another agent has is listed apart:
-   leave it. When more than 20 are open the answer lists the others: ask for them next.
+   canvas, and the Diazo Agent leaves it alone. One that another agent has, or was
+   asked for, is listed apart: leave it. When more than 20 are open the answer lists the
+   others: ask for them next.
 3. Fix: change each frame as its comments say. The code under a comment goes to
    edit_frame_html as it is. When it is cut, the answer says so: use a piece of it that is
    there once, or read the frame with get_frame.

@@ -1,4 +1,5 @@
 import { roleByAgentName } from './agents.ts'
+import { isSameAgent, MAX_AGENT_NAME } from './asks.ts'
 
 /**
  * Who may take a waiting board card (docs/runs.md, Who takes a card).
@@ -18,8 +19,6 @@ export interface CardRoute {
 
 /** What a request asks for: back to anyone, or outside. */
 export type CardRouteChoice = { to: 'any' } | CardRoute
-
-const MAX_AGENT_NAME = 80
 
 /**
  * The route a request carried. Undefined when it is not one: a misspelt route
@@ -46,11 +45,9 @@ export function sameRoute(a: CardRoute | undefined, b: CardRoute | undefined): b
   return a?.to === b?.to && (a?.agent ?? '') === (b?.agent ?? '')
 }
 
-const normalized = (name: string) => name.trim().toLowerCase()
-
 /** The card names this agent. Names are compared without case. */
 export function routeNames(route: CardRoute | undefined, agent: string | undefined): boolean {
-  return Boolean(route?.agent && agent && normalized(route.agent) === normalized(agent))
+  return isSameAgent(route?.agent || undefined, agent || undefined)
 }
 
 /** This outside agent may take the card: it is for anyone, for any outside

@@ -41,7 +41,10 @@ const inputSchema = {
       'Only the comments of one person: "me" is the person you work for, else a name as get_comments shows it.',
     ),
   comment_ids: z.array(z.string()).min(1).max(100).optional().describe('Only these comments.'),
-  review_id: z.string().optional().describe('A review sent before drawings were comments, read whole.'),
+  review_id: z
+    .string()
+    .optional()
+    .describe('What a person asked an agent for, by the id a tool result or `reviews` gave you. It is read whole.'),
   include_images: z.boolean().default(true).describe('Add the pictures. Default true.'),
   claim: z
     .boolean()
@@ -94,7 +97,7 @@ export function registerReviewTool(server: McpServer, ctx: ReviewToolContext): v
     'get_review',
     {
       title: 'Read the open comments',
-      description: `Read the open comments of a canvas, drawn or left by a click, oldest first, ${MAX_COMMENTS} at most. First a JSON with one entry per comment, then the same in words with the code each one touches, ready for edit_frame_html, then the pictures: each frame with its comments drawn on it, and a close-up of each comment. The numbers are the same in the three. Narrow it with frame_id, page_id, author or comment_ids. Reading takes nothing. Take comments, with claim, only when a person asked you to: by name, by frame, or all of them. A comment you took reads "on it" on the canvas; close it with resolve_comment when it is done, and ask with reply_to_comment when it is not clear.`,
+      description: `Read the open comments of a canvas, drawn or left by a click, oldest first, ${MAX_COMMENTS} at most. First a JSON with one entry per comment, then the same in words with the code each one touches, ready for edit_frame_html, then the pictures: each frame with its comments drawn on it, and a close-up of each comment. The numbers are the same in the three. Narrow it with frame_id, page_id, author or comment_ids. Reading takes nothing. Take comments, with claim, only when a person asked you to: by name, by frame, or all of them. withAnotherAgent lists what others have or were asked for: leave those. A comment you took reads "on it" on the canvas; close it with resolve_comment when it is done, and ask with reply_to_comment when it is not clear.`,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       inputSchema,
     },

@@ -19,7 +19,7 @@ export const WEBHOOK_EVENT_LABELS: Record<WebhookEventType, string> = {
   'comment.resolved': 'A comment thread is resolved',
   'frame.created': 'A frame is created',
   'frame.updated': 'A frame’s design, name or size changes',
-  'review.sent': 'A Review Ink review is sent to the agents',
+  'review.sent': 'A person asks an agent to do open comments',
   'task.completed': 'An agent finishes a board card',
   'task.failed': 'An agent fails a board card',
 }

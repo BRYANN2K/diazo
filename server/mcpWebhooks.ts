@@ -58,7 +58,7 @@ export function registerWebhookTools(server: McpServer, ctx: WebhookToolContext)
     'create_webhook',
     {
       title: 'Create a webhook on a canvas',
-      description: `Have Diazo POST events on this canvas (comments, replies, resolved threads, new or changed frames, a sent Review Ink review, finished or failed agent cards) to a URL, for example an n8n, Zapier or CI endpoint the person runs. ${ONLY_WHEN_ASKED} The hook hears from this one canvas only, at most ${MAX_AGENT_WEBHOOKS_PER_CANVAS} agent-made hooks per canvas, the URL must be reachable on the public internet (private and loopback addresses are refused unless the operator allows them), and the account's owner is emailed that you added it. The signing secret is in the result once and never again: hand it to the person or the receiver. ${SIGNATURE}`,
+      description: `Have Diazo POST events on this canvas (comments, replies, resolved threads, new or changed frames, comments an agent is asked to do, finished or failed agent cards) to a URL, for example an n8n, Zapier or CI endpoint the person runs. ${ONLY_WHEN_ASKED} The hook hears from this one canvas only, at most ${MAX_AGENT_WEBHOOKS_PER_CANVAS} agent-made hooks per canvas, the URL must be reachable on the public internet (private and loopback addresses are refused unless the operator allows them), and the account's owner is emailed that you added it. The signing secret is in the result once and never again: hand it to the person or the receiver. ${SIGNATURE}`,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
       inputSchema: {
         canvas_id: z.string(),
