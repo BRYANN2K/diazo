@@ -109,6 +109,7 @@ async function doesAll(page: Page, box: string) {
     ['Point at a frame or a page', '@'],
     ['Use a skill', '/'],
     '-',
+    ['Past conversations'],
     ['Compare models'],
     ['Connect an agent'],
   ])
@@ -167,6 +168,7 @@ async function doesAll(page: Page, box: string) {
     ['/pricing-page', USE],
     ['New skill'],
     ['Attach images', paste],
+    ['Past conversations'],
     ['Compare models'],
     ['Connect an agent'],
   ])
@@ -196,7 +198,7 @@ async function doesAll(page: Page, box: string) {
   await skills(page, 14)
   expect(await page.$eval(ask.list, (el) => el.scrollHeight > el.clientHeight)).toBe(true)
   await foot()
-  for (let row = 0; row < 18; row++) {
+  for (let row = 0; row < 19; row++) {
     const on = await boxOf(page, `${ask.list} [aria-selected="true"]`)
     expect(on.bottom, `row ${row}`).toBeLessThanOrEqual((await foot()).top + 0.5)
     await press(page, 'ArrowDown')
@@ -343,6 +345,7 @@ describe.skipIf(!findBrowserPath())('all that a field can take', { timeout: 60_0
         'Anexar imagens',
         'Apontar um frame ou uma página',
         'Usar uma skill',
+        'Conversas anteriores',
         'Comparar modelos',
         'Conectar um agente',
       ]),
@@ -351,7 +354,14 @@ describe.skipIf(!findBrowserPath())('all that a field can take', { timeout: 60_0
     await page.click(SKILLS)
     await nextFrames(page)
     expect(await words(LINE, '[role="option"]')).toEqual(
-      whole(['/pricing-page', 'Nova skill', 'Anexar imagens', 'Comparar modelos', 'Conectar um agente']),
+      whole([
+        '/pricing-page',
+        'Nova skill',
+        'Anexar imagens',
+        'Conversas anteriores',
+        'Comparar modelos',
+        'Conectar um agente',
+      ]),
     )
     expect(await words(LINE, FOOT)).toEqual(whole(['@ aponta um frame ou uma página.']))
     expect(await words(LINE, SKILLS)).toEqual(whole(['Skills']))

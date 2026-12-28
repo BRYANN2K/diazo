@@ -218,6 +218,7 @@ describe.skipIf(!findBrowserPath())('the right column and who looks', { timeout:
   it('gives a guest neither the conversation nor the comments', async () => {
     await link('view')
     const page = await (await rig.guest()).open(board.canvasId)
+    expect(await page.$('[data-ask-past]')).toBeNull()
     for (const held of [[], ['Meta']] as KeyInput[][]) await press(page, '/', ...held)
     expect(await page.$(`${COLUMN}, [data-ask-field], [data-ask-thread], [data-right-toggle]`)).toBeNull()
     expect(await page.$('[data-head-comments]')).toBeNull()

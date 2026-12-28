@@ -7,6 +7,7 @@ import { MOD_KEY } from '../../lib/keys'
 import { useStore } from '../../lib/store'
 import {
   AttachmentIcon,
+  ClockIcon,
   CommentIcon,
   DuelIcon,
   FrameIcon,
@@ -55,6 +56,8 @@ export function usePointEntries(picks: readonly AskPick[], onPoint: (pick: AskPi
 /** What a field can start besides an ask. */
 export interface AskStarts {
   onAttach: () => void
+  /** shows the past conversations, in Agent */
+  onPast: () => void
   onDuel: () => void
   onConnect: (() => void) | undefined
 }
@@ -65,11 +68,12 @@ type StartRow = Pick<AskMenuEntry, 'key' | 'name' | 'icon' | 'keys'> & { onPick:
  *  `more` is what goes under the line of that menu, in its order. */
 export function startRows(
   t: Translate,
-  { onAttach, onDuel, onConnect }: AskStarts,
+  { onAttach, onPast, onDuel, onConnect }: AskStarts,
 ): { attach: StartRow; more: StartRow[] } {
   return {
     attach: { key: 'attach', name: t('ask.attach'), icon: <ImageIcon />, keys: `${MOD_KEY}V`, onPick: onAttach },
     more: [
+      { key: 'past', name: t('ask.past'), icon: <ClockIcon />, onPick: onPast },
       { key: 'duel', name: t('ask.compare'), icon: <DuelIcon />, onPick: onDuel },
       ...(onConnect ? [{ key: 'connect', name: t('editor.connectAgent'), icon: <PlugIcon />, onPick: onConnect }] : []),
     ],

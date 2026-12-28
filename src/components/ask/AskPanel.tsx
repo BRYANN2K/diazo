@@ -1,7 +1,7 @@
-import { useContext, useLayoutEffect, useMemo, useRef } from 'react'
+import { useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { isOpenPlan } from '../../../shared/chat'
 import { attachImages, enterAskField, sendAsk, showAskThread, useAskField } from '../../lib/askField'
-import { askViewShown } from '../../lib/askOpen'
+import { askViewShown, showPast } from '../../lib/askOpen'
 import { askThreads, threadToOpen, waitingAsk } from '../../lib/askThreads'
 import { authClient } from '../../lib/auth'
 import { useT, type PlainMessageKey } from '../../lib/i18n'
@@ -12,17 +12,19 @@ import type { RightList } from '../../lib/rightTab'
 import { keepAskKeys } from '../../lib/keepAskKeys'
 import { showRuns } from '../../lib/runsView'
 import { canCommentOpenCanvas, canEditOpenCanvas, useStore, type AskView } from '../../lib/store'
+import { useFitLevel } from '@/hooks/use-fit-level'
 import { useImageDrop } from '@/hooks/use-image-drop'
 import { useKeepFocus } from '@/hooks/use-keep-focus'
 import { CommentsPanel } from '../CommentsPanel'
 import { MemoryPanel } from '../MemoryPanel'
 import { useAllowance } from '../TeamAllowance'
-import { PlusIcon } from '../ui/icons'
+import { ClockIcon, PlusIcon } from '../ui/icons'
 import { Tooltip } from '../ui/tooltip'
 import { UsagePanel } from '../UsagePanel'
 import { AskActivity } from './AskActivity'
 import { AskField } from './AskField'
 import { AskHeader, AskHostContext, DropHere, HeaderAction, type AskHost } from './AskParts'
+import { AskPast } from './AskPast'
 import { AskRuns } from './AskRuns'
 import { AskStart } from './AskStart'
 import { AskThread } from './AskThread'
@@ -37,7 +39,8 @@ interface AskPanelProps {
 /**
  * Ask (mockup 06): one conversation with the agent and the one field under
  * it. The runs are a view of the same panel, with their way back; so are the
- * activity, the comments, Memory and the usage in a phone's sheet. Its host gives it a surface: the column at the
+ * past conversations in the column, and the activity, the comments, Memory and
+ * the usage in a phone's sheet. Its host gives it a surface: the column at the
  * right, or that sheet.
  */
 export function AskPanel({ host, ...panel }: AskPanelProps & { host: AskHost }) {
@@ -120,8 +123,19 @@ function Conversation({ canvasId, onConnect }: AskPanelProps) {
   return (
     <div ref={boxRef} className="relative flex min-h-0 flex-auto flex-col" {...drop.handlers}>
       <AskHeader {...(title ? { title } : {})}>
-        <RunsAction canvasId={canvasId} runs={runs} canEdit={canEdit} />
-        {thread && (inSheet ? fresh : <Tooltip label={t('ask.newThread')}>{fresh}</Tooltip>)}
+        {inSheet ? (
+          <>
+            <RunsAction canvasId={canvasId} runs={runs} canEdit={canEdit} />
+            {thread && fresh}
+          </>
+        ) : (
+          <ColumnActions
+            canvasId={canvasId}
+            runs={runs}
+            canEdit={canEdit}
+            fresh={thread && <Tooltip label={t('ask.newThread')}>{fresh}</Tooltip>}
+          />
+        )}
       </AskHeader>
       {!drawn ? (
         <div className="flex-auto" />
@@ -143,6 +157,51 @@ function Conversation({ canvasId, onConnect }: AskPanelProps) {
       )}
       {drop.over && <DropHere className="inset-1.5 rounded-card" />}
     </div>
+  )
+}
+
+/** What the line offers in the column: the past conversations and Runs, then New thread at
+ *  its end. The clock has its words where all of it fits, also with the mark of Runs and New
+ *  thread: they keep their room, so that nothing changes when one of them comes. Beside the
+ *  name that the line has for somebody who cannot edit, it never does. */
+function ColumnActions({
+  canvasId,
+  runs,
+  canEdit,
+  fresh,
+}: {
+  canvasId: string
+  runs: readonly Run[]
+  canEdit: boolean
+  fresh: ReactNode
+}) {
+  const t = useT()
+  const words = t('ask.past')
+  const { measure, level } = useFitLevel<HTMLSpanElement>(1, words)
+  const folded = !canEdit || level > 0
+  const past = (
+    <Tooltip label={words} align="start" disabled={!folded}>
+      <HeaderAction data-ask-past="" icon={<ClockIcon className="size-[15px]" />} folded={folded} onClick={showPast}>
+        {words}
+      </HeaderAction>
+    </Tooltip>
+  )
+  if (!canEdit)
+    return (
+      /* beside the name and the cross, the narrowest column has no air to spare */
+      <span className="flex flex-none items-center gap-1 @max-[280px]/head:gap-0 @max-[280px]/head:*:data-ask-new:w-6 @max-[280px]/head:*:data-ask-past:w-6">
+        {past}
+        <RunsAction canvasId={canvasId} runs={runs} canEdit={false} />
+        {fresh}
+      </span>
+    )
+  return (
+    <span ref={measure} className="flex min-w-0 flex-1 items-center gap-1">
+      {past}
+      <RunsAction canvasId={canvasId} runs={runs} canEdit />
+      {!runs.some(waitsOnPerson) && <span aria-hidden className="w-3 flex-none" />}
+      <span className="ml-auto w-7 flex-none">{fresh}</span>
+    </span>
   )
 }
 
@@ -174,6 +233,7 @@ type Other = Exclude<AskView, 'ask' | 'runs'>
 
 /* named as the row that opens it; a phone keeps its own name for the activity */
 const TITLE: Record<Other, PlainMessageKey> = {
+  past: 'ask.past',
   comments: 'panels.activityComments',
   activity: 'editor.everything',
   memory: 'editor.memory',
@@ -227,6 +287,7 @@ function OtherView({ view, canvasId, back = true }: { view: Other; canvasId: str
         data-ask-view={view}
         className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', inSheet && 'rounded-b-sheet')}
       >
+        {view === 'past' && <AskPast canvasId={canvasId} />}
         {view === 'comments' && <CommentsPanel />}
         {view === 'activity' && <AskActivity />}
         {view === 'memory' && <MemoryPanel />}

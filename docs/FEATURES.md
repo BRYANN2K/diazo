@@ -147,13 +147,14 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
 - **Ask** — one conversation with the agent and one field, in the tab Agent of the right column (on
   a phone, a sheet from the bottom). It never covers the canvas: what you select attaches itself to the
   next ask, `@` points at a frame or a page, `/` names a skill or runs an action (new thread, attach
-  images, compare models, connect an agent), and images come by the "+", a paste or a drop. On a computer the "+" of the
+  images, past conversations, compare models, connect an agent), and images come by the "+", a paste or a drop. On a computer the "+" of the
   field has all of it, and the list of `/` makes a new skill. Everyone
   on the canvas follows the agent's turn live: where it stands and for how long, its steps, its words
   as they come, then what it leaves you to settle. That is a question with answers to pick from, a
   plan (Go design, Revise, Edit, Cancel) whose screens you then follow in place, or frames to keep or
   revert. An ask that failed says why, with a Retry. New thread starts another conversation, with a
-  few asks tied to the canvas to start from and the recent conversations to go back to. New frames
+  few asks tied to the canvas to start from and the recent conversations to go back to. On a computer, a clock before
+  Runs lists all the past conversations that the canvas keeps, also for who can only comment or read. New frames
   land beside the sheet, not under it. The thread follows new lines while you read at its end;
   scrolled up, "Jump to latest" (or "New messages") brings you back. The agents' tasks are a view of
   the same tab, behind Runs under the tabs. The activity, called "Everything that happened", Memory and the usage are in
@@ -165,6 +166,7 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   picked, or for the whole page when nothing is. It names what will change, never hides it, and starts a conversation of
   its own. `/` lists the skills and the actions, `@` names a frame or a page, and a picture is pasted, dropped or chosen,
   as in Agent. It has the same "+", "Skills" opens the list of `/`, and its menus stay with it while you pan or zoom.
+  "Past conversations" there opens them in Agent, and the line keeps its words.
   Words you did not send wait for the same thing, for thirty days, in your browser and for your account alone. A request
   tried again is never sent twice. Until you have opened it once, a line above the bar says its key. For an editor on a
   computer.
