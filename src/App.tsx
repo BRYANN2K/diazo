@@ -28,6 +28,7 @@ import { Integrations } from './pages/Integrations'
 import { Workspace } from './pages/Workspace'
 import { authClient } from './lib/auth'
 import { useStore } from './lib/store'
+import { setKeptOwner } from './lib/keptComments'
 import { setWordsOwner } from './lib/parkedWords'
 import { forgetSliderAsks } from './lib/sliderAsks'
 import { setName } from './lib/identity'
@@ -35,6 +36,7 @@ import { posthog, setSupportWidgetVisible, syncReplayForUser, suspendAnalyticsWh
 import { useMe } from './lib/me'
 import { adminApi } from './lib/api'
 import { Button } from './components/ui/button'
+import { StoreNotice } from './components/StoreNotice'
 import { AuthScreen } from './components/ui/screen'
 import { DesktopTabs, ShellDragBar } from './components/DesktopTabs'
 import { UnderStrip } from './components/ui/app-inset'
@@ -141,6 +143,14 @@ export function App() {
     useStore.setState({ composerDrafts: {} })
     forgetSliderAsks()
   }, [draftOwnerChanged])
+
+  /* what this account wrote and the server does not have leaves from every page. An admin
+     who looks as somebody else is not that person: nothing of theirs is kept or sent here */
+  const isBorrowed = !!(session?.session as { impersonatedBy?: string | null } | undefined)?.impersonatedBy
+  const writer = session && !isBorrowed ? session.user.id : null
+  useEffect(() => {
+    if (!isPending && !sessionError) setKeptOwner(writer)
+  }, [isPending, sessionError, writer])
 
   /* the desktop tab strip is per-account state: restore this user's tabs,
      and clear the strip the moment the session goes away */
@@ -286,23 +296,31 @@ export function App() {
   /* The banner is not decoration: an impersonated session looks exactly like
      being signed in as that person, and forgetting you are in one is how
      support tools cause incidents. */
+  const body = canvasId ? (
+    page
+  ) : (
+    <>
+      {page}
+      <StoreNotice />
+    </>
+  )
   return me?.impersonating ? (
     <>
       <ImpersonationBanner name={session.user.name} />
       {/* --app-inset is the contract with fixed-position screens: the canvas
           workspace is `fixed inset-0` and ignores this padding, so it offsets
           itself by the same variable instead of hardcoding the banner height */}
-      <UnderStrip height={narrow ? 56 : 40}>{page}</UnderStrip>
+      <UnderStrip height={narrow ? 56 : 40}>{body}</UnderStrip>
     </>
   ) : isDesktopShell() ? (
     /* the desktop shell's tab strip uses the same --app-inset contract as
        the banner: fixed screens (the canvas workspace) offset themselves */
     <>
       <DesktopTabs path={path} />
-      <UnderStrip height={40}>{page}</UnderStrip>
+      <UnderStrip height={40}>{body}</UnderStrip>
     </>
   ) : (
-    page
+    body
   )
 }
 import { AlertIcon } from './components/ui/icons'

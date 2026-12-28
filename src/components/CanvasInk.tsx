@@ -60,7 +60,10 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
   const [live, setLive] = useState<InkStroke | null>(null)
   /* the last comment left since the tool was taken */
   const [last, setLast] = useState<Kept | null>(null)
-  const isSaved = useKept((s) => s.list.some((one) => one.kept === last && one.exists && !one.gone && !one.failure))
+  /* the server has it all: what is only in this browser says so on its own pin and window */
+  const isSaved = useKept((s) =>
+    s.list.some((one) => one.kept === last && one.exists && !one.gone && !one.late && !one.failure),
+  )
   /* one more for each press: what a frame says of an older click comes too late */
   const presses = useRef(0)
   const pen = useRef<Pen | null>(null)

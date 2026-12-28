@@ -5,7 +5,7 @@ import type { Canvas, ElementComment, Frame } from '../shared/types.ts'
 import { ASKS, BAR, LINE } from './barStackRig.ts'
 import { nextFrames } from './browser.ts'
 import { openSettings } from './doors.ts'
-import { EditorRig, type EditorPerson } from './editorRig.ts'
+import { EditorRig, frameDrawn, type EditorPerson } from './editorRig.ts'
 import { holdJoining, onScreen } from './pinRig.ts'
 
 /* One tool to point and to draw (docs/DESIGN.md, "What one draws"), with the real pointer
@@ -70,8 +70,7 @@ describe.skipIf(!findBrowserPath())('one tool to click and to draw', { timeout: 
 
   async function open(who: EditorPerson, id: string, viewport = { width: 1440, height: 900 }) {
     const page = await who.open(id, viewport)
-    /* a page that opens may need longer than what one does on it */
-    await page.waitForSelector('[data-frame-surface] iframe[title="Landing"]', { timeout: 30_000 })
+    await frameDrawn(page, 'Landing')
     page.setDefaultTimeout(8_000)
     return page
   }
@@ -315,7 +314,8 @@ describe.skipIf(!findBrowserPath())('one tool to click and to draw', { timeout: 
     expect(await page.$(WINDOW)).toBeNull()
 
     const phone = await open(ann, id, { width: 900, height: 800 })
-    await (await pickTitle(phone))!.click()
+    /* beside the pin again */
+    await (await pickTitle(phone, { x: 300, y: 70 }))!.click()
     await phone.waitForFunction(() => !!document.activeElement?.closest('[data-ask-field]'))
     expect(await phone.$(ASKS)).toBeNull()
     expect(await comments()).toHaveLength(1)

@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { reportLimit } from './agentUi'
 import { api } from './api'
+import { hasNoConnection } from './connection'
 import { posthog } from './posthog'
 
 /**
@@ -33,6 +34,8 @@ export const writeDraft = (id: string, text: string) => change(id, () => ({ text
 export async function sendDraft(id: string, mentions: string[]): Promise<void> {
   const { text, sending } = useDrafts.getState().of[id] ?? EMPTY
   if (!text.trim() || sending) return
+  /* they wait in their field, and one is told why */
+  if (hasNoConnection()) return change(id, () => ({ failed: true }))
   change(id, () => ({ sending: true, failed: false }))
   try {
     await api.replyComment(id, text, mentions)

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react'
 import { canEditOpenCanvas, roleOf, toolAllowed, useStore, type AskView } from '../../lib/store'
-import { useOpenThreadCount } from '../../lib/comments'
+import { useOpenThreadCount } from '../../hooks/use-open-threads'
 import { TOOLS, type Tool } from '../../lib/tools'
 import { ACTIONS } from '../../lib/actions/registry'
 import { useAgentAsksYes } from '../../lib/asksYes'

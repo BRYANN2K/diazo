@@ -1,6 +1,7 @@
 import type { Page, Viewport } from 'puppeteer-core'
 import { Client as McpClient } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { MIN_LIVE_PX } from '../src/lib/frameLod.ts'
 import { LOCALE_STORAGE_KEY, type Locale } from '../src/lib/i18n/locale.ts'
 import { nextFrames, openBrowser, serveBuilt, type BuiltServer, type TestBrowser } from './browser.ts'
 import { Client, freePort, startServer, type Server } from './harness.ts'
@@ -125,9 +126,14 @@ export class EditorPerson {
 
   /** The canvas in a page of its own, ready for the keyboard: the bar is there
    *  before the canvas, whose name is an ellipsis until it is in. In English,
-   *  as the browser keeps the language of the last `visit`. */
-  async open(canvasId: string, viewport = { width: 1400, height: 900 }): Promise<Page> {
-    const page = await this.visit(`/c/${canvasId}`, viewport, 'en')
+   *  as the browser keeps the language of the last `visit`. `before` has the page
+   *  before anything is loaded in it. */
+  async open(
+    canvasId: string,
+    viewport = { width: 1400, height: 900 },
+    before?: (page: Page) => Promise<unknown>,
+  ): Promise<Page> {
+    const page = await this.visit(`/c/${canvasId}`, viewport, 'en', {}, before)
     await page.waitForSelector('[data-editor-bar]')
     await page.waitForFunction(() => {
       const name = document.querySelector('[data-canvas-title]')?.textContent
@@ -143,9 +149,11 @@ export class EditorPerson {
     locale: Locale,
     /** what this browser keeps beside the language */
     kept: Record<string, string> = {},
+    before?: (page: Page) => Promise<unknown>,
   ): Promise<Page> {
     const page = await this.page()
     await page.setViewport(viewport)
+    await before?.(page)
     await page.evaluateOnNewDocument(
       (kept) => {
         for (const [key, value] of Object.entries(kept)) localStorage.setItem(key, value)
@@ -179,6 +187,23 @@ export async function openAgent(page: Page): Promise<void> {
   await page.keyboard.down('Meta')
   await page.keyboard.press('/')
   await page.keyboard.up('Meta')
+}
+
+/** Wait until the frame of this name, or the first one, is drawn: its document, or a picture of it when it takes
+ *  less than 96px on the screen (src/lib/frameLod.ts). A page that opens may need longer than what one does on it. */
+export async function frameDrawn(page: Page, name = ''): Promise<void> {
+  await page.waitForFunction(
+    (name, least) => {
+      const title = [...document.querySelectorAll('[data-frame-title]')].find((el) => el.textContent!.startsWith(name))
+      const surface = title?.parentElement?.querySelector('[data-frame-surface]')
+      if (!surface) return false
+      const { width, height } = surface.getBoundingClientRect()
+      return !!surface.querySelector(Math.min(width, height) < least ? 'iframe, img' : 'iframe')
+    },
+    { timeout: 30_000 },
+    name,
+    MIN_LIVE_PX,
+  )
 }
 
 /** Where to press the title of a frame. The view moves first, with the wheel as one does it, when the title

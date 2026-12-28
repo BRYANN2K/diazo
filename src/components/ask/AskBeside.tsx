@@ -47,6 +47,7 @@ import { keepAskKeys } from '../../lib/keepAskKeys'
 import { isComposingEnter, isTypingTarget } from '../../lib/keys'
 import { showRuns } from '../../lib/runsView'
 import { minuteWords } from '../../lib/runWords'
+import { hasNoConnection } from '../../lib/connection'
 import { pickedSelectors, useStore } from '../../lib/store'
 import { resolvePointerAction } from '../../lib/tools'
 import { useImageDrop } from '@/hooks/use-image-drop'
@@ -56,6 +57,7 @@ import { DuelDialog } from '../DuelDialog'
 import { ModelPicker } from '../ModelPicker'
 import { SkillModal } from '../SkillModal'
 import { useAllowance } from '../TeamAllowance'
+import { OnlineButton } from '../OnlineButton'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { Note } from '../ui/note'
@@ -170,7 +172,7 @@ function Line({
 
   function submit(e?: FormEvent) {
     e?.preventDefault()
-    if (!empty) void sendBeside(allowance)
+    if (!empty && !hasNoConnection()) void sendBeside(allowance)
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLFormElement>) {
@@ -239,7 +241,7 @@ function Line({
             }}
             {...menu.fieldProps}
           />
-          <Button
+          <OnlineButton
             variant="action"
             size="sm"
             type="submit"
@@ -248,7 +250,7 @@ function Line({
             className="flex-none"
           >
             {t(sending ? 'ask.sending' : line.error && !gone ? 'ask.besideAgain' : 'ask.send')}
-          </Button>
+          </OnlineButton>
         </div>
         {problem && (
           <Note tone="error" size="sm" className="mx-3 mb-2 self-start" data-ask-beside-problem="">

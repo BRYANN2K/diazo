@@ -9,6 +9,14 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- Draw and write without a network. The window and the list say "Saved on this computer", you go on, and nothing asks you
+  to wait. A closed tab, a reload or a crash loses nothing. When the network is back each comment leaves on its own, once,
+  in the order you made them, from any page. Whoever you named is told then.
+- What the server refuses stays on the page with its words, and says why. When you can no longer open the canvas, Home says
+  so with the words to copy.
+- "Log out" says how many comments are only on this computer before it deletes them. If your session ends by itself they
+  wait for you, and nobody else sees them.
+- Solve, an answer and a request to an agent need the network. Without it their buttons are off and say "No connection".
 - One tool to comment, Mark, with two keys, M and C. Click a thing, the ground or the name of a frame, or the canvas, and
   a window opens for two words. Drag, and you draw. The Comment tool is gone from the bar, also on a phone, where a tap
   clicks and a finger that moves draws. Two fingers move the canvas.

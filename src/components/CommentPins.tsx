@@ -16,10 +16,12 @@ import { authClient } from '../lib/auth'
 import { copyCommentLink } from '../lib/commentLink'
 import { DRAG_THRESHOLD_PX, clientToWorld, dropComment, type Point } from '../lib/commentMove'
 import { pageThreads } from '../lib/comments'
+import { hasNoConnection } from '../lib/connection'
 import { getIdentity } from '../lib/identity'
 import { useLocale, useT } from '../lib/i18n'
-import { inkOf, placeOfKept, useKept } from '../lib/keptComments'
+import { commentOf, inkOf, placeOfKept, toldRows, unsentWith, useKept, type Kept } from '../lib/keptComments'
 import { keepEscape } from '../lib/keys'
+import { closeWindow, useMarkWindow } from '../lib/markWindow'
 import { closeThread, isOnOpenPage, openThread, useOpenThread } from '../lib/openThread'
 import { PIN } from '../lib/pinBox'
 import { placeOf, useThings } from '../lib/pinPlaces'
@@ -30,6 +32,7 @@ import { stageRoom } from '../lib/stageRoom'
 import { canCommentOpenCanvas, useStore } from '../lib/store'
 import { resolvePointerAction } from '../lib/tools'
 import { cn } from '../lib/utils'
+import { useIsMobile } from '../hooks/use-mobile'
 import { ContextMenuRow } from './ContextMenuRow'
 import { IN_PIN_LAYER } from './PinLayer'
 import { PinTip } from './PinTip'
@@ -114,6 +117,7 @@ export function CommentPins({ layer }: { layer?: Ref<HTMLDivElement> }) {
             />
           ),
       )}
+      {isShown && <UnsentPins pageId={pageId} />}
       <UnsavedPins pageId={pageId} />
       <DraggedPin />
     </div>
@@ -144,20 +148,29 @@ interface PinProps {
   y: number
   rank: number
   isOpen: boolean
+  /** the server does not have it: this browser does */
+  unsent?: Kept
+  isRefused?: boolean
 }
 
-const Pin = memo(function Pin({ root, answers, agent, who, x, y, rank, isOpen }: PinProps) {
+const Pin = memo(function Pin({ root, answers, agent, who, x, y, rank, isOpen, unsent, isRefused }: PinProps) {
   const t = useT()
   const isDragged = useStore((s) => s.commentDrag?.id === root.id)
   /* the square of a slider on it has the pointer, and says its own name */
   const isUnderGrip = useSliderHand((s) => s.isOver)
-  const press = usePinPress(root, isOpen)
+  const isWrong = agent === 'failed' || isRefused
+  const press = usePinPress(root, isOpen, !!unsent)
   useEffect(() => () => stopPointing(root.id), [root.id])
   const pointed = pointing(root.id)
   const said = saidByColour(root, t)
   const { locale } = useLocale()
   const words = useStore((s) => wordsOf(s.canvas, root, t, locale))
-  const label = [`${root.from}: ${said ? `${said}: ` : ''}${words}`, answers && t('stage.replies', { count: answers })]
+  const isPhone = useIsMobile()
+  const label = [
+    `${root.from}: ${said ? `${said}: ` : ''}${words}`,
+    answers && t('stage.replies', { count: answers }),
+    unsent && t(isRefused ? 'ink.notSaved' : isPhone ? 'ink.savedPhone' : 'ink.savedComputer'),
+  ]
 
   return (
     <div
@@ -165,13 +178,17 @@ const Pin = memo(function Pin({ root, answers, agent, who, x, y, rank, isOpen }:
       style={{ ...pointAt({ x, y }), zIndex: isOpen ? IN_PIN_LAYER.open : rank, ...LIFTED }}
     >
       <ContextMenu onOpenChange={(open) => open && press.abandon()}>
-        <Tooltip tip={<PinTip root={root} who={who} answers={answers} />} disabled={isOpen || isDragged || isUnderGrip}>
+        <Tooltip
+          tip={<PinTip root={root} who={who} answers={answers} {...(unsent ? { unsent } : {})} />}
+          disabled={isOpen || isDragged || isUnderGrip}
+        >
           {/* its name says it all, so a reader does not hear the tip after it */}
-          <ContextMenuTrigger asChild aria-describedby={undefined}>
+          <ContextMenuTrigger asChild aria-describedby={undefined} disabled={!!unsent}>
             <Pressable
               data-comment-pin={root.id}
               data-who={who}
               data-agent={agent}
+              data-unsent={unsent ? (isRefused ? 'refused' : 'late') : undefined}
               layout="inline"
               focus="ring"
               aria-label={label.filter(Boolean).join('. ')}
@@ -182,11 +199,11 @@ const Pin = memo(function Pin({ root, answers, agent, who, x, y, rank, isOpen }:
                 root.ink ? OFF_CORNER : ON_POINT,
                 'pointer-events-auto touch-none animate-[pin-pop_450ms_var(--spring-pop)_both]',
                 isDragged && 'opacity-0',
-                agent === 'failed' && 'text-body text-on-ink',
+                isWrong && 'text-body text-on-ink',
                 agent === 'working' &&
                   "after:absolute after:-inset-1 after:rounded-sheet after:rounded-bl-tag after:border-2 after:border-life after:content-[''] after:[animation:stream-pulse_1.1s_ease-in-out_infinite]",
               )}
-              style={{ background: agent === 'failed' ? 'var(--danger)' : WHO_COLOR[who] }}
+              style={{ background: isWrong ? 'var(--danger)' : WHO_COLOR[who] }}
               {...pointed}
               onFocus={(e) => {
                 pointed.onFocus(e)
@@ -198,7 +215,7 @@ const Pin = memo(function Pin({ root, answers, agent, who, x, y, rank, isOpen }:
               /* the pointer is read above; this is a key, or a reader */
               onClick={(e) => e.detail === 0 && toggle(root.id, isOpen, true)}
             >
-              {agent === 'failed' ? '!' : letter(root.from, who)}
+              {isWrong ? '!' : letter(root.from, who)}
             </Pressable>
           </ContextMenuTrigger>
         </Tooltip>
@@ -215,7 +232,8 @@ const Pin = memo(function Pin({ root, answers, agent, who, x, y, rank, isOpen }:
 })
 
 function toggle(id: string, isOpen: boolean, byKeyboard = false) {
-  if (isOpen) closeThread()
+  if (isOpen && unsentWith(id)) closeWindow()
+  else if (isOpen) closeThread()
   else openThread(id, { byKeyboard })
 }
 
@@ -236,8 +254,8 @@ function bringToView({ x, y }: Point) {
  *  somewhere else, and with the hand the view moves from under it. The drag hides the
  *  pin, whose ghost rides the pointer; on release the thread is on whatever is under
  *  it (src/lib/commentMove.ts), and Esc puts it back. */
-function usePinPress(root: ElementComment, isOpen: boolean) {
-  const canMove = useStore(canCommentOpenCanvas) && !root.ink
+function usePinPress(root: ElementComment, isOpen: boolean, isUnsent: boolean) {
+  const canMove = useStore(canCommentOpenCanvas) && !root.ink && !isUnsent
   /* a press under way, dropped when its pin goes: solved by somebody, hidden with ⇧C */
   const underWay = useRef<(() => void) | null>(null)
   const abandon = () => underWay.current?.()
@@ -279,7 +297,7 @@ function usePinPress(root: ElementComment, isOpen: boolean) {
       if (!isMoving) {
         if (Math.abs(ev.clientX - from.x) + Math.abs(ev.clientY - from.y) <= DRAG_THRESHOLD_PX) return
         /* it is not a click any more */
-        if (isPan || !canMove) return stop()
+        if (isPan || !canMove || hasNoConnection()) return stop()
         isMoving = true
         document.body.style.cursor = 'grabbing'
       }
@@ -309,17 +327,54 @@ function usePinPress(root: ElementComment, isOpen: boolean) {
   return { onPointerDown, abandon }
 }
 
-/** The pin of a comment that the server does not have yet, in its place. */
+/** The pins of what this browser keeps and the server does not have: they open the window. */
+function UnsentPins({ pageId }: { pageId: string | null }) {
+  const canvas = useStore((s) => s.canvas)
+  const comments = useStore((s) => s.comments)
+  const byFrame = useThings((s) => s.byFrame)
+  const kept = useKept((s) => s.list)
+  const open = useMarkWindow((s) => s.open)
+  const from = useMyName()
+  if (!canvas) return null
+  return toldRows(kept, canvas.id).map(({ id, exists, failure, kept: one }) => {
+    if (exists || comments.some((c) => c.id === id)) return null
+    const place = placeOfKept(one, byFrame)
+    if (!place || place.hidden || place.pageId !== pageId) return null
+    return (
+      <Pin
+        key={one.key}
+        root={commentOf(one, from)}
+        answers={0}
+        agent={undefined}
+        who="you"
+        x={place.point.x}
+        y={place.point.y}
+        rank={IN_PIN_LAYER.unsaved}
+        isOpen={open === one}
+        unsent={one}
+        isRefused={failure !== null}
+      />
+    )
+  })
+}
+
+function useMyName(): string {
+  const { data: session } = authClient.useSession()
+  const [me] = useState(getIdentity)
+  return session?.user.name || me.name
+}
+
+/** The pin of a comment that is on its way to the server, in its place. */
 function UnsavedPins({ pageId }: { pageId: string | null }) {
   const canvas = useStore((s) => s.canvas)
   const comments = useStore((s) => s.comments)
   const byFrame = useThings((s) => s.byFrame)
   const kept = useKept((s) => s.list)
-  const { data: session } = authClient.useSession()
-  const [me] = useState(getIdentity)
+  const name = useMyName()
   if (!canvas) return null
+  const told = new Set(toldRows(kept, canvas.id).map((row) => row.kept))
   return kept.map(({ id, exists, gone, kept: one }) => {
-    if (exists || gone || one.comment || comments.some((c) => c.id === id)) return null
+    if (exists || gone || one.comment || told.has(one) || comments.some((c) => c.id === id)) return null
     const place = placeOfKept(one, byFrame)
     if (!place || place.hidden || place.pageId !== pageId) return null
     const isDrawn = !!inkOf(one)
@@ -332,7 +387,7 @@ function UnsavedPins({ pageId }: { pageId: string | null }) {
         style={{ ...pointAt(place.point), zIndex: IN_PIN_LAYER.unsaved }}
       >
         <span className={cn(FACE, isDrawn ? OFF_CORNER : ON_POINT)} style={{ background: WHO_COLOR.you }}>
-          {letter(session?.user.name || me.name, 'you')}
+          {letter(name, 'you')}
         </span>
       </div>
     )
