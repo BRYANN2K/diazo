@@ -141,8 +141,9 @@ function liveOf(canvasId: string, agent: string, account?: string): LiveRun | un
 function track(input: Omit<LiveRun, 'lastSeenAt' | 'savedAt'>, lastSeenAt = Date.now()): LiveRun {
   const entry: LiveRun = { ...input, lastSeenAt, savedAt: lastSeenAt }
   live.set(entry.runId, entry)
-  /* the claimed run is its own execution: the writes name it */
-  if (entry.isClaim) runFrames.openExecution(entry.runId, [entry.runId])
+  /* the run of a card is its own execution: the writes name it, and a person reviews its frames.
+     Nobody reviews those of an ask, whose comments are solved one by one */
+  if (entry.isClaim && runs.getRun(entry.runId)?.taskId) runFrames.openExecution(entry.runId, [entry.runId])
   return entry
 }
 

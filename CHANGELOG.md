@@ -9,6 +9,16 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- Read the comments in one clean list. Each line has the pin of its author, who, when, the words, then the thing and its frame.
+  Two tabs say how many are open and how many are solved on the page.
+- Answer and solve from the list, under a comment that somebody answered. What you typed waits there and in the thread, also when
+  the list was closed or when somebody solves the comment meanwhile.
+- A right click on a comment, on its line or on its pin, has Open, Copy the link and Solve.
+- A solved comment unfolds in its place: its answers, "Open again", and "Go to it", which goes there and opens nothing.
+- "Resolve" is "Solve" everywhere on the screen. The API, the webhooks and the tools of the agents keep their names.
+- While you drag a pin, the thing under it has a line and its name. Esc puts the pin back.
+- Going to a comment that was drawn shows the whole drawing, and the view zooms out when it has to.
+- When Solve or Retry does not go through, the list and the thread say why, and the next press works.
 - Give a comment that waits to Diazo. While your own agent has not taken it, "Give it to Diazo" is under the comment, in the
   list and in its thread, for who can edit. Diazo starts at once, for one task of whoever presses. If the other agent comes back,
   it reads who has the comment and leaves it alone.

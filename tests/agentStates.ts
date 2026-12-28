@@ -35,6 +35,7 @@ const RULE = 'Buttons and calls to action'
 const REFERENCE = 'The hero that everybody liked in the spring round'
 /** No space to break it at. */
 export const LONG_WORD = 'Donaudampfschifffahrtselektrizitätenhauptbetriebswerkbauunter'
+const LAST_ANSWER = `Not before ${LONG_WORD}`
 export const TYPED = [
   FRAME,
   OTHER_FRAME,
@@ -51,6 +52,8 @@ export const TYPED = [
   REFERENCE,
   /* what a person wrote in a comment, on one line in a run */
   `Closer to ${LONG_WORD}`,
+  /* the last answer to a comment, on three lines in its list */
+  LAST_ANSWER,
 ]
 
 /* ---- what the agent wrote: it is never cut ---- */
@@ -369,6 +372,7 @@ const aComment = (id: string, extra: Partial<ElementComment>): ElementComment =>
 })
 export const COMMENTS: ElementComment[] = [
   aComment('m1', { text: `The button is too close to ${LONG_WORD}` }),
+  aComment('m4', { parentId: 'm1', text: LAST_ANSWER, from: 'Diazo' }),
   aComment('m2', { resolvedBy: PERSON, resolvedAt: NOW, text: `The title is too close to ${LONG_WORD}` }),
   aComment('m3', { parentId: 'm2', text: 'Done in the last round', from: 'Diazo' }),
 ]

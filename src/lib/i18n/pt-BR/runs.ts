@@ -119,6 +119,7 @@ export const runs = {
   goTo: 'Ir para {frame}',
   frameGone: 'Este frame foi excluído',
   actionFailed: 'Não funcionou. Tente de novo.',
+  actionUnsent: 'Não foi enviado. Verifique sua conexão e tente de novo.',
 
   onYours: { one: '{agent} no seu comentário', other: '{agent} nos seus comentários' },
   onTheirs: { one: '{agent} no comentário de {owner}', other: '{agent} nos comentários de {owner}' },

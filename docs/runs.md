@@ -581,7 +581,7 @@ inside `progress`, so it needs no column. A run from before has no `asked`, and 
   once. The row has no `sentAt` and `reviews` leaves it out, so the agent's own `diazo wait` sleeps on. No email and no webhook
   leaves.
 - **What it says and writes.** `set_status` is a step of that run and opens no other. The frames it writes are in
-  its `frame_touched`, as for a card.
+  its `frame_touched`, as for a card. Nobody is asked to review them, while it goes on or after.
 - **"2 of 3".** The comments that are solved, and the one it is on. A comment that is deleted, or given to another agent, leaves
   the run, and the total goes down. A comment that comes back is in it again.
 - **One it cannot finish** has its reason and its Retry, as before. The run goes on with the others.

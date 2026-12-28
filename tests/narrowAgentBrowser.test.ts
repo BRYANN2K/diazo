@@ -164,7 +164,7 @@ const READING: Record<string, State> = {
   'the list of runs': view('runs', '[data-run-row]', ROOM),
   'a run that waits for an answer': oneRun('asks', '[data-run-option]'),
   'a run that failed': oneRun('failed'),
-  'the comments': list('comments', '[role="group"]', { comments: COMMENTS }),
+  'the comments': list('comments', '[role="tablist"]', { comments: COMMENTS }),
   'a comment an agent is on, and one it was stopped on': list('comments', '[data-ask-stopped]', {
     comments: ASKED_COMMENTS,
     runs: [CARDS.comments.run, CARDS.commentsStopped.run],
@@ -273,21 +273,21 @@ const EDITING: Record<string, State> = {
   'the run of an ask on comments': oneRun('comments', '[data-run-comments]'),
   'the same once somebody stopped it': oneRun('commentsStopped', '[data-run-comments]'),
   'the activity': view('activity', '[data-ask-view="activity"]', { activity: ACTIVITY }),
-  'the resolved comments': {
+  'the solved comments': {
     async open(page) {
-      await list('comments', '[role="group"]', { comments: COMMENTS }).open(page)
-      await press(page, '[data-ask-view="comments"] [role="group"] button:nth-of-type(2)')
+      await list('comments', '[role="tablist"]', { comments: COMMENTS }).open(page)
+      await press(page, '[data-ask-view="comments"] [data-comments-tab="resolved"]')
       await press(page, '[data-ask-view="comments"] [aria-expanded="false"]')
     },
     async close(page) {
-      await press(page, '[data-ask-view="comments"] [role="group"] button:nth-of-type(1)')
+      await press(page, '[data-ask-view="comments"] [data-comments-tab="open"]')
       await noList(page)
     },
   },
   'the list of @ in a reply': {
     async open(page) {
-      await list('comments', '[role="group"]', { comments: COMMENTS }).open(page)
-      await press(page, '[data-ask-view="comments"] input')
+      await list('comments', '[role="tablist"]', { comments: COMMENTS }).open(page)
+      await press(page, '[data-ask-view="comments"] textarea')
       await page.keyboard.type('@')
       await page.waitForSelector('[role="listbox"]', { visible: true })
     },

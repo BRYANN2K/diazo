@@ -15,33 +15,32 @@ import type { ElementComment } from '../../shared/types'
 import { saidByColour, wordsOf } from '../lib/aboutComment'
 import { useAgentWork, workName } from '../lib/agentWork'
 import { authClient } from '../lib/auth'
-import { copyCommentLink } from '../lib/commentLink'
 import { DRAG_THRESHOLD_PX, clientToWorld, dropComment, type Point } from '../lib/commentMove'
 import { pageThreads } from '../lib/comments'
 import { hasNoConnection } from '../lib/connection'
 import { getIdentity } from '../lib/identity'
 import { useLocale, useT } from '../lib/i18n'
 import { commentOf, inkOf, placeOfKept, toldRows, unsentWith, useKept, type Kept } from '../lib/keptComments'
-import { keepEscape } from '../lib/keys'
 import { closeWindow, useMarkWindow } from '../lib/markWindow'
 import { closeThread, isOnOpenPage, openThread, useOpenThread } from '../lib/openThread'
 import { PIN } from '../lib/pinBox'
+import { holdPin, pinOver, releasePin } from '../lib/pinDrag'
 import { placeOf, useThings } from '../lib/pinPlaces'
 import { pointing, stopPointing } from '../lib/pointedComment'
 import { WHO_COLOR, useWhoWrote, type Who } from '../lib/presence'
 import { useSliderHand } from '../lib/sliderHand'
+import { solveComment, tellProblem } from '../lib/solveComment'
 import { stageRoom } from '../lib/stageRoom'
 import { canCommentOpenCanvas, useStore } from '../lib/store'
 import { resolvePointerAction } from '../lib/tools'
 import { cn } from '../lib/utils'
 import { useIsMobile } from '../hooks/use-mobile'
 import { AgentSquare } from './AgentLine'
-import { ContextMenuRow } from './ContextMenuRow'
+import { CommentMenuContent, openMenuByKey } from './CommentMenu'
 import { IN_PIN_LAYER } from './PinLayer'
 import { PinTip } from './PinTip'
 import { faceLetters } from './ui/avatar'
-import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
-import { LinkIcon } from './ui/icons'
+import { ContextMenu, ContextMenuTrigger } from './ui/context-menu'
 import { Pressable } from './ui/pressable'
 import { Tooltip } from './ui/tooltip'
 
@@ -224,16 +223,18 @@ const Pin = memo(function Pin({ root, answers, agentSays, who, x, y, rank, isOpe
                 FACE,
                 isOnItsInk(root) ? OFF_CORNER : ON_POINT,
                 'pointer-events-auto touch-none animate-[pin-pop_450ms_var(--spring-pop)_both]',
-                isDragged && 'opacity-0',
                 isRefused && 'text-body text-on-ink',
+                /* where it comes from: a dashed edge, in the colour of the marks of the page */
+                isDragged && 'border-dashed border-(--trace) text-transparent',
               )}
-              style={{ background: isRefused ? 'var(--danger)' : WHO_COLOR[who] }}
+              style={{ background: isDragged ? 'none' : isRefused ? 'var(--danger)' : WHO_COLOR[who] }}
               {...pointed}
               onFocus={(e) => {
                 pointed.onFocus(e)
                 if (e.currentTarget.matches(':focus-visible')) bringToView({ x, y })
               }}
               onPointerDown={press.onPointerDown}
+              onKeyDown={openMenuByKey}
               /* its own menu, and not the one of the canvas behind it */
               onContextMenu={(e) => e.stopPropagation()}
               /* the pointer is read above; this is a key, or a reader */
@@ -243,13 +244,11 @@ const Pin = memo(function Pin({ root, answers, agentSays, who, x, y, rank, isOpe
             </Pressable>
           </ContextMenuTrigger>
         </Tooltip>
-        <ContextMenuContent onEscapeKeyDown={keepEscape}>
-          <ContextMenuRow
-            icon={<LinkIcon />}
-            label={t('stage.copyCommentLink')}
-            onSelect={() => void copyCommentLink(root)}
-          />
-        </ContextMenuContent>
+        <CommentMenuContent
+          root={root}
+          onOpen={(byKeyboard) => openThread(root.id, { byKeyboard })}
+          onSolve={() => void solveComment(root.id).catch(tellProblem)}
+        />
       </ContextMenu>
     </div>
   )
@@ -308,7 +307,7 @@ function usePinPress(root: ElementComment, isOpen: boolean, isUnsent: boolean) {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
       window.removeEventListener('pointercancel', cancel)
-      window.removeEventListener('keydown', onKey, true)
+      releasePin()
       document.body.style.cursor = ''
       underWay.current = null
     }
@@ -323,9 +322,12 @@ function usePinPress(root: ElementComment, isOpen: boolean, isUnsent: boolean) {
         /* it is not a click any more */
         if (isPan || !canMove || hasNoConnection()) return stop()
         isMoving = true
+        holdPin(cancel)
         document.body.style.cursor = 'grabbing'
       }
-      useStore.getState().setCommentDrag({ id: root.id, ...clientToWorld(ev.clientX, ev.clientY) })
+      const at = clientToWorld(ev.clientX, ev.clientY)
+      useStore.getState().setCommentDrag({ id: root.id, ...at })
+      pinOver(at)
     }
     function onUp(ev: PointerEvent) {
       if (ev.pointerId !== pointerId) return
@@ -337,15 +339,9 @@ function usePinPress(root: ElementComment, isOpen: boolean, isUnsent: boolean) {
         useStore.getState().setCommentDrag(null),
       )
     }
-    function onKey(ev: KeyboardEvent) {
-      if (ev.key !== 'Escape' || !isMoving) return
-      ev.stopPropagation()
-      cancel()
-    }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
     window.addEventListener('pointercancel', cancel)
-    window.addEventListener('keydown', onKey, true)
     underWay.current = cancel
   }
   return { onPointerDown, abandon }
