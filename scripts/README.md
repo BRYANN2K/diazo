@@ -50,3 +50,14 @@ npx tsx scripts/library-thumb.ts frame.html --id mo.bencho-particles --width 760
 - Writes `<name>.after.jpg` (today's thumbnail) and `<name>.before.jpg` (the old clip).
 - Without `--box` the item is the whole frame, as a family's box is.
 - Needs a local Chrome (`CHROME_PATH` when it is not found).
+
+## brand-images.ts
+
+Makes every icon and logo file again (the browser tab, the desktop app, the extension, the plugins, iOS, the README)
+from the numbers in `src/lib/diazoMark.ts`. Needs no browser:
+
+```bash
+npx tsx scripts/brand-images.ts
+```
+
+- Run it after a change to the mark and commit what it writes. Tests: `tests/brandImages.test.ts`.

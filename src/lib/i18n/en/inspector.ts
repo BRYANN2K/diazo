@@ -271,6 +271,7 @@ export const inspector = {
   rowUrl: 'URL',
   linkN: 'Link {n}',
   rowMotion: 'Motion',
+  rowDuration: 'Duration',
   transitionN: 'Transition {n}',
   durationN: 'Duration {n}',
 
@@ -284,6 +285,9 @@ export const inspector = {
   pickLabel: 'Pick {label}',
   pickColour: 'Pick colour',
   colorNone: 'none',
+  pageFrames: { one: 'Page, {count} frame', other: 'Page, {count} frames' },
+  pageNoFrames: 'Page, no frames',
+  framesPicked: { one: '{count} frame selected', other: '{count} frames selected' },
   pageBackground: 'Background',
   pageBackgroundFailed: 'Could not save the page background',
 

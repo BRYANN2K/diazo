@@ -4,6 +4,8 @@ import type { CanvasGuide } from '../../shared/types'
 import { currentPageCanvas } from '../lib/pages'
 import { commitGuide, newGuide, visibleGuides } from '../lib/guides'
 import { isTypingTarget } from '../lib/keys'
+import { layerOpen } from '../lib/layerEscape'
+import { RULER_PX } from '../lib/editorShell'
 import { boundsOf, formatRulerValue, rulerTicks } from '../lib/rulers'
 import { snapFrame } from '../lib/snap'
 import { canEditOpenCanvas, useStore } from '../lib/store'
@@ -12,8 +14,6 @@ import { cn } from '../lib/utils'
 import { useT } from '../lib/i18n'
 import { Tag } from './ui/tag'
 
-/* The rulers' thickness, in screen px. */
-export const RULER_PX = 20
 /* tick lengths along the ruler's inner edge */
 const MAJOR_TICK_PX = 7
 const MINOR_TICK_PX = 3
@@ -276,11 +276,18 @@ function paintRuler(canvas: HTMLCanvasElement, side: 'top' | 'left', view: Ruler
   }
 }
 
-/** Rulers docked on the stage's top and left edges (⇧R), in world px, counting
+/** Rulers on the canvas's top and left edges (⇧R), in world px, counting
  *  from the selection's top-left or else the world origin. Dragging out of
  *  one creates a guide. Drawn on `<canvas>` straight from store
  *  subscriptions, so pan and zoom never re-render React. */
-export function Rulers({ stage }: { stage: RefObject<HTMLDivElement | null> }) {
+export function Rulers({
+  stage,
+  left: start = 0,
+}: {
+  stage: RefObject<HTMLDivElement | null>
+  /** where the canvas starts: beside the docked column, which lies over the stage */
+  left?: number
+}) {
   const top = useRef<HTMLCanvasElement>(null)
   const left = useRef<HTMLCanvasElement>(null)
   const drag = useGuideDrag((s) => s.drag)
@@ -345,6 +352,8 @@ export function Rulers({ stage }: { stage: RefObject<HTMLDivElement | null> }) {
     })
     const resize = new ResizeObserver(schedule)
     if (stage.current) resize.observe(stage.current)
+    /* the column beside it opened, closed or was dragged */
+    if (top.current) resize.observe(top.current)
     const theme = new MutationObserver(repaint)
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] })
     const dpr = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`)
@@ -369,9 +378,9 @@ export function Rulers({ stage }: { stage: RefObject<HTMLDivElement | null> }) {
 
   return (
     <>
-      {/* docked on the stage's edges, above the top bar: the page moves the
-          bar and its floating chrome RULER_PX in */}
-      <div data-rulers="" className="pointer-events-none absolute inset-0 z-[28]">
+      {/* on the canvas's edges. Floating, the page moves its chrome RULER_PX in;
+          docked, the head of a closed column lies over them */}
+      <div data-rulers="" className="pointer-events-none absolute inset-0 z-[28]" style={{ left: start }}>
         <canvas
           ref={top}
           data-ruler="top"
@@ -436,7 +445,7 @@ export const GuideLines = memo(function GuideLines({ stage }: { stage: RefObject
       const s = useStore.getState()
       const id = s.selectedGuideId
       if (!id || isTypingTarget(e.target)) return
-      if (e.key === 'Escape') return s.selectGuide(null)
+      if (e.key === 'Escape') return layerOpen() ? undefined : s.selectGuide(null)
       if ((e.key !== 'Delete' && e.key !== 'Backspace') || e.repeat) return
       /* a guide out of sight (rulers off, chrome hidden, another page, a
          phone) is not there to delete: let go of it and leave the key be */

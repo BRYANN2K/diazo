@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot'
 import { openBrowser, serveBuilt, type BuiltServer, type TestBrowser } from './browser'
+import { openSettings } from './doors'
 import { freePort, startServer, type Server } from './harness'
 
 /* The whole loop in the real editor, over the real server: make a component
@@ -51,18 +52,17 @@ describe.skipIf(!findBrowserPath())('components in the editor', { timeout: 60_00
     )
   }
 
-  /* the word at the head of the Layers panel names its open face; its menu holds the others */
-  async function switchTab(label: string) {
-    await page.click('[data-layers-view]')
-    const row = await page.waitForSelector(`::-p-xpath(//*[@role="menuitemradio"][.="${label}"])`)
-    await row!.click()
-    await page.waitForFunction(
-      (name) =>
-        !document.querySelector('[role="menu"]') &&
-        document.querySelector('[data-layers-view]')?.textContent?.trim() === name,
-      {},
-      label,
-    )
+  /* Layers is a tab of the left column; Components is a part of the other one */
+  async function switchTab(label: 'Layers' | 'Components') {
+    const press = async (name: string) => {
+      const tab = `::-p-xpath(//*[@data-layers-panel]//*[@role="tab"][.="${name}"])`
+      await (await page.waitForSelector(tab))!.click()
+      await page.waitForSelector(
+        `::-p-xpath(//*[@data-layers-panel]//*[@role="tab"][.="${name}"][@aria-selected="true"])`,
+      )
+    }
+    if (label === 'Components') await press('Assets')
+    await press(label)
   }
 
   async function shortcut(key: string, shift = false) {
@@ -129,10 +129,9 @@ describe.skipIf(!findBrowserPath())('components in the editor', { timeout: 60_00
     })
     canvasId = seeded.canvasId
     frameId = seeded.frameId
-    /* Layers is summoned, closed by default: these tests work in it */
-    await page.evaluate(() => localStorage.setItem('doop:layers-open', '1'))
     await page.goto(`${origin}/c/${canvasId}`)
-    await page.waitForSelector('[data-layers-view]')
+    await page.waitForSelector('[data-layers-panel] [role="tab"]')
+    await openSettings(page)
   }, 60_000)
 
   afterAll(async () => {

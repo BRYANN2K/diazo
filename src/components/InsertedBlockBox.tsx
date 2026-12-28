@@ -5,6 +5,8 @@ import { frameWorldPoint } from '../../shared/frameRotation'
 import { elementIdSelector } from '../../shared/elementId'
 import { api, errorMessage } from '../lib/api'
 import { openAskThread } from '../lib/askField'
+import { openAsk } from '../lib/askOpen'
+import { phoneLayout } from '../hooks/use-mobile'
 import { adaptRequest, removeInsertedBlock } from '../lib/findInsert'
 import { inspectElement, frameShows } from '../lib/frameBridge'
 import { useInsertedBox } from '../lib/insertedBox'
@@ -88,8 +90,16 @@ export function InsertedBlockBox() {
     setSending(true)
     try {
       const line = await api.sendChat(canvasId, { text, ...(runner ? { runner } : {}) })
-      openAskThread(canvasId, chatThreadId(line))
-      useStore.getState().pushNotice(t('actions.findAdaptSent'))
+      const here = useStore.getState()
+      if (phoneLayout()) {
+        openAskThread(canvasId, chatThreadId(line))
+        here.pushNotice(t('actions.findAdaptSent'))
+      } else if (here.canvas?.id === canvasId) {
+        /* the conversation opens on this line, which the room may only send later */
+        if (!here.chat.some(({ id }) => id === line.id)) here.upsertChat(line)
+        openAskThread(canvasId, chatThreadId(line))
+        openAsk()
+      }
       close()
     } catch (err) {
       if (isResidentLimit(err)) useStore.getState().setLimitWall(true)

@@ -9,6 +9,7 @@ import type { Frame } from '../../shared/types'
 import { buildLayerTree, ancestorsOf, findLayer, type LayerNode } from './layers'
 import { pickedSelectors, useStore } from './store'
 import { currentPageCanvas } from './pages'
+import { pickedByHand } from './rightView'
 import { isStackLocked, reorderLayers, restackFrame, standaloneSelector } from './layerEdits'
 import type { ReorderMove } from './keys'
 
@@ -96,6 +97,7 @@ export function enterSelection(): boolean {
   const next = enterTarget(t.tree, t.selector)
   if (!next) return false
   pick(t.frame, next)
+  pickedByHand()
   return true
 }
 
@@ -108,6 +110,7 @@ export function exitSelection(): boolean {
   if (parent === undefined) return false
   if (parent) pick(t.frame, parent)
   else useStore.getState().pickElement(null)
+  pickedByHand()
   return true
 }
 
@@ -120,6 +123,7 @@ export function selectSibling(dir: 1 | -1): boolean {
     const next = siblingTarget(t.tree, t.selector, dir)
     if (!next) return false
     pick(t.frame, next)
+    pickedByHand()
     return true
   }
   /* the Layers panel lists the page front first; frames are kept back to
@@ -128,6 +132,7 @@ export function selectSibling(dir: 1 | -1): boolean {
   const at = frames.findIndex((f) => f.id === t.frame.id)
   if (at === -1 || frames.length < 2) return false
   selectFrame(frames[(at - dir + frames.length) % frames.length]!)
+  pickedByHand()
   return true
 }
 
@@ -140,6 +145,7 @@ export function selectAll(): boolean {
     const all = allSiblings(t.tree, t.selector)
     if (all.length === s.selectedElements.length && all.every((sel) => s.selectedElements.includes(sel))) return false
     s.pickElements(t.frame.id, all)
+    pickedByHand()
     return true
   }
   const ids = (currentPageCanvas()?.frames ?? []).filter((f) => !isStackLocked(f)).map((f) => f.id)
@@ -150,6 +156,7 @@ export function selectAll(): boolean {
      (selectMany keeps it when the primary frame is the same) and ⌫ would
      take only the shape */
   s.pickElement(null)
+  pickedByHand()
   return true
 }
 

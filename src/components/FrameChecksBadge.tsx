@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import type { Frame } from '../../shared/types'
 import { cn } from '@/lib/utils'
 import { useT, type Translate } from '../lib/i18n'
@@ -59,12 +60,63 @@ export function checksWords(t: Translate, { lint, checks }: Pick<Frame, 'lint' |
   return { full: t(good), short: t('checks.allGood'), scores, failed: false }
 }
 
+/* While the focus is inside the page of a frame, it is in another document: the
+   iframe does not match :focus, and `document.activeElement` alone tells. The
+   window hears the focus enter a frame, but not go from one frame to the next,
+   so it is read again for as long as a frame has it. One watch serves every
+   badge, and marks the wrapper of the frame without a render. */
+const PAGE_FOCUS = 'data-page-focus'
+const PAGE_FOCUS_POLL_MS = 100
+let badges = 0
+let pageFocusTimer = 0
+let focusedFrame: Element | null = null
+
+function markFocusedFrame(next: Element | null) {
+  if (next === focusedFrame) return
+  focusedFrame?.removeAttribute(PAGE_FOCUS)
+  next?.setAttribute(PAGE_FOCUS, '')
+  focusedFrame = next
+}
+
+function readPageFocus() {
+  const focused = document.activeElement
+  const inPage = focused instanceof HTMLIFrameElement
+  /* the wrapper that the classes of the badge read, `group` in FrameView */
+  markFocusedFrame(inPage ? focused.closest('.group') : null)
+  if (inPage) readPageFocusIn(PAGE_FOCUS_POLL_MS)
+}
+
+function readPageFocusIn(ms: number) {
+  window.clearTimeout(pageFocusTimer)
+  pageFocusTimer = window.setTimeout(readPageFocus, ms)
+}
+
+/* some browsers name the new active element only after the event */
+const onWindowBlur = () => readPageFocusIn(0)
+
+function watchPageFocus(): () => void {
+  if (badges++ === 0) {
+    window.addEventListener('blur', onWindowBlur)
+    /* at once: the words must not flash when a text edit ends */
+    window.addEventListener('focus', readPageFocus)
+    readPageFocusIn(0)
+  }
+  return () => {
+    if (--badges > 0) return
+    window.removeEventListener('blur', onWindowBlur)
+    window.removeEventListener('focus', readPageFocus)
+    window.clearTimeout(pageFocusTimer)
+    markFocusedFrame(null)
+  }
+}
+
 /** What the checks found, on the title line of a frame while the pointer or the
- *  focus is on it. `fit` says which words have room; while the line is measured
- *  both are drawn. */
+ *  focus is on it, or the focus is inside its page. `fit` says which words have
+ *  room; while the line is measured both are drawn. */
 export function FrameChecksBadge({ frame, fit }: { frame: Frame; fit: ChecksFit | 'measuring' }) {
   const t = useT()
   const words = checksWords(t, frame)
+  useEffect(watchPageFocus, [])
   if (!words || fit === 'none') return null
   const shown = (['full', 'short'] as const).filter((form) => fit === 'measuring' || fit === form)
   return shown.map((form) => (
@@ -74,7 +126,7 @@ export function FrameChecksBadge({ frame, fit }: { frame: Frame; fit: ChecksFit 
         className={cn(
           'flex-none text-caption',
           words.failed ? 'text-danger' : 'text-ink',
-          fit !== 'measuring' && 'hidden group-focus-within:inline group-hover:inline',
+          fit !== 'measuring' && 'hidden group-focus-within:inline group-hover:inline group-data-page-focus:inline',
         )}
       >
         {words[form]}

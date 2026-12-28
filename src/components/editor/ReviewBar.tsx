@@ -3,6 +3,7 @@ import { canEditOpenCanvas, useStore } from '../../lib/store'
 import { api, ApiError } from '../../lib/api'
 import { authClient } from '../../lib/auth'
 import { useT } from '../../lib/i18n'
+import { useIsMobile } from '../../hooks/use-mobile'
 import { canvasPages } from '../../../shared/pages'
 import { COLOR_OF_INTENT, MARK_INTENTS, isMark, type MarkComment, type MarkIntent } from '../../../shared/reviewInk'
 import { cn } from '@/lib/utils'
@@ -148,10 +149,15 @@ export function ReviewBar({ className }: { className?: string }) {
 /** The line over the review bar: what to do, the colour keys and the way out. */
 function ReviewHint({ failed, needsEdit }: { failed: boolean; needsEdit: boolean }) {
   const t = useT()
+  const isMobile = useIsMobile()
   return (
     <p
       data-review-hint=""
-      className="glass pointer-events-auto absolute bottom-full mb-2 flex h-8 w-max max-w-[calc(100vw-16px)] items-center gap-1.5 rounded-control px-3 text-meta text-ink-2 max-sm:hidden"
+      className={cn(
+        'glass pointer-events-auto flex min-h-8 w-max max-w-[var(--bar-room,calc(100vw-16px))] flex-wrap items-center gap-1.5 rounded-control px-3 py-1.5 text-meta text-ink-2 max-sm:hidden',
+        /* on a computer it has a place of its own in what stands above the bar */
+        isMobile ? 'absolute bottom-full mb-2' : 'mb-[calc(12px+var(--asks-on-bar,0px))]',
+      )}
     >
       <span aria-hidden className="size-1.5 flex-none rounded-full bg-fix" />
       {failed ? (
@@ -161,12 +167,15 @@ function ReviewHint({ failed, needsEdit }: { failed: boolean; needsEdit: boolean
       ) : (
         <>
           <span>{t('editor.reviewHint')}</span>
-          <Kbd>1</Kbd>
-          <Kbd>2</Kbd>
-          <Kbd>3</Kbd>
-          <span>{t('editor.reviewColour')}</span>
-          <Kbd>Esc</Kbd>
-          <span>{t('editor.reviewExit')}</span>
+          {/* the keys go to a second line together, between two columns */}
+          <span className="flex items-center gap-1.5">
+            <Kbd>1</Kbd>
+            <Kbd>2</Kbd>
+            <Kbd>3</Kbd>
+            <span>{t('editor.reviewColour')}</span>
+            <Kbd>Esc</Kbd>
+            <span>{t('editor.reviewExit')}</span>
+          </span>
         </>
       )}
     </p>

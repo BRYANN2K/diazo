@@ -21,8 +21,10 @@ import {
   type UnlistedReason,
 } from '../../shared/agentRunner'
 import { favoriteKey, MAX_FAVORITES, type FavoriteView } from '../../shared/modelPreferences'
+import { useBesideMenu, useListSide } from '@/hooks/use-beside-menu'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useT, type PlainMessageKey } from '@/lib/i18n'
+import { keepEscape } from '@/lib/keys'
 import { cn } from '@/lib/utils'
 import { useAgentModels } from './ModelAccount'
 import {
@@ -89,6 +91,9 @@ const UNLISTED: Record<UnlistedReason, PlainMessageKey> = {
   oldApp: 'modelMenu.unlistedOldApp',
   noAnswer: 'modelMenu.unlistedNoAnswer',
 }
+
+/** The most the menu is, in px, where the window has the room. */
+const TALLEST = 600
 
 const isTyping = (target: EventTarget) => target instanceof HTMLInputElement
 
@@ -253,6 +258,8 @@ const FLOAT =
 export function ModelMenu({
   trigger,
   over,
+  side = 'top',
+  follows = false,
   footer,
   onModel,
   ...panel
@@ -262,6 +269,10 @@ export function ModelMenu({
   /** the field the chip sits in: the menu opens above all of it, so what is
    *  written there stays readable */
   over?: RefObject<HTMLElement | null>
+  /** where it opens from that field; on the other side when there is no room */
+  side?: 'top' | 'bottom'
+  /** that field moves with the camera (the line beside a thing): the menu goes with it */
+  follows?: boolean
   /** closes the menu when it leads away */
   footer?: (close: () => void) => ReactNode
 }) {
@@ -277,6 +288,13 @@ export function ModelMenu({
       const field = over?.current?.getBoundingClientRect() ?? chip
       return new DOMRect(chip.x, field.y, chip.width, field.height)
     },
+  })
+
+  const beside = useBesideMenu({
+    line: follows ? over : undefined,
+    trigger: chipRef,
+    away: side,
+    tallest: TALLEST,
   })
 
   const show = (next: boolean) => {
@@ -325,17 +343,19 @@ export function ModelMenu({
     <Popover open={open} onOpenChange={show}>
       {/* set again at each opening: when React mounts twice (StrictMode) Radix
           is left with the chip of the first mount, which is gone */}
-      <PopoverAnchor key={String(open)} virtualRef={anchor} />
+      {!follows && <PopoverAnchor key={String(open)} virtualRef={anchor} />}
       <PopoverTrigger ref={chipRef} asChild>
         {trigger}
       </PopoverTrigger>
       <PopoverContent
-        side="top"
+        side={side}
         align="end"
         aria-label={t('modelMenu.title')}
         data-model-menu=""
         onOpenAutoFocus={onOpenAutoFocus}
+        onEscapeKeyDown={keepEscape}
         className={cn(FLOAT, 'max-h-[min(600px,var(--radix-popover-content-available-height))] w-72')}
+        {...beside}
       >
         {content}
       </PopoverContent>
@@ -493,10 +513,14 @@ function Providers({
         return (
           <div key={provider} data-row="" data-provider={provider} data-on={isOpen || undefined} className={ROW}>
             {models ? (
-              <Popover open={isOpen} onOpenChange={(next) => onOpen(next ? provider : undefined)}>
-                <PopoverTrigger asChild>{row}</PopoverTrigger>
-                <ModelsBeside label={name}>{models(runner)}</ModelsBeside>
-              </Popover>
+              <ModelsBeside
+                label={name}
+                row={row}
+                open={isOpen}
+                onOpenChange={(next) => onOpen(next ? provider : undefined)}
+              >
+                {models(runner)}
+              </ModelsBeside>
             ) : (
               row
             )}
@@ -507,21 +531,42 @@ function Providers({
   )
 }
 
-/** The second panel, its first model on the provider's line. */
-function ModelsBeside({ label, children }: { label: string; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null)
-  return (
+/** between a provider's line and its models */
+const LIST_GAP = 10
+
+/** The provider's line and the second panel, its first model on that line. */
+function ModelsBeside({
+  label,
+  row,
+  open,
+  onOpenChange,
+  children,
+}: {
+  label: string
+  /** the line: a button that takes a ref */
+  row: ReactElement
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  children: ReactNode
+}) {
+  const rowRef = useRef<HTMLButtonElement>(null)
+  const [panel, setPanel] = useState<HTMLElement | null>(null)
+  const side = useListSide(rowRef, panel, LIST_GAP)
+  const content = (
     <PopoverContent
-      ref={ref}
-      side="right"
+      ref={setPanel}
+      side={side}
       align="start"
-      sideOffset={10}
+      sideOffset={LIST_GAP}
       alignOffset={-32}
+      /* whole, also when its line is out of sight in a menu that scrolls */
+      sticky="always"
       aria-label={label}
       data-model-list=""
+      onEscapeKeyDown={keepEscape}
       onOpenAutoFocus={(event) => {
         event.preventDefault()
-        if (ref.current) focusPick(ref.current)
+        focusPick(event.currentTarget as HTMLElement)
       }}
       onCloseAutoFocus={(event) => {
         /* another connection's models took its place: the keyboard is theirs */
@@ -536,6 +581,14 @@ function ModelsBeside({ label, children }: { label: string; children: ReactNode 
     >
       {children}
     </PopoverContent>
+  )
+  return (
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverTrigger ref={rowRef} asChild>
+        {row}
+      </PopoverTrigger>
+      {content}
+    </Popover>
   )
 }
 
