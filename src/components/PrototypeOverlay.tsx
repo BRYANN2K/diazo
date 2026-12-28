@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useState, type ComponentType, type PointerEvent as ReactPointerEvent } from 'react'
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type ComponentProps,
+  type ComponentType,
+  type PointerEvent as ReactPointerEvent,
+} from 'react'
 import type { Frame } from '../../shared/types'
 import { canvasPages, framePageId } from '../../shared/pages'
 import { DEFAULT_PROTO_DURATION, targetsFrame, type Interaction } from '../../shared/prototype'
@@ -17,17 +24,19 @@ import { t as translate, useT, type PlainMessageKey } from '@/lib/i18n'
 type LinkLabel = { icon?: ComponentType<IconProps> } & ({ text: string } | { message: PlainMessageKey })
 
 type Rect = { x: number; y: number; width: number; height: number }
+type Noodle = { d: string; end: { x: number; y: number } }
 
 /* the connector from a hotspot's right (or left) edge into the target frame's
-   near side, bent like Figma's prototype noodles; world coordinates */
-function connector(from: Rect, to: Rect): string {
+   near side, bent like Figma's prototype noodles, and the point it ends on;
+   world coordinates */
+function connector(from: Rect, to: Rect): Noodle {
   const toRight = to.x + to.width / 2 >= from.x + from.width / 2
   const sx = toRight ? from.x + from.width : from.x
   const sy = from.y + from.height / 2
   const tx = toRight ? to.x : to.x + to.width
   const ty = to.y + Math.min(80, to.height / 2)
   const bend = Math.max(60, Math.abs(tx - sx) / 3) * (toRight ? 1 : -1)
-  return `M ${sx} ${sy} C ${sx + bend} ${sy}, ${tx - bend} ${ty}, ${tx} ${ty}`
+  return { d: `M ${sx} ${sy} C ${sx + bend} ${sy}, ${tx - bend} ${ty}, ${tx} ${ty}`, end: { x: tx, y: ty } }
 }
 
 function worldRect(frame: Frame, rect: Rect): Rect {
@@ -92,7 +101,7 @@ function Connectors({ frames, startFrameId }: { frames: Frame[]; startFrameId?: 
   const onPage = useMemo(() => new Map(frames.map((f) => [f.id, f])), [frames])
 
   const links = useMemo(() => {
-    const out: { key: string; box: Rect; path: string | null; label: LinkLabel | null; picked: boolean }[] = []
+    const out: { key: string; box: Rect; path: Noodle | null; label: LinkLabel | null; picked: boolean }[] = []
     for (const frame of frames) {
       for (const [n, spot] of (scans[frame.id] ?? []).entries()) {
         const box = worldRect(frame, spot.rect)
@@ -124,7 +133,8 @@ function Connectors({ frames, startFrameId }: { frames: Frame[]; startFrameId?: 
         }
       }
     }
-    return out
+    /* the yellow line lies over the others */
+    return out.sort((a, b) => Number(a.picked) - Number(b.picked))
   }, [frames, scans, onPage, byId, fullCanvas, picked])
 
   const start = startFrameId ? onPage.get(startFrameId) : undefined
@@ -144,53 +154,57 @@ function Connectors({ frames, startFrameId }: { frames: Frame[]; startFrameId?: 
             <path d="M 0 1 L 9 5 L 0 9 z" fill="currentColor" />
           </marker>
         </defs>
-        {links.map((link) => (
-          <g key={link.key} opacity={link.picked || !picked ? 1 : 0.55}>
-            <rect
-              x={link.box.x}
-              y={link.box.y}
-              width={link.box.width}
-              height={link.box.height}
-              rx={3 / zoom}
-              fill="currentColor"
-              fillOpacity={0.08}
-              stroke="currentColor"
-              strokeWidth={stroke}
-            />
-            {link.path && (
-              <path
-                d={link.path}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={stroke * (link.picked ? 1.6 : 1)}
-                markerEnd="url(#proto-arrow)"
-                data-proto-connector=""
-              />
-            )}
-            {link.label?.icon && (
-              <link.label.icon
-                x={link.box.x + link.box.width + 6 / zoom}
-                y={link.box.y + link.box.height / 2 - 5.5 / zoom}
-                width={11 / zoom}
-                height={11 / zoom}
-              />
-            )}
-            {link.label && (
-              <text
-                x={link.box.x + link.box.width + (link.label.icon ? 20 : 6) / zoom}
-                y={link.box.y + link.box.height / 2}
-                dominantBaseline="middle"
+        {links.map((link) =>
+          link.picked && link.path ? (
+            <PulledLine key={link.key} line={link.path} zoom={zoom} data-proto-connector="" />
+          ) : (
+            <g key={link.key} opacity={link.picked || !picked ? 1 : 0.55}>
+              <rect
+                x={link.box.x}
+                y={link.box.y}
+                width={link.box.width}
+                height={link.box.height}
+                rx={3 / zoom}
                 fill="currentColor"
-                fontSize={12 / zoom}
-                stroke="var(--surface)"
-                strokeWidth={3 / zoom}
-                paintOrder="stroke"
-              >
-                {'message' in link.label ? t(link.label.message) : link.label.text}
-              </text>
-            )}
-          </g>
-        ))}
+                fillOpacity={0.08}
+                stroke="currentColor"
+                strokeWidth={stroke}
+              />
+              {link.path && (
+                <path
+                  d={link.path.d}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={stroke}
+                  markerEnd="url(#proto-arrow)"
+                  data-proto-connector=""
+                />
+              )}
+              {link.label?.icon && (
+                <link.label.icon
+                  x={link.box.x + link.box.width + 6 / zoom}
+                  y={link.box.y + link.box.height / 2 - 5.5 / zoom}
+                  width={11 / zoom}
+                  height={11 / zoom}
+                />
+              )}
+              {link.label && (
+                <text
+                  x={link.box.x + link.box.width + (link.label.icon ? 20 : 6) / zoom}
+                  y={link.box.y + link.box.height / 2}
+                  dominantBaseline="middle"
+                  fill="currentColor"
+                  fontSize={12 / zoom}
+                  stroke="var(--surface)"
+                  strokeWidth={3 / zoom}
+                  paintOrder="stroke"
+                >
+                  {'message' in link.label ? t(link.label.message) : link.label.text}
+                </text>
+              )}
+            </g>
+          ),
+        )}
       </svg>
       {start && (
         <div
@@ -228,7 +242,35 @@ function describe(i: Interaction): LinkLabel | null {
   }
 }
 
-/** The round handle on the picked element's edge: drag it onto another frame
+/* the square and the line, in screen px: the edge is in the 9 of the square, and
+   outside the 3 of the line */
+const SQUARE = 9
+const LINE = 3
+const EDGE = 1
+/* what one can grab round the square */
+const GRAB = 14
+
+/** The line one pulls from the square, and the link of what is picked: yellow with a black
+ *  edge on any page, and the same square at its end. */
+function PulledLine({ line: { d, end }, zoom, ...marks }: { line: Noodle; zoom: number } & ComponentProps<'g'>) {
+  const px = 1 / zoom
+  const square = (size: number) => ({
+    x: end.x - (size * px) / 2,
+    y: end.y - (size * px) / 2,
+    width: size * px,
+    height: size * px,
+  })
+  return (
+    <g fill="none" className="forced-color-adjust-none" data-proto-line="" {...marks}>
+      <path d={d} stroke="var(--on-mark)" strokeWidth={(LINE + 2 * EDGE) * px} />
+      <path d={d} stroke="var(--you)" strokeWidth={LINE * px} />
+      <rect {...square(SQUARE)} fill="var(--on-mark)" data-proto-end="" />
+      <rect {...square(SQUARE - 2 * EDGE)} fill="var(--you)" />
+    </g>
+  )
+}
+
+/** The square on the picked element's right edge: drag it onto another frame
  *  to add a click → navigate interaction, as one undo step. */
 function ConnectHandle({ frame, selector, frames }: { frame: Frame; selector: string; frames: Frame[] }) {
   const [rect, setRect] = useState<Rect | null>(null)
@@ -296,39 +338,32 @@ function ConnectHandle({ frame, selector, frames }: { frame: Frame; selector: st
       useStore.getState().pushNotice(translate('panels.protoLinked', { name: target.name }))
   }
 
-  const size = 14 / zoom
+  const size = GRAB / zoom
   return (
     <>
       {drag && (
-        <svg
-          className="pointer-events-none absolute top-0 left-0 z-[8] overflow-visible text-overlay"
-          width={1}
-          height={1}
-        >
+        <>
           {drag.over && (
-            <rect
-              x={drag.over.x}
-              y={drag.over.y}
-              width={drag.over.width}
-              height={drag.over.height}
-              fill="currentColor"
-              fillOpacity={0.06}
-              stroke="currentColor"
-              strokeWidth={2 / zoom}
+            <div
+              className="trace-line pointer-events-none absolute z-[8]"
+              style={{
+                left: drag.over.x,
+                top: drag.over.y,
+                width: drag.over.width,
+                height: drag.over.height,
+                transform: drag.over.rotation ? `rotate(${drag.over.rotation}deg)` : undefined,
+              }}
+              data-proto-over={drag.over.id}
             />
           )}
-          <path
-            d={connector(box, { x: drag.x, y: drag.y, width: 0, height: 0 })}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2 / zoom}
-            strokeDasharray={`${6 / zoom} ${4 / zoom}`}
-          />
-        </svg>
+          <svg className="pointer-events-none absolute top-0 left-0 z-[8] overflow-visible" width={1} height={1}>
+            <PulledLine line={connector(box, { x: drag.x, y: drag.y, width: 0, height: 0 })} zoom={zoom} />
+          </svg>
+        </>
       )}
       <div
-        className="absolute z-[8] cursor-crosshair rounded-full border-2 border-white bg-overlay shadow-panel"
-        style={{ left: hx - size / 2, top: hy - size / 2, width: size, height: size, borderWidth: 2 / zoom }}
+        className="absolute z-[8] flex cursor-crosshair items-center justify-center"
+        style={{ left: hx - size / 2, top: hy - size / 2, width: size, height: size }}
         title={t('panels.protoHandle')}
         aria-label={t('panels.protoHandle')}
         data-proto-handle=""
@@ -336,7 +371,18 @@ function ConnectHandle({ frame, selector, frames }: { frame: Frame; selector: st
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={() => setDrag(null)}
-      />
+      >
+        <span
+          className="flex-none bg-you forced-color-adjust-none"
+          style={{
+            width: SQUARE / zoom,
+            height: SQUARE / zoom,
+            /* a shadow, not a border: a browser rounds the width of a border before the zoom */
+            boxShadow: `inset 0 0 0 ${EDGE / zoom}px var(--on-mark)`,
+          }}
+          data-proto-square=""
+        />
+      </div>
     </>
   )
 }

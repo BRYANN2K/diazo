@@ -46,6 +46,9 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   what is picked or of the page when nothing is. Both lie on the window's edges, or float (Settings, Appearance). The line over a frame ends with the shape of its status; what the checks found shows on hover; the zoom level is a small
   pill in the corner. In review the bar turns into Fix / Keep / Idea with counts, an eraser and Send
   review ([design/abyss.md](design/abyss.md)).
+- **The small bar over what is picked**: Ask with its key, then a comment, the words, the code and the link, then "…", which
+  is the menu of a right click. While one writes, the bar of the text takes its place. In Prototype mode a yellow square
+  pulls the link to another frame.
 - **Review notes in the margin** — in review mode a note sits outside its frame, 16px from the edge
   and 236px wide at every zoom, on the side its mark is on and level with it; the notes of one side
   stack without covering one another. Where the window or a neighbouring frame leaves no room, it

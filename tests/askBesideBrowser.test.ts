@@ -284,16 +284,14 @@ describe.skipIf(!findBrowserPath())('where the line stands', { timeout: 30_000 }
       await page.waitForSelector('[data-element-size]')
     }
     await picks(40)
-    await page.waitForFunction(() =>
-      [...document.querySelectorAll('button')].some((el) => el.textContent?.trim() === 'Ask AI'),
-    )
+    await page.waitForSelector('[data-element-bar] button[aria-label="Comment"]')
     await ask(page)
     const title = await screen({ left: 80, top: 80, right: 380, bottom: 120 })
     const line = await standsClear(title)
     expect(line).toMatchObject({ left: title.left, top: title.bottom + AIR })
     expect(await page.$eval(TAG, (tag) => tag.textContent)).toBe('Title')
     expect(await page.$('[data-element-size]')).toBeNull()
-    expect(await page.$$eval('button', (all) => all.some((el) => el.textContent?.trim() === 'Ask AI'))).toBe(false)
+    expect(await page.$('[data-element-bar]')).toBeNull()
     /* Esc closes its menu alone, then the line: the element stays picked */
     await page.click(`${LINE} [data-model-chip]`)
     await page.waitForSelector('[data-model-menu]')

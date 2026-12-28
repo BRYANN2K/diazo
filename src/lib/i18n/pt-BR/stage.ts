@@ -70,7 +70,7 @@ export const stage: Catalog['stage'] = {
   isDesigning: '{name} está desenhando',
   isOnIt: '{name} está cuidando disso',
   elementComment: 'Comentar',
-  askAi: 'Pedir à IA',
+  elementTools: 'Comandos do que está selecionado',
   code: 'Código',
   editText: 'Editar texto',
   textFormatting: 'Formatação de texto',
@@ -81,6 +81,7 @@ export const stage: Catalog['stage'] = {
   textBulletList: 'Lista com marcadores',
   textNumberedList: 'Lista numerada',
   frameChanged: 'O frame mudou. Clique com o botão direito de novo.',
+  frameChangedMore: 'O frame mudou. Abra este menu de novo.',
   findingElement: 'Procurando elemento…',
 
   /* the frame and element menus */

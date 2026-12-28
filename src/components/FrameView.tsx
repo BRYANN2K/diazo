@@ -19,7 +19,6 @@ import { currentPageCanvas } from '../lib/pages'
 import { pickedByHand } from '../lib/rightView'
 import { noteFrameDocument, registerFrameWindow, requestFrame, unregisterFrameWindow } from '../lib/frameBridge'
 import { api } from '../lib/api'
-import { copyElementLink } from '../lib/elementLink'
 import { sendWs } from '../lib/ws'
 import { throttle } from '../lib/throttle'
 import { useFrameHolders } from '../lib/frameHolders'
@@ -65,7 +64,6 @@ import { CodePanel } from './CodePanel'
 import { TextFormatToolbar } from './TextFormatToolbar'
 import type { TextFormatState } from '../lib/richText'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from './ui/context-menu'
-import { DEFAULT_ROLE_ID, roleById, roleHandle } from '../../shared/agents'
 import { posthog } from '../lib/posthog'
 import { isResidentLimit } from './TeamAllowance'
 import { CommentComposer, CommentPin, CommentThread } from './CommentPopovers'
@@ -76,10 +74,11 @@ import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
 import { Kbd } from './ui/kbd'
 import { Tag } from './ui/tag'
-import { CodeIcon, CommentIcon, EditIcon, EyeClosedIcon, LinkIcon, SparkIcon } from './ui/icons'
+import { EyeClosedIcon } from './ui/icons'
 import { isLiveFrame, liveFrameReload, liveFrameUrl } from '../../shared/liveFrame'
 import { canRenderLiveFrame, onLiveFrameReload } from '../lib/liveFrame'
-import { ElementBar, ElementBarButton } from './ElementBar'
+import { ElementBar } from './ElementBar'
+import { ElementTools } from './ElementTools'
 import { ElementResizeHandles, type ElementGeometry } from './ElementResizeHandles'
 import { selectionBox } from '../lib/elementRotate'
 import { FrameResizeHandles } from './FrameResizeHandles'
@@ -1407,9 +1406,8 @@ export const FrameView = memo(function FrameView({
     if (!layerHover) setHover(null)
   }
 
-  /* source view + composer prefill for the element toolbar */
+  /* source view for the small bar */
   const [codeView, setCodeView] = useState<string | null>(null)
-  const [composePrefill, setComposePrefill] = useState('')
   const codeReq = useRef(0)
 
   function requestCode(selector: string) {
@@ -1430,7 +1428,6 @@ export const FrameView = memo(function FrameView({
   function closeElementPopovers() {
     cancelProbe()
     setComposing(false)
-    setComposePrefill('')
     setCodeView(null)
     setOpenThread(null)
   }
@@ -1449,7 +1446,6 @@ export const FrameView = memo(function FrameView({
         Math.min(FRAME_NAME_COMMENT_AT, frame.height / 2),
       ),
     )
-    setComposePrefill('')
     setComposing(true)
   }
 
@@ -1739,7 +1735,6 @@ export const FrameView = memo(function FrameView({
         /* the Comment tool skips the element toolbar: the composer opens on
            the hit, the same one the toolbar's own Comment button opens */
         if (hit && probeIntent.current === 'comment') {
-          setComposePrefill('')
           setComposing(true)
         }
       }
@@ -2625,76 +2620,31 @@ export const FrameView = memo(function FrameView({
                       thing={composing && anchor.point ? { ...anchor.point, width: 0, height: 0 } : anchor.rect}
                       clear={furnitureShown && !composing}
                     >
-                      {!composing ? (
+                      {editing ? (
+                        <TextFormatToolbar
+                          state={textFormat}
+                          onFormat={(command) =>
+                            iframeRef.current?.contentWindow?.postMessage({ type: 'doop:text-format', command }, '*')
+                          }
+                        />
+                      ) : !composing ? (
                         <>
-                          {editing && (
-                            <div className="glass-strong mb-1 flex w-fit rounded-control p-1">
-                              <TextFormatToolbar
-                                state={textFormat}
-                                onFormat={(command) =>
-                                  iframeRef.current?.contentWindow?.postMessage(
-                                    { type: 'doop:text-format', command },
-                                    '*',
-                                  )
-                                }
-                              />
-                            </div>
-                          )}
-                          <div
-                            data-element-bar=""
-                            className="glass-strong flex items-center gap-1 whitespace-nowrap rounded-bar px-[7px] py-[5px]"
-                          >
-                            <span className="in-data-folded:max-w-[90px] in-data-folded:truncate rounded-[5px] bg-fill-2 px-[5px] py-px text-caption font-medium text-ink-2">
-                              {anchor.tag}
-                            </span>
-                            <ElementBarButton
-                              words={t('stage.elementComment')}
-                              onClick={() => {
-                                setComposePrefill('')
-                                setComposing(true)
-                              }}
-                            >
-                              <CommentIcon size="rail" />
-                            </ElementBarButton>
-                            <ElementBarButton
-                              words={t('stage.askAi')}
-                              onClick={() => {
-                                /* pre-mentioned → the comment dispatches as an agent
-                             job scoped to this element's selector + snippet */
-                                setComposePrefill(`@${roleHandle(roleById(DEFAULT_ROLE_ID)!)} `)
-                                setComposing(true)
-                              }}
-                            >
-                              <SparkIcon size="rail" />
-                            </ElementBarButton>
-                            <ElementBarButton
-                              words={t('stage.code')}
-                              onClick={() => (codeView === null ? requestCode(anchor.selector) : setCodeView(null))}
-                            >
-                              <CodeIcon size="button" />
-                            </ElementBarButton>
-                            <ElementBarButton
-                              words={t('stage.copyLink')}
-                              name={t('stage.copyLinkToElement')}
-                              onClick={() => void copyElementLink(frame, anchor)}
-                            >
-                              {/* its words say it all, until they go */}
-                              <LinkIcon size="rail" className="hidden in-data-folded:block" />
-                            </ElementBarButton>
-                            {!editing && canEdit && !anchor.locked && anchor.text !== '' && (
-                              <ElementBarButton
-                                words={t('stage.editText')}
-                                onClick={() => enterEdit({ selector: anchor.selector })}
-                              >
-                                <EditIcon size="rail" />
-                              </ElementBarButton>
-                            )}
-                          </div>
+                          <ElementTools
+                            frame={frame}
+                            picked={anchor}
+                            codeOpen={codeView !== null}
+                            onComment={() => setComposing(true)}
+                            onEditText={
+                              canEdit && !anchor.locked && anchor.text !== ''
+                                ? () => enterEdit({ selector: anchor.selector })
+                                : undefined
+                            }
+                            onCode={() => (codeView === null ? requestCode(anchor.selector) : setCodeView(null))}
+                          />
                           {codeView !== null && <CodePanel key={anchor.selector} code={codeView} />}
                         </>
                       ) : (
                         <CommentComposer
-                          initialText={composePrefill}
                           placeholder={
                             anchor.selector === FRAME_COMMENT_SELECTOR ? t('stage.commentOnFrame') : undefined
                           }
@@ -2718,10 +2668,9 @@ export const FrameView = memo(function FrameView({
                                 if (isResidentLimit(err)) useStore.getState().setLimitWall(true)
                                 else console.error(err)
                               })
-                            if (editing) setComposing(false)
-                            else closePopovers()
+                            closePopovers()
                           }}
-                          onCancel={() => (editing ? setComposing(false) : closePopovers())}
+                          onCancel={closePopovers}
                         />
                       )}
                     </ElementBar>

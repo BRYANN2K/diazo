@@ -1,29 +1,16 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ComponentProps,
-  type ReactNode,
-} from 'react'
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { frameWorldPoint, rotateVector } from '../../shared/frameRotation'
 import type { Frame } from '../../shared/types'
 import { besideRoom, boxRound } from '../lib/besidePlace'
-import { barShift, turnedWidth } from '../lib/elementBarPlace'
+import { barShift } from '../lib/elementBarPlace'
 import { useOpenShell } from '../lib/stageRoom'
 import { useStore } from '../lib/store'
 import { cn } from '@/lib/utils'
-import { Button } from './ui/button'
-import { Tooltip } from './ui/tooltip'
 
 /* screen px between the thing and what stands over it. Over a selection wearing its
    grips, clear of the rotate zones outside the top corners, which reach 25px above */
 const GAP = 8
 const GAP_CLEAR = 30
-
-const Folded = createContext(false)
 
 interface Rect {
   x: number
@@ -33,11 +20,10 @@ interface Rect {
 }
 
 /**
- * What stands over an element of a frame: its small bar, or the box of a comment. It keeps
- * its size at every zoom. In the shell of a computer it stays between the columns and under
- * the heads (elementBarPlace.ts), written straight into its style on each step of the
- * camera, as the Stage does for the world. Where the bar (`data-element-bar`) is wider than
- * the room there is, its words go and its glyphs stay.
+ * The place of what stands over an element of a frame: its small bar, the bar of its text,
+ * or the box of a comment. It keeps its size at every zoom. In the shell of a computer it
+ * stays between the columns and under the heads (elementBarPlace.ts), written straight into
+ * its style on each step of the camera, as the Stage does for the world.
  */
 export function ElementBar({
   frame,
@@ -56,9 +42,6 @@ export function ElementBar({
 }) {
   const boxRef = useRef<HTMLDivElement>(null)
   const shell = useOpenShell((s) => s.shell)
-  const [folded, setFolded] = useState(false)
-  /** the bar with its words, measured once for the words it has */
-  const whole = useRef<{ words: string | null; width: number }>({ words: null, width: 0 })
   const size = useRef({ width: 0, height: 0 })
   const turn = frame.rotation ?? 0
   const roomNow = () => shell && besideRoom(shell, { width: window.innerWidth, height: window.innerHeight })
@@ -69,18 +52,7 @@ export function ElementBar({
 
   function measure() {
     const box = boxRef.current
-    if (!box) return
-    const bar = box.querySelector<HTMLElement>('[data-element-bar]')
-    if (bar && whole.current.words !== bar.textContent) {
-      const wasFolded = box.hasAttribute('data-folded')
-      box.removeAttribute('data-folded')
-      bar.style.width = 'max-content'
-      whole.current = { words: bar.textContent, width: bar.offsetWidth }
-      bar.style.width = ''
-      if (wasFolded) box.setAttribute('data-folded', '')
-    }
-    size.current = { width: box.offsetWidth, height: box.offsetHeight }
-    setFolded(!!bar && turnedWidth(whole.current.width, bar.offsetHeight, turn) > wide())
+    if (box) size.current = { width: box.offsetWidth, height: box.offsetHeight }
   }
 
   function place() {
@@ -117,7 +89,6 @@ export function ElementBar({
   const latest = useRef({ measure, place })
   useLayoutEffect(() => {
     latest.current = { measure, place }
-    // eslint-disable-next-line react/set-state-in-effect -- folds after measuring the DOM, before paint
     measure()
     place()
   })
@@ -127,7 +98,6 @@ export function ElementBar({
     })
     /* a letter in the box of a comment, the code that comes, a font that lands */
     const sizes = new ResizeObserver(() => {
-      if (!boxRef.current?.hasAttribute('data-folded')) whole.current.words = null
       latest.current.measure()
       latest.current.place()
     })
@@ -141,7 +111,6 @@ export function ElementBar({
   return (
     <div
       ref={boxRef}
-      data-folded={folded ? '' : undefined}
       className={cn(
         'pointer-events-auto absolute z-[7] origin-top-left',
         clear
@@ -155,29 +124,7 @@ export function ElementBar({
       }}
       onPointerDown={(e) => e.stopPropagation()}
     >
-      <Folded.Provider value={folded}>{children}</Folded.Provider>
+      {children}
     </div>
-  )
-}
-
-/** One command of the small bar: a glyph and its words. Folded, the glyph alone, with the
- *  words in a tip and for a screen reader. */
-export function ElementBarButton({
-  words,
-  name,
-  children,
-  ...props
-}: Omit<ComponentProps<typeof Button>, 'name'> & {
-  words: string
-  /** what a screen reader and the tip say, when the words are too short for it */
-  name?: string
-}) {
-  const folded = useContext(Folded)
-  return (
-    <Tooltip label={name ?? words} disabled={!folded}>
-      <Button variant="ghost" className="px-2 text-ink" aria-label={name} {...props}>
-        {children} <span className="in-data-folded:sr-only">{words}</span>
-      </Button>
-    </Tooltip>
   )
 }

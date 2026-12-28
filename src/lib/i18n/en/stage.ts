@@ -70,7 +70,7 @@ export const stage = {
   isDesigning: '{name} is designing',
   isOnIt: '{name} is on it',
   elementComment: 'Comment',
-  askAi: 'Ask AI',
+  elementTools: 'Commands for what is picked',
   code: 'Code',
   editText: 'Edit text',
   textFormatting: 'Text formatting',
@@ -81,6 +81,7 @@ export const stage = {
   textBulletList: 'Bulleted list',
   textNumberedList: 'Numbered list',
   frameChanged: 'Frame changed. Right-click again.',
+  frameChangedMore: 'Frame changed. Open this menu again.',
   findingElement: 'Finding element…',
 
   /* the frame and element menus */
