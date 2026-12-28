@@ -268,8 +268,12 @@ describe('words that cannot be saved', () => {
       status: 404,
       body: { error: 'This frame is gone, so the comment could not be saved.', gone: 'frame' },
     })
-    const kept = (await comments()).filter((c) => c.frameId === id)
-    expect(kept.map(({ text }) => text)).toEqual(['Half a sent'])
+    /* hidden with its frame, and the last words saved come back with it */
+    const kept = async () => (await comments()).filter((c) => c.frameId === id)
+    expect(await kept()).toEqual([])
+    const back = await json(owner.post(`/api/canvases/${canvasId}/frames`, { ...frame, id }))
+    expect(back.body.id).toBe(id)
+    expect((await kept()).map(({ text }) => text)).toEqual(['Half a sent'])
   })
 })
 

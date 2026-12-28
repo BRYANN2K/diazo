@@ -100,7 +100,7 @@ export async function finishBeforeAnswer(comment: ElementComment): Promise<void>
 async function tell(commentId: string): Promise<TaskLimit | undefined> {
   const comment = actions.findComment(commentId)
   const canvas = comment && store.getCanvas(comment.canvasId)
-  if (!comment || !canvas || !hasPlace(comment, canvas)) return undefined
+  if (!comment || !canvas || lostPlace(comment)) return undefined
   const life = actions.lifeOf(comment)
   const authorIds = comment.parentId ? threadAuthorIds(comment) : []
   const asked = comment.forAgent === true || !!comment.resolvedAt
@@ -115,12 +115,6 @@ async function tell(commentId: string): Promise<TaskLimit | undefined> {
   if (told?.asked) unasked.delete(commentId)
   else if (read.limit) unasked.add(commentId)
   return told && read.limit
-}
-
-/** The page or the frame a comment is pinned to is still there. */
-function hasPlace(comment: ElementComment, canvas: Canvas): boolean {
-  if (comment.frameId) return !!store.getFrame(comment.frameId)
-  return canvasPages(canvas).some((page) => page.id === comment.pageId)
 }
 
 actions.onWordsRested((commentId) => void finishWords(commentId))
@@ -148,10 +142,13 @@ export async function undoDeletion(
   return { comment, ...(limit ? { limit } : {}) }
 }
 
-/** The page or the frame of a comment is gone, so its words cannot change here. */
-export function lostPlace(comment: ElementComment): boolean {
+/** Which of the two a comment is about is gone, clicked or drawn: its words cannot
+ *  change here, and nobody is told them. */
+export function lostPlace(comment: ElementComment): 'frame' | 'page' | undefined {
+  if (!actions.isCommentShown(comment)) return 'frame'
+  if (comment.frameId) return undefined
   const canvas = store.getCanvas(comment.canvasId)
-  return !canvas || !hasPlace(comment, canvas)
+  return canvas && canvasPages(canvas).some((page) => page.id === comment.pageId) ? undefined : 'page'
 }
 
 /** Once a comment that is on its way under this id is here, or was refused. */

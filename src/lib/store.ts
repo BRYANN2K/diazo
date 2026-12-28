@@ -396,7 +396,7 @@ interface Notice {
   action?: NoticeAction
 }
 
-/** The list with one more: a comment that comes back has the place it had. */
+/** The list with one more: a comment that comes back, by itself or with its frame, has the place it had. */
 function newestFirst(c: ElementComment, comments: readonly ElementComment[]): ElementComment[] {
   const after = comments.findIndex((other) => other.at <= c.at)
   const place = after < 0 ? comments.length : after
