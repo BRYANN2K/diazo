@@ -1,5 +1,6 @@
 import { compactFrameHtml } from '../componentActions.ts'
 import { componentWriteNotes } from '../componentTools.ts'
+import { withoutSetBy } from '../../shared/sliders.ts'
 import { ESCAPED_HTML_NOTE, looksEscapedHtml } from '../escapedHtml.ts'
 import type { Frame } from '../../shared/types.ts'
 import { withNotesFirst } from './reply.ts'
@@ -30,7 +31,7 @@ export function withComponentNotes<T extends Reply>(result: T, frame: Frame, opt
  */
 export function replaceOnce(frame: Frame, find: string, replace: string): { html: string } | { occurrences: number } {
   const compact = compactFrameHtml(frame)
-  const sources = compact === frame.html ? [frame.html] : [compact, frame.html]
+  const sources = new Set([compact, withoutSetBy(frame.html)])
   for (const source of sources) {
     const count = source.split(find).length - 1
     if (count === 1) return { html: source.replace(find, () => replace) }

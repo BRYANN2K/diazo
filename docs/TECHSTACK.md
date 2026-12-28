@@ -406,6 +406,14 @@ Status: current, updated 2026-12-27
     `frame:updated`. A drawing in pieces is compared once it is over with the frame from before it, and the rows stay
     those of before meanwhile. A note goes when the frame was picked alone and let go, or when the value changes.
   - Tests: `tuneGroup.test.tsx`, `tuneBrowser.test.ts` (two accounts and an agent), and a screen of `cutWordsBrowser`.
+- Sliders and agents: `SLIDERS` (`server/guide.ts`) is the one part that the guide and every role of Diazo's agent share.
+  `signSliders` (`server/actions.ts`) writes who left a value, at the four writes an agent can make: a new frame, a whole
+  or a small edit, a piece of a stream, and a stream that expires. It compares with `StreamState.finished`, the last finished
+  HTML, so a drawing in pieces does not lose who had set a value. A copy, a restore, the spread of a component and a
+  person's write go past it. `sliderNotes` (`server/sliderNotes.ts`) is the note after a whole-frame write, and
+  `sliderReading.ts` the words of `get_frame` and of the request of Diazo's agent, where they are quoted as data. Tests:
+  `sliderGuidance.test.ts`, `sliderStamps.test.ts`, `sliderReading.test.ts`, and a part of `reuseNotes`, `mcp-tools`,
+  `frameToCode` and `chatActions`.
 - Hosted fonts (`shared/webFonts.ts`): the Design panel's font menu offers the "Fonts" group, a
   curated roster of open families on Google Fonts (`WEB_FONTS`, each with its css2 axes), plus
   two "Device fonts" (system UI, system monospace) labelled as varying by viewer; the OS stacks

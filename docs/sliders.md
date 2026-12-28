@@ -49,9 +49,27 @@ element then does not take a slider along. One in a comment, a script or a `<tem
 | `data-by`     | The name of that agent                                                                       |
 | `data-set-by` | The account of the person who set the value it has now. Without it, the value is the agent's |
 
-You may leave the three out. Without `data-left`, the value the agent left is the one that is there, and the first
+**An agent leaves the three out: Diazo writes them.** When an agent adds a slider or changes its value, `data-left` is
+that value, `data-by` is the name of the agent, 60 characters at most, and `data-set-by` goes. When the value stays the
+same, so do the three, whatever the agent wrote in them. Diazo compares with the last finished drawing, also while a new
+one arrives in pieces. A copy, an older version put back and the HTML that a person saves keep the three as they are.
+
+Without `data-left`, the value the agent left is the one that is there, and the first
 change by hand writes it down. If a person has set the value and `data-left` is missing, there is no tick and no way
 back. The name of a person is never written in a frame.
+
+## What an agent reads
+
+- `get_frame` lists the sliders of a frame: the name, the value as one reads it, its two ends or its options, and who
+  set it. "Time 18:45, from 5:00 to 21:00, set by Noé". Somebody who is not on the canvas is "somebody". The HTML it
+  gives has no `data-set-by`, which is the ID of an account: Diazo puts it back when the value stays.
+- `get_canvas` says how many each frame has (`sliderCount`).
+- `export_frame_code` gives the values, with nothing that is only for Diazo.
+- After a whole frame is written, one note says what to mend: a slider that is broken, one with the name of a token, one that
+  nothing reads, more than five, or fewer than three in a new frame. The frame is saved either way. A picture, an
+  imported page and the main of a component need none.
+
+When to leave some, and which ones, is in the guide of the agents (`SLIDERS`, `server/guide.ts`).
 
 ## Say what a slider moves
 
