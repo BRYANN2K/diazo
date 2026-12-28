@@ -51,12 +51,19 @@ describe.skipIf(!findBrowserPath())('a comment that waits goes to Diazo', { time
   const lines = (page: Page, inside: string) =>
     page.$$eval(`${inside} ${LINE}`, (all) => all.map((el) => (el as HTMLElement).innerText.replace(/\s+/g, ' ')))
   /** The whole button is in the window, on one line, and it is what one touches there. */
-  const isWhole = (page: Page, selector: string) =>
-    page.$eval(selector, (el) => {
-      const { left, right, top, bottom, height } = el.getBoundingClientRect()
-      const at = document.elementFromPoint((left + right) / 2, (top + bottom) / 2)
-      return left >= 0 && right <= innerWidth && height <= 40 && el.scrollWidth <= el.clientWidth && el.contains(at)
-    })
+  /** Whole on the screen, under the pointer, and on one line of `height` at most. */
+  const isWhole = (page: Page, selector: string, tallest = 40) =>
+    page.$eval(
+      selector,
+      (el, tallest) => {
+        const { left, right, top, bottom, height } = el.getBoundingClientRect()
+        const at = document.elementFromPoint((left + right) / 2, (top + bottom) / 2)
+        return (
+          left >= 0 && right <= innerWidth && height <= tallest && el.scrollWidth <= el.clientWidth && el.contains(at)
+        )
+      },
+      tallest,
+    )
   /** The clock of the page goes on by so many minutes. */
   const later = (page: Page, minutes: number) =>
     page.evaluate((ms) => {
@@ -101,7 +108,9 @@ describe.skipIf(!findBrowserPath())('a comment that waits goes to Diazo', { time
     const page = await noe.open(board.canvasId, { width: 390, height: 844 })
     await press(page, pinOf('Closer'))
     await page.waitForSelector(`${THREAD} ${GIVE}`)
-    expect(await isWhole(page, `${THREAD} ${GIVE}`)).toBe(true)
+    /* in the foot of a phone, it takes a finger */
+    expect(await isWhole(page, `${THREAD} ${GIVE}`, 44)).toBe(true)
+    expect((await (await page.$(`${THREAD} ${GIVE}`))!.boundingBox())!.height).toBe(44)
     await page.focus(`${THREAD} ${GIVE}`)
     await page.keyboard.press('Enter')
     await page.waitForSelector(`${THREAD} ${GIVE}`, { hidden: true })

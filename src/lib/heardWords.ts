@@ -48,3 +48,31 @@ export function moveCaret(caret: number, before: { at: number; words: string }, 
   if (caret >= end) return caret + (after.at + after.words.length - end)
   return Math.min(caret, after.at + after.words.length)
 }
+
+/** Puts what was heard in a draft with `set`, which draws it at once. A caret in the field
+ *  stays where the person has it: a value that is set from outside would send it to the end. */
+export function putHeard(
+  field: HTMLTextAreaElement | null,
+  draft: string,
+  last: Heard | null,
+  said: string,
+  set: (next: string) => void,
+): Heard {
+  const next = hear(last, draft, said)
+  if (next.draft === draft) return next
+  const caret = field && ([field.selectionStart, field.selectionEnd] as const)
+  set(next.draft)
+  if (!field || !caret) return next
+  /* the words as they were in that draft: none yet, or in the place they still have */
+  const was = placeIn(next, draft)
+  field.setSelectionRange(moveCaret(caret[0], was, next), moveCaret(caret[1], was, next))
+  return next
+}
+
+/** What the new words took the place of, in the draft from before. */
+function placeIn(next: Heard, draft: string): { at: number; words: string } {
+  const after = next.draft.length - (next.at + next.words.length)
+  const end = draft.length - after
+  const at = Math.min(next.at, end)
+  return { at, words: draft.slice(at, end) }
+}

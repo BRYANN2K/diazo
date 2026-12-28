@@ -825,7 +825,11 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   once the camera settles `Stage` gives a document only to the frames worth one: on screen (a
   quarter screen of margin), at least 96px on their shorter side, the largest first, within a
   per-device budget (12, or 3 on touch). Selected, streamed-into, peer-edited and context-menu
-  frames, the frame of a picked element and every frame in prototype mode stay live. The other
+  frames, the frame of a picked element and every frame in prototype mode stay live. So is, for three
+  seconds at most, a picture that one has just clicked or drawn on (`src/lib/frameWake.ts`), in the place of
+  another within the budget: the comment is saved without waiting, and takes the name of the thing when the
+  frame answers, a click with `PATCH /api/comments/:id/anchor`, a drawing with `PATCH /api/comments/:id/mark`
+  and `read: true`, which the server takes from the author, once, while it has no thing (`saveNamed`). The other
   frames on screen are drawn as pictures (`'image'`), frames off screen as `'none'`; zooming out
   never mounts a document. A picture (`FrameImage.tsx`, `src/lib/framePreviews.ts`) is the
   server's render at about the width the frame takes on screen: `/i/<id>.<jpg|png>?lod=<w>&v=<updatedAt>`,
@@ -1438,7 +1442,8 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
     `POST /api/canvases/:id/comments`, `POST /api/frames/:id/comments` and `POST /api/canvases/:id/marks` says
     that they are not finished. `PATCH /api/comments/:id/mark` takes `{ note, done: false }` for each change and
     `{ done: true }`, with `note` or alone, at the end. Without `done` the words are finished, as from an older
-    tab. `mentions` holds who was picked in the list of names. An answer always comes whole.
+    tab. `{ read: true, targets, snippet, sketch, refs }` says what a drawing is on, from a frame that answered
+    late, and changes no word. `mentions` holds who was picked in the list of names. An answer always comes whole.
   - `server/commentLife.ts` is the state, pure: what each step (changed, finished, interrupted) sends.
     `server/commentWords.ts` does what takes time, the names and the meter, one telling at a time for a comment.
     `actions.writeWords` and `tellWords` write it down. Names read in older words are dropped (`change`).

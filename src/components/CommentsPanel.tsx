@@ -152,6 +152,8 @@ function UnsentRow({ kept }: { kept: Kept }) {
   function open() {
     const place = placeOfKept(kept)
     if (place) useStore.getState().requestFlyToPoint(place.point.x, place.point.y)
+    /* a phone's sheet is over the page: its window is in the foot */
+    useStore.getState().setAskSheetOpen(false)
     openWindow(kept)
   }
   return (
@@ -230,6 +232,8 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
      pin shows the whole conversation, this row is the index entry */
   const goToThread = (from: HTMLElement, byKeyboard: boolean, naming?: string) => {
     const s = useStore.getState()
+    /* a phone's sheet is over the page, and the thread opens in the foot */
+    s.setAskSheetOpen(false)
     const place = s.canvas && placeOf(s.canvas, root)
     if (root.frameId) {
       s.select(root.frameId)

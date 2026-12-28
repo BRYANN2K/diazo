@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type RefObject } from 'react'
 import { useStore, type Viewport } from '../lib/store'
 import { frameLods, liveFrameBudget, type FrameLod, type LodRect } from '../lib/frameLod'
 import { CAMERA_SETTLE_MS } from '../lib/layoutZoom'
+import { useWokenFrames } from '../lib/frameWake'
 import { framesAlone, useOtherHands } from '../lib/otherHands'
 import { framesWithThings, useOpenAbout } from '../lib/openAbout'
 import { useShownSliders } from '../lib/sliderSaves'
@@ -47,6 +48,8 @@ export function useFrameLods(
   const handIds = useOtherHands((s) => framesAlone(s.hands).join('\n'))
   /* nor can a picture say where the thing is that the open comment is about */
   const aboutIds = useOpenAbout((s) => framesWithThings(s.byFrame).join('\n'))
+  /* nor what is under what was just drawn or clicked on it: live until it has answered */
+  const wokenIds = useWokenFrames((s) => s.ids.join('\n'))
 
   useEffect(() => {
     const stage = stageRef.current
@@ -75,8 +78,11 @@ export function useFrameLods(
     for (const id of peerFrameIds.split('\n')) if (id) pinned.add(id)
     for (const id of streamIds.split('\n')) if (id) pinned.add(id)
     for (const id of tunedIds.split('\n')) if (id) pinned.add(id)
+    const woken = new Set(wokenIds.split('\n').filter(Boolean))
+    for (const id of woken) pinned.add(id)
     return frameLods(frames, view.camera, view, {
-      budget,
+      /* a woken one takes the place of another: a phone keeps no more alive than before */
+      budget: Math.max(0, budget - woken.size),
       pinned,
       preferred: new Set(`${streamIds}\n${handIds}\n${aboutIds}`.split('\n').filter(Boolean)),
     })
@@ -93,5 +99,6 @@ export function useFrameLods(
     tunedIds,
     handIds,
     aboutIds,
+    wokenIds,
   ])
 }

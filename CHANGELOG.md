@@ -9,6 +9,12 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- Mark on a phone. With the pen on, a head says "Mark" and the foot holds the words: draw with one finger, move with two.
+  Tap a thing to comment on it. After a stroke the field comes to the foot, with a microphone, and takes the keyboard only
+  when you touch it. The page goes up so that what you drew stays in sight, also over the keyboard. A pin opens its thread
+  in the foot, and the count in the head opens the list.
+- A click or a drawing on a frame shown as a picture, on a phone or a crowded computer screen, is saved at once. The frame
+  is woken, and the comment takes the name of the thing when it answers.
 - An agent can say that it did not do a comment, and why. The list says "Claude Code did not do it" in red with the reason,
   which is its answer in the thread. The comment stays open, and the agent goes on with the others. "Say it again" opens the
   thread with the name of the agent in the field: add a word, or send the name alone.

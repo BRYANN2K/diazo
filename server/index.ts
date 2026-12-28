@@ -257,7 +257,15 @@ import type {
   Presence,
   ServerMessage,
 } from '../shared/types.ts'
-import { parseArrival, parseClicked, parseMarkInput, parseThings, parseTogether, parseWords } from './reviewInput.ts'
+import {
+  inkThings,
+  parseArrival,
+  parseClicked,
+  parseMarkInput,
+  parseThings,
+  parseTogether,
+  parseWords,
+} from './reviewInput.ts'
 import { NO_MORE_STROKES, parseMoreInk } from './sketchInk.ts'
 
 const PORT = env.PORT
@@ -4804,6 +4812,18 @@ function moreInk(req: express.Request, res: express.Response, found: ElementComm
   return undefined
 }
 
+/** `read`: what a drawing is on, from a frame that answered after it was saved. Its words
+ *  and whether they are finished stay as they are, and nobody is told twice. */
+async function nameDrawing(req: express.Request, res: express.Response, found: ElementComment) {
+  const frame = store.getFrame(found.ink?.frameId ?? '')
+  if (frame && found.ink) {
+    const read = inkThings(req.body, frame, found.ink, (id) => (id === frame.id ? frame : undefined))
+    const lock = await commentWrites.saveNamed(found, read, req.user!.name, req.user!.id)
+    if (lock) return refuseLocked(res, found, lock)
+  }
+  await answerStored(res, actions.findComment(found.id) ?? found)
+}
+
 /* The one route for the words of a comment, drawn or clicked: `note` is the words,
    `targets` all the things it is on when its author added one or took one out,
    `ink` all the strokes of a sketch when its author drew on,
@@ -4828,6 +4848,7 @@ app.patch(
     }
     const found = await ownWords(req, res)
     if (!found) return
+    if (req.body.read === true) return nameDrawing(req, res, found)
     const { text = found.text, picked } = words
     /* only ink says something by itself */
     if (!text && !found.ink) return res.status(400).json({ error: 'empty text' })

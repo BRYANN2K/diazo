@@ -23,7 +23,19 @@ import { gesture } from '../lib/gesture'
 import { penGround } from '../lib/inkGround'
 import { HEAD_SIZE, INK_PX } from '../lib/inkShape'
 import { isSketchOpen, sketchToJoin } from '../lib/joinSketch'
-import { drawOn, keepClick, keepDrawing, placeOfKept, redraw, sendKept, useKept, type Kept } from '../lib/keptComments'
+import { hasFrameWindow } from '../lib/frameBridge'
+import { askAwake } from '../lib/frameWake'
+import {
+  drawOn,
+  keepClick,
+  keepDrawing,
+  placeOfKept,
+  placeOnceAwake,
+  redraw,
+  sendKept,
+  useKept,
+  type Kept,
+} from '../lib/keptComments'
 import {
   closeWindow,
   joinAgain,
@@ -36,6 +48,7 @@ import {
 import { closeThread, openThread, useOpenThread } from '../lib/openThread'
 import { usePaper } from '../lib/paper'
 import { placeOf } from '../lib/pinPlaces'
+import { meantPin } from '../lib/pinTouch'
 import { usePointed } from '../lib/pointedComment'
 import { WHO_COLOR, useWhoWrote } from '../lib/presence'
 import { useStore } from '../lib/store'
@@ -192,7 +205,8 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
   }
 
   /** A comment on what is under the point, or on the frame whose name was clicked. Its
-   *  window opens once the frame has said what is there. */
+   *  window opens once the frame has said what is there; on a picture it opens at once,
+   *  and the frame is woken to say it. */
   async function click(at: InkPoint, { canvasId, pageId }: PenPage, named: string | undefined) {
     const press = presses.current
     const { canvas } = useStore.getState()
@@ -202,6 +216,12 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
     const kept = keepClick(canvasId, place)
     openWindow(kept)
     setLast(kept)
+    const { frameId } = place
+    if (frameId && named === undefined && !hasFrameWindow(frameId))
+      placeOnceAwake(
+        kept,
+        askAwake(frameId, () => placeOfClick(canvas, pageId, at)),
+      )
   }
 
   function onPointerMove(e: ReactPointerEvent<HTMLDivElement>) {
@@ -213,10 +233,17 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
     if (s.tool !== 'mark') return
     const target = e.target as Element
     if (isWindow(target) || target.closest(OWN_PRESS)) return
-    const pin = target.closest<HTMLElement>('[data-comment-pin]')?.dataset.commentPin
+    const pressedPin = target.closest<HTMLElement>('[data-comment-pin]')
+    const pin = pressedPin && meantPin(pressedPin, e.clientX, e.clientY).dataset.commentPin
     const named = nameUnder(target)
+    /* a second finger does nothing here, and starts no long press */
+    if (!e.isPrimary || gesture.pinching) {
+      if (e.pointerType !== 'touch') return
+      e.preventDefault()
+      return e.stopPropagation()
+    }
     /* ⌃ and a click is a right click on a Mac */
-    if (!e.isPrimary || gesture.pinching || (IS_MAC && e.ctrlKey)) return
+    if (IS_MAC && e.ctrlKey) return
     const action = resolvePointerAction({
       tool: 'mark',
       target: 'background',

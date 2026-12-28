@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   type KeyboardEvent,
+  type MouseEvent,
   type ReactNode,
   type RefObject,
 } from 'react'
@@ -26,6 +27,7 @@ import { copyCommentLink } from '../lib/commentLink'
 import { useNoConnection } from '../lib/connection'
 import { useLocale, useT } from '../lib/i18n'
 import { keepComment, toldRows, useKept } from '../lib/keptComments'
+import { gesture } from '../lib/gesture'
 import { isComposingEnter, isTypingTarget } from '../lib/keys'
 import { openWindow, useShownWindow } from '../lib/markWindow'
 import { closeThread, useOpenThread } from '../lib/openThread'
@@ -63,7 +65,8 @@ const THREAD_W = 340
 /* the field grows to six lines, then scrolls */
 const FIELD_MAX = 126
 
-export function ThreadWindow({ stage }: { stage: RefObject<HTMLElement | null> }) {
+/** The open thread, if it shows: its first comment, then its answers, oldest first. */
+export function useThreadHere(): { root: ElementComment; thread: ElementComment[] } | null {
   const id = useOpenThread((s) => s.id)
   /* the window for two words comes first, also when a save failed after it closed */
   const isWriting = !!useShownWindow()
@@ -73,19 +76,31 @@ export function ThreadWindow({ stage }: { stage: RefObject<HTMLElement | null> }
     return [...comments.filter((c) => c.id === id), ...answers.sort((a, b) => a.at - b.at)]
   }, [comments, id])
   const [root] = thread
-  if (!root || root.id !== id || isWriting) return null
-  return <Thread key={id} root={root} thread={thread} stage={stage} />
+  return !root || root.id !== id || isWriting ? null : { root, thread }
+}
+
+interface ThreadProps {
+  stage: RefObject<HTMLElement | null>
+  /** in the foot of a phone, and not beside its pin */
+  docked?: boolean
+}
+
+export function ThreadWindow({ stage, docked = false }: ThreadProps) {
+  const here = useThreadHere()
+  if (!here) return null
+  return <Thread key={here.root.id} {...here} stage={stage} docked={docked} />
 }
 
 function Thread({
   root,
   thread,
   stage,
-}: {
+  docked,
+}: ThreadProps & {
   root: ElementComment
   /** the first comment, then its answers, oldest first */
   thread: ElementComment[]
-  stage: RefObject<HTMLElement | null>
+  docked: boolean
 }) {
   const t = useT()
   const { locale } = useLocale()
@@ -97,7 +112,7 @@ function Thread({
   useWindowPlace({ stage, root: box, width: THREAD_W, shape: root.id }, () => {
     const s = useStore.getState()
     const now = s.comments.find((c) => c.id === root.id)
-    const place = s.canvas && now && placeOf(s.canvas, now)
+    const place = !docked && s.canvas && now && placeOf(s.canvas, now)
     return place ? besideComment(place) : null
   })
 
@@ -118,6 +133,14 @@ function Thread({
       if (isPan && stage.current?.contains(target)) return
       /* a pin says itself what its press does, and so does its menu */
       if (target.closest('[data-comment-pin], [role="menu"], [data-mention-list], [data-slot="toast"]')) return
+      if (docked && (s.askSheetOpen || target.closest('[data-head-comments]'))) return
+      /* with the pen on a phone, a finger on the page may be the first of two that move it:
+         it is told when it lifts */
+      if (docked && s.tool === 'mark' && e.pointerType === 'touch' && stage.current?.contains(target)) {
+        const lifted = () => !gesture.pinching && closeThread()
+        window.addEventListener('pointerup', lifted, { once: true })
+        return
+      }
       closeThread()
     }
     /* the focus may be on the pin, or on the page */
@@ -136,7 +159,7 @@ function Thread({
       window.removeEventListener('pointerdown', onPress, true)
       window.removeEventListener('keydown', onKey, true)
     }
-  }, [stage])
+  }, [stage, docked])
 
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     /* the list of names takes its own keys (AnswerField) */
@@ -163,12 +186,15 @@ function Thread({
     stops[(next + stops.length) % stops.length]?.focus()
   }
 
-  function solve() {
+  /* a finger that closes it leaves no keyboard on the pin: its tip would cover the page */
+  const givesBack = (e: MouseEvent) => !docked || e.detail === 0
+
+  function solve(e: MouseEvent) {
     api
       .resolveComment(root.id)
       .then(() => posthog.capture('element_comment_resolved'))
       .catch(reportLimit)
-    closeThread({ giveBack: true })
+    closeThread({ giveBack: givesBack(e) })
   }
 
   const isSolved = !!root.resolvedAt
@@ -183,14 +209,17 @@ function Thread({
       role="dialog"
       aria-label={t('stage.thread', { name: root.from })}
       tabIndex={-1}
-      className="glass-strong absolute left-0 top-0 z-30 flex cursor-default flex-col rounded-panel shadow-pop outline-none"
+      className={cn(
+        'flex cursor-default flex-col outline-none',
+        docked ? 'min-h-0' : 'glass-strong absolute left-0 top-0 z-30 rounded-panel shadow-pop',
+      )}
       onKeyDown={onKeyDown}
       onPointerDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
       /* the browser's own menu, to copy and paste */
       onContextMenu={(e) => e.stopPropagation()}
     >
-      <div className="flex h-11 flex-none items-center gap-1 border-b border-line pr-2 pl-3">
+      <div className={cn('flex flex-none items-center gap-1 border-b border-line pr-2 pl-3', docked ? 'h-13' : 'h-11')}>
         <ThingLine name={about?.name} frame={about?.frame} />
         {canComment && !isSolved && (
           <OnlineButton size="sm" onClick={solve}>
@@ -208,16 +237,21 @@ function Thread({
         <IconButton aria-label={t('stage.copyCommentLink')} onClick={() => void copyCommentLink(root)}>
           <LinkIcon size={16} />
         </IconButton>
-        <IconButton aria-label={t('common.close')} onClick={() => closeThread({ giveBack: true })}>
+        <IconButton aria-label={t('common.close')} onClick={(e) => closeThread({ giveBack: givesBack(e) })}>
           <XIcon size={16} />
         </IconButton>
       </div>
-      <Messages root={root} thread={withoutTheReason(thread, work)} authors={authors} isTight={!!work || isAsked} />
+      <Messages
+        root={root}
+        thread={withoutTheReason(thread, work)}
+        authors={authors}
+        height={docked ? 'flex-1' : heightOf(!!work || isAsked)}
+      />
       <AskRunLine comment={root} className="flex-none px-3 pb-3">
         {work && <AgentLine work={work} inThread onSayAgain={() => useOpenThread.setState({ naming: work.agent })} />}
       </AskRunLine>
       <div className="flex-none border-t border-line p-3">
-        {canComment ? <AnswerField root={root} authors={authors} /> : <ReadOnlyLine />}
+        {canComment ? <AnswerField root={root} authors={authors} docked={docked} /> : <ReadOnlyLine />}
       </div>
     </div>
   )
@@ -231,17 +265,20 @@ function withoutTheReason(thread: readonly ElementComment[], work: AgentWork | u
   return said ? thread.filter((c) => c !== said) : thread
 }
 
+/** Beside its pin, the messages take what the window leaves, more so with a line under them. */
+const heightOf = (isTight: boolean) =>
+  isTight ? 'max-h-[min(320px,calc(100vh_-_400px))]' : 'max-h-[min(320px,calc(100vh_-_300px))]'
+
 function Messages({
   root,
   thread,
   authors,
-  isTight,
+  height,
 }: {
   root: ElementComment
   thread: readonly ElementComment[]
   authors: readonly Mentionable[]
-  /** something stands between them and the field */
-  isTight: boolean
+  height: string
 }) {
   const t = useT()
   const list = useRef<HTMLOListElement>(null)
@@ -254,13 +291,7 @@ function Messages({
     el.toggleAttribute('data-stage-scroll', el.scrollHeight > el.clientHeight + 1)
   }, [thread.length])
   return (
-    <ol
-      ref={list}
-      className={cn(
-        'm-0 flex min-h-0 list-none flex-col gap-3.5 overflow-y-auto p-3',
-        isTight ? 'max-h-[min(320px,calc(100vh_-_400px))]' : 'max-h-[min(320px,calc(100vh_-_300px))]',
-      )}
-    >
+    <ol ref={list} className={cn('m-0 flex min-h-0 list-none flex-col gap-3.5 overflow-y-auto p-3', height)}>
       {thread.map((c) => (
         <Message key={c.id} comment={c} isRoot={c === root} isThreadSolved={!!root.resolvedAt} authors={authors} />
       ))}
@@ -400,7 +431,15 @@ function ReadOnlyLine() {
   )
 }
 
-function AnswerField({ root, authors }: { root: ElementComment; authors: readonly Mentionable[] }) {
+function AnswerField({
+  root,
+  authors,
+  docked,
+}: {
+  root: ElementComment
+  authors: readonly Mentionable[]
+  docked: boolean
+}) {
   const { id } = root
   const t = useT()
   const { text, sending, failed } = useDraft(id)
@@ -443,7 +482,7 @@ function AnswerField({ root, authors }: { root: ElementComment; authors: readonl
           rows={1}
           data-stage-scroll={text.length > 200 || text.includes('\n') ? '' : undefined}
           /* 36px with one line; its words stop before the button */
-          className="block pr-18 md:py-2.25"
+          className={cn('block pr-18', docked ? 'py-3' : 'md:py-2.25')}
           aria-label={t('stage.replyLabel')}
           aria-invalid={failed || undefined}
           aria-describedby={failed ? 'thread-foot' : undefined}
@@ -465,7 +504,7 @@ function AnswerField({ root, authors }: { root: ElementComment; authors: readonl
         <OnlineButton
           variant="action"
           size="sm"
-          className="absolute right-1 bottom-1"
+          className={cn('absolute right-1', docked ? 'bottom-0.5' : 'bottom-1')}
           disabled={!text.trim() || sending}
           onClick={() => {
             send()

@@ -513,6 +513,13 @@ export function commentQueue(options: QueueOptions) {
       pump()
     },
 
+    /** What is typed leaves now, not finished yet. */
+    flush() {
+      hurry()
+      keep()
+      pump()
+    },
+
     /** The window closed: the words are finished. */
     finish() {
       want.done = true
