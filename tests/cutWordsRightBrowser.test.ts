@@ -1,3 +1,4 @@
+import { expect } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import {
   AGENT,
@@ -5,6 +6,7 @@ import {
   BUSY,
   CANVAS,
   FACES,
+  FRAME,
   MIDDLE,
   NARROW,
   NOTE,
@@ -16,6 +18,7 @@ import {
   RULE,
   RULE_TEXT,
   SETTINGS,
+  SLIDERS,
   WIDE,
   describeWords,
   type Screen,
@@ -32,6 +35,28 @@ import { RunBoard } from './runRig.ts'
 /** The widths of that column: 320px, which it also has at 1024, then the three it has in
  *  a small window. */
 const COLUMN = [WIDE, ...NARROW]
+
+/* the longest values with their units */
+const TUNED = `<!doctype html><html><head>
+<style data-doop-slider="${SLIDERS[0]}" data-min="0" data-max="100000000" data-step="0.5" data-unit=" millimetres" data-left="16" data-set-by="nobody" data-by="${PERSON}">:root{--water:98765432.5}</style>
+<style data-doop-slider="${SLIDERS[1]}" data-min="0" data-max="24" data-step="0.25" data-unit="time">:root{--time:18.75}</style>
+</head><body><p>Boats</p></body></html>`
+/** The frame with the sliders: made before the first screen. */
+let tunedId: string
+
+async function makeTuned({ person, longest }: Words): Promise<void> {
+  const made = await person.client.post(`/api/canvases/${longest.canvasId}/frames`, {
+    ...{ name: FRAME, width: 1440, height: 900 },
+    html: TUNED,
+  })
+  tunedId = ((await made.json()) as { id: string }).id
+}
+
+/** The numbers of the group, and which of them are cut. */
+const numbersOf = (page: Page) =>
+  page.$$eval('[data-tune-number]', (all) =>
+    all.map((el) => (el.scrollWidth > el.clientWidth ? `${el.textContent} is cut` : el.textContent)),
+  )
 
 /** The settings of one thing on the canvas of the longest ones, once they have read it. */
 async function settingsOf(visit: Visit, words: Words, query: string, ready: string): Promise<Page> {
@@ -272,6 +297,16 @@ const SCREENS: Record<string, Screen> = {
       return page
     },
   },
+  'the settings of a frame with sliders': {
+    views: COLUMN,
+    async open(visit, words) {
+      const page = await words.openCanvas(visit, `?frame=${tunedId}`, words.longest, SETTINGS)
+      await openSettings(page)
+      await page.waitForSelector('[data-tune]')
+      expect(await numbersOf(page)).toEqual(['98765432.5 millimetres', '18:45'])
+      return page
+    },
+  },
   /* on a computer a frame is picked: its settings are beside it */
   'a path being drawn': {
     views: [WIDE, MIDDLE, PHONE],
@@ -305,5 +340,9 @@ const SCREENS: Record<string, Screen> = {
 }
 
 describeWords('the words beside the column at the right', SCREENS, (words) =>
-  Promise.all([fillMemory(words), ...Array.from({ length: 99 }, (_, at) => words.busy.comment(`${QUESTION} ${at}`))]),
+  Promise.all([
+    fillMemory(words),
+    makeTuned(words),
+    ...Array.from({ length: 99 }, (_, at) => words.busy.comment(`${QUESTION} ${at}`)),
+  ]),
 )

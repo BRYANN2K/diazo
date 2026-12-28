@@ -36,6 +36,7 @@ import { updates } from './updates'
 import { motion } from './motion'
 import { ink } from './ink'
 import { editor } from './editor'
+import { tune } from './tune'
 
 export const ptBR: Catalog = {
   common,
@@ -75,4 +76,5 @@ export const ptBR: Catalog = {
   motion,
   ink,
   editor,
+  tune,
 }

@@ -683,6 +683,14 @@ Each has a story.
   square thumb, a dot per step, a native range input underneath. `variant="rail"` is a section of a menu: the
   label and the level on one line, a 4px rail, a word at each end (`ends`), a line on what the level changes
   (`hint`) or why there is none (`note`), as tall at every level, and ↑ ↓ left to the menu.
+- `NumberRow` (`src/components/tune/`) - a number of a frame that is pulled, in "Tune", the first group of a frame's
+  settings. 42px: the name and its value at 13px, then a line of 2px, ink up to the value and `--edge` after it.
+  `SliderSquare` is 11px with an edge of 1px in `--on-mark`: white while the value is the agent's, `--you`, `--others` or
+  `--life` for who set it. It is whole inside the line at both ends. Under the pointer and while it is pulled it has 2px of
+  ink around it, with the focus a ring of 2px, 2px away. `SliderTick` is 1px by 10, where the agent had left the value,
+  and is caught from 6px on each side. The square lies over a tick that is closer than its own width: a press on the
+  square is the square's, one beside it goes back, and Tab still reaches the tick. The square says who set the value
+  in words, never by its colour alone. A name gives way before a value.
 - `Card` (`tone` default/flat/raised/dashed, `shape` hero for the 18px empty-state corner),
   `SettingsCard` - one section of a settings pane (Settings, Workspace, Admin): no box, a 16px
   title and a line of description, its rows on hairlines, separated from the next section by
