@@ -11,7 +11,14 @@
  */
 import type { Frame } from '../../shared/types'
 import { FRAME_CHECKS_VERSION, htmlFingerprint } from '../../shared/frameChecks'
-import { breakKind, isTrialOf, type BreakKind, type SliderBreak, type SliderLimits } from '../../shared/sliderTrial'
+import {
+  breakKind,
+  isTrialOf,
+  triedFingerprint,
+  type BreakKind,
+  type SliderBreak,
+  type SliderLimits,
+} from '../../shared/sliderTrial'
 import { readSliders } from '../../shared/sliders'
 import { api, ApiError } from './api'
 import type { Translate } from './i18n'
@@ -30,7 +37,7 @@ let rendererMissing = false
 let tuned: { frameId: string; asked: string | null } | null = null
 
 const trialKey = (frame: Frame) =>
-  `${htmlFingerprint(frame.html)} ${Math.round(frame.width)}x${Math.round(frame.height)}`
+  `${triedFingerprint(frame.html)} ${Math.round(frame.width)}x${Math.round(frame.height)}`
 
 function wantsTrial(frame: Frame): boolean {
   return (

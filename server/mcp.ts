@@ -9,7 +9,7 @@ import * as authSchema from './db/auth-schema.ts'
 import { canvasPages, framePageId, MAX_CANVAS_NAME } from '../shared/pages.ts'
 import { liveFrameHtml, parseLiveUrl } from '../shared/liveFrame.ts'
 import { normalizePageBackground } from '../shared/pageBackground.ts'
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { McpServer, type RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import type { Request, Response } from 'express'
 import { fromNodeHeaders } from 'better-auth/node'
@@ -87,6 +87,7 @@ import { DESIGN_LIBRARY_TOOLS, librariesOf, runLibraryTool } from './libraryTool
 import { previewFrame } from './componentPreview.ts'
 import { INSTANCE_ATTR } from '../shared/components.ts'
 import { withoutSetBy } from '../shared/sliders.ts'
+import { withHeldNotes } from './sliderAnswers.ts'
 import { sliderLines, sliderPeople } from './sliderReading.ts'
 
 const INSTRUCTIONS = `Diazo is a shared multiplayer design canvas: humans and AI agents design together in real time. Canvases contain frames — artboards that render complete HTML documents live for everyone viewing.
@@ -201,6 +202,7 @@ import { agentName, failure } from './tools/reply.ts'
 import type { RateBucket, ToolContext, ToolDefinition } from './tools/types.ts'
 
 /** Reaches agents whose session predates set_status (or who skipped the guide). */
+type ToolCall = (...given: unknown[]) => Promise<ToolContent> | ToolContent
 type ToolContent = { content: { type: 'text' | 'image'; [k: string]: unknown }[] }
 
 function appendStatusNudge<T extends ToolContent>(result: T, canvasId: string, actor?: Actor): T {
@@ -468,6 +470,15 @@ export function buildMcpServer(
     },
   })
   const server = new McpServer({ name: 'diazo-canvas', version: packageJson.version }, { instructions: INSTRUCTIONS })
+  /* whichever tool writes a frame, its answer says which values a person set and it did not change */
+  const register = server.registerTool.bind(server) as (name: string, config: object, call: ToolCall) => RegisteredTool
+  server.registerTool = ((name: string, config: object, call: ToolCall) =>
+    register(name, config, (...given) =>
+      withHeldNotes(
+        () => call(...given),
+        (result, note) => ({ ...result, content: [...result.content, { type: 'text', text: note }] }),
+      ),
+    )) as typeof server.registerTool
   /* registers a tool of the shared registry here, in this place of the list */
   const shared = (name: string) => {
     const tool = requireSharedTool(name)

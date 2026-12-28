@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { isSameValue, shownValue, type OptionSlider, type PlainSlider, type Slider } from '../../../shared/sliders'
 import { speaksOf, type SliderBreak, type SliderLimits } from '../../../shared/sliderTrial'
 import type { Frame } from '../../../shared/types'
@@ -16,6 +16,7 @@ import { ChoiceRow } from './ChoiceRow'
 import { ColourRow } from './ColourRow'
 import { NumberRow } from './NumberRow'
 import type { NumberBreak } from './SliderBreaks'
+import { QuestionSaid, SliderQuestion } from './SliderQuestion'
 import type { SliderRowProps } from './SliderRow'
 import { SwitchRow } from './SwitchRow'
 import { WordRow } from './WordRow'
@@ -38,15 +39,18 @@ export function TuneGroup({ frame }: { frame: Frame }) {
     <InspectorGroup title={t('tune.title')}>
       <div className="-mt-1.5 -mb-1" data-tune="">
         {sliders.map((slider) => (
-          <FrameNumber
-            key={slider.variable}
-            frameId={frame.id}
-            slider={slider}
-            limits={drawnBy ? undefined : limits?.[slider.variable]}
-            off={off}
-          />
+          <Fragment key={slider.variable}>
+            <FrameNumber
+              frameId={frame.id}
+              slider={slider}
+              limits={drawnBy ? undefined : limits?.[slider.variable]}
+              off={off}
+            />
+            {slider.ask && <SliderQuestion frameId={frame.id} slider={slider} ask={slider.ask} isOff={off !== null} />}
+          </Fragment>
         ))}
       </div>
+      <QuestionSaid frameId={frame.id} sliders={sliders} />
     </InspectorGroup>
   )
 }
@@ -97,7 +101,16 @@ const FrameNumber = memo(function FrameNumber({
   /* what every row takes. A value is kept with the account of who set it: a moment, until the session is here */
   const row = { text, ...setter, tick, off: off ?? (userId ? null : ''), ...hand }
   if (slider.kind !== 'number') return <OtherRow slider={slider} {...row} />
-  return <NumberRow slider={slider} {...row} hand={movingName(other)} breaks={breaks} isHeld={isHeld} />
+  return (
+    <NumberRow
+      slider={slider}
+      {...row}
+      hand={movingName(other)}
+      breaks={breaks}
+      wish={slider.ask?.text}
+      isHeld={isHeld}
+    />
+  )
 })
 
 /** The row of a slider that is no number, by its kind. */
@@ -184,7 +197,7 @@ const SETTERS = {
 } as const
 
 /** The name of an account: the people of the canvas, else who is here now. Asked for only when it is somebody else. */
-function useNameOf(account: string | null, mine: string | undefined): string | undefined {
+export function useNameOf(account: string | null, mine: string | undefined): string | undefined {
   const people = useMentionPeople({ ask: account !== null && account !== mine })
   const present = useStore((s) =>
     account === null
@@ -209,7 +222,7 @@ export function tickAt(t: Translate, slider: Slider, left: string, by: string | 
 }
 
 /** A value inside a sentence: "on" in the language of the page, and an empty word has words too. */
-function valueInWords(t: Translate, slider: Slider, text: string): string {
+export function valueInWords(t: Translate, slider: Slider, text: string): string {
   if (slider.kind === 'switch') return t(text === 'on' ? 'tune.on' : 'tune.off')
   return shownValue(slider, text) || t('tune.noWord')
 }

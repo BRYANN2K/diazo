@@ -48,7 +48,7 @@ vi.mock('../src/lib/api', () => ({
       server.reading.shift()?.()
       return frame ? Promise.resolve({ ...frame }) : Promise.reject(new server.ApiError(404))
     },
-    updateFrame: async (id: string, patch: Partial<Frame>, expected?: number) => {
+    updateFrame: async (id: string, patch: Partial<Frame>, expected?: number, more?: { givenBack?: string[] }) => {
       server.saves.push(id)
       server.most = Math.max(server.most, ++server.underWay)
       if (server.delay) await new Promise((resolve) => setTimeout(resolve, server.delay))
@@ -59,13 +59,14 @@ vi.mock('../src/lib/api', () => ({
       if (!frame) return Promise.reject(new server.ApiError(404))
       if (expected !== undefined && expected !== frame.updatedAt)
         return Promise.reject(new server.ApiError(409, { frame: { ...frame } }))
-      write(id, patch.html!)
+      /* a question comes back by ⌘Z alone, as on the server */
+      write(id, withQuestionsOf(patch.html!, frame.html, more?.givenBack))
       return Promise.resolve({ ...server.frames.get(id) })
     },
   },
 }))
 
-import { keepReadings, readSliders, writeSlider } from '../shared/sliders'
+import { keepReadings, readSliders, withQuestionsOf, writeSlider } from '../shared/sliders'
 import { clearHistory, recordUpdate, redo, undo } from '../src/lib/history'
 import {
   giveSlidersBack,
@@ -656,6 +657,65 @@ describe('a value for several frames', () => {
     await keepSliders(pull('18', ...ids), ME)
     expect([reads.count, server.saves.length]).toEqual([50, 50])
     keepReadings(0)
+  })
+})
+
+describe('a question of an agent in one of several frames', () => {
+  const ASK = { text: '9', why: 'Morning light.', by: 'Codex', at: 1000 }
+  const asked = (words = '') =>
+    writeSlider(page('18', ' data-left="16"', `<p>${words}</p>`), TIME, '18', { setBy: NOE, ask: ASK })!
+  const all = (ids: string[]) =>
+    ids.map((id) => {
+      const { text, setBy, ask } = readSliders(saved(id)).sliders[0]!
+      return [text, setBy, ask?.at ?? null]
+    })
+
+  it('is answered by the pull of all of them, and one ⌘Z gives each its value, who had set it and its question', async () => {
+    open({ a: page('12'), b: asked(), d: page('20', ` data-left="16" data-set-by="${ME}"`) })
+    const ids = ['a', 'b', 'd']
+    const before = ids.map((id) => saved(id))
+    const first = [
+      ['12', null, null],
+      ['18', NOE, 1000],
+      ['20', ME, null],
+    ]
+    expect(all(ids)).toEqual(first)
+    showSliders(pull('10', ...ids))
+    await keepSliders(pull('10', ...ids), ME)
+    expect(all(ids)).toEqual(ids.map(() => ['10', ME, null]))
+    await undo()
+    await vi.waitFor(() => expect(shownNow()).toEqual({}))
+    expect(all(ids)).toEqual(first)
+    expect(saved('b')).toBe(before[1])
+    await redo()
+    await vi.waitFor(() => expect(shownNow()).toEqual({}))
+    expect(all(ids)).toEqual(ids.map(() => ['10', ME, null]))
+  })
+
+  it('comes back also when a text is saved in that frame while its ⌘Z waits for its turn', async () => {
+    const ids = many(5)
+    write('f4', asked('f4'))
+    await keepSliders(pull('10', ...ids), ME)
+    expect(all(['f4'])).toEqual([['10', ME, null]])
+    server.delay = 40
+    const back = undo()
+    /* four are under way: the text of the fifth goes first, and the room is late to say so */
+    await vi.waitFor(() => expect(shownNow().f4).toEqual({ [TIME]: '18' }), { interval: 1 })
+    const typed = withKeptSliders('f4', ofFrame('f4').html.replace('<p>f4', '<p>Boats'))
+    expect(typed).toContain('data-ask=')
+    useStore.getState().patchFrameLocal('f4', { html: typed })
+    const { updatedAt } = server.frames.get('f4')!
+    server.frames.set('f4', {
+      ...server.frames.get('f4')!,
+      html: withQuestionsOf(typed, saved('f4')),
+      updatedAt: updatedAt + 1,
+    })
+    expect(all(['f4'])).toEqual([['18', NOE, null]])
+    await back
+    /* the room says nothing at all here, and the page waits for it a moment */
+    await vi.waitFor(() => expect(shownNow()).toEqual({}), { timeout: 3000 })
+    expect(all(['f4'])).toEqual([['18', NOE, 1000]])
+    expect(saved('f4')).toContain('<p>Boats')
   })
 })
 

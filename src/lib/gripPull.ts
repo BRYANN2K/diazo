@@ -13,7 +13,7 @@ import { useStore } from './store'
 /** how far a hand goes before a press is a pull */
 const TRAVEL_PX = 3
 /** a thing that goes less far than this on the screen is pulled as the line of a row */
-const NEAR_PX = 24
+export const NEAR_PX = 24
 /** the length of that line */
 const LINE_PX = 240
 /** two places of the path are as near as each other, to this */

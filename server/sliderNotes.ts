@@ -45,23 +45,24 @@ function tokenNote(canvas: Canvas, sliders: readonly Slider[]): string | undefin
 
 function unusedNote(html: string, sliders: readonly Slider[]): string | undefined {
   if (!sliders.length) return undefined
+  const isRead = readerOf(html)
+  const unused = sliders.find(({ variable }) => !isRead(variable))
+  if (!unused) return undefined
+  return `nothing in the frame reads ${clip(unused.variable)}, so “${clip(unused.name)}” changes nothing. Read it in the drawing with var(${clip(unused.variable)}), or take the slider off.`
+}
+
+/** Says of a variable whether the drawing reads it: named anywhere but in a declaration of its own, so in
+ *  var(), in a style() query or in a script. */
+export function readerOf(html: string): (variable: string) => boolean {
   const drawing = html
     .replace(new RegExp(`<style\\b[^>]*\\b${SLIDER_ATTR}\\b[^>]*>[^]*?</style>`, 'gi'), '')
     .replace(new RegExp(`\\s${GRIP_ATTR}\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s>]+)`, 'gi'), '')
     .replace(/<!--[^]*?-->/g, '')
   /* a script that puts the name together: nobody can say which ones it reads */
-  if (/["'`]--(?:["'`]|\$\{)/.test(drawing)) return undefined
-  const unused = sliders.find(({ variable }) => !isRead(drawing, variable))
-  if (!unused) return undefined
-  return `nothing in the frame reads ${clip(unused.variable)}, so “${clip(unused.name)}” changes nothing. Read it in the drawing with var(${clip(unused.variable)}), or take the slider off.`
-}
-
-/** Named anywhere but in a declaration of its own: in var(), in a style() query, in a script. */
-function isRead(drawing: string, variable: string): boolean {
-  return (
+  if (/["'`]--(?:["'`]|\$\{)/.test(drawing)) return () => true
+  return (variable) =>
     new RegExp(`(?<![\\w-])${variable}(?![\\w-])(?!\\s*:)`).test(drawing) ||
     new RegExp(`\\bstyle\\(\\s*${variable}\\s*:`).test(drawing)
-  )
 }
 
 function countNote(count: number, comesWithThem: boolean): string | undefined {

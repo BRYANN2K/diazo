@@ -27,6 +27,7 @@ const { store } = await import('../server/store.ts')
  * Who left the value of a slider, as the server writes it: `data-left` and `data-by` for a value
  * that an agent adds or changes, and the three as they were for a value that stays. Through every
  * tool that writes a frame, over MCP and for Diazo's agent, and whatever ends a drawing in pieces.
+ * What becomes of a value that a person set and an agent would change is in `sliderGuard.test.ts`.
  */
 
 const OWNER = 'owner-1'
@@ -37,6 +38,8 @@ const page = (head: string, body = '<h1>Lake</h1>') =>
   `<!doctype html><html><head>${head}</head><body>${body}<p>Boats leave at ten from the old pier.</p></body></html>`
 /** Where Noé has set the water to 60, and the agent had left 40. */
 const SET = ' data-left="40" data-by="Claude Code" data-set-by="noe-id"'
+/** Where the water is still as Claude Code left it. */
+const LEFT = ' data-left="60" data-by="Claude Code"'
 /** What an agent has no business to write. */
 const FALSE = ' data-left="99" data-by="Nobody" data-set-by="ghost-id"'
 
@@ -135,7 +138,7 @@ const headIn = (html: string) => html.slice(html.indexOf('<head>'), html.indexOf
 
 describe('an agent writes a frame', () => {
   it.each(WRITERS)('%s: a new value is the agent’s, whatever it wrote in the three', async (_, write, by) => {
-    const frameId = saved(page(water(60, SET)))
+    const frameId = saved(page(water(60, LEFT)))
     await write(frameId, page(water(75, FALSE)))
     expect(stampsOf(htmlOf(frameId))).toEqual([` data-left="75" data-by="${by}"`, '75'])
   })
@@ -170,13 +173,13 @@ describe('an agent writes a frame', () => {
   })
 
   it('one of the three written twice does not bring the second to life', async () => {
-    const frameId = saved(page(water(60, SET)))
+    const frameId = saved(page(water(60, LEFT)))
     await mcp('set_frame_html', { frame_id: frameId, html: page(water(75, `${FALSE}${FALSE}`)) })
     expect(stampsOf(htmlOf(frameId))).toEqual([' data-left="75" data-by="Codex"', '75'])
   })
 
   it('a slider that changes kind and holds another value is the agent’s', async () => {
-    const frameId = saved(page(water(60, SET)))
+    const frameId = saved(page(water(60, LEFT)))
     const season = '<style data-doop-slider="Water" data-kind="switch" data-set-by="noe-id">:root{--water:on}</style>'
     await mcp('set_frame_html', { frame_id: frameId, html: page(season) })
     expect(htmlOf(frameId)).toContain('data-kind="switch" data-left="on" data-by="Codex">')
@@ -188,7 +191,7 @@ describe('the name of the agent', () => {
   it.each(WRITERS.filter(([name]) => !name.includes('Diazo')).map(([name]) => name))(
     '%s writes "><script> as text',
     async (name) => {
-      const frame_id = saved(page(water(60, SET)))
+      const frame_id = saved(page(water(60, LEFT)))
       const html = page(water(75))
       if (name === 'set_frame_html') await mcp(name, { frame_id, html }, evil)
       if (name === 'edit_frame_html') await mcp(name, { frame_id, old_str: '--water:60', new_str: '--water:75' }, evil)
@@ -257,7 +260,7 @@ describe('a drawing that comes in pieces', () => {
     expect(htmlOf(frameId)).not.toMatch(/Nobody|ghost-id|"99"/)
   })
   it.each(ENDS)('%s: a new value takes it off', async (_, end, by) => {
-    const frameId = saved(page(water(60, SET)))
+    const frameId = saved(page(water(60, LEFT)))
     await begin(frameId)
     await end(frameId, water(75, FALSE))
     expect(stampsOf(htmlOf(frameId))).toEqual([` data-left="75" data-by="${by}"`, '75'])
@@ -281,20 +284,20 @@ describe('a drawing that comes in pieces', () => {
   it('is forgotten an hour after it went quiet, or once the frame has changed', async () => {
     const start = Date.now()
     const agents = [' data-left="60" data-by="Codex"', '60']
-    const left = saved(page(water(60, SET)))
+    const left = saved(page(water(60, LEFT)))
     await begin(left)
     actions.expireIdleStreams(start + 60_000)
     actions.expireIdleStreams(start + 60_000 + 59 * 60_000)
-    const late = saved(page(water(60, SET)))
+    const late = saved(page(water(60, LEFT)))
     await begin(late)
     actions.expireIdleStreams(start + 60_000 + 61 * 60_000)
     await append(left, water(60), { done: true })
     expect(stampsOf(htmlOf(left))).toEqual(agents)
     await append(late, water(60), { done: true })
-    expect(stampsOf(htmlOf(late))).toEqual(kept)
+    expect(stampsOf(htmlOf(late))).toEqual([LEFT, '60'])
 
     /* the frame is moved, the next look forgets it: its old time put back does not bring it back */
-    const moved = saved(page(water(60, SET)))
+    const moved = saved(page(water(60, LEFT)))
     await begin(moved)
     idle()
     const { updatedAt } = store.getFrame(moved)!
@@ -363,7 +366,7 @@ describe('what stamps nothing', () => {
 
   it('an older version that an agent puts back, in a frame that is there or not', async () => {
     const frameId = saved(page(water(60, SET)))
-    await mcp('set_frame_html', { frame_id: frameId, html: page(water(75)) })
+    actions.updateFrame(frameId, { html: page('') }, ana)
     const old = [...versions.values()].find((v) => (v as FrameVersion).frameId === frameId) as FrameVersion
     await mcp('restore_frame_version', { frame_id: frameId, version_id: old.id })
     expect(stampsOf(htmlOf(frameId))).toEqual([SET, '60'])

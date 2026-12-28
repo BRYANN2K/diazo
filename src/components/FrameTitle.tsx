@@ -8,6 +8,7 @@ import { frameNote } from '../lib/frameRuns'
 import { isGithubFrame, isGithubPlaceholder } from '../lib/github'
 import { getLocale, useT } from '../lib/i18n'
 import { useNoteCounts } from '../lib/noteCounts'
+import { asksWords, useAsksMe } from '../lib/sliderQuestions'
 import { canEditOpenCanvas, useStore } from '../lib/store'
 import { isSyncedFrame } from '../lib/sync'
 import { hasTitleLine, ROW_MARK, TITLE_LEVEL } from '../lib/titleFit'
@@ -51,6 +52,7 @@ export function FrameTitle({
   const live = isLiveFrame(html)
   const reopened = isReopened(frame.approval)
   const drawing = note?.kind === 'drafting'
+  const asksMe = asksWords(t, useAsksMe(frame))
   /* a picked frame has its checks in the settings, one under review its counts */
   const checks = selected || reviewing ? undefined : checksWords(t, frame)
 
@@ -66,6 +68,7 @@ export function FrameTitle({
     named.map((holder) => holder.name),
     reopened,
     checks,
+    !!asksMe,
   ])
   const { measure, measuring, level, checks: checksFit } = useTitleFit(content, frame.width)
   const folded = level >= TITLE_LEVEL.marks
@@ -89,13 +92,24 @@ export function FrameTitle({
         data-frame-name=""
         className={cn(
           'truncate',
-          measuring ? 'flex-none' : 'min-w-0 flex-1',
+          measuring ? 'flex-none' : asksMe ? 'min-w-0' : 'min-w-0 flex-1',
           strong && 'text-ink',
           level >= TITLE_LEVEL.noName && 'hidden',
         )}
       >
         {frame.name}
       </span>
+      {asksMe && (
+        <RowMark
+          who="you"
+          role="img"
+          aria-label={asksMe}
+          title={asksMe}
+          data-title-asks=""
+          className="mr-auto"
+          {...titlePart()}
+        />
+      )}
       {/* on the smallest frames what has no room goes to a second line, whole and out of sight */}
       <span className="flex h-4.5 min-w-0 flex-wrap items-center justify-end gap-x-2 overflow-hidden empty:hidden">
         {locked && level < TITLE_LEVEL.noLock && (
