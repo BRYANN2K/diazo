@@ -39,9 +39,10 @@ The first eight are the look, the others the shell of the editor. Each half is t
 
 The first piece of the sliders is under way. An agent leaves a few of them in its drawing, and the hand says how much.
 
-| Issue     | Outcome                                                  | State |
-| --------- | -------------------------------------------------------- | ----- |
-| [DIA-154] | A frame carries its own sliders, and nothing loses them. | now   |
+| Issue     | Outcome                                                             | State |
+| --------- | ------------------------------------------------------------------- | ----- |
+| [DIA-154] | A frame carries its own sliders, and nothing loses them.            | now   |
+| [DIA-155] | A slider moves live, and nobody loses their work when it is let go. | now   |
 
 The lots after this one: Ask, the settings of what is picked, reviews and comments, sign-in and Home, the settings and the libraries, windows and menus, prototype and film, the phone, then from an approved frame to a pull request.
 
@@ -163,4 +164,5 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 [DIA-128]: https://linear.app/bryann2k/issue/DIA-128
 [DIA-129]: https://linear.app/bryann2k/issue/DIA-129
 [DIA-154]: https://linear.app/bryann2k/issue/DIA-154
+[DIA-155]: https://linear.app/bryann2k/issue/DIA-155
 [DIA-180]: https://linear.app/bryann2k/issue/DIA-180

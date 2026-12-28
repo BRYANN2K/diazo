@@ -1,12 +1,15 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
+  differBySlidersAlone,
   isSameValue,
   placeOf,
   readSliders,
   shownValue,
+  sliderStyles,
   textFor,
   withoutSliderMarks,
+  withSlidersOf,
   writeSlider,
   type NumberSlider,
   type Slider,
@@ -272,6 +275,48 @@ describe('writing a value', () => {
     const second = writeSlider(first, '--water', '40', { setBy: 'u2' })!
     expect(only(second)).toMatchObject({ text: '40', left: '20', setBy: 'u2' })
     expect(writeSlider(second, '--water', '20', { left: null, setBy: null })).toBe(html)
+  })
+})
+
+describe('two versions of a frame', () => {
+  const agents = page(TIME + water('20'))
+  const mine = writeSlider(agents, '--time', '9', { setBy: 'account-maya' })!
+
+  it('differ by their sliders alone when a value or who set it has changed', () => {
+    expect(differBySlidersAlone(agents, mine)).toBe(true)
+    expect(differBySlidersAlone(mine, writeSlider(mine, '--time', '9', { setBy: 'account-noe' })!)).toBe(true)
+    expect(differBySlidersAlone(page(word('"a"')), page(word('"b <\\/i>"')))).toBe(true)
+  })
+
+  it('differ by more when a word, a slider or the ends of one has changed', () => {
+    expect(differBySlidersAlone(agents, mine.replace('Hello', 'Hello you'))).toBe(false)
+    expect(differBySlidersAlone(agents, page(TIME))).toBe(false)
+    expect(differBySlidersAlone(agents, agents.replace('data-max="100"', 'data-max="90"'))).toBe(false)
+    expect(differBySlidersAlone(page(''), page('', '<p>Bye</p>'))).toBe(false)
+  })
+
+  it('take the values of each other, with who set them, and nothing else', () => {
+    const text = agents.replace('Hello', 'Hello you')
+    expect(withSlidersOf(text, mine)).toBe(mine.replace('Hello', 'Hello you'))
+    expect(withSlidersOf(mine, agents)).toBe(agents)
+    expect(withSlidersOf(text, writeSlider(mine, '--water', '70')!, '--water')).toBe(writeSlider(text, '--water', '70'))
+  })
+
+  it('leave a slider that is not in both, or that does not take the value', () => {
+    expect(withSlidersOf(page(water()), mine)).toBe(page(water()))
+    const seasons = page(kind('choice', 'winter', 'Winter,Spring'))
+    expect(withSlidersOf(seasons, page(kind('choice', 'summer', 'Summer,Spring')))).toBe(seasons)
+    expect(withSlidersOf(agents, page(''))).toBe(agents)
+  })
+
+  it('are told to a live document by the whole text of each style', () => {
+    expect(sliderStyles(mine)[0]).toEqual({
+      name: 'Time',
+      variable: '--time',
+      css: ':root{--time:9}',
+      kind: { 'data-kind': null, 'data-options': null },
+      stamps: { 'data-left': readSliders(mine).sliders[0]!.left, 'data-by': null, 'data-set-by': 'account-maya' },
+    })
   })
 })
 

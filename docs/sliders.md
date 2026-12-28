@@ -82,6 +82,22 @@ A broken slider is skipped, with the reason in words. The others still work, and
 Two sliders of one variable are the worst case: the second one is skipped, but its `<style>` still counts for the
 browser, and hides what the first one says.
 
+## While one pulls, and after
+
+A value that only shows is not in the HTML. No save, no copy and no check of the frame reads it, and the others do not
+see it. Once it is let go:
+
+- it is saved in the HTML as the server has it then, and nothing else of the frame changes. If somebody changed the
+  frame at that moment, it goes in the newer HTML;
+- while an agent draws the frame, it waits, and is written once in the finished HTML. Closing the tab before that
+  loses this value, and nothing else;
+- `data-set-by` is the account that let go of it, or goes away when the value is the one of `data-left`;
+- when the slider is gone, does not take the value any more, or the save fails, the frame shows what is saved and a
+  notice says which.
+
+⌘Z gives back the value from before the pull with who had set it, also when somebody else has moved the slider since.
+Two values of one slider kept less than 1.5 seconds apart are one step, and so are several frames moved together.
+
 ## What leaves Diazo
 
 These give a frame, or an element, as it looks:
@@ -132,6 +148,12 @@ It has the five kinds.
 
 It reads its variable when it starts, and draws again each time `document` hears `doop:tune`. The `detail` of that
 event is `{ name: '--time', value: '18.75' }`, and the value is the text of the variable.
+
+- It hears each value while the hand moves, the one that is kept, and the saved one when it is given back. It may
+  hear the same value twice, and the saved one for a moment when a picture of the frame is taken under a hand.
+- The script does not run again for a value, so what it has drawn stays: draw over it, do not add to it.
+- It is told of a variable of a slider only.
+- When the rest of the HTML changes while a slider is held, the script hears the value that shows once more.
 
 <!-- prettier-ignore -->
 ```html

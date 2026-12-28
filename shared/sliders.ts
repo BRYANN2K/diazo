@@ -441,13 +441,8 @@ function dropAttr(html: string, { startOffset, endOffset }: { startOffset: numbe
   return { start, end: endOffset, text: isCssSpace(next) || next === '>' ? '' : ' ' }
 }
 
-/** The frame with a value in the slider of this variable, and not one other character of it
- *  changed. `text` is the text of the variable: from `textFor`, or an old one to give back as it
- *  was. The first value a person sets keeps the agent's in `data-left`. Null, and nothing to save,
- *  when the slider is gone or does not take this value. */
-export function writeSlider(html: string, variable: string, text: string, stamps: SliderStamps = {}): string | null {
-  const target = findSliders(html).found.find(({ slider }) => slider.variable === variable)
-  if (!target) return null
+/** What puts a value in one slider, or null when the slider does not take it. */
+function writeEdits(html: string, target: Found, text: string, stamps: SliderStamps): Edit[] | null {
   const { slider, attrs, start, end, css, value, escaped } = target
   const left = stamps.left === undefined && stamps.setBy && slider.setBy === null ? slider.left : stamps.left
   if (valueProblem(slider, text) || (left != null && valueProblem(slider, left))) return null
@@ -474,7 +469,77 @@ export function writeSlider(html: string, variable: string, text: string, stamps
     else edits.push({ start: place.startOffset, end: place.endOffset, text: attr })
   }
   if (added.length) edits.push({ start: last, end: last, text: added.join('') })
-  return applyEdits(html, edits)
+  return edits
+}
+
+/** The frame with a value in the slider of this variable, and not one other character of it
+ *  changed. `text` is the text of the variable: from `textFor`, or an old one to give back as it
+ *  was. The first value a person sets keeps the agent's in `data-left`. Null, and nothing to save,
+ *  when the slider is gone or does not take this value. */
+export function writeSlider(html: string, variable: string, text: string, stamps: SliderStamps = {}): string | null {
+  const target = findSliders(html).found.find(({ slider }) => slider.variable === variable)
+  const edits = target && writeEdits(html, target, text, stamps)
+  return edits ? applyEdits(html, edits) : null
+}
+
+/* ---- two versions of one frame ---- */
+
+const STAMP_ATTRS = [LEFT_ATTR, BY_ATTR, SET_BY_ATTR]
+const KIND_ATTRS = ['data-kind', 'data-options']
+
+/** The frame without the values of its sliders and without who set them. */
+function withoutValues(html: string, found: readonly Found[]): string {
+  return applyEdits(
+    html,
+    found.flatMap(({ attrs, start, end, css, value, escaped }) => [
+      escaped
+        ? { start, end, text: css.slice(0, value.start) + css.slice(value.end) }
+        : { start: start + value.start, end: start + value.end, text: '' },
+      ...STAMP_ATTRS.flatMap((name) => (attrs[name] ? [dropAttr(html, attrs[name])] : [])),
+    ]),
+  )
+}
+
+/** Whether two versions of a frame are the same but for the values of their sliders. */
+export function differBySlidersAlone(a: string, b: string): boolean {
+  const [inA, inB] = [findSliders(a).found, findSliders(b).found]
+  return inA.length > 0 && inA.length === inB.length && withoutValues(a, inA) === withoutValues(b, inB)
+}
+
+/** The frame with the values that its sliders have in `source`, and who set them. A slider that is
+ *  not in both, or that does not take the value, stays as it is. `only` names one variable. */
+export function withSlidersOf(html: string, source: string, only?: string): string {
+  const sources = findSliders(source).found
+  if (!sources.length) return html
+  const edits: Edit[] = []
+  for (const target of findSliders(html).found) {
+    const { variable, text } = target.slider
+    const from = sources.find(({ slider }) => slider.variable === variable)
+    if (!from || (only !== undefined && only !== variable)) continue
+    const stamp = (name: string) => from.attrs[name]?.value ?? null
+    if (text === from.slider.text && STAMP_ATTRS.every((name) => (target.attrs[name]?.value ?? null) === stamp(name)))
+      continue
+    const stamps = { left: stamp(LEFT_ATTR), by: stamp(BY_ATTR), setBy: stamp(SET_BY_ATTR) }
+    edits.push(...(writeEdits(html, target, from.slider.text, stamps) ?? []))
+  }
+  return edits.length ? applyEdits(html, edits) : html
+}
+
+/** One slider's `<style>` as a live document holds it. */
+export interface SliderStyle {
+  name: string
+  variable: string
+  css: string
+  /** what says which values it takes; null: the attribute is not there */
+  kind: Record<string, string | null>
+  stamps: Record<string, string | null>
+}
+
+export function sliderStyles(html: string): SliderStyle[] {
+  return findSliders(html).found.map(({ slider, css, attrs }) => {
+    const read = (names: string[]) => Object.fromEntries(names.map((name) => [name, attrs[name]?.value ?? null]))
+    return { name: slider.name, variable: slider.variable, css, kind: read(KIND_ATTRS), stamps: read(STAMP_ATTRS) }
+  })
 }
 
 /** The frame as it leaves Diazo: it looks the same, each value stays in its `<style>`, and

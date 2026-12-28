@@ -9,6 +9,7 @@ import type { DropTarget, FlowPlacement } from './layers'
 import type { Interaction } from '../../shared/prototype'
 import type { TextFormatCommand } from './richText'
 import { isStandIn } from './frameStandIns'
+import { sliderStyles } from '../../shared/sliders'
 
 export interface LayoutDrop {
   target: DropTarget
@@ -165,6 +166,10 @@ const REPLY_TIMEOUT_MS = 2000
 const windows = new Map<string, Window>()
 /* ⌘Y outline mode, which a frame mounted later picks up when it registers */
 let outlines = false
+/* the slider values a frame shows without having them, picked up the same way */
+const tunes = new Map<string, SliderTexts>()
+/* who waits for a frame to look as it is saved, by frame */
+const untuned = new Map<string, Set<() => void>>()
 const changeListeners = new Map<string, Set<() => void>>()
 const selectionListeners = new Map<string, Set<() => void>>()
 const pending = new Map<number, PendingAsk>()
@@ -196,6 +201,8 @@ function listen() {
 export function registerFrameWindow(frameId: string, win: Window) {
   windows.set(frameId, win)
   if (outlines) win.postMessage({ type: 'doop:outlines', on: true }, '*')
+  const values = tunes.get(frameId)
+  if (values) win.postMessage({ type: 'doop:tune', values }, '*')
   changeListeners.get(frameId)?.forEach((cb) => cb())
 }
 
@@ -353,8 +360,10 @@ export async function inspectElement(frameId: string, selector: string): Promise
 }
 
 /** The lint snapshot the frame's live document yields, or null when the
- *  frame is not mounted or the collector failed. */
+ *  frame is not mounted or the collector failed. A value under a hand is not
+ *  in the document that is scored, so the snapshot waits until it is let go. */
 export async function slopSnapshotOf(frameId: string) {
+  await looksAsSaved(frameId)
   const reply = await requestFrame(frameId, 'doop:slop-snapshot', {})
   return reply && reply.snapshot && typeof reply.snapshot === 'object'
     ? (reply.snapshot as import('../../shared/slopRules').SlopSnapshot)
@@ -445,6 +454,37 @@ export function setOutlines(on: boolean) {
 }
 export function outlinesOn() {
   return outlines
+}
+
+/** The text of each slider's variable, by variable. */
+export type SliderTexts = Readonly<Record<string, string>>
+
+/** Show these values over the ones the frame holds, and nothing else: what is
+ *  not in `values` shows as saved again. Nothing of it can be saved. */
+export function setFrameTunes(frameId: string, values: SliderTexts) {
+  if (Object.keys(values).length) tunes.set(frameId, values)
+  else tunes.delete(frameId)
+  windows.get(frameId)?.postMessage({ type: 'doop:tune', values }, '*')
+  if (tunes.has(frameId)) return
+  untuned.get(frameId)?.forEach((go) => go())
+  untuned.delete(frameId)
+}
+
+/** Resolves once the frame shows no value that it does not have: at once, but for a pull. */
+function looksAsSaved(frameId: string): Promise<void> {
+  if (!tunes.has(frameId)) return Promise.resolve()
+  return new Promise((resolve) => {
+    untuned.set(frameId, (untuned.get(frameId) ?? new Set()).add(resolve))
+  })
+}
+
+/** Put the sliders of `html` in the live document, and nothing else of it. The
+ *  answer's `ok` is false when one of them is not there. `heard` are variables
+ *  whose value the scripts hear again even when it is the one that showed.
+ *  `only` names one variable. */
+export function sendFrameSliders(frameId: string, html: string, heard: string[] = [], only?: string) {
+  const sliders = sliderStyles(html).filter(({ variable }) => only === undefined || variable === only)
+  return requestFrame(frameId, 'doop:sliders', { sliders, heard })
 }
 
 /** Motion Studio: show a frame at film time `t` — its element tracks' values
