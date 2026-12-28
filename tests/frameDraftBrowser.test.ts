@@ -173,6 +173,27 @@ describe.skipIf(!findBrowserPath())('a frame an agent draws', { timeout: 60_000 
     })
   })
 
+  it('draws the place to come in white and soft ink in the dark theme', async () => {
+    /* the theme as a person picks it: the tone of the page is read from it, not from the class alone */
+    await page.evaluateOnNewDocument(() => {
+      /* a frame's own document is sandboxed and has no storage */
+      if (window === window.top) localStorage.setItem('doop-theme', 'dark')
+    })
+    await open([frame('landing', 0)], atWork('Diazo'), 0.6)
+    await page.evaluate(() => document.documentElement.classList.add('dark'))
+    const drawn = await page.evaluate(() => {
+      const of = (selector: string) => getComputedStyle(document.querySelector(selector)!)
+      return {
+        line: of('[data-ghost-line] rect').stroke,
+        words: of('[data-ghost-title] > :last-child').color,
+      }
+    })
+    expect(drawn).toEqual({ line: 'rgb(255, 255, 255)', words: 'rgb(164, 164, 171)' })
+    if (process.env.GHOST_SHOT) await page.screenshot({ path: process.env.GHOST_SHOT })
+    /* the pages of the other tests share this storage */
+    await page.evaluate(() => localStorage.removeItem('doop-theme'))
+  })
+
   it('shows where an agent will draw next: a dashed line, its name, still blocks', async () => {
     const work = atWork('Diazo')
     await open([frame('landing', 0)], work)
