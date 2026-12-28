@@ -60,11 +60,12 @@ Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, Ask, the
 | [DIA-170] | One follows the comments an agent does as one run, and stops it.       | now   |
 | [DIA-171] | A comment that waits for an agent can be given to Diazo.               | now   |
 | [DIA-172] | The page is kept as it was before each comment an agent does.          | now   |
+| [DIA-173] | An agent asks about a comment, and one answers with one press.         | now   |
 | [DIA-176] | The program knows what a sketch is made of: a photo, a line.           | now   |
 | [DIA-177] | A comment that arrives late is taken once, and in its place.           | now   |
 | [DIA-180] | A canvas opens on the agent, and shows a page of twelve wide frames.   | now   |
 
-The first eight are the look, the next twelve the shell of the editor. [DIA-130] to [DIA-142], with [DIA-144], [DIA-145], [DIA-146], [DIA-150], [DIA-151], [DIA-152], [DIA-166], [DIA-167], [DIA-168], [DIA-169], [DIA-170], [DIA-171], [DIA-172], [DIA-74], [DIA-176] and [DIA-177], are the first steps of the new Mark, where a stroke is a comment at once. Each half is tried on `staging` before the next one starts.
+The first eight are the look, the next twelve the shell of the editor. [DIA-130] to [DIA-142], with [DIA-144], [DIA-145], [DIA-146], [DIA-150], [DIA-151], [DIA-152], [DIA-166], [DIA-167], [DIA-168], [DIA-169], [DIA-170], [DIA-171], [DIA-172], [DIA-173], [DIA-74], [DIA-176] and [DIA-177], are the first steps of the new Mark, where a stroke is a comment at once. Each half is tried on `staging` before the next one starts.
 
 The first piece of the sliders is under way. An agent leaves a few of them in its drawing, and the hand says how much.
 
@@ -241,6 +242,7 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 [DIA-170]: https://linear.app/bryann2k/issue/DIA-170
 [DIA-171]: https://linear.app/bryann2k/issue/DIA-171
 [DIA-172]: https://linear.app/bryann2k/issue/DIA-172
+[DIA-173]: https://linear.app/bryann2k/issue/DIA-173
 [DIA-176]: https://linear.app/bryann2k/issue/DIA-176
 [DIA-177]: https://linear.app/bryann2k/issue/DIA-177
 [DIA-180]: https://linear.app/bryann2k/issue/DIA-180

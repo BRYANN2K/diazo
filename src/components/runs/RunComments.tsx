@@ -25,21 +25,25 @@ export function useAskedLabels(run: AskedRun | undefined): ReadonlyMap<string, s
   }, [run, comments, canvas, t, locale])
 }
 
+/** Where one stands for the reader: `asks` waits for their answer. */
+type Stands = AskedState | 'asks'
+
 const WORDS = {
   done: 'runs.askedDone',
   on: 'runs.askedOn',
   next: 'runs.askedNext',
   failed: 'runs.askedNotDone',
-} as const satisfies Record<AskedState, string>
+  asks: 'runs.askedAsks',
+} as const satisfies Record<Stands, string>
 
-function Mark({ is }: { is: AskedState }) {
+function Mark({ is }: { is: Stands }) {
   return (
     <span aria-hidden className="grid h-[1lh] w-3.5 flex-none place-items-center">
       {is === 'done' ? (
         <CheckIcon size={14} />
       ) : (
         <RowMark
-          who="agent"
+          who={is === 'asks' ? 'you' : 'agent'}
           className={cn(is === 'next' && 'bg-white', is === 'failed' && 'border-danger bg-danger')}
         />
       )}
@@ -59,9 +63,9 @@ export function RunComments({ run }: { run: AskedRun }) {
       aria-label={t('runs.comments')}
       className="m-0 flex max-h-40 flex-none list-none flex-col gap-1 overflow-y-auto px-5 pb-3 text-body"
     >
-      {run.asked.comments.map(({ id, is: was }) => {
-        /* nobody is on it once the run is over */
-        const is = isOver && was === 'on' ? 'next' : was
+      {run.asked.comments.map(({ id, is: was, asks }) => {
+        /* nobody is on it, and nobody waits, once the run is over */
+        const is: Stands = isOver && was === 'on' ? 'next' : !isOver && asks ? 'asks' : was
         const label = labels.get(id)
         const state = t(isOver && is === 'next' ? 'runs.askedNotDone' : WORDS[is])
         return (

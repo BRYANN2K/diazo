@@ -1,15 +1,20 @@
 import { createServer, type Server as HttpServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
+import { Client as McpClient } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import WebSocket from 'ws'
 import { openThreadCount, pageThreads, shownComments, threadState } from '../src/lib/comments'
 import { isComposingEnter } from '../src/lib/keys'
 import { leavingComments } from '../src/lib/leavingComments'
 import { useStore } from '../src/lib/store'
 import { COMMENT_WINDOW, keptComments } from '../shared/comments'
+import type { Review } from '../shared/reviewInk'
+import type { Run } from '../shared/runs'
 import type { ActivityItem, Canvas, ElementComment, Frame } from '../shared/types'
 import { boot, Client, startServer, until, type Room, type Server } from './harness'
 import { openPost, type Post } from './post'
+import { wakes, type AskRunRig } from './askRunScenario'
 import { RunBoard } from './runRig'
 import { refuseWrites, startDatabase } from './workerRig'
 
@@ -1379,5 +1384,178 @@ describe('a comment that comes late', () => {
         await link('comment')
       })
     })
+  })
+
+  describe('a question that an agent asks about it', () => {
+    let cat: Client
+    let key: string
+    let agent: McpClient
+    let made = 0
+
+    const WORDS = 'Only this title, or all four?'
+    async function connect() {
+      agent = new McpClient({ name: 'asks', version: '1.0.0' })
+      const requestInit = { headers: { Authorization: `Bearer ${key}` } }
+      await agent.connect(new StreamableHTTPClientTransport(new URL('/mcp', server.base), { requestInit }))
+    }
+    const tool = async (name: string, args: Record<string, unknown>, agent_name = 'Reader') => {
+      const result = (await agent.callTool({ name, arguments: { canvas_id: canvasId, agent_name, ...args } })) as {
+        isError?: boolean
+        content: { type: string; text?: string }[]
+      }
+      return { isError: !!result.isError, text: result.content.map((block) => block.text ?? '').join('\n') }
+    }
+    const runs = async () => (await json(ada.get(`/api/canvases/${canvasId}/runs`))).body as unknown as Run[]
+    const runOf = async (askId: string) => (await runs()).find((run) => run.asked?.id === askId)!
+    const sentAt = async (askId: string) =>
+      ((await opened()).reviews as Review[]).find((review) => review.id === askId)!.sentAt!
+    /** What `diazo wait` says to an agent that has read all up to this, in both versions. */
+    const heard = async (seenAt: number) => {
+      const rig = { base: () => server.base } as AskRunRig
+      return (await wakes({ rig, board: { canvasId } as RunBoard, secret: key }, seenAt)).heard
+    }
+    const answersOf = async (id: string) => (await comments()).filter((c) => c.parentId === id && !c.question)
+    const questionOf = async (id: string) => (await comments()).find((c) => c.parentId === id && c.question)!
+    const reply = (id: string, text: string, by = ada, question?: string) =>
+      json(by.post(`/api/comments/${id}/replies`, { text, ...(question ? { question } : {}) }))
+    const solve = (id: string) => ada.post(`/api/comments/${id}/resolve`)
+
+    /** A comment that Reader was asked for, took and asked about. */
+    async function asked(choices = ['Only this', 'Both']) {
+      const id = `asks-${String(++made).padStart(4, '0')}`
+      await ada.post(`/api/frames/${frameId}/comments`, { id, selector: 'h1', x: 5, y: 5, text: 'Make it softer' })
+      const answer = await json(ada.post(`/api/canvases/${canvasId}/asks`, { agent: 'Reader', commentIds: [id] }))
+      const askId = (answer.body.ask as Review).id
+      await tool('get_review', { review_id: askId, claim: true, include_images: false })
+      expect((await kept(id))!.claimedBy).toBe('Reader')
+      expect((await tool('reply_to_comment', { comment_id: id, text: WORDS, choices })).isError).toBe(false)
+      return { id, askId, question: (await questionOf(id)).id }
+    }
+    const waits = async (id: string) => {
+      const root = (await kept(id))!
+      return !!root.questionId && !root.claimedBy && !root.forAgent && !root.resolvedAt
+    }
+
+    beforeAll(async () => {
+      cat = await new Client(server).signUp('asks-cat@late.test', 'Cat')
+      key = String((await json(ada.post('/api/agent-keys', { name: 'Reader' }))).body.secret)
+      await ada.patch(`/api/canvases/${canvasId}`, { linkAccess: 'comment' })
+      await connect()
+    })
+
+    it.each([
+      ['two people', () => [ada, bob] as const],
+      ['one person on two tabs', () => [ada, ada] as const],
+    ])(
+      'takes the first answer when %s press at once, and tells the second',
+      async (_who, who) => {
+        const { id, askId, question } = await asked()
+        const before = [await spent(), await sentAt(askId)] as const
+        const [one, two] = who()
+        const both = await Promise.all([reply(id, 'Only this', one, question), reply(id, 'Both', two, question)])
+        expect(both.map((r) => r.status).sort()).toEqual([200, 409])
+        expect(both.find((r) => r.status === 409)!.body).toEqual({ error: 'answered already' })
+        const [answer, ...more] = await answersOf(id)
+        expect(more).toEqual([])
+        expect((await questionOf(id)).question!.ended).toEqual({ answer: answer!.id })
+        expect(await kept(id)).toMatchObject({ forAgent: true, targetAgent: 'Reader', reviewId: askId })
+        expect((await kept(id))!.questionId).toBeUndefined()
+        expect(await spent()).toBe(before[0])
+        expect(await sentAt(askId)).toBeGreaterThan(before[1])
+        await solve(id)
+      },
+      30_000,
+    )
+
+    it('lets a person who can only comment read it, not press it, and their words start nobody', async () => {
+      const { id, askId, question } = await asked()
+      const seen = await sentAt(askId)
+      expect(await reply(id, 'Both', cat, question)).toEqual({
+        status: 403,
+        body: { error: 'answering an agent needs edit access' },
+      })
+      expect((await reply(id, 'Both, please', cat)).status).toBe(200)
+      expect(await waits(id)).toBe(true)
+      expect((await questionOf(id)).question!.ended).toBeUndefined()
+      expect(await sentAt(askId)).toBe(seen)
+      expect(await heard(seen)).toEqual(['', ''])
+      await solve(id)
+    }, 30_000)
+
+    it('takes words a person types as the answer, and `diazo wait` wakes on them, in both versions', async () => {
+      const { id, askId } = await asked([])
+      const [seen, tasks] = [await sentAt(askId), await spent()]
+      expect(await heard(seen)).toEqual(['', ''])
+      expect((await reply(id, '@Reader all four')).status).toBe(200)
+      for (const said of await heard(seen)) expect(said).toContain(`review ${askId} from Ada`)
+      expect(await spent()).toBe(tasks)
+      await tool('get_review', { review_id: askId, claim: true, include_images: false })
+      expect((await kept(id))!.claimedBy).toBe('Reader')
+      expect((await tool('get_review', { review_id: askId, include_images: false })).text).toContain('all four')
+      await solve(id)
+    }, 30_000)
+
+    it('waits through words for a person, and goes to the agent that words name', async () => {
+      const { id } = await asked()
+      expect((await reply(id, '@Bob what do you think?')).status).toBe(200)
+      expect(await waits(id)).toBe(true)
+      await tool('set_status', { status: 'Reading' }, 'Codex')
+      expect((await reply(id, '@Codex you do it')).status).toBe(200)
+      expect(await kept(id)).toMatchObject({ forAgent: true, targetAgent: 'Codex' })
+      expect((await kept(id))!.questionId).toBeUndefined()
+      expect((await questionOf(id)).question!.ended).toEqual({})
+      await solve(id)
+    }, 30_000)
+
+    it('is answered by nothing an agent writes, and no agent takes or solves its comment', async () => {
+      const { id, askId } = await asked()
+      expect((await tool('reply_to_comment', { comment_id: id, text: 'Still waiting.' })).isError).toBe(false)
+      expect((await tool('reply_to_comment', { comment_id: id, text: 'Both.' }, 'Codex')).isError).toBe(true)
+      for (const name of ['Reader', 'Codex']) {
+        await tool('get_review', { claim: true, comment_ids: [id], include_images: false }, name)
+        const solved = await tool('resolve_comment', { comment_id: id }, name)
+        expect(solved).toMatchObject({ isError: true })
+        expect(solved.text).toMatch(/waits for the answer/)
+        expect((await tool('resolve_comment', { comment_id: id, not_done: 'No.' }, name)).isError).toBe(true)
+      }
+      expect(await waits(id)).toBe(true)
+      expect((await runOf(askId)).state).toBe('needs_input')
+      await solve(id)
+    }, 30_000)
+
+    it('is still there after a restart, and is answered then', async () => {
+      const { id, askId, question } = await asked()
+      await restart()
+      await connect()
+      expect(await waits(id)).toBe(true)
+      expect(await kept(id)).toMatchObject({ questionId: question, targetAgent: 'Reader' })
+      expect((await questionOf(id)).question).toEqual({ kind: 'words', choices: ['Only this', 'Both'] })
+      expect((await runOf(askId)).state).toBe('needs_input')
+      await tool('get_review', { claim: true, comment_ids: [id], include_images: false })
+      expect(await waits(id)).toBe(true)
+      expect((await reply(id, 'Both', ada, question)).status).toBe(200)
+      expect(await kept(id)).toMatchObject({ forAgent: true, targetAgent: 'Reader' })
+      await solve(id)
+    }, 30_000)
+
+    it('ends with Solve and with Stop, and does not come back with its buttons', async () => {
+      const solved = await asked()
+      expect((await solve(solved.id)).status).toBe(200)
+      expect((await questionOf(solved.id)).question!.ended).toEqual({})
+      await ada.post(`/api/comments/${solved.id}/open-again`)
+      expect((await kept(solved.id))!.questionId).toBeUndefined()
+      expect((await reply(solved.id, 'Both', ada, solved.question)).status).toBe(409)
+      await solve(solved.id)
+
+      const stopped = await asked()
+      const run = await runOf(stopped.askId)
+      expect(run.state).toBe('needs_input')
+      expect((await ada.post(`/api/runs/${run.id}/stop`)).status).toBeLessThan(300)
+      expect((await kept(stopped.id))!.questionId).toBeUndefined()
+      expect((await questionOf(stopped.id)).question!.ended).toEqual({})
+      expect((await reply(stopped.id, 'Both', ada, stopped.question)).status).toBe(409)
+      expect(await answersOf(stopped.id)).toEqual([])
+      await solve(stopped.id)
+    }, 30_000)
   })
 })

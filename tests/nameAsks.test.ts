@@ -112,7 +112,7 @@ const waitsFor = (agent: string) =>
   actions.asksWaitingFor(canvas.id, agent).flatMap(({ comments }) => comments.map((c) => c.id))
 const takesIt = (agent: string, comment: ElementComment, account?: string) =>
   actions.takeComments([comment], { name: agent, account })
-const threads = () => ({ repliedThreads: new Set<string>(), awaitingThreads: new Set<string>() })
+const threads = () => ({ repliedThreads: new Set<string>() })
 /** A run of Diazo to its end: it answers and closes what it still has. At once, with nothing awaited. */
 function ends(taken: ElementComment[], said = 'Bigger now.') {
   const run = threads()

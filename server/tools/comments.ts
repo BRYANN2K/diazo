@@ -6,6 +6,7 @@ import { dropNotes } from '../externalRuns.ts'
 import { recordAgentFeedback } from '../agentFeedback.ts'
 import { beforesKept } from '../runFrames.ts'
 import { isAskedOfAnother, isResident, isSameAgent, keptFor } from '../../shared/asks.ts'
+import { readChoices, waitsForAnswer } from '../../shared/questions.ts'
 import { MAX_NOT_DONE, isTaken, wasAsked } from '../../shared/comments.ts'
 import { quoted } from '../../shared/markWords.ts'
 import { resolveMentions, withoutAgentMentions, type Mentionable } from '../../shared/personMentions.ts'
@@ -28,8 +29,7 @@ import type { RunHooks, ToolContext, ToolDefinition, ToolFailure, ToolOutcome } 
  * the resident is the one working, so a reply from it is not a new request.
  * An @mention of an agent in the text becomes a plain name rather than being
  * queued, since the agent would otherwise be commanding itself (or a
- * colleague) through its own reply. `awaiting` marks the thread as waiting on
- * the person.
+ * colleague) through its own reply.
  */
 export function replyInThread(
   canvasId: string,
@@ -37,7 +37,6 @@ export function replyInThread(
   text: string,
   actor: Actor,
   runState: RunHooks['threads'],
-  awaiting = false,
   /** the people it may tag (server/canvasPeople.ts commentPeople) */
   people: readonly Mentionable[] = [],
 ): { ok: true; reply: ElementComment } | { ok: false; error: string } {
@@ -58,7 +57,6 @@ export function replyInThread(
   )
   if (!reply) return { ok: false, error: 'thread resolved meanwhile' }
   runState.repliedThreads.add(open.root.id)
-  if (awaiting) runState.awaitingThreads.add(open.root.id)
   return { ok: true, reply }
 }
 
@@ -80,11 +78,15 @@ function commentOn(ctx: ToolContext, canvasId: string, commentId: string): Eleme
 function keptForAnother(ctx: ToolContext, found: ElementComment, agent: string): ToolFailure | undefined {
   const root = (found.parentId && actions.findComment(found.parentId)) || found
   if (isAskedOfAnother(root, agent))
-    return failure(`${quoted(keptFor(root) ?? '')} was asked for this comment. Leave it.`)
+    return failure(
+      waitsForAnswer(root)
+        ? `${quoted(keptFor(root) ?? '')} asked about this comment, and waits for the answer. Leave it.`
+        : `${quoted(keptFor(root) ?? '')} was asked for this comment. Leave it.`,
+    )
   if (ctx.surface !== 'resident' && ctx.userId && actions.isWithNamesake(root, { name: agent, account: ctx.userId }))
     return failure('An agent of your name, which works for another account, has this comment. Leave it.')
   if (!ctx.run?.hasLost(root.id)) return undefined
-  if (ctx.run.threads.awaitingThreads.has(root.id))
+  if (waitsForAnswer(root))
     return failure('You asked a question in this thread. Leave it to the person, and go on with the next comment.')
   return failure(
     wasAsked(root)
@@ -112,11 +114,12 @@ function hasTaken(ctx: ToolContext, found: ElementComment): boolean {
   return actions.commentThread(found).some((c) => isTaken(c) && isSameAgent(c.claimedBy, name))
 }
 
-/** A run that asked something in a thread is done with it: the person has it back at once, and
- *  the canvas shows the agent on its next comment. */
-function handBackThread(found: ElementComment, agent: string) {
-  for (const c of actions.commentThread(found))
-    if (isTaken(c) && isSameAgent(c.claimedBy, agent)) actions.handBackComment(c.id, agent)
+/** The refusal for the one that asked, to solve or to end what waits for the answer. */
+function unanswered(found: ElementComment): ToolFailure | undefined {
+  const root = (found.parentId && actions.findComment(found.parentId)) || found
+  return waitsForAnswer(root)
+    ? failure('This comment waits for the answer to your question: nobody solves it until then. Go on with the others.')
+    : undefined
 }
 
 /**
@@ -174,12 +177,12 @@ function reasonOf(given: string): { reason: string } | ToolFailure {
 }
 
 /** What the agent reads when it cannot end this comment without doing it. */
-function whyItStays(ctx: ToolContext, stays: actions.StaysAsItIs, agent: string): ToolFailure {
+function whyItStays(ctx: ToolContext, stays: actions.StaysAsItIs, agent: string, what = 'end'): ToolFailure {
   if (stays === 'solved') return failure('This comment is solved already. Nothing was changed.')
   if (stays === 'gone') return failure('This comment is not on the canvas any more, or its frame is gone.')
   if (stays === 'free')
     return failure(
-      `You do not have this comment, so you cannot end it.${ctx.surface === 'resident' ? '' : ' Take it first, with get_review and claim.'}`,
+      `You do not have this comment, so you cannot ${what} it.${ctx.surface === 'resident' ? '' : ' Take it first, with get_review and claim.'}`,
     )
   const isNamesake = isSameAgent(stays.with, agent)
   return failure(`${quoted(stays.with)}${isNamesake ? ', of another account,' : ''} has this comment. Leave it.`)
@@ -199,7 +202,7 @@ async function endNotDone(
   /* read after the wait: a person may have stopped it, or asked somebody else, meanwhile */
   const now = commentOn(ctx, canvas.id, found.id)
   if (isFailure(now)) return now
-  const refused = keptForAnother(ctx, now, actor.name) ?? stoppedBefore(ctx, now, actor.name)
+  const refused = keptForAnother(ctx, now, actor.name) ?? stoppedBefore(ctx, now, actor.name) ?? unanswered(now)
   if (refused) return refused
   const reason = withoutAgentMentions(said.reason, people).trim()
   const isDiazo = ctx.surface === 'resident'
@@ -212,13 +215,65 @@ async function endNotDone(
   ctx.arrive(canvas.id, agent)
   ctx.run?.threads.repliedThreads.add(now.parentId ?? now.id)
   if (isDiazo)
-    return textReply('not done: the reason is in the thread, and the comment stays open. Go on with the next one.')
+    return textReply(
+      withAnswered(ctx, 'not done: the reason is in the thread, and the comment stays open. Go on with the next one.'),
+    )
   const reply = prettyJson({
     ok: true,
     id: now.parentId ?? now.id,
     notDone: true,
     ...(left.answer ? { answerId: left.answer.id } : { alreadyNotDone: true }),
     note: 'The comment stays open, and you do not have it any more. Go on with the next one.',
+  })
+  ctx.notes.feedback(reply, canvas.id, actor)
+  return reply
+}
+
+/** What a run reads after it closed a comment, with what was answered meanwhile. */
+const withAnswered = (ctx: ToolContext, said: string) => [said, ctx.run?.takeAnswered()].filter(Boolean).join('\n')
+
+/** The agent asks about a comment it has: the question is its answer in the thread, and the
+ *  comment waits for a person (shared/questions.ts). */
+async function askThePerson(
+  ctx: ToolContext,
+  canvas: Canvas,
+  found: ElementComment,
+  { text, choices, agent }: { text: string; choices: string[]; agent: string },
+): Promise<ToolOutcome> {
+  const read = readChoices(choices)
+  if ('error' in read) return failure(`${read.error} Nothing was posted.`)
+  const people = await commentPeople(canvas, threadAuthorIds(found))
+  const question = withoutAgentMentions(text, people).trim()
+  if (!question) return failure('text is the question, in words. Nothing was posted.')
+  await finishBeforeAnswer(found)
+  /* read after the waits: a person may have stopped it, or asked somebody else, meanwhile */
+  const now = commentOn(ctx, canvas.id, found.id)
+  if (isFailure(now)) return now
+  const actor = ctx.actor(agent)
+  const refused = keptForAnother(ctx, now, actor.name) ?? stoppedBefore(ctx, now, actor.name)
+  if (refused) return refused
+  const isDiazo = ctx.surface === 'resident'
+  const asked = actions.askQuestion(
+    now.id,
+    { name: actor.name, ...(isDiazo ? { isDiazo } : ctx.userId ? { account: ctx.userId } : {}) },
+    { text: question, choices: read.choices, mentions: resolveMentions(question, { people }) },
+  )
+  if ('stays' in asked)
+    return asked.stays === 'asking'
+      ? failure('A question waits already in this thread. Nothing was posted.')
+      : whyItStays(ctx, asked.stays, actor.name, 'ask about')
+  ctx.arrive(canvas.id, agent)
+  /* what it does with the answer is still to be said */
+  ctx.run?.threads.repliedThreads.delete(asked.comment.id)
+  if (isDiazo)
+    return textReply(
+      `asked (${asked.question.id}). The comment waits for the answer: change nothing for it, and go on with the next comment if there is one.`,
+    )
+  const reply = prettyJson({
+    ok: true,
+    id: asked.comment.id,
+    questionId: asked.question.id,
+    note: 'The comment waits for the answer. Go on with your other comments: `diazo wait` wakes with it.',
   })
   ctx.notes.feedback(reply, canvas.id, actor)
   return reply
@@ -288,28 +343,30 @@ export const COMMENT_TOOLS: ToolDefinition[] = [
     name: 'reply_to_comment',
     title: 'Reply to a comment',
     description:
-      'Reply inside an element-comment thread on a canvas. The reply inherits the root comment’s element anchor. Writing does not resolve the thread — read the request with get_comments, make the change, then close it with resolve_comment. If the text @mentions a resident role (e.g. "@Diazo"), that role is asked for the comment you answer, with its whole thread, and it counts as a new resident task against the account’s meter. The name of an outside agent is only a word: only a person asks one. To tag a person, write @ and their name exactly as a comment\'s `from` spells it (e.g. "@Ana Souza"): someone the canvas is shared with, or already in the thread, is emailed at once.',
+      'Reply inside an element-comment thread on a canvas, or ask about a comment you have (choices). The reply inherits the root comment’s element anchor. Writing does not resolve the thread — read the request with get_comments, make the change, then close it with resolve_comment. If the text @mentions a resident role (e.g. "@Diazo"), that role is asked for the comment you answer, with its whole thread, and it counts as a new resident task against the account’s meter. The name of an outside agent is only a word: only a person asks one. To tag a person, write @ and their name exactly as a comment\'s `from` spells it (e.g. "@Ana Souza"): someone the canvas is shared with, or already in the thread, is emailed at once.',
     residentNote:
-      'In a run: answer the person who left the comment, by the comment id given in the request. Say what you changed and where, just before resolve_comment, or ask for a decision only they can make. Your final message is not posted in the threads. Plain prose: an @mention of an agent becomes a plain name.',
+      'In a run: answer the person who left the comment, by the comment id given in the request. Say what you changed and where, just before resolve_comment, or ask (choices) for a decision only they can make. Your final message is not posted in the threads. Plain prose: an @mention of an agent becomes a plain name.',
     access: 'comment',
     annotations: WRITE,
     input: {
       canvas_id: z.string(),
       comment_id: z.string().describe('The root comment or any reply in the thread (from get_comments)'),
       text: z.string().describe('The reply text. Trimmed; empty replies are rejected.'),
-      agent_name: agentName,
-    },
-    residentInput: {
-      awaiting_answer: z
-        .boolean()
+      choices: z
+        .array(z.string())
         .optional()
         .describe(
-          'true when you are asking something you need answered before you can do the work: the request is handed back to the person and the thread stays open for their reply. Change nothing for it, and go on with the next comment if there is one.',
+          'Only to make text a question about a comment you have, when two readings are possible, never about what the thread says. 2 to 4 answers to press, 40 characters each at most, or [] for none. The comment waits until a person answers: change nothing for it.',
         ),
+      agent_name: agentName,
     },
-    async handler(ctx, { canvas_id, comment_id, text, agent_name, awaiting_answer }) {
+    async handler(ctx, { canvas_id, comment_id, text, agent_name, choices }) {
       const canvas = ctx.canvas(canvas_id)
       if (isFailure(canvas)) return canvas
+      if (choices) {
+        const found = commentOn(ctx, canvas.id, comment_id)
+        return isFailure(found) ? found : askThePerson(ctx, canvas, found, { text, choices, agent: agent_name })
+      }
       if (ctx.surface !== 'resident' || !ctx.run) {
         const found = commentOn(ctx, canvas.id, comment_id)
         if (isFailure(found)) return found
@@ -317,19 +374,13 @@ export const COMMENT_TOOLS: ToolDefinition[] = [
         if (kept) return kept
         return mcpReply(ctx, canvas, found, comment_id, text, agent_name)
       }
-      const awaiting = awaiting_answer === true
       const thread = actions.findComment(comment_id)
       const kept = thread && thread.canvasId === canvas.id && keptForAnother(ctx, thread, ctx.actor().name)
       if (kept) return kept
       const people = thread ? await commentPeople(canvas, threadAuthorIds(thread)) : []
-      const posted = replyInThread(canvas.id, comment_id, text, ctx.actor(), ctx.run.threads, awaiting, people)
+      const posted = replyInThread(canvas.id, comment_id, text, ctx.actor(), ctx.run.threads, people)
       if (!posted.ok) return failure(posted.error)
-      if (awaiting && thread) handBackThread(thread, ctx.actor().name)
-      return textReply(
-        awaiting
-          ? `replied (${posted.reply.id}); the thread is with the person now — leave it, and go on with the next comment if there is one`
-          : `replied in the thread (${posted.reply.id})`,
-      )
+      return textReply(`replied in the thread (${posted.reply.id})`)
     },
   }),
   defineTool({
@@ -348,7 +399,7 @@ export const COMMENT_TOOLS: ToolDefinition[] = [
         .string()
         .optional()
         .describe(
-          'Only for a comment you took and cannot do here: why, in a sentence or two. It is your answer in the thread, and the comment stays open. Never for a question: ask with reply_to_comment.',
+          'Only for a comment you took and cannot do here: why, in a sentence or two. It is your answer in the thread, and the comment stays open. Never for a question: ask with reply_to_comment (choices).',
         ),
       agent_name: agentName,
     },
@@ -361,8 +412,8 @@ export const COMMENT_TOOLS: ToolDefinition[] = [
       const actor = ctx.actor(agent_name)
       const kept = keptForAnother(ctx, found, actor.name)
       if (kept) return kept
-      const stopped = stoppedBefore(ctx, found, actor.name)
-      if (stopped) return stopped
+      const refused = stoppedBefore(ctx, found, actor.name) ?? unanswered(found)
+      if (refused) return refused
       if (ctx.run && hasTaken(ctx, found) && !ctx.run.threads.repliedThreads.has(found.parentId ?? found.id))
         return failure('Say what you changed in this thread with reply_to_comment first, then close it.')
       ctx.arrive(canvas.id, agent_name)
@@ -379,7 +430,8 @@ export const COMMENT_TOOLS: ToolDefinition[] = [
         actions.noteSolvedByAgent(resolved, { name: actor.name, account: resident ? undefined : ctx.userId })
         await beforesKept()
       }
-      if (resident) return textReply(alreadyResolved ? 'that thread was already resolved' : 'resolved')
+      if (resident)
+        return textReply(withAnswered(ctx, alreadyResolved ? 'that thread was already resolved' : 'resolved'))
       if (!resolved) return noComment(ctx, comment_id)
       const reply = prettyJson({
         ok: true,

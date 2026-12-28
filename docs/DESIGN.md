@@ -642,6 +642,12 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   this comment is about. Esc leaves it as it is." The next click on a thing moves the comment to it, and the tool one had
   comes back. A click on nothing and a press that moves do nothing. A drawing put on another thing has the pin of a
   click, and its ink shows no more.
+- **A question of an agent** (`CommentQuestion.tsx`) is its answer in the thread, with the choices under its words as
+  outlined buttons, 28px at least, for who can edit. A long one takes two lines, never cut. The field stays: one can always
+  type. While it waits the pin has no square. In the list the question stands under the comment with a cyan `RowMark`, the
+  name, the time and the same buttons. Once answered, "Noé answered: Both" stands where they were, in the list until the agent
+  says more. Its run says "needs you", and "Answer", in Runs and on the card above the bar, opens the thread of the first
+  question: there is no other place to answer.
 - Who can only look has no Solve, and reads "You can read here. To reply, ask …" with the owner's name in place of
   the field.
 - Esc puts one thing away at a time: the slider in the hand, which goes back to its value, or the field that asks for

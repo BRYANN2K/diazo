@@ -39,6 +39,7 @@ import { timeAgo } from '../lib/time'
 import { cn } from '../lib/utils'
 import { AgentLine } from './AgentLine'
 import { AskRunLine } from './AskRunLine'
+import { CommentQuestion } from './CommentQuestion'
 import { GoneLine } from './GoneLine'
 import { MentionText, useAgentMention, useAuthors, useMentionPicker } from './MentionPicker'
 import { NamedTextarea } from './NameTags'
@@ -307,6 +308,11 @@ function Message({
         <div className={cn('text-body break-words whitespace-pre-wrap text-ink', !comment.text && 'text-ink-2')}>
           {isRoot ? <RootWords root={comment}>{words}</RootWords> : words}
         </div>
+        {comment.question && (
+          <div className="mt-1.5 empty:hidden">
+            <CommentQuestion asked={comment} inThread />
+          </div>
+        )}
         {isRoot && <UnsentWords id={comment.id} />}
         {isRoot && <GoneLine root={comment} className="mt-1.5" />}
         {solvedAlone && (

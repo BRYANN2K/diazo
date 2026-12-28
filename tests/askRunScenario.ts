@@ -101,7 +101,7 @@ const standing = (run: Run) => run.asked!.comments.map((c) => `${c.label}: ${c.i
 
 /** What `diazo wait` says when it looks once, from a folder that has read all that was sent up to
  *  `seenAt`: the one of today, and the first one published, which is still installed. */
-async function wakes(
+export async function wakes(
   { rig, board, secret }: Pick<Scene, 'rig' | 'board' | 'secret'>,
   seenAt: number,
 ): Promise<{ heard: string[]; again: string[] }> {

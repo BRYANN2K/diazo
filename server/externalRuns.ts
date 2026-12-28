@@ -443,7 +443,9 @@ runs.onRunMoved((run, _from, options) => {
   /* an ask that is over does not wait for the agent that let it go */
   if (run.asked && isWorkOver(run.state)) dropNotes(run.id)
   const entry = live.get(run.id)
-  if (!entry || (run.state !== 'queued' && !isWorkOver(run.state))) return
+  /* an ask that waits for a person's answer is in nobody's hand: its agent may take something else */
+  const isWaiting = run.asked !== undefined && run.state === 'needs_input'
+  if (!entry || (run.state !== 'queued' && !isWaiting && !isWorkOver(run.state))) return
   drop(entry)
   /* an ask that has nothing left to do is over, and nobody stopped it */
   if (run.state !== 'stopped' || (run.asked && !options.by)) return

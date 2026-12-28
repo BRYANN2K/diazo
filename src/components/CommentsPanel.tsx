@@ -4,7 +4,6 @@ import { useUnsentHere } from '../hooks/use-open-threads'
 import { commentFrameId } from '../../shared/reviewInk'
 import type { ElementComment } from '../../shared/types'
 import { saidByColour, wordsOf } from '../lib/aboutComment'
-import { placeOf } from '../lib/pinPlaces'
 import { pointing } from '../lib/pointedComment'
 import { useWhoWrote } from '../lib/presence'
 import { canCommentOpenCanvas, useStore } from '../lib/store'
@@ -29,6 +28,7 @@ import { openWindow } from '../lib/markWindow'
 import { authClient } from '../lib/auth'
 import { AgentLine } from './AgentLine'
 import { AskRunLine } from './AskRunLine'
+import { CommentQuestion, shownQuestion } from './CommentQuestion'
 import { GoneLine } from './GoneLine'
 import { OnlineButton } from './OnlineButton'
 import { OpenAgainButton } from './OpenAgainButton'
@@ -45,6 +45,7 @@ import { MentionText, useAuthors, useMentionPicker } from './MentionPicker'
 import { NamedInput } from './NameTags'
 import { copyCommentLink } from '../lib/commentLink'
 import { useShownRow } from '../lib/commentRow'
+import { goToThread } from '../lib/goToThread'
 import { Disclosure } from './ui/collapsible'
 import { AskHostContext } from './ask/AskParts'
 import { reportLimit } from '../lib/agentUi'
@@ -226,20 +227,8 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
     authors,
   })
 
-  /* fly to the pin (its frame, or its point on the canvas) and pop it — the
-     pin shows the whole conversation, this row is the index entry */
-  const goToThread = (from: HTMLElement, byKeyboard: boolean, naming?: string) => {
-    const s = useStore.getState()
-    const place = s.canvas && placeOf(s.canvas, root)
-    if (root.frameId) {
-      s.select(root.frameId)
-      s.requestFlyTo(root.frameId)
-    } else if (place) {
-      s.select(null)
-      s.requestFlyToPoint(place.point.x, place.point.y)
-    }
-    if (!resolved) s.requestOpenThread(root.id, { from, byKeyboard, naming })
-  }
+  const open = (from: HTMLElement, byKeyboard: boolean, naming?: string) =>
+    goToThread(root, { from, byKeyboard, naming })
 
   async function reply() {
     const text = draft.trim()
@@ -296,13 +285,13 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
             role="button"
             tabIndex={0}
             title={frame ? t('stage.goToFrame', { name: frame.name }) : t('stage.goToPin')}
-            onClick={(e) => goToThread(e.currentTarget, false)}
+            onClick={(e) => open(e.currentTarget, false)}
             {...pointing(root.id)}
             onKeyDown={(e) => {
               if (e.target !== e.currentTarget) return
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault()
-                goToThread(e.currentTarget, true)
+                open(e.currentTarget, true)
               }
             }}
             className="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-[2px] rounded-control px-1.5 py-2 text-label hover:bg-sub focus-visible:bg-sub focus-visible:outline-none aria-current:bg-sub"
@@ -350,8 +339,9 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
           />
         </ContextMenuContent>
       </ContextMenu>
+      <CommentQuestion asked={shownQuestion(root, thread.replies)} authors={authors} />
       <AskRunLine comment={root} className="py-1 pr-1.5 pl-[28px]">
-        {work && <AgentLine work={work} authors={authors} onSayAgain={(from) => goToThread(from, true, work.agent)} />}
+        {work && <AgentLine work={work} authors={authors} onSayAgain={(from) => open(from, true, work.agent)} />}
       </AskRunLine>
       <GoneLine root={root} className="pt-0.5 pr-1.5 pb-1 pl-[28px]" />
       {resolved && thread.replies.length > 0 && (

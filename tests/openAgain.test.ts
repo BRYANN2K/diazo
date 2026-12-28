@@ -257,7 +257,7 @@ describe('the ask of before', () => {
     expect(taken).toHaveLength(1)
     actions.resolveComment(root.id, ANN.name)
     actions.openAgain(root.id, ANN.name)
-    const threads = { repliedThreads: new Set<string>(), awaitingThreads: new Set<string>() }
+    const threads = { repliedThreads: new Set<string>() }
     settleComments(canvas.id, taken, diazo, { ok: true, summary: 'Done.' }, threads)
     settleComments(canvas.id, taken, diazo, { ok: false, reason: 'Stopped.' }, threads)
     expect(isOpen(root)).toBe(true)
@@ -271,7 +271,7 @@ describe('the ask of before', () => {
     actions.resolveComment(root.id, ANN.name)
     actions.openAgain(root.id, ANN.name)
     /* what the tool reads of its run (server/resident.ts) */
-    const threads = { repliedThreads: new Set<string>(), awaitingThreads: new Set<string>() }
+    const threads = { repliedThreads: new Set<string>() }
     const run = { hasLost: () => !actions.stillHas(taken!), threads }
     const ctx = { surface: 'resident', run, canvas: () => canvas, actor: () => diazo } as unknown as ToolContext
     const input = { canvas_id: canvas.id, comment_id: root.id }
