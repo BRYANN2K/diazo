@@ -169,7 +169,7 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
 
   /* ---- the tests ---- */
 
-  it('follow the hand on the whole row, for everybody once it is let go, and are saved once', async () => {
+  it('follow the hand on the whole row, for everybody, and are saved once when it is let go', async () => {
     const [mine, theirs] = await Promise.all([open(maya), open(rui)])
     const saves = savesOf(mine)
     expect([await colour(mine), await colour(theirs)]).toEqual(['left', 'left'])
@@ -178,7 +178,8 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
     await press(mine, -width / 4)
     expect(await value(mine)).toBe('12')
     await expect.poll(() => sun(mine), SOON).toBe(120)
-    expect([await sun(theirs), await value(theirs), saves.length]).toEqual([160, '16', 0])
+    await expect.poll(async () => [await sun(theirs), await value(theirs)], SOON).toEqual([120, '12'])
+    expect([await saved(), saves.length]).toEqual([{ text: '16', left: '16', setBy: null }, 0])
     await mine.mouse.up()
     await expect.poll(() => sun(theirs), SOON).toBe(120)
     expect(await saved()).toEqual({ text: '12', left: '16', setBy: mayaId })

@@ -50,6 +50,7 @@ The first piece of the sliders is under way. An agent leaves a few of them in it
 | [DIA-160] | The thing that a slider moves is pulled right on the canvas.        | now   |
 | [DIA-161] | The same slider is pulled on several frames, or on the whole page.  | now   |
 | [DIA-164] | The line of a slider is red where it breaks the layout.             | now   |
+| [DIA-165] | One sees somebody else pull a slider, while they pull.              | now   |
 
 The lots after this one: Ask, the settings of what is picked, reviews and comments, sign-in and Home, the settings and the libraries, windows and menus, prototype and film, the phone, then from an approved frame to a pull request.
 
@@ -179,4 +180,5 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 [DIA-160]: https://linear.app/bryann2k/issue/DIA-160
 [DIA-161]: https://linear.app/bryann2k/issue/DIA-161
 [DIA-164]: https://linear.app/bryann2k/issue/DIA-164
+[DIA-165]: https://linear.app/bryann2k/issue/DIA-165
 [DIA-180]: https://linear.app/bryann2k/issue/DIA-180

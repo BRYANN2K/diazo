@@ -43,10 +43,21 @@ export function BreakLine({
 /** The sentence under a row whose value is in the red. A screen reader hears it when it comes, once. Its room
  *  stays until the hand lets go: at the edge of the red, the rows below would go up and down at each step.
  *  While the hand is on another slider, nothing comes or goes here: somebody else may move this one. */
-export function BreakSentence({ id, says, pulled }: { id: string; says: string | null; pulled: boolean }) {
+export function BreakSentence({
+  id,
+  says,
+  pulled,
+  isMoving,
+}: {
+  id: string
+  says: string | null
+  pulled: boolean
+  /** in the hand of somebody else */
+  isMoving: boolean
+}) {
   const [last, setLast] = useState(says)
   const isOtherHeld = useSliderHand(({ held }) => held !== null) && !pulled
-  const shown = isOtherHeld ? last : (says ?? (pulled ? last : null))
+  const shown = isOtherHeld ? last : (says ?? (pulled || isMoving ? last : null))
   if (shown !== last) setLast(shown)
   return (
     <div role="status">

@@ -104,6 +104,7 @@ import { oAuthDiscoveryMetadata } from 'better-auth/plugins'
 import { WebSocketServer, WebSocket } from 'ws'
 import { GuideLimitError, maxPages, PageLimitError, store } from './store.ts'
 import { parseGuide } from '../shared/guides.ts'
+import { readPulledSliders, type PulledSlider } from '../shared/sliderPull.ts'
 import { getImage, getLayerSvg } from './previews.ts'
 import { LayerNotFoundError, layerRefFromQuery, layerSelector } from './layerExport.ts'
 import { followFrameWrites } from './thumbs.ts'
@@ -404,6 +405,8 @@ interface Conn {
    *  Showing their borrowed identity as a live cursor would tell the room
    *  the owner is here when they aren't. */
   silent?: boolean
+  /** the hand it has on sliders, while it has one */
+  pull?: string
 }
 
 /* What a signed-out guest is not sent: the team's conversation (comments,
@@ -481,8 +484,9 @@ function refreshRoomRoles(canvasId: string) {
       continue
     }
     send(conn.ws, { type: 'role', role })
-    /* the room now drops this visitor's editing messages, including the one
-       that would clear their badge, so clear it for them */
+    /* the room now drops this visitor's editing messages, including the ones
+       that would clear their badge and let go of a slider, so do it for them */
+    if (!roleAllows(role, 'edit')) relayPull(conn, [])
     if (!roleAllows(role, 'edit') && conn.presence.activeFrameId) {
       conn.presence.activeFrameId = null
       broadcast(canvasId, { type: 'editing', clientId: conn.presence.clientId, frameId: null }, conn.presence.clientId)
@@ -507,6 +511,17 @@ function broadcast(canvasId: string, msg: ServerMessage, excludeClientId?: strin
     const shown = c.userId ? forMember(c, msg, priceless) : forGuest(msg)
     if (shown) send(c.ws, shown)
   }
+}
+
+/** Show the room which sliders this connection pulls. Everybody but this socket: another tab of the
+ *  same browser has the same clientId, and follows too. */
+function relayPull(conn: Conn, pulls: PulledSlider[]) {
+  if (!pulls.length && !conn.pull) return
+  const pull = (conn.pull ??= nanoid(8))
+  if (!pulls.length) delete conn.pull
+  const { userId, name } = conn.presence
+  for (const other of room(conn.canvasId))
+    if (other.ws !== conn.ws) send(other.ws, { type: 'slider:pull', pull, userId, name, pulls })
 }
 
 /* Agents show up in presence while they are actively calling tools. */
@@ -5149,6 +5164,7 @@ wss.on('connection', (ws, upgradeReq) => {
       ) {
         broadcast(prevConn.canvasId, { type: 'presence:leave', clientId: prevConn.presence.clientId })
       }
+      if (prevConn) relayPull(prevConn, [])
       conns.set(ws, { ws, canvasId: msg.canvasId, userId: session.user.id, presence, silent })
       const others = room(msg.canvasId)
         .filter((c) => c.ws !== ws && !c.silent)
@@ -5245,6 +5261,12 @@ wss.on('connection', (ws, upgradeReq) => {
         )
         break
       }
+      case 'slider:pull': {
+        const frames = store.getCanvas(canvasId)?.frames ?? []
+        const pulls = readPulledSliders(msg.pulls, new Set(frames.map((frame) => frame.id)))
+        if (pulls) relayPull(conn, pulls)
+        break
+      }
       case 'frame:drag':
         broadcast(
           canvasId,
@@ -5269,6 +5291,7 @@ wss.on('connection', (ws, upgradeReq) => {
     if (!conn) return
     conns.delete(ws)
     if (conn.silent) return // never announced a join, so nothing to leave
+    relayPull(conn, [])
     broadcast(conn.canvasId, { type: 'presence:leave', clientId: conn.presence.clientId })
   })
 })

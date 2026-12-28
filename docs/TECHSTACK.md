@@ -391,6 +391,17 @@ Status: current, updated 2026-12-27
     `FrameView` and `PrototypePlayer` send `doop:sliders`, which changes the `<style>` elements and tells the scripts. A frame where
     a text is edited gets them as well, and `withKeptSliders` puts them in that text's save.
   - A step of ⌘Z (`history.ts`, type `slider`) holds a value and who had set it for each frame, never an HTML.
+  - The others see a pull (`slider:pull`, presence like a cursor, never saved). The door calls `myHand.ts`, which says the
+    whole hand in one message: each value with the list of its frames, and `kept` once it is let go, until its save is over. Ten a
+    second at most, one every two seconds while the hand is still, an empty one at the end. The server checks it
+    (`shared/sliderPull.ts`: 500 frames of this canvas, texts of 200 characters), asks for `edit`, and passes it to
+    every other socket with a name for the hand, the account and its name. It goes by socket because two tabs of one
+    browser have one `clientId`. It ends the hand itself when the socket closes, changes canvas or loses the right.
+    `otherHands.ts` keeps the hands, lets go of one after five silent seconds, and shows a value with `showOthers`, under
+    one's own, where the slider takes it (`canBePulledTo`), in a frame that is drawn here. `handOn` gives a row its hand.
+    A frame that somebody pulls alone is live while it is on the screen, within the budget. One of several that is a
+    picture stays one (`framesAlone`), as on the screen of who pulls.
+  - Tests of that: `sliderHands.test.ts`, `sliderPullRoom.test.ts`, `pullSeenBrowser.test.ts`, a part of `access.test.ts`.
   - Tests: `sliderHistory.test.ts`, `sliderLiveBrowser.test.ts` (over `fixtures/sliderApp.html`, the whole app with the
     door on `window`).
 - The trial of the sliders (`server/sliderTrial.ts`): how far each number may go before something breaks. `trySliders`
@@ -411,7 +422,9 @@ Status: current, updated 2026-12-27
 - "Tune", the rows of the sliders (`src/components/tune/`), the first group of `Inspector` outside a phone's sheet:
   - `TuneGroup` reads the sliders of the frame. A row is keyed by its variable and subscribes to its own shown value, so
     one that is pulled is the only one to draw. `NumberRow` takes what it shows, never the frame. The line, the
-    square and the tick are apart in `SliderLine.tsx`.
+    square, the tick and the name of another hand are apart in `SliderLine.tsx`. The text of a row is one's own shown
+    value, else that of somebody else who pulls (`use-other-hand.ts`), else the one of the frame. The square on the thing
+    (`FrameGrips`) and the row of several frames (`SharedTune`) read the same.
   - `SliderBreaks.tsx` is the red of a line and the sentence under it. `TuneGroup` asks for the trial, reads it when it
     speaks of the frame (`speaksOf`), and gives each row the values that hold and the sentences. A result that comes while
     a value is in a hand, on its row or on the canvas, waits until it is let go. `BreakSentence` reads `useSliderHand`: while

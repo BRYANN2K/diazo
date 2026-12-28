@@ -134,6 +134,9 @@ function valueProblem(slider: ReadShape, text: string): string | null {
   }
 }
 
+/** Whether a frame may name a slider's variable so. */
+export const isSliderVariable = (name: string) => VARIABLE.test(name)
+
 /** The option that `text`, the text of the variable, stands for. */
 function optionOf({ kind, options }: Pick<OptionSlider, 'kind' | 'options'>, text: string): string | undefined {
   return options.find((option) =>
@@ -145,6 +148,13 @@ function optionOf({ kind, options }: Pick<OptionSlider, 'kind' | 'options'>, tex
 export function canStandAt(slider: Slider, text: string): boolean {
   if (valueProblem(slider, text)) return false
   return slider.kind !== 'number' || (Number(text) >= slider.min && Number(text) <= slider.max)
+}
+
+/** Whether a hand can have brought the slider to this text. A number past an end is only taken when it is
+ *  the one the frame has or the one the agent left. */
+export function canBePulledTo(slider: Slider, text: string): boolean {
+  if (canStandAt(slider, text)) return true
+  return (text === slider.text || text === slider.left) && !valueProblem(slider, text)
 }
 
 /** What one chooses, as the text to write: a number on its nearest step, a colour or

@@ -8,6 +8,8 @@ export const tune = {
   asLeft: 'As {name} left it',
   asAgentLeft: 'As the agent left it',
   justMoved: '{name} has just moved it',
+  isMoving: '{name} is moving it',
+  pulls: '{name} is moving {slider}',
   back: 'Back to {value}, as {name} left it',
   backUnnamed: 'Back to {value}, as the agent left it',
   on: 'on',
@@ -22,6 +24,7 @@ export const tune = {
   valueAsLeft: '{value}, as {name} left it',
   valueAsAgentLeft: '{value}, as the agent left it',
   valueJustMoved: '{value}, {name} has just moved it',
+  valueIsMoving: '{value}, {name} is moving it',
   drawing: '{name} is drawing this frame',
   locked: 'This frame is locked',
   /* the line above the bar (src/components/editor/TuneLine.tsx) */

@@ -29,6 +29,7 @@ vi.mock('../src/lib/api', () => ({
 
 const { useStore } = await import('../src/lib/store')
 const { clearHistory } = await import('../src/lib/history')
+const { forgetHands, receiveHand } = await import('../src/lib/otherHands')
 const { useSliderHand } = await import('../src/lib/sliderHand')
 const { PagePanel } = await import('../src/components/PagePanel')
 const { TuneLineSaid } = await import('../src/components/editor/TuneLine')
@@ -282,5 +283,49 @@ describe('which frames are part of it', () => {
   it('is no group when they share nothing', async () => {
     await open(corners(12), '<p>Nothing</p>')
     expect(titles()).toEqual(['Background'])
+  })
+})
+
+describe('the hand of somebody else on some of them', () => {
+  afterEach(() => act(forgetHands))
+  const pull = (variable: string, text: string, frameIds: string, kept?: true) =>
+    act(() => {
+      const pulls = [{ variable, text, frameIds: frameIds.split(' '), ...(kept && { kept }) }]
+      receiveHand({ type: 'slider:pull', pull: 'one', userId: 'noe', name: 'Noé', pulls })
+    })
+  const shows = () => [
+    square().getAttribute('aria-valuetext'),
+    square().dataset.tuneSquare,
+    row('--corners').querySelector('[data-tune-hand]')?.textContent,
+  ]
+
+  it('moves the row to where the frames are, and is on the square when it has the frame of the square', async () => {
+    await open(corners(12), corners(20), corners(16))
+    /* the lowest one: the square stands for another frame */
+    pull('--corners', '14', 'a')
+    expect(shows()).toEqual(['14 to 20px', 'left', undefined])
+    pull('--corners', '30', 'a')
+    expect(shows()).toEqual(['16 to 30px', 'others', 'Noé'])
+    expect(says(square())).toBe('30px, Noé is moving it. From 0px to 40px')
+    pull('--corners', '25', 'a b c')
+    expect(shows()).toEqual(['25px', 'others', 'Noé'])
+    pull('--corners', '25', 'a b c', true)
+    expect(shows()).toEqual(['25px', 'others', undefined])
+    act(forgetHands)
+    expect(shows()).toEqual(['12 to 20px', 'left', undefined])
+    expect(server.saves).toEqual([])
+  })
+
+  it('shows what somebody else has just chosen, whole or mixed', async () => {
+    const one = kinds('#1f5c43', 'summer', 'off', '"Hi"')
+    await open(one, one)
+    const chosen = () => row('--season').querySelector('[role="radio"][aria-checked="true"]')?.textContent
+    expect(chosen()).toBe('Summer')
+    pull('--season', 'winter', 'a b', true)
+    expect(chosen()).toBe('Winter')
+    expect(row('--season').querySelector('[data-tune-setter]')!.getAttribute('data-tune-setter')).toBe('others')
+    pull('--season', 'winter', 'b', true)
+    expect(chosen()).toBeUndefined()
+    expect(row('--season').textContent).toContain('mixed')
   })
 })

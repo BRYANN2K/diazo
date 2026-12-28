@@ -2,6 +2,7 @@ import { isSameValue } from '../../shared/sliders'
 import type { Frame } from '../../shared/types'
 import { api } from './api'
 import { closeSliderStep, recordSliders, sliderMoveEnded, trackSave } from './history'
+import { handGivesBack, handKeeps, handShows } from './myHand'
 import {
   canLeave,
   holdSlider,
@@ -60,7 +61,7 @@ const gestureOf = (targets: readonly SliderTarget[]) =>
     .sort()
     .join('\n')
 
-/** Show these values. Nothing is saved and nothing is sent. */
+/** Show these values, here and on the screens of the others. Nothing is saved. */
 export function showSliders(pulls: readonly SliderPull[]) {
   closeSliderStep(gestureOf(pulls))
   for (const { frameId, variable } of pulls) {
@@ -69,6 +70,7 @@ export function showSliders(pulls: readonly SliderPull[]) {
     if (now) pulled.set(key, now)
     holdSlider(frameId, variable, true)
   }
+  handShows(pulls)
   showValues(pulls, pulls.length === 1)
 }
 
@@ -127,6 +129,7 @@ export function giveSlidersBack(targets: readonly SliderTarget[]) {
     pulled.delete(sliderKey(frameId, variable))
     holdSlider(frameId, variable, false)
   }
+  handGivesBack(targets)
   showValues(
     targets.map(({ frameId, variable }) => ({
       frameId,
@@ -162,6 +165,22 @@ export async function keepSliders(asked: readonly SliderPull[], by: string): Pro
   const isSeveral = asked.length > 1
   const pulls = isSeveral ? inViewFirst(asked.filter(isFree)) : asked
   if (isSeveral) giveSlidersBack(asked.filter((pull) => !isFree(pull)))
+  const isOver = handKeeps(pulls)
+  try {
+    await keep(pulls, by, { gesture: gestureOf(asked), isSeveral, isOver })
+  } finally {
+    isOver(pulls)
+  }
+}
+
+interface Keeping {
+  gesture: string
+  isSeveral: boolean
+  /** the saves of these are over, for the others who still see them in this hand */
+  isOver: (pulls: readonly SliderTarget[]) => void
+}
+
+async function keep(pulls: readonly SliderPull[], by: string, { gesture, isSeveral, isOver }: Keeping): Promise<void> {
   const loading = loadHtml(pulls)
   if (loading) {
     trackSave(loading)
@@ -192,11 +211,17 @@ export async function keepSliders(asked: readonly SliderPull[], by: string): Pro
     ]
   })
   giveSlidersBack(same)
+  isOver(same)
   if (!kept.length) return
-  const { entry, moves } = recordSliders(kept, gestureOf(asked))
+  const { entry, moves } = recordSliders(kept, gesture)
   const saves = saveSliders(kept.map(({ before: _before, after, ...write }) => ({ ...write, value: after })))
   trackSave(saves.settled)
-  await Promise.all(saves.ends.map(async (end, at) => sliderMoveEnded(entry, moves[at]!, kept[at]!.after, await end)))
+  await Promise.all(
+    saves.ends.map(async (end, at) => {
+      sliderMoveEnded(entry, moves[at]!, kept[at]!.after, await end)
+      isOver([kept[at]!])
+    }),
+  )
 }
 
 function holdsAlready({ frameId, variable, text }: SliderPull, now: SliderValue): boolean {
