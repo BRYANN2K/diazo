@@ -845,10 +845,17 @@ export const api = {
         actor: actor(),
       }),
     }),
-  updateFrame: async (frameId: string, patch: Partial<Frame>, expectedUpdatedAt?: number) => {
+  /** `keepalive`: the request outlives the page that closes */
+  updateFrame: async (
+    frameId: string,
+    patch: Partial<Frame>,
+    expectedUpdatedAt?: number,
+    init: Pick<RequestInit, 'keepalive'> = {},
+  ) => {
     const finish = ['html', 'width', 'height'].some((key) => key in patch) ? beginFrameSave(frameId) : () => {}
     try {
       return await req<Frame>('/api/frames/' + frameId, {
+        ...init,
         method: 'PATCH',
         body: JSON.stringify({ ...patch, expectedUpdatedAt, actor: actor() }),
       })

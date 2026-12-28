@@ -12,6 +12,38 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - In Ask, a Stop, a Go design, a Retry or a change to a plan that does not go through says so beside its button,
   and why: without a network, it tells you to check your connection. Pressing again sends it.
 - Save plan, in the edit of a plan, keeps what you wrote. The server refused it each time, and nothing said so.
+- The window of the plans says where the receipts go only to the owner of the workspace, who pays.
+- When a workspace does not load, the window of the plans says so and offers to try again. Only the owner reads
+  about paying, and the plans are in Portuguese for who reads Portuguese.
+- On Home, the plus of the prompt box no longer offers to connect designs from Figma, Canva and Photoshop: Diazo
+  cannot import them. "Import a design" is still there, for a website or a GitHub repository.
+- Pull the thing itself. On a frame you picked, what a slider moves has the same square as its row: take the sun, the
+  water or the corner of a card where it is, and it follows your hand. Its name and its value are beside it, a dotted
+  line shows where it can go, and a dashed one where the agent had left it. What hardly moves, as the space between
+  two cards, is pulled right or up for more. The keys are those of the row. On a computer only.
+- One line above the bar says how many sliders the frame has, until you have changed one: a
+  number, a colour, an option, on or off, or a word. While you pull, it says that
+  letting go keeps the value and that ⌘Z goes back.
+- Pick a frame that has sliders: "Tune" comes first in its settings, with a row for each number. Pull the row, type
+  the number, or use the arrows, and the frame follows. The square is white while the value is the agent's, yellow
+  once you set it, pink when somebody else did, and cyan when an agent has just moved it. A tick stays where the agent
+  had left it, and a click on it goes back there. The rows are off while an agent draws the frame, and in a locked
+  one. A phone has none yet.
+- "Tune" also has a row for a colour, a small choice, on or off, and a word. They are kept as soon as you choose, and a
+  word with Enter or when you leave its field. A small square beside the name says who set it, and a click on it goes
+  back to what the agent had left.
+- A frame can carry its own sliders: a few values that an agent leaves open in its HTML, for a hand to change later.
+  They come through edits by hand, new tokens and fonts, copies and older versions. "Export HTML", "Copy HTML"
+  and the SVG export, of a frame or of an element, give it as it looks, without them. How to write one:
+  `docs/sliders.md`.
+- Every agent, Diazo's or your own, leaves three to five sliders in each new frame it draws, made for that drawing. It is
+  told when one does nothing or is broken. An agent that comes later reads the values, and who set them. A frame that was
+  already there gets some only when you ask.
+- The value of a slider can be shown live and saved once, without drawing the frame again, for everybody who has it
+  open. A change that somebody else makes at the same moment is kept, and ⌘Z changes that one value alone.
+- A component follows the slider of the frame it is in, with all its instances there. Moving a slider no longer writes the
+  other frames that use the component, nor takes their approval: there, it keeps the look it was made with. A component
+  made before follows again after its next change for good.
 - Diazo has a new logo, a ring of six shapes, everywhere the old one showed: the app, the browser tab, the README, the
   extension and the plugins. The icon of the desktop app changes with its next version.
 - A notice never passes in front of the buttons of the timeline, on its way in or when the timeline opens under it.

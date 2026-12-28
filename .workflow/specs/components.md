@@ -46,7 +46,9 @@ component loses nothing visually.
 - **CSS**: the server has no CSSOM, so rules are matched on what their selectors name, over-keeping
   occasionally. Rules are scoped with `:where([data-doop-instance="<id>"])`, which adds no specificity.
   Inherited declarations and used custom properties from `html` / `body` / `:root` land on the instance
-  root. Stylesheet links and the Tailwind CDN script are carried as `head`.
+  root. The variable of a slider does not: its value has a rule of its own, left out in a frame that has the
+  slider, and changing it is no new revision (`docs/sliders.md`, In a component).
+  Stylesheet links and the Tailwind CDN script are carried as `head`.
 
 ## The write pipeline
 

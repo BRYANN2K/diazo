@@ -16,8 +16,14 @@ import { FrameLabelLayer } from './FrameLabelLayer'
 import { PathEditor } from './PathEditor'
 import { loadPathEdit, type PathEditSource } from '../lib/pathEditing'
 import { currentPageCanvas } from '../lib/pages'
+import {
+  noteFrameDocument,
+  registerFrameWindow,
+  requestFrame,
+  sendFrameSliders,
+  unregisterFrameWindow,
+} from '../lib/frameBridge'
 import { pickedByHand } from '../lib/rightView'
-import { noteFrameDocument, registerFrameWindow, requestFrame, unregisterFrameWindow } from '../lib/frameBridge'
 import { api } from '../lib/api'
 import { sendWs } from '../lib/ws'
 import { throttle } from '../lib/throttle'
@@ -82,6 +88,7 @@ import { ElementTools } from './ElementTools'
 import { ElementResizeHandles, type ElementGeometry } from './ElementResizeHandles'
 import { selectionBox } from '../lib/elementRotate'
 import { FrameResizeHandles } from './FrameResizeHandles'
+import { FrameGrips } from './grips/FrameGrips'
 import { HeldLine, HolderSquares } from './HolderMarks'
 import { keepAnchorTurned, keepRatioAfterSnap, resizeFrameRect } from '../lib/frameResize'
 import {
@@ -99,6 +106,8 @@ import { sizeLabel, type ResizeHandle } from '../lib/elementResize'
 import { withFontFaces } from '../../shared/fonts'
 import { withWebFontLinks } from '../../shared/webFonts'
 import { withTokenBlock } from '../../shared/designTokens'
+import { differBySlidersAlone, withSlidersOf } from '../../shared/sliders'
+import { withKeptSliders } from '../lib/sliderSaves'
 import { canvasFonts } from '../lib/customFonts'
 import { t as translate, useT } from '../lib/i18n'
 
@@ -1107,6 +1116,8 @@ export const FrameView = memo(function FrameView({
      place, so updates never white-flash the frame with a full reload. */
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
   const localHtml = useRef<string | null>(null)
+  /* what the live document holds, or will once it has read its messages */
+  const documentHtml = useRef<string | null>(null)
   // A posted document is not ready for hit testing until the iframe has
   // acknowledged it. Inline edits already live there and set this on save.
   const htmlRequest = useRef(0)
@@ -1164,6 +1175,7 @@ export const FrameView = memo(function FrameView({
     if (mounted) return
     /* nothing of the old document survives: the next one gets the full HTML */
     localHtml.current = null
+    documentHtml.current = null
     noteFrameDocument(frame.id, null)
   }, [mounted, frame.id])
   useEffect(() => {
@@ -1200,6 +1212,7 @@ export const FrameView = memo(function FrameView({
       if (ev.data?.type === 'doop:frame-ready' && win && ev.source === win) {
         /* a fresh document has shown nothing yet, whatever an earlier one did */
         localHtml.current = null
+        documentHtml.current = null
         /* once per document: the ready signal arrives before the design's
            HTML, so only the runtime can be listening for the port */
         if (!keyPort.current) {
@@ -1226,12 +1239,33 @@ export const FrameView = memo(function FrameView({
     return () => unregisterFrameWindow(frame.id, win)
   }, [runtimeReady, frame.id])
   useEffect(() => {
-    if (!runtimeReady || editing || suspendPost || html !== frame.html || html === localHtml.current) return
+    if (!runtimeReady || html !== frame.html || html === localHtml.current) return
+    const holds = documentHtml.current
+    if (editing || suspendPost) {
+      /* a text is being edited: the HTML waits, but not the value of a slider
+         that anybody has kept, or the next save of that text would undo it */
+      const tuned = holds === null ? holds : withSlidersOf(holds, html)
+      if (tuned === null || tuned === holds) return
+      documentHtml.current = tuned
+      void sendFrameSliders(frame.id, tuned)
+      return
+    }
     localHtml.current = null
     const request = ++htmlRequest.current
     noteFrameDocument(frame.id, null)
     let cancelled = false
-    void requestFrame(frame.id, 'doop:html', { html }).then((reply) => {
+    /* only sliders have changed, whoever did it: the document gets these alone,
+       and what its scripts have drawn stays */
+    const post =
+      holds !== null && differBySlidersAlone(holds, html)
+        ? sendFrameSliders(frame.id, html).then((reply) =>
+            reply?.ok === false && request === htmlRequest.current
+              ? requestFrame(frame.id, 'doop:html', { html })
+              : reply,
+          )
+        : requestFrame(frame.id, 'doop:html', { html })
+    documentHtml.current = html
+    void post.then((reply) => {
       if (!reply) return
       /* the runtime shows documents in the order they were posted: a resized
          image's stand-in follows each one, even one a newer post overtakes */
@@ -1996,6 +2030,7 @@ export const FrameView = memo(function FrameView({
         // The runtime already has this document. Echoing it through the HTML
         // throttle can overwrite a newer style edit still waiting to save.
         localHtml.current = ev.data.html
+        documentHtml.current = ev.data.html
         setRuntimeDocument({ html: ev.data.html, request: ++htmlRequest.current })
         setShownHtml(ev.data.html)
         noteFrameDocument(frame.id, ev.data.html)
@@ -2006,7 +2041,11 @@ export const FrameView = memo(function FrameView({
         const library = canvasFonts()
         const canvas = useStore.getState().canvas
         /* tokens first, so a family named through a font token is seen by the font scan */
-        const withTokens = withTokenBlock(ev.data.html, canvas?.tokens ?? [], canvas?.tokenThemes ?? [])
+        const withTokens = withTokenBlock(
+          withKeptSliders(frame.id, ev.data.html),
+          canvas?.tokens ?? [],
+          canvas?.tokenThemes ?? [],
+        )
         const html = withWebFontLinks(withFontFaces(withTokens, library), library)
         const before = useStore.getState().canvas?.frames.find((f) => f.id === frame.id)?.html
         useStore.getState().patchFrameLocal(frame.id, { html })
@@ -2690,6 +2729,15 @@ export const FrameView = memo(function FrameView({
               />
             ) : (
               holder && heldElsewhere && !shapeMoving && <HolderSquares who={holder.who} />
+            )}
+            {gripsShown && runtimeReady && (
+              <FrameGrips
+                frame={frame}
+                onOver={(on) => {
+                  if (on) clearHover()
+                  setResizing(on)
+                }}
+              />
             )}
             {/* a standalone element has no title line to name who holds it */}
             {isCanvasElement(frame.html) && namedHolders.length > 0 && (

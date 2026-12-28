@@ -45,6 +45,7 @@ import { GettingStartedSheet } from '../components/GettingStarted'
 import { AccessBanner } from '../components/AccessBanner'
 import { AccessNote, AccessNoteSaid, useLimitedTo } from '../components/editor/AccessNote'
 import { CommentLine } from '../components/editor/ToolLine'
+import { TuneLine, TuneLineSaid } from '../components/editor/TuneLine'
 import { ShareModal } from '../components/ShareModal'
 import { ExportModal } from '../components/ExportModal'
 import { AppIcon } from '../components/ui/brand-mark'
@@ -62,7 +63,7 @@ import { ShortcutsSheet } from '../components/ShortcutsSheet'
 import { ConvertToLibraryModal } from '../components/library/ConvertToLibraryModal'
 import { FindBar } from '../components/FindBar'
 import { AskBeside } from '../components/ask/AskBeside'
-import { AskHint } from '../components/ask/AskHint'
+import { AskHint, AskHintSaid, useAskHint } from '../components/ask/AskHint'
 import { InsertedBlockBox } from '../components/InsertedBlockBox'
 import { pickInsertedBlock } from '../lib/insertedBox'
 import { LinkDialog } from '../components/LinkDialog'
@@ -102,6 +103,7 @@ import { openSupportChat, posthog } from '../lib/posthog'
 import { useBarWidth } from '../hooks/use-bar-width'
 import { useNoticeLift } from '../hooks/use-notice-lift'
 import { useIsMobile } from '../hooks/use-mobile'
+import { useSlidersToPull } from '../hooks/use-sliders-to-pull'
 import { cn } from '@/lib/utils'
 import { Button } from '../components/ui/button'
 import { Panel } from '../components/ui/panel'
@@ -125,8 +127,9 @@ import { NO_CANVAS, onViewCommand, syncViewMenu } from '../lib/viewMenu'
 import { readColumnWidth, saveColumnWidth } from '../lib/panelWidths'
 import { useOpenShell } from '../lib/stageRoom'
 import { ABOVE_BAR, BAR_BOTTOM, EDGE, HEAD_H, editorShell } from '../lib/editorShell'
+import { barLine } from '../lib/barLine'
+import { useSliderHand } from '../lib/sliderHand'
 import { watchGettingStarted } from '../lib/gettingStarted'
-import { isDrawingTool } from '../lib/tools'
 import { toggleLayers, useLayersOpen } from '../lib/layersOpen'
 import { loadCanvasFonts } from '../lib/customFonts'
 import { t as translate, useT } from '../lib/i18n'
@@ -800,6 +803,22 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
   const lineOpen = lineOpened !== undefined
   const lineOnBar = useAskBeside((s) => (s.side === 'bar' ? s.height : 0))
   const lineWidth = besideWidth({ left: shell.shows.left, right: viewportWidth - shell.shows.right })
+  const lineFits = !isMobile && !presenting
+  /* what a commenter may do shows until they put it away */
+  const [accessRead, setAccessRead] = useState(false)
+  const limited = useLimitedTo(guest)
+  const held = useSliderHand((s) => s.held)
+  const toPull = useSlidersToPull()
+  const toAsk = useAskHint(lineFits && !uiHidden && !readOnly)
+  /* the one black line above the bar */
+  const line = barLine({
+    tool,
+    isPulling: !!held,
+    hasSliders: !!toPull,
+    hasHint: !!toAsk,
+    isCommenter: limited === 'comment' && !accessRead,
+  })
+  const tuneWords = line === 'pull' ? held : line === 'sliders' ? toPull : null
   const chromeVars: Record<`--${string}`, string> = isMobile
     ? {
         '--chrome-bottom': '0px',
@@ -821,18 +840,12 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
       }
   /* the line of the tool in use, which the Stage draws in the stack above the bar */
   const [toolSlot, setToolSlot] = useState<HTMLDivElement | null>(null)
-  /* what a commenter may do, in the same place, until they put it away or a tool says
-     how it works: a drawing tool there, Mark over its own bar */
-  const [accessRead, setAccessRead] = useState(false)
-  const limited = useLimitedTo(guest)
-  const commentLine = limited === 'comment' && !accessRead && tool !== 'mark' && !isDrawingTool(tool)
   /* toasts and the update card are mounted outside this page's layers
      (ToastStack, UpdateCard in main.tsx): they float at the bottom right, from
      the top of the bar up, between the columns, or higher where they would lie on
      what stands above it */
   const { right: floatRight, room: floatRoom } = shell.notices
   const floatBottom = chromeBottom + ABOVE_BAR - 12
-  const lineFits = !isMobile && !presenting
   useEffect(() => {
     if (!lineFits) closeBeside()
   }, [lineFits])
@@ -1073,9 +1086,11 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
           )}
           {isMobile && !readOnly && <GettingStartedSheet canvasId={canvasId} onConnect={() => setShowConnect(true)} />}
           {!isMobile && <AccessNoteSaid guest={guest} />}
+          {!isMobile && <TuneLineSaid words={tuneWords} />}
+          {!isMobile && <AskHintSaid on={line === 'hint'} />}
           {/* the bar, and what stands on it, 12px apart. On a computer, from the bar up:
-              the line that asks, when it stands there, a guest's note, the line of a tool
-              or of a commenter, the chip of a review, the agents' run cards */}
+              the line that asks, when it stands there, a guest's note, the one black line
+              (barLine.ts), the chip of a review, the agents' run cards */}
           <div
             data-bar-dock=""
             ref={dock}
@@ -1102,8 +1117,9 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
               <>
                 <ReviewDraftChip />
                 <div ref={setToolSlot} data-short={shell.line.short || undefined} className="contents" />
-                {!readOnly && <AskHint on={lineFits && !uiHidden} />}
-                {commentLine && <CommentLine onDismiss={() => setAccessRead(true)} />}
+                {tuneWords && <TuneLine words={tuneWords} />}
+                {line === 'hint' && toAsk && <AskHint name={toAsk} />}
+                {line === 'comment' && <CommentLine onDismiss={() => setAccessRead(true)} />}
                 {!columnOpen && guest && <AccessNote place="bar" guest onSignUp={onSignUp} onSignIn={onSignIn} />}
                 {/* the place of the line that asks (AskBeside), 12px from the bar and from
                     what is over it */}

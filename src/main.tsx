@@ -9,6 +9,7 @@ import { initTheme } from './lib/theme'
 import { initLocale } from './lib/i18n'
 import { installTranslateGuard } from './lib/translateGuard'
 import { flushWords } from './lib/parkedWords'
+import { holdPageForSliders, sendWaitingSliders } from './lib/sliderEdits'
 import './styles.css'
 
 installTranslateGuard()
@@ -22,6 +23,10 @@ window.addEventListener('pagehide', flushWords)
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') flushWords()
 })
+
+/* and so does the value of a slider that waits for the last key of an arrow */
+window.addEventListener('pagehide', sendWaitingSliders)
+window.addEventListener('beforeunload', holdPageForSliders)
 
 /* the language is settled first, so the first paint already speaks it */
 void initLocale().then(() =>

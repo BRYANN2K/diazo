@@ -20,7 +20,10 @@ let board: RunBoard
 
 beforeAll(async () => {
   stub = await StubModel.start()
-  server = await startServer(RUN_ENV)
+  /* No browser. The server scores each frame the agent draws in one, and that was nine tenths of a card's time:
+     two pages to open, and Chrome itself to start for the first. Nothing listens at this address, so the scores
+     come from the static rules, and no test here reads them. */
+  server = await startServer({ ...RUN_ENV, REMOTE_BROWSER_URL: 'ws://127.0.0.1:9' })
   owner = await new Client(server).signUp('review-owner@test.dev', 'Owner')
   await stub.connect(owner)
 }, 70_000)

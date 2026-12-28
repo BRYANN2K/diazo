@@ -55,8 +55,8 @@ import { useT, type PlainMessageKey } from '../lib/i18n'
  * Esc clears the field). After a "/", or on the down arrow in an empty field,
  * a menu under it offers the commands (import, automations, agents,
  * integrations, templates) and, on the arrow, the suggestions: focus alone
- * leaves the water clear. The "+" menu holds the same actions, "Connect your
- * existing designs" and the number of drafts.
+ * leaves the water clear. The "+" menu holds the same actions, but for the
+ * integrations, and the number of drafts.
  *
  * The mic before Create dictates into the field, after anything already typed,
  * and is pressed while it listens; typing takes over from it. A browser with no
@@ -390,9 +390,6 @@ export function HomeHero({
             <DropdownMenuContent side="bottom" align="start" width="lg">
               <DropdownMenuItem onSelect={actions.onImport}>
                 <FolderIcon {...menuIcon} /> {t('home.chipImport')}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={actions.onIntegrations} description={t('home.connectDesignsHint')}>
-                <BlocksIcon {...menuIcon} /> {t('home.connectDesigns')}
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={actions.onConnectAgents}>
                 <CirclePlusIcon {...menuIcon} /> {t('home.chipAgents')}

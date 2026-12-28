@@ -263,7 +263,7 @@ export async function runImport(req: ImportRequest): Promise<ImportOutcome> {
             html,
           },
           req.actor,
-          { reveal: false },
+          { reveal: false, copyOf: source.html },
         )
         if (!copy) throw new Error('the copy could not be created')
         applied.push({ frameId: f.frameId, libraryFrameId: copy.id })
