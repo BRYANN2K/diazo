@@ -224,7 +224,7 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
     const { width } = await boxOf(page, row())
     await press(page, width / 4)
     await page.mouse.up()
-    await expect.poll(saved, SOON).toMatchObject({ text: '20', left: '16' })
+    await expect.poll(() => saved(), SOON).toMatchObject({ text: '20', left: '16' })
     const saves = savesOf(page)
 
     for (const [target, by] of [
@@ -253,7 +253,7 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
 
     /* the next click is a click again */
     await page.click(TICK)
-    await expect.poll(saved, SOON).toMatchObject({ text: '16' })
+    await expect.poll(() => saved(), SOON).toMatchObject({ text: '16' })
   })
 
   it('are as they are drawn, the square whole at both ends, in both themes', async () => {
