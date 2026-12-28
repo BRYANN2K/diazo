@@ -1,8 +1,9 @@
 import { appendFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
+import { en } from '../src/lib/i18n/en'
 import { findBrowserPath } from '../server/screenshot'
-import { nextFrames, pagePerTest } from './browser'
+import { entered, nextFrames, pagePerTest } from './browser'
 import {
   ASKS,
   CARDS,
@@ -16,7 +17,7 @@ import {
   newVersion,
   runs,
 } from './barStackRig'
-import { headOf, type Box } from './rightHeadRig'
+import { COMPOSITION, headOf, type Box } from './rightHeadRig'
 
 /* The notices and the card of a new version keep the bottom right corner, and
    cover nothing of what stands above the bar: where one would, they go up. */
@@ -194,5 +195,92 @@ describe.skipIf(!findBrowserPath())('the notices, beside what stands above the b
     await page.keyboard.up('Meta')
     const { said } = await settled()
     expect([1440 - said[0]!.right, 900 - said[0]!.bottom].map(Math.round)).toEqual([12, 12])
+  })
+
+  /* read on every animation frame, not once at the end (DIA-180) */
+  describe('with the timeline open', () => {
+    const HEAD = '[data-slot="motion-timeline"] header'
+
+    /** Reads, on each frame while `act` happens and until all is at rest, which button of
+     *  the head has a notice or the card of a new version over it. */
+    async function coveredWhile(act: () => Promise<void>): Promise<string[]> {
+      await page.evaluate(
+        (head, over) => {
+          const seen = { on: true, frames: 0, covered: new Set<string>() }
+          Object.assign(window, { liftSeen: seen })
+          const read = () => {
+            if (!seen.on) return
+            const notices = [...document.querySelectorAll(over)].map((el) => el.getBoundingClientRect())
+            if (notices.length) seen.frames++
+            for (const button of document.querySelectorAll(`${head} button`)) {
+              const { left, top, right, bottom } = button.getBoundingClientRect()
+              for (const one of notices)
+                if (one.left < right && left < one.right && one.top < bottom && top < one.bottom)
+                  seen.covered.add(button.getAttribute('aria-label') ?? button.textContent!)
+            }
+            requestAnimationFrame(read)
+          }
+          requestAnimationFrame(read)
+        },
+        HEAD,
+        `${NOTICE}, ${VERSION}`,
+      )
+      await act()
+      await nextFrames(page)
+      await page.evaluate(() =>
+        Promise.allSettled(
+          document
+            .getAnimations()
+            .filter((one) => Number.isFinite(one.effect!.getComputedTiming().endTime))
+            .map((one) => one.finished),
+        ),
+      )
+      await nextFrames(page)
+      const { frames, covered } = await page.evaluate(() => {
+        const { liftSeen } = window as unknown as {
+          liftSeen: { on: boolean; frames: number; covered: Set<string> }
+        }
+        liftSeen.on = false
+        return { frames: liftSeen.frames, covered: [...liftSeen.covered] }
+      })
+      expect(frames).toBeGreaterThan(3)
+      return covered
+    }
+    const pressRow = (name: string) =>
+      page.locator(`::-p-xpath(//*[starts-with(@role,"menuitem")][starts-with(.,"${name}")])`).click()
+    async function openTimeline() {
+      await page.click('[data-canvas-title] [aria-haspopup="menu"]')
+      for (const name of [en.actions.menuView, en.motion.open]) await pressRow(name)
+      await page.waitForSelector(`${HEAD} button:nth-of-type(2):enabled`)
+      await entered(page, '[data-slot="motion-timeline"]')
+    }
+
+    it.each([901, 1440])('never pass in front of a button of its head, at %ipx', async (width) => {
+      const head = headOf(page, (path) =>
+        path.endsWith('/composition') ? { composition: COMPOSITION } : newVersion(path),
+      )
+      await head.open({ width })
+      await page.waitForSelector(VERSION)
+      const wrong: Record<string, string[]> = {}
+      wrong['the timeline opens under a notice'] = await coveredWhile(async () => {
+        await head.set(notice(LONGEST))
+        await openTimeline()
+      })
+      const steps: Record<string, Record<string, unknown>> = {
+        'another one in its place': { notice: { text: SHORT, at: 2 } },
+        'the last one goes': { notice: null },
+        'one comes': notice(LONGEST),
+        'a second one in front': { updateReady: true },
+        'the first one goes': { notice: null },
+        'a line comes above the bar': { tool: 'rectangle', ...notice(LONGEST) },
+        'the line goes': { tool: 'select' },
+      }
+      for (const [what, state] of Object.entries(steps)) wrong[what] = await coveredWhile(() => head.set(state))
+      wrong['the chrome comes back'] = await coveredWhile(async () => {
+        await head.set({ uiHidden: true })
+        await head.set({ uiHidden: false })
+      })
+      expect(Object.entries(wrong).filter(([, covered]) => covered.length)).toEqual([])
+    })
   })
 })

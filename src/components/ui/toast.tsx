@@ -11,7 +11,8 @@ import { Button } from './button'
    It enters on the soft spring from 14px below; under reduced motion it
    fades. It sits above the safe area and clear of the canvas toolbar on
    phones; on a wider screen a page may move it with --float-right and
-   --float-bottom (the canvas keeps it above its bar). */
+   --float-bottom (the canvas keeps it above its bar), and say with
+   --float-glide how long it takes to get to the second. */
 const TONE_DOT = {
   ok: 'bg-ink',
   agent: 'border border-on-mark bg-life',
@@ -20,7 +21,7 @@ const TONE_DOT = {
 
 /* where a toast sits on its own, and where a stack of them sits */
 const TOAST_PLACE =
-  'fixed bottom-[calc(76px+env(safe-area-inset-bottom))] left-1/2 z-[70] -translate-x-1/2 sm:bottom-[var(--float-bottom,12px)] sm:left-auto sm:right-[var(--float-right,12px)] sm:translate-x-0 sm:transition-[right,bottom] sm:duration-150'
+  'fixed bottom-[calc(76px+env(safe-area-inset-bottom))] left-1/2 z-[70] -translate-x-1/2 sm:bottom-[var(--float-bottom,12px)] sm:left-auto sm:right-[var(--float-right,12px)] sm:translate-x-0 sm:transition-[right,bottom] sm:[transition-duration:150ms,var(--float-glide,150ms)]'
 
 function Toast({
   className,

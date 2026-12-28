@@ -209,7 +209,11 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     '[data-v-active]{cursor:text}' +
     '[data-v-active]:focus{outline:none!important}'
 
+  /* what these hold is written like a text, and nobody sees it on the page */
+  var NOT_TEXT = /^(style|script|template|noscript|title)$/i
+
   function hasOwnText(el) {
+    if (NOT_TEXT.test(el.tagName)) return false
     for (var n = el.firstChild; n; n = n.nextSibling) {
       if (n.nodeType === 3 && n.nodeValue.replace(/[\\s\\u00a0]+/g, '')) return true
     }

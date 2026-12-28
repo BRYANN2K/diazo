@@ -4,16 +4,11 @@ import { en } from '../src/lib/i18n/en'
 import { ptBR } from '../src/lib/i18n/pt-BR'
 import { findBrowserPath } from '../server/screenshot'
 import { entered, nextFrames, pagePerTest } from './browser'
-import { FLOATING, headOf } from './rightHeadRig'
+import { COMPOSITION, FLOATING, headOf } from './rightHeadRig'
 
 /* The head of the timeline between the two open columns, at every width of a computer
    (DIA-180), with a key of the camera under the playhead: the most it ever holds. */
 
-const COMPOSITION = {
-  ...{ id: 'm', canvasId: 'c', pageId: 'c:page1', duration: 12, fps: 30, width: 1920, height: 1080 },
-  ...{ revision: 1, createdAt: 1, updatedAt: 1, updatedBy: 'Ann' },
-  tracks: [{ id: 'cam', kind: 'camera', name: 'Camera', keyframes: [{ id: 'k', property: 'x', t: 0, value: 0 }] }],
-}
 const TIMELINE = '[data-slot="motion-timeline"]'
 const HEAD = `${TIMELINE} header`
 const NAMES = {

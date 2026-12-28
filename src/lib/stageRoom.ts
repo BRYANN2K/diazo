@@ -1,3 +1,5 @@
+import { create } from 'zustand'
+import type { EditorShell } from './editorShell'
 import { NO_INSETS, roomIn, type Room, type StageInsets } from './viewFit'
 
 /* The part of the stage nobody covers. The page works it out (editorShell), the
@@ -13,6 +15,10 @@ export function setStageInsets(next: StageInsets): void {
 export function getStageInsets(): StageInsets {
   return insets
 }
+
+/** The shell round the stage, for what lies over a frame and has to stay clear of it: none
+ *  on a phone, or while the chrome is hidden. */
+export const useOpenShell = create<{ shell: EditorShell | null }>(() => ({ shell: null }))
 
 /** The room left of the stage, in stage px. */
 export function stageRoom(
