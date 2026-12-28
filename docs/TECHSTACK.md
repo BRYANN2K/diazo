@@ -412,8 +412,8 @@ Status: current, updated 2026-12-27
 - Sliders and components (`server/componentSliders.ts`): the stylesheet of a component made beside a slider holds the
   slider's value in a rule of its own, `:where(:root [data-doop-instance="…"])`, one for each variable.
   `cssInFrame` leaves that rule out in a frame that has the slider, so nothing hides it, and a token of the same name never
-  counts on an instance elsewhere. A variable that a `style()` query compares is also held on `:where(:root)`, since a
-  query asks the parent of an element. `cssOfMain` compares a main with its component as if each slider had the value that
+  counts on an instance elsewhere. A `style()` query asks the parent of an element, and nothing above an instance holds
+  the value, so `cssInFrame` answers such a query itself in a frame without the slider. `cssOfMain` compares a main with its component as if each slider had the value that
   is held, so a pull is no revision and `propagateComponents` is not called. `rawCss` holds the value on `:where(:root)`,
   under any slider, and `besideSliders` puts it there when a new `css` sets it on `:root`. Tests: `components`.
 - Sliders and agents: `SLIDERS` (`server/guide.ts`) is the one part that the guide and every role of Diazo's agent share.
