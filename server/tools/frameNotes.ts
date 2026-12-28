@@ -31,7 +31,7 @@ export function withComponentNotes<T extends Reply>(result: T, frame: Frame, opt
  */
 export function replaceOnce(frame: Frame, find: string, replace: string): { html: string } | { occurrences: number } {
   const compact = compactFrameHtml(frame)
-  const sources = new Set([compact, withoutSetBy(frame.html), frame.html])
+  const sources = new Set([compact, withoutSetBy(frame.html)])
   for (const source of sources) {
     const count = source.split(find).length - 1
     if (count === 1) return { html: source.replace(find, () => replace) }

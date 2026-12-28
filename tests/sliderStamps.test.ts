@@ -1,6 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { withoutSetBy } from '../shared/sliders.ts'
 import type { Actor, FrameVersion } from '../shared/types.ts'
 
 const versions = vi.hoisted(() => new Map<string, unknown>())
@@ -89,6 +90,8 @@ async function resident(calls: [string, Record<string, unknown>][], name = 'Diaz
 /** A frame that a person left with this HTML, in the store as it is. */
 const saved = (html: string) => actions.createFrame(canvasId, { name: 'Lake', html }, ana)!.id
 const htmlOf = (frameId: string) => store.getFrame(frameId)!.html
+/** The same as an agent reads it, which is what it copies to edit. */
+const readOf = (frameId: string) => withoutSetBy(htmlOf(frameId))
 /** The tag of the water, without what makes it a slider: who left it and who set it. */
 const stampsOf = (html: string) => /data-step="1"([^>]*)>:root\{--water:(\d+)/.exec(html)?.slice(1)
 const newest = () => store.getCanvas(canvasId)!.frames.at(-1)!.id
@@ -98,7 +101,7 @@ const WRITERS: [string, (frameId: string, html: string) => Promise<unknown>, str
   ['set_frame_html', (frame_id, html) => mcp('set_frame_html', { frame_id, html }), 'Codex'],
   [
     'edit_frame_html',
-    (frame_id, html) => mcp('edit_frame_html', { frame_id, old_str: headIn(htmlOf(frame_id)), new_str: headIn(html) }),
+    (frame_id, html) => mcp('edit_frame_html', { frame_id, old_str: headIn(readOf(frame_id)), new_str: headIn(html) }),
     'Codex',
   ],
   [
@@ -114,7 +117,7 @@ const WRITERS: [string, (frameId: string, html: string) => Promise<unknown>, str
   [
     'edit_frame_html, Diazo',
     (frame_id, html) =>
-      resident([['edit_frame_html', { frame_id, find: headIn(htmlOf(frame_id)), replace: headIn(html) }]]),
+      resident([['edit_frame_html', { frame_id, find: headIn(readOf(frame_id)), replace: headIn(html) }]]),
     'Diazo',
   ],
   [
@@ -300,6 +303,37 @@ describe('a drawing that comes in pieces', () => {
     store.getFrame(moved)!.updatedAt = updatedAt
     await append(moved, water(60), { done: true })
     expect(stampsOf(htmlOf(moved))).toEqual(agents)
+  })
+
+  /* a drawing that was cut by a silence and begun again is held against the last one that was finished */
+  const AGAIN: [string, (frameId: string, html: string) => Promise<string[]>][] = [
+    ['start and done at once', (id, html) => append(id, html, { start: true, done: true }, 'Other')],
+    [
+      'start, then the rest',
+      async (id, html) => {
+        await begin(id)
+        return append(id, html.slice(html.indexOf('</title>')), { done: true })
+      },
+    ],
+    ['set_frame_html', (id, html) => mcp('set_frame_html', { frame_id: id, html }, 'Other')],
+  ]
+  const whole = (head: string) => page(`<title>L</title>${head}`)
+
+  it.each(AGAIN)('cut, then begun again with %s: who had set the value and the mark stay', async (_, again) => {
+    const frameId = saved(page(water(60, SET)))
+    await begin(frameId)
+    idle()
+    await again(frameId, whole(water(60, FALSE)))
+    for (const stamp of SET.trim().split(/ (?=data)/)) expect(htmlOf(frameId)).toContain(stamp)
+    expect(htmlOf(frameId)).not.toMatch(/Nobody|ghost-id|"99"/)
+  })
+
+  it.each(AGAIN)('cut in a new frame, then begun again with %s: it is still new', async (_, again) => {
+    const frameId = saved('')
+    await begin(frameId)
+    idle()
+    const said = await again(frameId, whole(''))
+    expect(said.join('\n')).toContain('this new frame has none')
   })
 
   it('what an agent left in a piece stays its own when another one ends the drawing', async () => {
