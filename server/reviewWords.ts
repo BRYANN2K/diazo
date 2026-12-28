@@ -2,9 +2,11 @@ import { store } from './store.ts'
 import type { FoundThing } from './frameCode.ts'
 import type { Choice } from './commentChoice.ts'
 import { MAX_CODE } from './frameCode.ts'
+import { factsIn, isWholeFrame } from '../shared/commentFacts.ts'
 import { agentOn, isTaken } from '../shared/comments.ts'
 import { oneLine, quoted, whatWasDrawn, WHAT_IT_ASKS } from '../shared/markWords.ts'
 import { commentFrameId, isMark, type BriefEntry } from '../shared/reviewInk.ts'
+import { agentWords } from '../shared/strokeWords.ts'
 import type { ElementComment } from '../shared/types.ts'
 
 /**
@@ -79,13 +81,20 @@ function codeOf(read: ReadComment): string[] {
 
 /** The things after the first: where to find each one. */
 function alsoOn({ comment, things }: ReadComment): string[] {
-  const rest = (comment.targets ?? []).slice(1).flatMap((target, i) => {
-    if (target.kind === 'image-region') return []
+  const elements = (comment.targets ?? []).filter((t) => t.kind === 'element' && !isWholeFrame(t))
+  const rest = elements.slice(1).flatMap((target, i) => {
     const code = things[i + 1]?.code
     const name = target.text ? quoted(target.text) : oneLine(target.tag ?? 'element')
     return [`${name} ${code ? `line ${code.line}` : 'not in the code any more'}`]
   })
   return rest.length ? [`  Also: ${rest.join('; ')}.`] : []
+}
+
+/** The images and the shapes alone on the canvas that a drawing off every frame is on. */
+function aloneOn({ comment, entry }: ReadComment): string[] {
+  const alone = entry.frame ? [] : (comment.targets ?? []).filter(isWholeFrame)
+  const names = alone.map(({ frameId }) => `${quoted(frameNameOf(frameId) ?? '')} (frame ${frameId})`)
+  return names.length ? [`  On ${names.join(', ')}.`] : []
 }
 
 function statusOf({ comment, isUnfinished }: ReadComment, hasAnother: boolean): string[] {
@@ -102,12 +111,26 @@ function wrote({ from, text }: ElementComment, verb: string): string[] {
   return text.trim() ? [`  ${oneLine(from)} ${verb}:`, ...said(text)] : [`  ${oneLine(from)} wrote no words.`]
 }
 
+/** What the ink or the click shows, then what it means. One that only is on a thing, and
+ *  one from before that has no facts, say what was drawn. */
+function whatItShows(read: ReadComment): { name: string; says: string } {
+  const facts = factsIn(read.comment.targets)
+  if (!facts || facts.does === 'mark')
+    return { name: `${thingOf(read)}, ${whereOf(read)}`, says: whatWasDrawn(read.comment, frameNameOf) }
+  const { name, says } = agentWords(facts)
+  return { name: oneLine(name, MAX_LINE), says: oneLine(says, MAX_LINE) }
+}
+
+/* longer than two names of eighty letters and the words between them */
+const MAX_LINE = 300
+
 function commentWords(read: ReadComment, hasAnother: boolean): string {
   const { comment, entry } = read
   const asks = comment.intent ? `, ${WHAT_IT_ASKS[comment.intent]}` : ''
+  const { name, says } = whatItShows(read)
   return [
-    `${entry.n} ${thingOf(read)}, ${whereOf(read)}`,
-    `  ${whatWasDrawn(comment, frameNameOf)}${asks}`,
+    `${entry.n} ${name}`,
+    `  ${says}${asks}`,
     ...wrote(comment, 'wrote'),
     ...entry.answers.flatMap((a) => [`  ${oneLine(a.author)} answered:`, ...said(a.text)]),
     ...statusOf(read, hasAnother),
@@ -115,6 +138,7 @@ function commentWords(read: ReadComment, hasAnother: boolean): string {
     ...(entry.frameChanged ? ['  The frame changed since it was drawn.'] : []),
     ...codeOf(read),
     ...alsoOn(read),
+    ...aloneOn(read),
   ].join('\n')
 }
 

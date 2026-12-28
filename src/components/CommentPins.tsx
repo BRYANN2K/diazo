@@ -17,7 +17,7 @@ import { copyCommentLink } from '../lib/commentLink'
 import { DRAG_THRESHOLD_PX, clientToWorld, dropComment, type Point } from '../lib/commentMove'
 import { pageThreads } from '../lib/comments'
 import { getIdentity } from '../lib/identity'
-import { useT } from '../lib/i18n'
+import { useLocale, useT } from '../lib/i18n'
 import { inkOf, placeOfKept, useKept } from '../lib/keptComments'
 import { keepEscape } from '../lib/keys'
 import { closeThread, isOnOpenPage, openThread, useOpenThread } from '../lib/openThread'
@@ -155,7 +155,8 @@ const Pin = memo(function Pin({ root, answers, agent, who, x, y, rank, isOpen }:
   useEffect(() => () => stopPointing(root.id), [root.id])
   const pointed = pointing(root.id)
   const said = saidByColour(root, t)
-  const words = useStore((s) => wordsOf(s.canvas, root, t))
+  const { locale } = useLocale()
+  const words = useStore((s) => wordsOf(s.canvas, root, t, locale))
   const label = [`${root.from}: ${said ? `${said}: ` : ''}${words}`, answers && t('stage.replies', { count: answers })]
 
   return (

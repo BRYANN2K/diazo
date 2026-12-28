@@ -105,6 +105,7 @@ import {
 import * as library from './referenceLibrary.ts'
 import { canvasPages, framePageId, pageFrames } from '../shared/pages.ts'
 import { pageList } from './pageTools.ts'
+import { isWholeFrame, shownToAgent } from '../shared/commentFacts.ts'
 import { commentBox, commentPlace } from '../shared/commentPlace.ts'
 import { isCanvasComment, isFrameComment } from '../shared/comments.ts'
 import { WHAT_IT_ASKS, whatWasDrawn } from '../shared/markWords.ts'
@@ -594,12 +595,14 @@ function describeMark(m: MarkComment): string {
   const targets = (m.targets ?? []).map((t) =>
     t.kind === 'image-region'
       ? `  - an image region at (${t.bbox.x}, ${t.bbox.y}) ${t.bbox.width}×${t.bbox.height}`
-      : `  - ${t.relation} ${whichElement(t)} <${t.tag}>${t.text ? ` "${t.text}"` : ''}`,
+      : isWholeFrame(t)
+        ? `  - ${t.relation} frame ${t.frameId} as a whole`
+        : `  - ${t.relation} ${whichElement(t)} <${t.tag}>${t.text ? ` "${t.text}"` : ''}`,
   )
   const seen = m.snippet ? [`  element HTML at drawing time: ${m.snippet}`] : []
   const refs = (m.refs ?? []).map((r) => `  - a stroke reaches frame ${r.frameId} (reference)`)
   const b = commentBox(m, frame)!
-  const what = whatWasDrawn(m, (id) => store.getFrame(id)?.name)
+  const what = shownToAgent(m) ?? whatWasDrawn(m, (id) => store.getFrame(id)?.name)
   const asks = m.intent
     ? `, it asks: ${WHAT_IT_ASKS[m.intent]}${m.intent === 'idea' ? ', reply before changing' : ''}`
     : ''

@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
 import type { Canvas, ElementComment, Frame } from '../shared/types'
 import { frameAtPoint, resolveCommentDrop } from '../src/lib/commentMove'
@@ -55,6 +56,11 @@ describe('frameAtPoint', () => {
 
 describe('resolveCommentDrop', () => {
   const noElement = async () => null
+  const wholePage = (frameId: string) => ({
+    ...{ frameId, kind: 'element', relation: 'points', selector: 'body', tag: 'body' },
+    bbox: { x: 0, y: 0, width: 200, height: 100 },
+    facts: { does: 'page', frame: frameId },
+  })
 
   it('pins a turned frame in its own axes', async () => {
     const turned = { ...canvas, frames: [frame('turned', 0, 0, { rotation: 90 })] }
@@ -96,17 +102,18 @@ describe('resolveCommentDrop', () => {
 
   it('anchors to the frame as a whole, at the point, when nothing is under it', async () => {
     expect(await resolveCommentDrop(canvas, 'first', { x: 150, y: 75 }, noElement)).toEqual({
-      frameId: 'over',
-      snippet: '',
-      x: 50,
-      y: 25,
+      ...{ frameId: 'over', snippet: '', x: 50, y: 25 },
+      targets: [wholePage('over')],
     })
     /* a runtime answering with the body is the same as no element */
     const onBody = await resolveCommentDrop(canvas, 'first', { x: 10, y: 10 }, async () => ({
       selector: 'body',
       snippet: '',
     }))
-    expect(onBody).toEqual({ frameId: 'under', snippet: '', x: 10, y: 10 })
+    expect(onBody).toEqual({ frameId: 'under', snippet: '', x: 10, y: 10, targets: [wholePage('under')] })
+    /* a frame that does not answer says nothing of what is there */
+    const silent = await resolveCommentDrop(canvas, 'first', { x: 10, y: 10 }, async () => undefined)
+    expect(silent).toEqual({ frameId: 'under', snippet: '', x: 10, y: 10 })
   })
 
   it('anchors to the canvas off every frame', async () => {

@@ -71,6 +71,7 @@ import { TextFormatToolbar } from './TextFormatToolbar'
 import type { TextFormatState } from '../lib/richText'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from './ui/context-menu'
 import { posthog } from '../lib/posthog'
+import { clickedOn } from '../lib/frameThings'
 import { keepClick } from '../lib/keptComments'
 import { setThings } from '../lib/pinPlaces'
 import { toolTakesEscape } from '../lib/escapeTurn'
@@ -311,6 +312,8 @@ interface ProbeHit {
   locked?: boolean
   /** what is behind it in its frame: the colour of its line */
   backdrop?: Backdrop
+  /** what the frame says of it for a comment (lib/frameThings.ts) */
+  about?: unknown
 }
 
 /* what a surface click's probe is for; see `probeIntent` */
@@ -1485,15 +1488,20 @@ export const FrameView = memo(function FrameView({
   function writeOn(hit: ProbeHit, words = '') {
     const { canvas } = useStore.getState()
     if (!canvas || !mayWrite()) return
+    const isFrame = hit.selector === FRAME_COMMENT_SELECTOR
+    const { thing, targets } = clickedOn(frame, isFrame ? null : hit, canvas.components)
+    const x = hit.point?.x ?? hit.rect.x
+    const y = hit.point?.y ?? hit.rect.y
     const kept = keepClick(canvas.id, {
       pageId: framePageId(canvas, frame),
       frameId: frame.id,
-      selector: hit.selector,
-      ...(hit.elementId ? { elementId: hit.elementId } : {}),
-      snippet: hit.snippet,
-      x: hit.point?.x ?? hit.rect.x,
-      y: hit.point?.y ?? hit.rect.y,
-      elementOrigin: { x: hit.rect.x, y: hit.rect.y },
+      selector: thing?.selector ?? FRAME_COMMENT_SELECTOR,
+      ...(thing?.elementId ? { elementId: thing.elementId } : {}),
+      snippet: thing?.snippet ?? '',
+      x,
+      y,
+      elementOrigin: thing?.origin ?? { x, y },
+      ...(targets.length ? { targets } : {}),
     })
     if (words) kept.queue.write(words)
     openWindow(kept)
@@ -1557,7 +1565,10 @@ export const FrameView = memo(function FrameView({
   const probeSel = probe?.selector ?? null
   useEffect(() => {
     if (!runtimeReady || !probeSel || probeSel === FRAME_COMMENT_SELECTOR) return
-    iframeRef.current?.contentWindow?.postMessage({ type: 'doop:locate', reqId: '__probe__', selector: probeSel }, '*')
+    iframeRef.current?.contentWindow?.postMessage(
+      { type: 'doop:locate', reqId: '__probe__', selector: probeSel, about: true },
+      '*',
+    )
   }, [runtimeReady, html, probeSel])
   useEffect(() => {
     if (!runtimeReady || !layerHover) return
@@ -1845,6 +1856,7 @@ export const FrameView = memo(function FrameView({
               ...p,
               rect,
               backdrop: ev.data.backdrop as Backdrop,
+              about: ev.data.about,
               sizable: ev.data.sizable === true,
               rotation: typeof ev.data.rotation === 'number' ? ev.data.rotation : 0,
               ...(box ? { box } : {}),

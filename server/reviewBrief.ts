@@ -15,6 +15,7 @@ import {
   type OverlayRef,
 } from './reviewImages.ts'
 import { commentBox, commentPageId, inkOnFrame } from '../shared/commentPlace.ts'
+import { bareTarget, isWholeFrame, shownToAgent } from '../shared/commentFacts.ts'
 import { elementCommentPosition } from '../shared/comments.ts'
 import { elementIdSelector } from '../shared/elementId.ts'
 import { quoted } from '../shared/markWords.ts'
@@ -34,6 +35,7 @@ import {
   type InkBox,
   type InkPoint,
   type MarkColor,
+  type MarkTarget,
   type Review,
 } from '../shared/reviewInk.ts'
 import type { Canvas, ElementComment, Frame } from '../shared/types.ts'
@@ -122,12 +124,16 @@ const briefFrame = ({ name, updatedAt }: Frame): BriefFrame => ({ name, updatedA
  *  thing had left before it came, what it was: no way to it, so it is never found. */
 function thingsOf(comment: ElementComment): ThingRef[] {
   if (!isMark(comment) && comment.elementId) return [{ elementId: comment.elementId }]
-  return (comment.targets ?? []).filter((t) => t.kind === 'element')
+  return (comment.targets ?? []).filter(isElement)
 }
+
+/** An element of a frame, and not the whole of it. */
+const isElement = (target: MarkTarget) => target.kind === 'element' && !isWholeFrame(target)
 
 function clickedTarget(comment: ElementComment, found: FoundThing | undefined): BriefTarget[] {
   if (!comment.frameId) return []
-  if (!comment.elementId) return (comment.targets ?? []).map((target) => ({ ...target, relation: 'clicked' }))
+  if (!comment.elementId)
+    return (comment.targets ?? []).filter(isElement).map((t) => ({ ...bareTarget(t), relation: 'clicked' }))
   const { frameId, elementId } = comment
   const seen = found && { tag: found.tag, ...(found.text ? { text: found.text } : {}) }
   return [{ frameId, elementId, kind: 'element', relation: 'clicked', ...seen }]
@@ -165,7 +171,7 @@ export function readComments(canvas: Canvas, comments: readonly ElementComment[]
       entry: briefEntry(comment, numbers?.get(comment.id) ?? i + 1, {
         box: isGone ? null : commentBox(comment, frame),
         ...(frame ? { frame: briefFrame(frame) } : {}),
-        ...(isMark(comment) ? {} : { targets: clickedTarget(comment, things[0]) }),
+        targets: isMark(comment) ? (comment.targets ?? []).map(bareTarget) : clickedTarget(comment, things[0]),
         answers: actions.commentThread(comment).filter((c) => c.id !== comment.id),
       }),
       things,
@@ -184,13 +190,20 @@ const placeOf = (comment: ElementComment) => ({
 const HOW_A_REVIEW_WORKS =
   'Each mark is a comment thread: commentId is its id. red/fix = change it as the note says (no note on a strike or cross = remove it); green/keep = do not regress it; blue/idea = a question, reply_to_comment before changing anything. After a fix, run check_frame on the frame and clear what it reports. Resolve each mark with resolve_comment once done: when a frame in Changes requested has no open comment left, drawn or left by a click, it moves to Ready for review (frames lists each frame’s status). Never set Approved yourself.'
 
+/** What it shows and what that means, for one that has its facts. */
+const shown = (comment: ElementComment): { shows?: string } => {
+  const shows = shownToAgent(comment)
+  return shows ? { shows } : {}
+}
+
 /** The first text. `diazo wait` reads this one, in every version installed: `review`,
  *  `marks`, `frames` and `reviews` keep their names, their types and their meaning. */
 export function answerJson(canvas: Canvas, reads: readonly ReadComment[], choice: Choice, review?: Review) {
   return {
     review: review ? reviewHead(review) : null,
-    marks: reads.map(({ entry, isUnfinished }): BriefEntry & { unfinished?: true } => ({
+    marks: reads.map(({ comment, entry, isUnfinished }): BriefEntry & { shows?: string; unfinished?: true } => ({
       ...entry,
+      ...shown(comment),
       ...(isUnfinished ? { unfinished: true } : {}),
     })),
     frames: frameStatuses(canvas.id, reads),

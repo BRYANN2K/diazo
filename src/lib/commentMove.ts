@@ -5,6 +5,7 @@ import { FRAME_COMMENT_SELECTOR, sameCommentAnchor, type CommentAnchorInput } fr
 import { useStore } from './store'
 import { api } from './api'
 import { requestFrame } from './frameBridge'
+import { clickedOn, type PickedThing } from './frameThings'
 
 /**
  * Moving a comment pin. The pin's pointer gesture lives in CommentPin; this
@@ -22,15 +23,6 @@ export interface Point {
 
 /** Past this many screen px a press on a pin is a drag, not a click. */
 export const DRAG_THRESHOLD_PX = 3
-
-/** What the runtime answers a `doop:probe` with, as far as a pin needs. */
-export interface CommentDropHit {
-  selector: string
-  /** the `data-doop-id` the element already carries, if any */
-  elementId?: string
-  snippet: string
-  rect?: { x: number; y: number }
-}
 
 /** A screen point in world px, the way the Stage maps its own presses. */
 export function clientToWorld(clientX: number, clientY: number): Point {
@@ -59,44 +51,43 @@ export function frameAtPoint(
 
 /** The anchor a pin dropped at a world point takes. `probe` asks a frame's
  *  document what sits at a design point; it answers null for the frame's
- *  own background, or when the frame cannot be asked. */
+ *  own background, and undefined when the frame cannot be asked. */
 export async function resolveCommentDrop(
-  canvas: Pick<Canvas, 'id' | 'pages' | 'frames'>,
+  canvas: Pick<Canvas, 'id' | 'pages' | 'frames' | 'components'>,
   pageId: string,
   point: Point,
-  probe: (frameId: string, x: number, y: number) => Promise<CommentDropHit | null>,
+  probe: (frameId: string, x: number, y: number) => Promise<PickedThing | null | undefined>,
 ): Promise<CommentAnchorInput> {
   const frame = frameAtPoint(canvas, pageId, point)
   if (!frame) return { pageId, x: point.x, y: point.y }
   /* in the frame's own axes, so a turned frame is probed and pinned where the pin was let go */
   const { x, y } = frameDesignPoint(point, frame)
   const hit = await probe(frame.id, x, y)
-  if (hit && hit.selector !== FRAME_COMMENT_SELECTOR) {
+  if (hit === undefined) return { frameId: frame.id, snippet: '', x, y }
+  const { thing, targets } = clickedOn(frame, hit?.selector === FRAME_COMMENT_SELECTOR ? null : hit, canvas.components)
+  const about = targets.length ? { targets } : {}
+  if (thing) {
     /* the point rides along: should the element not be found in the saved
        HTML, the server pins the thread to the frame there instead */
     return {
       frameId: frame.id,
-      selector: hit.selector,
-      ...(hit.elementId ? { elementId: hit.elementId } : {}),
-      snippet: hit.snippet,
-      ...(hit.rect ? { elementOrigin: { x: hit.rect.x, y: hit.rect.y } } : {}),
+      selector: thing.selector,
+      ...(thing.elementId ? { elementId: thing.elementId } : {}),
+      snippet: thing.snippet,
+      ...(thing.origin ? { elementOrigin: thing.origin } : {}),
       x,
       y,
+      ...about,
     }
   }
-  return { frameId: frame.id, snippet: '', x, y }
+  return { frameId: frame.id, snippet: '', x, y, ...about }
 }
 
-async function probeFrame(frameId: string, x: number, y: number): Promise<CommentDropHit | null> {
+async function probeFrame(frameId: string, x: number, y: number): Promise<PickedThing | null | undefined> {
   const reply = await requestFrame(frameId, 'doop:probe', { x, y })
-  const hit = reply?.hit as CommentDropHit | null | undefined
-  if (!hit || typeof hit.selector !== 'string') return null
-  return {
-    selector: hit.selector,
-    ...(typeof hit.elementId === 'string' ? { elementId: hit.elementId } : {}),
-    snippet: hit.snippet ?? '',
-    ...(hit.rect ? { rect: hit.rect } : {}),
-  }
+  if (!reply) return undefined
+  const hit = reply.hit as PickedThing | null | undefined
+  return hit && typeof hit.selector === 'string' ? { ...hit, snippet: hit.snippet ?? '' } : null
 }
 
 /** Re-pin the thread where its pin was let go. Nothing is sent when the

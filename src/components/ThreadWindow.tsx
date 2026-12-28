@@ -11,12 +11,12 @@ import {
 import type { ElementComment } from '../../shared/types'
 import { useCanvasOwner } from '../hooks/use-canvas-owner'
 import { useWindowPlace } from '../hooks/use-window-place'
-import { aboutComment, saidByColour } from '../lib/aboutComment'
+import { aboutComment, saidByColour, wordsOf } from '../lib/aboutComment'
 import { reportLimit } from '../lib/agentUi'
 import { api } from '../lib/api'
 import { authClient } from '../lib/auth'
 import { copyCommentLink } from '../lib/commentLink'
-import { useT, type Translate } from '../lib/i18n'
+import { useLocale, useT, type Translate } from '../lib/i18n'
 import { keepComment } from '../lib/keptComments'
 import { isComposingEnter, isTypingTarget } from '../lib/keys'
 import { openWindow, useShownWindow } from '../lib/markWindow'
@@ -75,6 +75,7 @@ function Thread({
   stage: RefObject<HTMLElement | null>
 }) {
   const t = useT()
+  const { locale } = useLocale()
   const box = useRef<HTMLDivElement>(null)
   const canvas = useStore((s) => s.canvas)
   const canComment = useStore(canCommentOpenCanvas)
@@ -156,6 +157,8 @@ function Thread({
   }
 
   const isSolved = !!root.resolvedAt
+  /* what the ink says of it is in the place of its words, when nobody wrote any */
+  const about = canvas && aboutComment(canvas, root, locale)
   return (
     <div
       ref={box}
@@ -172,7 +175,7 @@ function Thread({
       onContextMenu={(e) => e.stopPropagation()}
     >
       <div className="flex h-11 flex-none items-center gap-1 border-b border-line pr-2 pl-3">
-        <ThingLine {...(canvas ? aboutComment(canvas, root) : {})} />
+        <ThingLine name={about?.name} frame={about?.frame} />
         {canComment && !isSolved && (
           <Button size="sm" onClick={solve}>
             {t('stage.solve')}
@@ -228,7 +231,9 @@ function Message({ comment, isRoot }: { comment: ElementComment; isRoot: boolean
   const canEdit = useStore(canEditOpenCanvas)
   const status = agentStatus(comment, t)
   const said = saidByColour(comment, t)
-  const words = comment.text ? <MentionText text={comment.text} /> : t('ink.noNote')
+  const { locale } = useLocale()
+  const shown = useStore((s) => wordsOf(s.canvas, comment, t, locale))
+  const words = comment.text ? <MentionText text={shown} /> : shown
   return (
     <li className="flex gap-2.5">
       <Avatar aria-hidden name={comment.from} who={who} size={24} className="shadow-none" />
