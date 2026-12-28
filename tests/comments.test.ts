@@ -1,15 +1,16 @@
 import { createServer, type Server as HttpServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
 import { openThreadCount, pageThreads, shownComments, threadState } from '../src/lib/comments'
 import { isComposingEnter } from '../src/lib/keys'
 import { leavingComments } from '../src/lib/leavingComments'
 import { useStore } from '../src/lib/store'
 import { COMMENT_WINDOW, keptComments } from '../shared/comments'
 import type { Canvas, ElementComment, Frame } from '../shared/types'
-import { Client, startServer, until, type Room, type Server } from './harness'
+import { boot, Client, startServer, until, type Room, type Server } from './harness'
 import { openPost, type Post } from './post'
 import { RunBoard } from './runRig'
+import { refuseWrites, startDatabase } from './workerRig'
 
 /**
  * The Comments panel lists the threads on the page in view — pinned to its
@@ -812,4 +813,349 @@ describe('a comment the browser saves', () => {
     const { body: whole } = await click({ text: 'Whole' })
     expect((await words(whole.id, { note: 'Other' })).status).toBe(409)
   })
+})
+
+/* A browser that lost its network sends its comments later, some of them twice. The
+   server is a process that can be killed, on a database that can refuse
+   (./workerRig.ts), with somebody who counts what leaves it (./post.ts). */
+describe('a comment that comes late', () => {
+  let database: Awaited<ReturnType<typeof startDatabase>>
+  let post: Post
+  let server: Server
+  let env: Record<string, string>
+  let ada: Client
+  let bob: Client
+  let canvasId: string
+  let pageId: string
+  let frameId: string
+
+  const json = async (res: Promise<Response>) => {
+    const answer = await res
+    return { status: answer.status, body: (await answer.json()) as Record<string, unknown> }
+  }
+  const click = (id: string, more: Record<string, unknown> = {}, by = ada) =>
+    json(by.post(`/api/canvases/${canvasId}/comments`, { id, pageId, x: 1, y: 2, text: 'Here', ...more }))
+  const draw = (id: string, more: Record<string, unknown> = {}, by = ada) =>
+    json(
+      by.post(`/api/canvases/${canvasId}/marks`, {
+        id,
+        pageId,
+        frameId,
+        done: false,
+        strokes: [{ kind: 'arrow', points: [{ x: 10, y: 10 }, { x: 60, y: 40 }] }], // prettier-ignore
+        ...more,
+      }),
+    )
+  const words = (id: string, more: Record<string, unknown>, by = ada) =>
+    json(by.patch(`/api/comments/${id}/mark`, more))
+  const bin = (id: string, by = ada) => json(by.delete(`/api/comments/${id}/mark`))
+  const undo = (id: string) => json(ada.post(`/api/comments/${id}/restore`, {}))
+  /** What somebody who opens the canvas now gets. */
+  async function opened() {
+    const room = await ada.room(canvasId)
+    room.close()
+    return room.messages.find((m) => m.type === 'init')!
+  }
+  const comments = async () => (await opened()).comments as ElementComment[]
+  const kept = async (id: string) => (await comments()).find((c) => c.id === id)
+  const refuse = () => refuseWrites(database.pg, 'comments')
+  /** The process is killed, so only what the database has is left. */
+  async function restart() {
+    await server.crash()
+    server = await boot(env, server.dataDir)
+  }
+  /** What left for the comments with this word, once it is quiet. */
+  async function left(word: string) {
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    const lines = (await opened()).activity as unknown[]
+    return {
+      events: post.events.filter((e) => e.comment?.text.includes(word)).map((e) => e.type),
+      mails: post.mails.filter((m) => m.text.includes(word)).map((m) => m.to),
+      lines: lines.filter((line) => JSON.stringify(line).includes(word)).length,
+    }
+  }
+  const spent = async () => ((await json(ada.get('/api/agent-allowance'))).body as { used: number }).used
+
+  beforeAll(async () => {
+    ;[database, post] = await Promise.all([startDatabase(), openPost()])
+    env = {
+      ...post.env,
+      DATABASE_URL: database.pg.url,
+      RESIDENT_TASK_LIMIT: '25',
+      ANTHROPIC_API_KEY: '',
+      REQUIRE_EMAIL_VERIFICATION: 'false',
+    }
+    server = await boot(env, undefined, inject('templateDir'))
+    ada = await new Client(server).signUp('ada@late.test', 'Ada')
+    bob = await new Client(server).signUp('bob@late.test', 'Bob')
+    const canvas = (await json(ada.post('/api/canvases', { name: 'Late' }))).body
+    canvasId = String(canvas.id)
+    pageId = (canvas.pages as Array<{ id: string }>)[0]!.id
+    const frame = { name: 'Hero', html: '<h1>Too small</h1>', x: 0, y: 0, width: 400, height: 300 }
+    frameId = String((await json(ada.post(`/api/canvases/${canvasId}/frames`, frame))).body.id)
+    await ada.post(`/api/canvases/${canvasId}/members`, { email: 'bob@late.test' })
+    await ada.post('/api/webhooks', { url: post.hook, events: post.kinds })
+  }, 70_000)
+
+  afterAll(async () => {
+    await server?.crash()
+    await Promise.all([database?.remove(), post?.close()])
+  })
+
+  it('is an error when the database refuses it, and nobody heard of it', async () => {
+    const before = await spent()
+    const allow = await refuse()
+    for (const answer of [
+      await click('refused-01', { text: '@Bob ask @ux about owls' }),
+      await draw('refused-02', { note: 'The owls again' }),
+      await json(ada.post(`/api/frames/${frameId}/comments`, { selector: 'h1', x: 1, y: 1, text: 'An owl' })),
+    ])
+      expect(answer).toEqual({ status: 503, body: { error: 'This could not be saved. Try again.' } })
+    expect(await comments()).toEqual([])
+    expect(await left('owl')).toEqual({ events: [], mails: [], lines: 0 })
+    expect(await spent()).toBe(before)
+    await allow()
+  })
+
+  it('sent again is written, told once, and there when the server starts again', async () => {
+    const before = await spent()
+    const whole = { text: '@Bob ask @ux about owls' }
+    expect(await click('refused-01', whole)).toMatchObject({ status: 200, body: { id: 'refused-01' } })
+    expect((await draw('refused-02', { note: 'The owls again' })).status).toBe(200)
+    const told = { events: ['comment.created'], mails: ['bob@late.test'], lines: 1 }
+    expect(await left('ask @ux about owls')).toEqual(told)
+    await restart()
+    expect(await kept('refused-01')).toMatchObject(whole)
+    expect(await kept('refused-02')).toMatchObject({ text: 'The owls again', ink: { frameId } })
+    /* the answer was lost, so the browser sends it a third time */
+    expect(await click('refused-01', whole)).toMatchObject({ status: 200, body: whole })
+    expect(await left('ask @ux about owls')).toEqual(told)
+    expect(await spent()).toBe(before + 1)
+  }, 30_000)
+
+  it('sent twice at the same moment, and again after a start, is one comment', async () => {
+    const at = { text: '@Bob see the larks' }
+    const twice = [...(await Promise.all([click('twice-001', at), click('twice-001', at)]))]
+    const drawn = await Promise.all([draw('twice-002'), draw('twice-002')])
+    for (const { status, body } of [...twice, ...drawn])
+      expect({ status, id: body.id }).toEqual({ status: 200, id: drawn.some((d) => d.body === body) ? 'twice-002' : 'twice-001' }) // prettier-ignore
+    await words('twice-001', { note: 'Other words', done: true })
+    await restart()
+    expect(await click('twice-001', at)).toMatchObject({ status: 200, body: at })
+    expect((await draw('twice-002')).status).toBe(200)
+    const ids = (await comments()).map(({ id }) => id)
+    expect(ids.filter((id) => id.startsWith('twice'))).toHaveLength(2)
+    expect((await left('larks')).events).toEqual(['comment.created'])
+  }, 30_000)
+
+  it('keeps the words of before when the database refuses the new ones, and writes them when they come again', async () => {
+    await draw('words-001', { note: 'First' })
+    const allow = await refuse()
+    expect((await words('words-001', { note: 'Second', done: false })).status).toBe(503)
+    expect((await words('words-001', { done: true })).status).toBe(503)
+    expect((await kept('words-001'))?.text).toBe('First')
+    expect((await bin('words-001')).status).toBe(503)
+    expect(await kept('words-001')).toBeDefined()
+    await allow()
+    expect(await words('words-001', { note: 'Second', done: true })).toMatchObject({
+      status: 200,
+      body: { text: 'Second' },
+    })
+    await restart()
+    expect((await kept('words-001'))?.text).toBe('Second')
+  }, 30_000)
+
+  it('ends as the last request said, in the database too', async () => {
+    const last = async (id: string) =>
+      (await database.pg.query<{ text: string }>('select text from comments where id = $1', [id]))[0]?.text
+    await draw('order-001')
+    /* sent at once they arrive in any order: the room hears which one the server took last */
+    const room = await ada.room(canvasId)
+    const heard = () =>
+      room.messages.flatMap(({ type, comment }) => {
+        const { id, text } = (comment ?? {}) as Partial<ElementComment>
+        return type === 'comment' && id === 'order-001' ? [text] : []
+      })
+    await Promise.all(['a', 'ab', 'abc'].map((note) => words('order-001', { note, done: false })))
+    await until(() => heard().length === 3, 'the three to be heard')
+    room.close()
+    expect([...heard()].sort()).toEqual(['a', 'ab', 'abc'])
+    const end = heard()[2]
+    expect([(await kept('order-001'))?.text, await last('order-001')]).toEqual([end, end])
+    /* the bin before the comment itself is written */
+    const [, binned] = await Promise.all([draw('order-002', { note: 'Oops' }), bin('order-002')])
+    expect(binned.status).toBe(200)
+    const [, gone] = await Promise.all([words('order-001', { note: 'Late', done: false }), bin('order-001')])
+    expect(gone.status).toBe(200)
+    await restart()
+    for (const id of ['order-001', 'order-002']) expect(await kept(id), id).toBeUndefined()
+  }, 30_000)
+
+  it('stays deleted, whether or not it had come, after a start as well', async () => {
+    await click('gone-0001', { done: false })
+    for (const id of ['gone-0001', 'gone-0001', 'never-001', 'never-001'])
+      expect(await bin(id), id).toEqual({ status: 200, body: { ok: true } })
+    expect((await click('never-001')).status).toBe(410)
+    /* it says nothing to somebody else */
+    expect((await click('gone-0001', {}, bob)).status).toBe(409)
+    /* and its author may want it after all */
+    expect((await undo('never-001')).status).toBe(410)
+    expect((await click('never-001')).status).toBe(200)
+    await restart()
+    expect((await click('gone-0001')).status).toBe(410)
+    expect((await bin('gone-0001')).status).toBe(200)
+    expect(await kept('gone-0001')).toBeUndefined()
+  }, 30_000)
+
+  /** The next comment is in the database, and the answer is an error all the same. */
+  const loseAnswer = () => database.pg.loseAnswer('insert into "comments"')
+  const row = async (id: string) =>
+    (await database.pg.query<{ text: string }>('select text from comments where id = $1', [id]))[0]?.text
+
+  it('stays deleted when the database had written it and could not say so', async () => {
+    const note = 'Of moles'
+    for (const [id, send] of [
+      ['cut-draw-1', () => draw('cut-draw-1', { note })],
+      ['cut-click-1', () => click('cut-click-1', { text: note, done: false })],
+      ['cut-whole-1', () => click('cut-whole-1', { text: note })],
+    ] as const) {
+      loseAnswer()
+      expect((await send()).status, id).toBe(503)
+      expect([await row(id), await kept(id)], id).toEqual([note, undefined])
+      /* nobody else learns of it, nor takes it away */
+      expect(await bin(id, bob), id).toEqual({ status: 200, body: { ok: true } })
+      expect(await row(id), id).toBe(note)
+      const allow = await refuse()
+      expect((await bin(id)).status, id).toBe(503)
+      await allow()
+      expect(await bin(id), id).toEqual({ status: 200, body: { ok: true } })
+      expect(await row(id), id).toBe('')
+    }
+    await restart()
+    for (const id of ['cut-draw-1', 'cut-click-1', 'cut-whole-1']) expect(await kept(id), id).toBeUndefined()
+    expect((await draw('cut-draw-1', { note })).status).toBe(410)
+    expect(await left('moles')).toEqual({ events: [], mails: [], lines: 0 })
+  }, 40_000)
+
+  it('is not said to be deleted by somebody who may not comment there any more', async () => {
+    loseAnswer()
+    expect((await draw('cut-out-1', { note: 'Mine' }, bob)).status).toBe(503)
+    const members = (await json(ada.get(`/api/canvases/${canvasId}/members`))).body
+    const { userId } = Object.values(members).flat().find((m) => (m as { email?: string }).email === 'bob@late.test') as { userId: string } // prettier-ignore
+    await ada.delete(`/api/canvases/${canvasId}/members/${userId}`)
+    expect((await bin('cut-out-1', bob)).status).toBe(403)
+    expect(await row('cut-out-1')).toBe('Mine')
+    await ada.post(`/api/canvases/${canvasId}/members`, { email: 'bob@late.test' })
+    expect((await bin('cut-out-1', bob)).status).toBe(200)
+    expect(await row('cut-out-1')).toBe('')
+  }, 30_000)
+
+  it('comes back when that bin is undone, and is told then, once', async () => {
+    loseAnswer()
+    expect((await click('cut-undo-1', { text: '@Bob see the voles', done: false })).status).toBe(503)
+    expect((await bin('cut-undo-1')).status).toBe(200)
+    expect(await undo('cut-undo-1')).toMatchObject({ status: 200, body: { text: '@Bob see the voles' } })
+    expect((await undo('cut-undo-1')).status).toBe(200)
+    expect(await left('voles')).toMatchObject({ mails: ['bob@late.test'], lines: 1 })
+    expect(post.events.filter((e) => e.type === 'comment.created' && e.comment?.text.includes('voles'))).toHaveLength(1)
+    await restart()
+    expect((await kept('cut-undo-1'))?.text).toBe('@Bob see the voles')
+  }, 30_000)
+
+  it('takes its new words when it is sent again, since nobody knows it before that', async () => {
+    loseAnswer()
+    expect((await draw('cut-words-1', { note: 'First' })).status).toBe(503)
+    expect((await words('cut-words-1', { note: 'Second', done: false })).status).toBe(404)
+    /* the browser sends the whole comment until it has an answer, then only words */
+    expect(await draw('cut-words-1', { note: 'Second' })).toMatchObject({ status: 200, body: { text: 'Second' } })
+    expect((await words('cut-words-1', { note: 'Third', done: true })).status).toBe(200)
+    await restart()
+    expect((await kept('cut-words-1'))?.text).toBe('Third')
+  }, 30_000)
+
+  it('is brought back in the database too, and stays deleted when that is refused', async () => {
+    await draw('undone-001', { note: 'Back' })
+    await bin('undone-001')
+    const allow = await refuse()
+    expect((await undo('undone-001')).status).toBe(503)
+    expect(await kept('undone-001')).toBeUndefined()
+    await allow()
+    expect((await undo('undone-001')).status).toBe(200)
+    await restart()
+    expect((await kept('undone-001'))?.text).toBe('Back')
+  }, 30_000)
+
+  it('takes the moment it arrives, never the one of another, in the same order after a start', async () => {
+    await Promise.all(Array.from({ length: 6 }, (_, i) => click(`moment-0${i}`)))
+    const order = async () =>
+      (await comments()).filter((c) => c.id.startsWith('moment')).map(({ id, at }) => ({ id, at }))
+    const before = await order()
+    expect(new Set(before.map(({ at }) => at)).size).toBe(6)
+    expect(before).toEqual([...before].sort((a, b) => b.at - a.at))
+    await restart()
+    expect(await order()).toEqual(before)
+  }, 30_000)
+
+  it('has a word beside each refusal that is about it or its place', async () => {
+    const asked = { done: false, text: 'Here' }
+    const frame = (await json(ada.post(`/api/canvases/${canvasId}/frames`, { name: 'Short', html: '<p>Hi</p>' }))).body
+    const onFrame = (id: string) =>
+      json(ada.post(`/api/frames/${String(frame.id)}/comments`, { id, x: 1, y: 1, snippet: '', ...asked }))
+    expect((await onFrame('frame-0001')).status).toBe(200)
+    await ada.delete(`/api/frames/${String(frame.id)}`)
+    expect(await onFrame('frame-0002')).toMatchObject({ status: 404, body: { why: 'frame' } })
+    /* saved before its frame left, and sent again: nothing was lost */
+    expect(await onFrame('frame-0001')).toMatchObject({ status: 200, body: { id: 'frame-0001' } })
+    const lateInk = { frameId: frame.id, frame: { updatedAt: 1 }, strokesIn: 'frame' }
+    expect(await draw('frame-0003', lateInk)).toMatchObject({ status: 404, body: { why: 'frame' } })
+    expect(await click('page-0001', { pageId: 'none' })).toMatchObject({ status: 400, body: { why: 'page' } })
+    expect(await draw('page-0002', { pageId: 'none', frameId: undefined })).toMatchObject({
+      status: 409,
+      body: { why: 'page' },
+    })
+    /* on a frame that is there, the page it names does not count */
+    expect((await draw('page-0003', { pageId: 'none' })).status).toBe(200)
+    const cat = await new Client(server).signUp('cat@late.test', 'Cat')
+    expect(await click('access-01', {}, cat)).toMatchObject({ status: 403, body: { why: 'access' } })
+
+    for (const id of ['locked-001', 'locked-002', 'locked-003']) await click(id, asked)
+    await bob.post('/api/comments/locked-001/replies', { text: 'Yes' })
+    await ada.post('/api/comments/locked-002/resolve', {})
+    /* an answer and Solve do not wait for their write */
+    await until(
+      async () =>
+        (
+          await database.pg.query(
+            "select 1 from comments where parent_id = 'locked-001' or (id = 'locked-002' and resolved_at is not null)",
+          )
+        ).length === 2,
+      'the answer and Solve to be written',
+    )
+    /* one of a review from before that was sent: it is with the agents */
+    await database.pg.query(
+      "insert into reviews (id, canvas_id, page_id, status, author_name, created_at) values ('sent-1', $1, $2, 'sent', 'Ada', 1)",
+      [canvasId, pageId],
+    )
+    await database.pg.query("update comments set review_id = 'sent-1' where id = 'locked-003'")
+    await restart()
+    for (const [id, why] of [
+      ['locked-001', 'answered'],
+      ['locked-002', 'solved'],
+      ['locked-003', 'agent'],
+    ] as const)
+      // prettier-ignore
+      for (const answer of [await words(id, { note: 'Late', done: true }), await bin(id)])
+        expect(answer, id).toMatchObject({ status: 409, body: { why, lock: why } })
+
+    /* what says nothing of the comment has none */
+    for (const { status, body } of [
+      await click('short'),
+      await click('other-001', { text: 'a'.repeat(10_001), done: false }),
+      await words('nobody-01', { note: 'Late' }),
+      await words('locked-001', { note: 'Late' }, bob),
+    ]) {
+      expect(status).toBeGreaterThanOrEqual(400)
+      expect(body).not.toHaveProperty('why')
+    }
+  }, 40_000)
 })

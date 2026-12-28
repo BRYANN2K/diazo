@@ -6,6 +6,7 @@ vi.mock('../server/db/persist.ts', () => ({
   saveTask: () => {},
   saveFeedback: () => {},
   saveComment: () => {},
+  saveCommentNow: async () => {},
   saveActivity: () => {},
   saveDecision: () => {},
   saveProposal: () => {},
@@ -120,9 +121,9 @@ describe('feedback and comments', () => {
     tasks.splice(tasks.indexOf(card), 1)
     expect(actions.nextWork(canvasId, DOOP)).toMatchObject({ payer: 'alice', runner: chatgpt })
   })
-  it('never hands an agent comment to a run on a picked connection', () => {
+  it('never hands an agent comment to a run on a picked connection', async () => {
     const pageId = canvasPages(store.getCanvas(canvasId)!)[0]!.id
-    actions.addCanvasComment(canvasId, { pageId, x: 10, y: 10, text: `@${DOOP} fix it` }, 'alice', 'alice')
+    await actions.addCanvasComment(canvasId, { pageId, x: 10, y: 10, text: `@${DOOP} fix it` }, 'alice', 'alice')
     expect(actions.nextWork(canvasId, DOOP)).toMatchObject({ payer: 'alice', key: actions.workKey('alice', undefined) })
     expect(actions.takeAgentCommentsFor(canvasId, DOOP, 'alice', 'claude-local|opus|')).toEqual([])
     expect(actions.takeAgentCommentsFor(canvasId, DOOP, 'alice', '')).toHaveLength(1)

@@ -19,6 +19,7 @@ vi.mock('../server/db/persist.ts', () => ({
   deleteComponent: () => {},
   deleteFrame: () => {},
   saveComment: () => {},
+  saveCommentNow: async () => {},
   saveFrameVersion: (version: { id: string }) => void versions.set(version.id, version),
   getFrameVersion: async (_frameId: string, id: string) => versions.get(id),
 }))

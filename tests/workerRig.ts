@@ -23,7 +23,7 @@ export interface Worker {
 }
 
 /** A copy of the migrated database, served to every process that asks. */
-async function startDatabase(): Promise<{ pg: PgServer; remove(): Promise<void> }> {
+export async function startDatabase(): Promise<{ pg: PgServer; remove(): Promise<void> }> {
   const dir = mkdtempSync(path.join(tmpdir(), 'doop-test-pg-'))
   cpSync(path.join(inject('templateDir'), 'data', 'pg'), dir, { recursive: true })
   const pg = await startPgServer(dir)
@@ -70,6 +70,31 @@ async function spawnWorker(web: Server, env: Record<string, string>): Promise<Wo
   }
 }
 
+type RefusedTable = 'frames' | 'runs' | 'run_events' | 'chat_messages' | 'comments'
+
+/** From now on the database refuses every write to this table, for a reason
+ *  that can pass. What this gives waits for it to have refused one, then lets
+ *  them through again. */
+export async function refuseWrites(pg: PgServer, table: RefusedTable): Promise<() => Promise<void>> {
+  /* a sequence keeps its count through the rollback of what is refused */
+  await pg.query('create sequence refused_writes')
+  await pg.query(
+    `create or replace function refuse_write() returns trigger language plpgsql as
+     $$ begin perform nextval('refused_writes'); raise exception 'the database is away'; end $$`,
+  )
+  await pg.query(
+    `create trigger refuse_write before insert or update on ${table} for each row execute function refuse_write()`,
+  )
+  return async () => {
+    await until(
+      async () => (await pg.query('select 1 from refused_writes where is_called')).length > 0,
+      'a write to be refused',
+    )
+    await pg.query(`drop trigger refuse_write on ${table}`)
+    await pg.query('drop sequence refused_writes')
+  }
+}
+
 export class SeparateRig {
   private readonly workers: Worker[] = []
 
@@ -101,27 +126,9 @@ export class SeparateRig {
     return worker
   }
 
-  /** From now on the database refuses every write to this table, for a reason
-   *  that can pass. What this gives waits for it to have refused one, then lets
-   *  them through again. */
-  async refuseWrites(table: 'frames' | 'runs' | 'run_events' | 'chat_messages'): Promise<() => Promise<void>> {
-    /* a sequence keeps its count through the rollback of what is refused */
-    await this.pg.query('create sequence refused_writes')
-    await this.pg.query(
-      `create or replace function refuse_write() returns trigger language plpgsql as
-       $$ begin perform nextval('refused_writes'); raise exception 'the database is away'; end $$`,
-    )
-    await this.pg.query(
-      `create trigger refuse_write before insert or update on ${table} for each row execute function refuse_write()`,
-    )
-    return async () => {
-      await until(
-        async () => (await this.pg.query('select 1 from refused_writes where is_called')).length > 0,
-        'a write to be refused',
-      )
-      await this.pg.query(`drop trigger refuse_write on ${table}`)
-      await this.pg.query('drop sequence refused_writes')
-    }
+  /** See `refuseWrites`. */
+  async refuseWrites(table: RefusedTable): Promise<() => Promise<void>> {
+    return refuseWrites(this.pg, table)
   }
 
   async stop(): Promise<void> {

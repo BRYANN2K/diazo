@@ -776,14 +776,18 @@ export function targetLabel(target: MarkTarget, region = 'image region'): string
 
 /** The `ink` field `get_comments` adds to a drawn comment: enough to know what
  *  it is without the stroke points. The mark of a review has its number, its
- *  colour and its intent too (`get_review` has the rest). `bbox` is where it is now. */
-export function inkSummary(mark: MarkComment, n: number | undefined, bbox: InkBox | null) {
+ *  colour and its intent too (`get_review` has the rest). `bbox` is where it is now, and
+ *  `frame` its frame now, which may have another design. */
+export function inkSummary(mark: MarkComment, n: number | undefined, bbox: InkBox | null, frame?: BriefFrame) {
+  const { frameVersion } = mark.ink
+  const changed = frame !== undefined && frameVersion !== undefined && frame.updatedAt !== frameVersion
   return {
     ...(n !== undefined ? { n } : {}),
     ...(mark.ink.color ? { color: mark.ink.color } : {}),
     ...(mark.intent ? { intent: mark.intent } : {}),
     frame: mark.ink.frameId ?? null,
-    ...(mark.ink.frameVersion !== undefined ? { frameVersion: mark.ink.frameVersion } : {}),
+    ...(frameVersion !== undefined ? { frameVersion } : {}),
+    ...(changed ? { frameChanged: true } : {}),
     strokes: mark.ink.strokes.map((s) => s.kind),
     bbox,
     targets: (mark.targets ?? []).map((t) => ({

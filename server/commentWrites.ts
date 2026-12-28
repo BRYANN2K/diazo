@@ -1,0 +1,186 @@
+import * as actions from './actions.ts'
+import * as allowance from './allowance.ts'
+import { changed } from './commentLife.ts'
+import { finishWords, giveTaskBack, type TaskLimit } from './commentWords.ts'
+import * as persist from './db/persist.ts'
+import type { DrawingLock } from '../shared/comments.ts'
+import type { ElementComment } from '../shared/types.ts'
+
+/**
+ * What a browser asks of one comment: to make it, to change its words, to delete
+ * it, to bring it back. Each is written first, then told to everybody, then
+ * answered, so an answer is a promise that a restart keeps, and what the database
+ * refused happened to nobody. The requests of one comment are served one after the
+ * other: the last one is the last one in the database too.
+ */
+
+/* ---- one after the other ---- */
+
+const serving = new Map<string, Promise<unknown>>()
+
+/** Serve a request once those before it, about the same comment, are over. */
+export function inOrder<T>(id: string, serve: () => Promise<T>): Promise<T> {
+  const mine = (serving.get(id) ?? Promise.resolve()).then(serve, serve)
+  serving.set(id, mine)
+  const over = () => {
+    if (serving.get(id) === mine) serving.delete(id)
+  }
+  mine.then(over, over)
+  return mine
+}
+
+/* ---- make it, once ---- */
+
+export type Refused = 'taken' | 'deleted'
+interface Owner {
+  canvasId: string
+  userId: string
+  drawn: boolean
+}
+
+/**
+ * Make a comment under the id its browser chose, once. Sent again by the same
+ * person on the same canvas, it is the comment as it stands, whatever words come
+ * with it. An id that anything else has, on any canvas, in memory or in the
+ * database, is `taken`; one whose author deleted the comment does not bring it back.
+ */
+export async function once<Made>(
+  id: string | undefined,
+  owner: Owner,
+  make: () => Promise<Made>,
+): Promise<Made | { again: ElementComment } | { refused: Refused }> {
+  return id ? inOrder(id, () => first(id, owner, make)) : make()
+}
+
+async function first<Made>(
+  id: string,
+  { canvasId, userId, drawn }: Owner,
+  make: () => Promise<Made>,
+): Promise<Made | { again: ElementComment } | { refused: Refused }> {
+  const here = actions.findComment(id)
+  const found = here ?? (await persist.readComment(id))
+  if (!found) return unwanted.get(id) === userId ? { refused: 'deleted' } : make()
+  if (found.canvasId !== canvasId || found.fromUserId !== userId) return { refused: 'taken' }
+  if (persist.isDeletedComment(found)) return { refused: 'deleted' }
+  if (found.parentId || !!found.ink !== drawn) return { refused: 'taken' }
+  return isUntold(found, here) ? make() : { again: found }
+}
+
+/** A comment that the database has and nobody was told of: its connection was lost
+ *  before it could say so. Memory keeps every other open one. */
+const isUntold = (found: ElementComment, here: ElementComment | undefined) => !here && !found.resolvedAt
+
+/** The comment this person made under this id, for a request that is sent again
+ *  after the frame or the page it names was deleted. */
+export async function madeBefore(id: string | undefined, userId: string): Promise<ElementComment | undefined> {
+  if (!id) return undefined
+  const found = await inOrder(id, async () => actions.findComment(id))
+  return found?.fromUserId === userId && !found.parentId ? found : undefined
+}
+
+/* ---- change it, delete it, bring it back ---- */
+
+/** The comment with this id, also an old one that is solved and not in memory. */
+export async function findWritten(id: string): Promise<ElementComment | undefined> {
+  const here = actions.findComment(id)
+  if (here) return here
+  const found = await persist.readComment(id)
+  return found && !persist.isDeletedComment(found) && !isUntold(found, here) ? found : undefined
+}
+
+/** The comment that the database has, that this person made and that nobody was told of,
+ *  not even them: their browser heard of an error. */
+export async function findUntold(id: string, userId: string): Promise<ElementComment | undefined> {
+  const here = actions.findComment(id)
+  const found = here ?? (await persist.readComment(id))
+  if (!found || found.parentId || found.fromUserId !== userId) return undefined
+  return isUntold(found, here) ? found : undefined
+}
+
+/** Delete such a comment. Nobody hears of it, since nobody knew it. Undone, it comes
+ *  back as one whose words were not finished, and is told then. */
+export async function removeUntold(comment: ElementComment): Promise<void> {
+  const life = await persist.readCommentLife(comment.id)
+  await persist.deleteCommentNow(comment)
+  if (life) actions.keepForUndo(comment, life)
+}
+
+/** New words, by the author of a comment that nothing locks. Somebody may answer
+ *  while they are written: the words stay as they were then, and the lock is the answer. */
+export async function saveWords(
+  comment: ElementComment,
+  text: string,
+  picked: readonly string[] | undefined,
+  userId: string,
+): Promise<DrawingLock | undefined> {
+  const { id } = comment
+  /* the words of before must not be told while the new ones are on their way */
+  if (actions.isUnfinished(id)) actions.startRest(id)
+  await persist.saveCommentNow({ ...comment, text }, changed(actions.lifeOf(comment), picked))
+  const now = actions.findComment(id) ?? comment
+  const lock = actions.lockOf(now, userId)
+  if (lock) await persist.saveCommentNow(now)
+  else actions.writeWords(now, text, picked)
+  return lock
+}
+
+/** Delete it, for good after a few minutes. The answer is a lock when somebody
+ *  answered, solved it or took it while the database wrote. */
+export async function remove(comment: ElementComment, userId: string): Promise<DrawingLock | undefined> {
+  await persist.deleteCommentNow(comment)
+  const now = actions.findComment(comment.id)
+  if (!now) return undefined
+  const lock = actions.lockOf(now, userId)
+  if (lock) await persist.saveCommentNow(now)
+  else await giveTaskBack(actions.deleteDrawing(now))
+  return lock
+}
+
+/* What people deleted before it came here, by id: a request that was lost on its way
+   and arrives after its own deletion makes nothing. In memory, the newest thousand. */
+const unwanted = new Map<string, string>()
+const MOST_UNWANTED = 1_000
+
+export function neverCame(id: string, userId: string) {
+  unwanted.delete(id)
+  unwanted.set(id, userId)
+  const [oldest] = unwanted.keys()
+  if (unwanted.size > MOST_UNWANTED && oldest !== undefined) unwanted.delete(oldest)
+}
+
+/** Its author wants it after all: it may come under its id. */
+export function mayCome(id: string, userId: string) {
+  if (unwanted.get(id) === userId) unwanted.delete(id)
+}
+
+/**
+ * Undo a deletion: the comment is as it was, and nobody is told again. A request
+ * that waited for its agent spends the task it gave back; with none left the
+ * comment comes back without it, and the limit is the answer. Words that were not
+ * finished are now, since no window is open on them.
+ */
+export async function undoDeletion(
+  commentId: string,
+): Promise<{ comment: ElementComment; limit?: TaskLimit } | undefined> {
+  const removed = actions.removedComment(commentId)
+  if (!removed) return undefined
+  const { payer } = removed
+  const gate = payer ? await allowance.consumeResidentTask(payer) : undefined
+  const held = gate && payer ? allowance.heldTask(gate, payer) : undefined
+  try {
+    await persist.saveCommentNow(removed.comment, removed.life)
+  } catch (err) {
+    await giveTaskBack(held)
+    throw err
+  }
+  const comment = actions.restoreComment(commentId, { held, unasked: gate?.ok === false })
+  if (!comment) {
+    /* the time to undo it ended meanwhile */
+    await giveTaskBack(held)
+    await persist.deleteCommentNow(removed.comment)
+    return undefined
+  }
+  if (gate?.ok === false) return { comment, limit: { used: gate.used, limit: gate.limit } }
+  const limit = actions.isUnfinished(commentId) ? await finishWords(commentId) : undefined
+  return { comment, ...(limit ? { limit } : {}) }
+}
