@@ -22,6 +22,7 @@ import {
   type PartOverride,
 } from '../shared/components.ts'
 import { ELEMENT_ID_ATTR, elementIdSelector } from '../shared/elementId.ts'
+import { withoutSetBy } from '../shared/sliders.ts'
 import type { Actor, Canvas, Frame } from '../shared/types.ts'
 import { decodeQuotes, familyKey, fontFaceRule, usesFamily, type CustomFont } from '../shared/fonts.ts'
 import { fontsForCanvas } from './fonts.ts'
@@ -268,7 +269,7 @@ export function componentDetail(canvas: Canvas, def: ComponentDef) {
 
 /** A frame's HTML the way agents read it. */
 export function compactFrameHtml(frame: Frame): string {
-  return compactDocument(frame.html, contextFor(frame.canvasId))
+  return withoutSetBy(compactDocument(frame.html, contextFor(frame.canvasId)))
 }
 
 /** Every instance in a frame: what each is, its props, what it overrides. */

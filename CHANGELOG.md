@@ -18,6 +18,9 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   They come through edits by hand, new tokens and fonts, copies and older versions. "Export HTML", "Copy HTML"
   and the SVG export, of a frame or of an element, give it as it looks, without them. How to write one:
   `docs/sliders.md`.
+- Every agent, Diazo's or your own, leaves three to five sliders in each new frame it draws, made for that drawing. It is
+  told when one does nothing or is broken. An agent that comes later reads the values, and who set them. A frame that was
+  already there gets some only when you ask.
 - The value of a slider can be shown live and saved once, without drawing the frame again, for everybody who has it
   open. A change that somebody else makes at the same moment is kept, and ⌘Z changes that one value alone.
 - Diazo has a new logo, a ring of six shapes, everywhere the old one showed: the app, the browser tab, the README, the
