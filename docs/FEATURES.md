@@ -497,7 +497,8 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   space (1.4 s, 90px, forty at most) are one open comment, saved as soon as the pen rests or its person
   does anything else. There is nothing to send, and no agent starts. Ink sits above the frames in canvas
   space and never changes how they look; the first thing under it takes its `data-doop-id`, as under a click.
-  It is yellow for who drew it and pink for everybody else. Its words come after, in its note: a person
+  It is yellow for who drew it and pink for everybody else, and on something light one reads the words under
+  it. Its words come after, in its note: a person
   or a role they name with @ is told then, once. Its author may change the words or delete the drawing until
   somebody answers or an agent has it. The hit-test records the elements the ink encloses, crosses or points
   at (`data-doop-id` or a selector, tag, text, box in frame px), an image region on a pasted screenshot, and

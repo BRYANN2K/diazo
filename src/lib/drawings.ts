@@ -16,15 +16,17 @@ import {
   strokesOnFrame,
   toLocal,
   type InkBox,
-  type InkElement,
-  type InkFrame,
+  type InkGround,
   type InkPoint,
   type InkStroke,
   type MarkTarget,
 } from '../../shared/reviewInk'
 import type { ElementComment } from '../../shared/types'
 import { ApiError, api, type DrawingPost } from './api'
+import { inkGround, type Backdrop } from './backdrop'
+import { isCanvasElement } from './drawing'
 import { requestFrame } from './frameBridge'
+import { strokeBackdrop, strokeGround, type GroundElement, type GroundFrame } from './inkGround'
 import { t } from './i18n'
 import { useStore } from './store'
 
@@ -36,7 +38,7 @@ import { useStore } from './store'
  * is chosen here, so that a save made twice is one comment.
  */
 
-type PenFrame = InkFrame & { updatedAt: number }
+type PenFrame = GroundFrame & { updatedAt: number }
 
 /** The page as the pen saw it, its frames back to front. */
 export interface PenPage {
@@ -56,6 +58,7 @@ interface About {
 export interface Drawing {
   id: string
   page: PenPage
+  /** each with its ground once `read` settles */
   strokes: InkStroke[]
   bbox: InkBox
   /** when its last stroke ended (ms) */
@@ -78,6 +81,7 @@ export function penPage(): PenPage | null {
     updatedAt: f.updatedAt,
     ...(f.hidden ? { hidden: true } : {}),
     ...(!f.htmlDeferred && isImageElementHtml(f.html) ? { image: true } : {}),
+    ...(!f.htmlDeferred && isCanvasElement(f.html) ? { seeThrough: true } : {}),
   }))
   return { canvasId: canvas.id, pageId, frames }
 }
@@ -105,32 +109,75 @@ export function drawingOf(page: PenPage, strokes: InkStroke[], bbox: InkBox, bef
     about: { ...known, ...(frame ? { frame } : {}) },
     read: Promise.resolve(),
   }
-  if (frame) drawing.read = readUnder(drawing, frame, before)
+  /* a picture has nothing to read inside */
+  const asked = frame && !frame.image ? askUnder(frame, localStrokes(strokes, frame, page.frames)) : null
+  const under = frame ? readUnder(drawing, frame, asked, before) : null
+  drawing.read = Promise.all([under, readGround(drawing, frame, asked, before)]).then(() => {})
   return drawing
 }
 
-type NamedElement = InkElement & { snippet?: string }
+/** Read what the last stroke lies on; the ones before it keep what was read for them. */
+async function readGround(
+  drawing: Drawing,
+  of: PenFrame | undefined,
+  asked: Promise<Under | null> | null,
+  before: Drawing | null,
+): Promise<void> {
+  const { strokes, page } = drawing
+  const last = strokes[strokes.length - 1]!
+  const frame = markFrame([last], page.frames)
+  const ground = await strokeGround(last, page.frames, frame ? { frameId: frame.id, ground: behindFirst(frame) } : null)
+  await before?.read
+  drawing.strokes = strokes.map((s, i) => (s === last ? { ...s, ground } : (before?.strokes[i] ?? s)))
+
+  async function behindFirst(own: PenFrame): Promise<InkGround | undefined> {
+    const [local] = localStrokes([last], own, page.frames)
+    if (!local || own.image) return undefined
+    const under = await (own.id === of?.id ? asked : askUnder(own, [local]))
+    return under ? inkGround(strokeBackdrop(local, under.elements, under.ground), own.seeThrough) : undefined
+  }
+}
+
+type NamedElement = GroundElement & { snippet?: string }
 
 function isInkElements(value: unknown): value is NamedElement[] {
   return Array.isArray(value) && value.every((el) => el && typeof el === 'object' && 'box' in el && 'tag' in el)
 }
 
+/** What the strokes say about a frame, in its px. */
+const localStrokes = (strokes: readonly InkStroke[], frame: PenFrame, frames: readonly PenFrame[]): InkStroke[] =>
+  strokesOnFrame(strokes, frame, frames).map((s) => ({ kind: s.kind, points: toLocal(s.points, frame) }))
+
+/** The elements of a frame under some strokes, and what the frame itself paints. */
+interface Under {
+  elements: NamedElement[]
+  ground: Backdrop | undefined
+}
+
+async function askUnder(frame: PenFrame, local: readonly InkStroke[]): Promise<Under | null> {
+  const box = padBox(boxOf(local.flatMap((s) => s.points)), 40)
+  const reply = await requestFrame(frame.id, 'doop:ink-elements', { box })
+  if (!isInkElements(reply?.elements)) return null
+  return { elements: reply.elements, ground: reply.ground as Backdrop | undefined }
+}
+
 /** Read what is under the ink, now: the page may be another one in a moment. A
  *  frame that does not answer (zoomed far out, or gone) leaves what was known, once
  *  the read before this one is over: it may still find something. */
-async function readUnder(drawing: Drawing, frame: PenFrame, before: Drawing | null): Promise<void> {
-  const local = strokesOnFrame(drawing.strokes, frame, drawing.page.frames).map((s) => ({
-    kind: s.kind,
-    points: toLocal(s.points, frame),
-  }))
+async function readUnder(
+  drawing: Drawing,
+  frame: PenFrame,
+  asked: Promise<Under | null> | null,
+  before: Drawing | null,
+): Promise<void> {
+  const local = localStrokes(drawing.strokes, frame, drawing.page.frames)
   if (frame.image) {
     const region = imageRegionTarget(frame.id, local, frame)
     drawing.about = { frame, targets: region ? [region] : [] }
     return
   }
-  const area = padBox(boxOf(local.flatMap((s) => s.points)), 40)
-  const reply = await requestFrame(frame.id, 'doop:ink-elements', { box: area })
-  if (!isInkElements(reply?.elements)) {
+  const reply = await asked
+  if (!reply) {
     await before?.read
     if (before?.about.frame?.id === frame.id) drawing.about = { ...before.about, frame }
     return
@@ -155,7 +202,8 @@ interface Waiting extends Drawing {
 export const useWaitingDrawings = create<{ waiting: readonly Drawing[] }>(() => ({ waiting: [] }))
 
 const waiting = new Set<Waiting>()
-const show = () => useWaitingDrawings.setState({ waiting: [...waiting] })
+/* copies: what a drawing lies on is read after it shows */
+const show = () => useWaitingDrawings.setState({ waiting: [...waiting].map((item) => ({ ...item })) })
 
 const RETRY_MS = [1_000, 3_000, 8_000, 20_000]
 /* a browser lets a request outlive its page up to 64 KB */
@@ -208,6 +256,7 @@ export async function saveDrawing(drawing: Drawing): Promise<ElementComment | nu
   waiting.add(item)
   show()
   await item.read
+  show()
   for (let tries = 0; ; tries++) {
     try {
       const comment = await send(item)

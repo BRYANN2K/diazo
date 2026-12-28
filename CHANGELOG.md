@@ -9,6 +9,8 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- What you draw with Mark is a wide highlighter: on something light you read the words under it. On something dark
+  it stays plain, so that you see it, and so does what was drawn before.
 - What you draw with Mark is a comment as soon as you lift the pen. Everybody sees it, there is nothing to send,
   and no agent starts by itself. Strokes drawn close together are one comment. Write its words after, in its
   note: a person or a role you name with @ is told then. Change them or delete the drawing until somebody
