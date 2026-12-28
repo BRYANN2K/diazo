@@ -445,6 +445,32 @@ describe('a drawing', () => {
     expect(mocks.sendMail).not.toHaveBeenCalled()
   })
 
+  it('is in its email again once its deletion is undone, one time', async () => {
+    const drawn = await draw()
+    say(drawn, 'Too small')
+    actions.deleteDrawing(drawn)
+    await vi.advanceTimersByTimeAsync(notify.COALESCE_MS / 2)
+    expect(actions.restoreComment(drawn.id)).toBe(drawn)
+    expect(actions.restoreComment(drawn.id)).toBeUndefined()
+    await deliver()
+    await deliver()
+    expect(toBob()).toHaveLength(1)
+    expect(toBob()[0]!.text).toContain('“Too small”')
+    /* told already: undone again, it is in no other */
+    actions.deleteDrawing(drawn)
+    actions.restoreComment(drawn.id)
+    await deliver()
+    expect(toBob()).toHaveLength(1)
+  })
+
+  it('cannot come back once its author had five minutes', async () => {
+    const drawn = await draw()
+    actions.deleteDrawing(drawn)
+    await vi.advanceTimersByTimeAsync(actions.UNDO_MS)
+    expect(actions.restoreComment(drawn.id)).toBeUndefined()
+    expect(actions.wasDeleted(drawn.id)).toBe(true)
+  })
+
   it('keeps the role its words name when the server starts again', async () => {
     /* the database works in real time */
     vi.useRealTimers()
@@ -783,6 +809,21 @@ describe('in the database', () => {
     expect(await text()).toBe('Mine')
     await real.persist!.saveCommentNow({ ...comment, canvasId: 'other', fromUserId: 'bob' })
     expect(await text()).toBe('Taken over')
+  }, 30_000)
+})
+
+describe('a deletion undone in the database', () => {
+  it('leaves the comment there, however fast', async () => {
+    vi.useRealTimers()
+    const { db } = await import('../server/db/index.ts')
+    const { migrate } = await import('drizzle-orm/pglite/migrator')
+    await migrate(db as unknown as Parameters<typeof migrate>[0], { migrationsFolder: 'server/db/migrations' })
+    const written = { id: 'undone-01', canvasId: CANVAS.id, snippet: '', from: 'alice', fromUserId: 'alice', at: 3 }
+    real.persist!.saveComment({ ...written, text: 'Back' })
+    real.persist!.deleteComment(written.id)
+    real.persist!.saveComment({ ...written, text: 'Back' })
+    await real.persist!.flush(() => undefined)
+    await vi.waitFor(async () => expect((await real.persist!.readComment(written.id))?.text).toBe('Back'))
   }, 30_000)
 })
 

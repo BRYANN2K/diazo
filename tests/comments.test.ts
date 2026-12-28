@@ -355,6 +355,25 @@ describe('a comment the browser saves', () => {
     await ada.patch(`/api/canvases/${home.canvasId}`, { linkAccess: 'comment' })
   })
 
+  it('tells nobody again when a deletion is undone, and tells once what waited', async () => {
+    const undo = (id: string) => ada.post(`/api/comments/${id}/restore`, {})
+    const { body: heard } = await click({ text: '@Bob see the storks', done: false })
+    await words(heard.id, { done: true })
+    expect(await left('storks')).toEqual(told)
+    expect((await ada.delete(`/api/comments/${heard.id}/mark`)).status).toBe(200)
+    expect((await undo(heard.id)).status).toBe(200)
+    await words(heard.id, { note: '@Bob see the storks again', done: true })
+
+    const { body: waiting } = await click({ text: '@Bob see the terns', done: false })
+    await ada.delete(`/api/comments/${waiting.id}/mark`)
+    expect((await undo(waiting.id)).status).toBe(200)
+    expect(await left('terns')).toEqual(told)
+    expect(await left('storks')).toEqual(told)
+    const { body: gone } = await click({ text: '@Bob see the gulls', done: false })
+    await ada.delete(`/api/comments/${gone.id}/mark`)
+    expect(await left('gulls')).toEqual({ events: [], mails: [], lines: 0 })
+  })
+
   it('refuses a sign that is not one, and a click without words', async () => {
     expect((await click({ text: 'Here', done: 'no' })).status).toBe(400)
     expect((await click({ text: '  ', done: false })).status).toBeGreaterThanOrEqual(400)

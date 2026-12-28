@@ -285,18 +285,16 @@ describe.skipIf(!findBrowserPath())('review notes in the margin', { timeout: 30_
     expect(await seen()).toEqual(all)
   })
 
-  it('opens the note being written in its place, and keeps what is typed when that place changes', async () => {
+  it('opens the note in its place, and its words in the window, which keeps what is typed when the view moves', async () => {
     await review([
       { id: 'a', x: 100, y: 200, intent: 'keep', text: 'First' },
       { id: 'b', x: 100, y: 210 },
     ])
     const before = await notes()
-    /* from the keyboard: Enter on the note opens it, its field takes the focus */
+    /* from the keyboard: Enter on the note opens it */
     await page.focus('[data-mark-note-preview="a"]')
     await page.keyboard.press('Enter')
-    await page.waitForSelector('[data-mark-note-open="a"] textarea')
-    await page.keyboard.press('End')
-    await page.keyboard.type(' and more')
+    await page.waitForSelector('[data-mark-note-open="a"]')
     await rest()
     const open = await notes()
     expect(open.a).toMatchObject({ place: 'left', left: before.a!.left, right: before.a!.right, top: before.a!.top })
@@ -305,6 +303,14 @@ describe.skipIf(!findBrowserPath())('review notes in the margin', { timeout: 30_
 
     await look({ x: 40, y: 100, zoom: 0.6 })
     expect((await notes()).a?.place).toBe('beside')
+    await page.click('[data-mark-note-open="a"] [data-own-words]')
+    await page.waitForSelector('[data-mark-window="a"] textarea')
+    expect(await page.$('[data-mark-note-open]')).toBeNull()
+    await page.keyboard.type(' and more')
+    const at = () => page.$eval('[data-mark-window]', (el) => Math.round(el.getBoundingClientRect().left))
+    const left = await at()
+    await look({ x: 140, y: 100, zoom: 0.6 })
+    expect((await at()) - left).toBe(100)
     expect(
       await page.evaluate(() => {
         const field = document.activeElement as HTMLTextAreaElement
@@ -314,8 +320,8 @@ describe.skipIf(!findBrowserPath())('review notes in the margin', { timeout: 30_
 
     const saved = page.waitForRequest((r) => r.url().endsWith('/api/comments/a/mark') && r.method() === 'PATCH')
     await page.keyboard.press('Enter')
-    expect(JSON.parse((await saved).postData()!)).toEqual({ note: 'First and more', mentions: [] })
-    await page.waitForFunction(() => !document.querySelector('[data-mark-note-open]'))
+    expect(JSON.parse((await saved).postData()!)).toMatchObject({ note: 'First and more', done: true })
+    await page.waitForSelector('[data-mark-window]', { hidden: true })
   })
 
   it.each([

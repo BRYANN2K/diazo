@@ -561,10 +561,29 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   `[data-ink-layer]`, which has a `z-index`, there is nothing to multiply with. The badges and the notes lie over both.
 - Its badge is 22px with corners of 4: the letter of its author on their colour, with a 1px black edge. A mark of a
   review from before keeps its number on the colour of its intent.
-- Its note starts with a `RowMark` and the name of who drew it. Its author has a field, Save and Delete until
-  somebody answers or an agent has it; then one line says why it stays.
+- Its note is only read. It starts with a `RowMark` and the name of who drew it. Its author's own words open the
+  window for two words when clicked, until somebody answers or an agent has it; then one line says why it stays.
 - On the title line of its frame, drawings are one white figure on black (`FrameNoteCounts`), beside the counts of a
   review.
+
+## The window for two words
+
+One window for what one drew and what one clicked, at every width until DIA-153: `MarkWindow.tsx`.
+
+- It is 304px wide, `glass-strong` with corners of 12 and the shadow of a menu, in the px of the screen. At its head, the
+  name of the thing in Layers in 500 (`src/lib/thingName.ts`), "in" and its frame when there is room for the whole of
+  it, and the bin. Under it, one field of 36px that grows to six lines. At its foot, in 13px, whether the server has
+  the words.
+- It stands beside the thing, then under it, then over it (`src/lib/windowPlace.ts`), 12px away: never on what was drawn or on
+  its pin, and whole in the room between the columns and over the bar. It keeps its side while it grows, and
+  follows its thing when the view moves. When nothing is free it takes the corner that hides the least ink.
+- "Saved" with a tick is the answer of the server, never the click. It goes at the first key. What is not saved has a
+  danger edge, "Not saved" in danger with the reason if there is one, and "Try again" in black. Then no other thing can be
+  drawn or clicked: a press brings the keyboard back to the field.
+- Enter, Esc, ⌘↵ and a press elsewhere close it, and the tool stays. Tab goes round the field, the bin and "Try again".
+  Esc closes the list of names first. After it, the keyboard is the canvas's.
+- For 1.4 s after a stroke the pen goes through it, except on its field and its bin, so that a second stroke can join.
+- While a click has no words yet, its pin is drawn by the window (`data-click-pin`).
 
 ## The line over a frame
 
@@ -849,7 +868,8 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   the foot, but one placed before a `ModalSpacer` keeps its size at the left. A `Tooltip` is white on black in
   both themes, 24px tall, with its key in grey and no cap. A `Toast` is white on black too, 36px tall, with a dot
   (`tone`: white for done, cyan for an agent, light red for a failure) and at most one word to click, in 500,
-  underlined in white (`ToastAction`). Both take their colours from the `on-black` utility, which turns the ink
+  underlined in white (`ToastAction`). `pushNotice(words, { action })` gives it that word: such a notice stays ten
+  seconds, and as long as the pointer or the keyboard is on it, and the first Tab on the page goes to the word. Both take their colours from the `on-black` utility, which turns the ink
   tokens over for what is inside. A `Toast` shows over an open sheet or dialog, and pressing it does not close
   them. What a phone's sheet opens with a field in it unfolds inside the sheet (`PagesFoot`, `CodeLinkSection`):
   a `Popover` would sit outside it, and could not be typed in. The command palette is a `Modal` around `Command`:

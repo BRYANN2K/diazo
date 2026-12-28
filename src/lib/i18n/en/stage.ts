@@ -184,12 +184,8 @@ export const stage = {
   approvalWait: 'Wait for changes to finish saving before approving.',
 
   /* comments */
-  commentOnElement: 'Leave a comment on this element…',
-  commentOnFrame: 'Leave a comment on this frame…',
-  commentHere: 'Leave a comment here…',
   pinReplies: { one: ' ({count} reply)', other: ' ({count} replies)' },
   willPickUp: '{name} will pick this up',
-  post: 'Post',
   agentStopped: '{name} stopped',
   waitingFor: 'waiting for {name}',
   agentDidNotFinish: 'The agent did not finish.',

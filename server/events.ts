@@ -30,8 +30,10 @@ export type CanvasEvent =
     }
   /** the words of a drawing changed and now name these people, who were not told before */
   | { type: 'comment.mentioned'; comment: ElementComment; frame: Frame | undefined; mentions: string[] }
-  /** a drawing was deleted by its author */
+  /** a comment was deleted by its author */
   | { type: 'comment.deleted'; comment: ElementComment }
+  /** its author undid that, within a few minutes */
+  | { type: 'comment.restored'; comment: ElementComment }
   /** the root of a thread (or a lone reply) was resolved; `by` is a display name */
   | { type: 'comment.resolved'; comment: ElementComment; frame: Frame | undefined; by: string }
   | { type: 'frame.created'; frame: Frame; actor: Actor }
@@ -47,10 +49,11 @@ export type CanvasEvent =
   | { type: 'asset.stored'; asset: { id: string; mime: string; ext: string; size: number; canvasId: string } }
 
 /** What only the server itself listens to: never sent to a webhook. */
-export type InternalEvent = Extract<CanvasEvent, { type: 'asset.stored' | 'comment.mentioned' | 'comment.deleted' }>
+const INTERNAL = ['asset.stored', 'comment.mentioned', 'comment.deleted', 'comment.restored'] as const
+export type InternalEvent = Extract<CanvasEvent, { type: (typeof INTERNAL)[number] }>
 
 export function isInternalEvent(event: CanvasEvent): event is InternalEvent {
-  return event.type === 'asset.stored' || event.type === 'comment.mentioned' || event.type === 'comment.deleted'
+  return (INTERNAL as readonly string[]).includes(event.type)
 }
 
 export type CanvasEventListener = (canvasId: string, event: CanvasEvent) => void

@@ -78,8 +78,16 @@ describe.skipIf(!findBrowserPath())('ink over the page', { timeout: 40_000 }, ()
   }
   /** How many times a frame has said what is under the pen. */
   const answers = (page: Page) => page.evaluate(() => (window as unknown as { answers: number }).answers)
+  /** The window of the stroke before takes the pen and the wheel once its 1.4 s are
+   *  over: a stroke that starts where it stands draws nothing. */
+  async function closeWindow(page: Page) {
+    if (!(await page.$('[data-mark-window]'))) return
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('[data-mark-window]', { hidden: true })
+  }
   type At = [Name, number, number]
   async function draw(page: Page, points: At[], { lift = true, arrow = false } = {}) {
+    await closeWindow(page)
     const [first, ...rest] = await Promise.all(points.map((p) => onScreen(page, ...p)))
     if (arrow) await page.keyboard.down('Shift')
     /* a hand rests before it presses: by then the frame has said what is there, late
@@ -297,10 +305,7 @@ describe.skipIf(!findBrowserPath())('ink over the page', { timeout: 40_000 }, ()
       ['white', 310, 130],
     ])
     await expect.poll(async () => (await strokes()).length, { timeout: 8_000 }).toBe(before + 2)
-    /* its note would cover what is measured */
-    await light.waitForSelector('[data-mark-note-open] textarea')
-    await light.keyboard.press('Escape')
-    await light.waitForSelector('[data-mark-note-open]', { hidden: true })
+    await closeWindow(light)
     for (const wheel of [0, 300, -900]) {
       const at = await onScreen(light, 'white', 310, 100)
       await light.mouse.move(at.x, at.y)
@@ -310,16 +315,25 @@ describe.skipIf(!findBrowserPath())('ink over the page', { timeout: 40_000 }, ()
         await light.keyboard.up('Control')
         await new Promise((done) => setTimeout(done, 500))
       }
-      const { x, y, zoom } = await onScreen(light, 'white', 290, 100)
-      const wanted = Math.max(6, 6 * zoom)
-      const reach = Math.ceil(wanted)
-      const column = (
-        await screenPixels(light, { x: Math.round(x), y: Math.round(y) - reach, width: 1, height: reach * 2 })
-      ).map(([p]) => rgb(p!))
-      const ink = column.filter((p) => near(p, YELLOW)).length
-      const seen = `zoom ${zoom}: ${ink}`
-      expect(ink, seen).toBeGreaterThanOrEqual(wanted - 2)
-      expect(ink, seen).toBeLessThanOrEqual(wanted + 1)
+      const look = async () => {
+        const { x, y, zoom } = await onScreen(light, 'white', 290, 100)
+        const wanted = Math.max(6, 6 * zoom)
+        const reach = Math.ceil(wanted)
+        const column = (
+          await screenPixels(light, { x: Math.round(x), y: Math.round(y) - reach, width: 1, height: reach * 2 })
+        ).map(([p]) => rgb(p!))
+        const ink = column.filter((p) => near(p, YELLOW)).length
+        const isWide = ink >= wanted - 2 && ink <= wanted + 1
+        return { column, isWide, seen: `zoom ${zoom}: ${ink} for ${wanted}` }
+      }
+      let last = await look()
+      /* a slow machine paints a new zoom late */
+      await expect
+        .poll(async () => (last.isWide || (last = await look()).isWide ? 'as wide as wanted' : last.seen), {
+          timeout: 8_000,
+        })
+        .toBe('as wide as wanted')
+      const { column, seen } = last
       /* from white to yellow and back, and nothing else: no edge, no shadow */
       for (const [r, g] of column) expect(Math.min(r!, g!), seen).toBeGreaterThanOrEqual(252)
       const cross = await onScreen(light, 'white', 310, 100)

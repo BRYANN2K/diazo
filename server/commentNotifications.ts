@@ -28,7 +28,7 @@ import type { ActorKind, Canvas, ElementComment } from '../shared/types.ts'
  * same email channel. A comment whose words are not finished (server/commentLife.ts)
  * is not heard of here before they are. They may change again after: the held mail
  * carries the words it has when it leaves, somebody they name then is told at once,
- * and a comment deleted meanwhile is in no mail.
+ * and a comment deleted meanwhile is in no mail, until its author undoes that.
  *
  * Requires SMTP (server/mailer.ts). Without it nothing is queued: an email
  * nobody receives is not worth logging on every comment.
@@ -66,7 +66,8 @@ export function recipientsFor(canvas: Canvas, comment: ElementComment, actorKind
 }
 
 export function onCanvasEvent(canvasId: string, event: CanvasEvent): void {
-  if (event.type === 'comment.deleted') return dropFromMail(event.comment.id)
+  if (event.type === 'comment.deleted') return takeOut(event.comment.id)
+  if (event.type === 'comment.restored') return putBack(event.comment.id)
   if (event.type !== 'comment.created' && event.type !== 'comment.replied' && event.type !== 'comment.mentioned') return
   if (!mailerConfigured) return
   const canvas = store.getCanvas(canvasId)
@@ -147,6 +148,24 @@ function dropFromMail(commentId: string, only?: string) {
     clearTimeout(batch.timer)
     batches.delete(key)
   }
+}
+
+/* what a deleted comment was in when it was taken out, for as long as that can be undone */
+const takenOut = new Map<string, { userId: string; canvasId: string; item: PendingComment }[]>()
+
+function takeOut(commentId: string) {
+  const held = [...batches.values()].flatMap(({ userId, canvasId, items }) =>
+    items.filter((item) => item.comment.id === commentId).map((item) => ({ userId, canvasId, item })),
+  )
+  dropFromMail(commentId)
+  if (!held.length) return
+  takenOut.set(commentId, held)
+  setTimeout(() => takenOut.delete(commentId), actions.UNDO_MS).unref?.()
+}
+
+function putBack(commentId: string) {
+  for (const { userId, canvasId, item } of takenOut.get(commentId) ?? []) queue(userId, canvasId, item)
+  takenOut.delete(commentId)
 }
 
 function queue(userId: string, canvasId: string, item: PendingComment) {

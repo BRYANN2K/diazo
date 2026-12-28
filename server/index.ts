@@ -3920,7 +3920,7 @@ async function answerClick(
   req: express.Request,
   res: express.Response,
   canvas: Canvas,
-  gone: { status: number; error: string },
+  gone: { status: number; error: string; gone: 'frame' | 'page' },
   add: (words: ClickWords) => ElementComment | undefined | Promise<ElementComment | undefined>,
 ) {
   const user = req.user!
@@ -3938,16 +3938,28 @@ async function answerClick(
   })
   if ('refused' in made) return refuseId(res, made.refused)
   if ('again' in made) return res.json(made.again)
-  if (!made.comment) return res.status(gone.status).json({ error: gone.error })
+  if (!made.comment) {
+    const { status, ...why } = gone
+    return res.status(status).json(why)
+  }
   answerComment(res, made.comment, made.limit)
 }
 
+const FRAME_GONE = {
+  status: 404,
+  error: 'This frame is gone, so the comment could not be saved.',
+  gone: 'frame',
+} as const
+const PAGE_GONE = { status: 409, error: 'This page is gone, so the comment could not be saved.', gone: 'page' } as const
+
 app.post('/api/frames/:id/comments', async (req, res) => {
+  /* said in the window that has the words, which keeps them */
+  if (!store.getFrame(req.params.id)) return res.status(404).json({ error: FRAME_GONE.error, gone: 'frame' })
   const frame = requireFrame(req, res, req.params.id, 'comment')
   if (!frame) return
   const { selector, elementId, snippet, x, y, elementOrigin } = req.body ?? {}
   const canvas = store.getCanvas(frame.canvasId)!
-  await answerClick(req, res, canvas, { status: 404, error: 'frame not found or empty text' }, (words) =>
+  await answerClick(req, res, canvas, FRAME_GONE, (words) =>
     actions.addElementComment(
       frame.id,
       { selector, elementId, snippet, x, y, elementOrigin, ...words },
@@ -4041,7 +4053,7 @@ app.post('/api/canvases/:id/comments', async (req, res) => {
   if (!canvas) return
   const { pageId, x, y, text, timeStart, timeEnd } = req.body ?? {}
   if (typeof pageId !== 'string' || !canvasPages(canvas).some((page) => page.id === pageId)) {
-    return res.status(400).json({ error: 'page not found' })
+    return res.status(400).json({ error: 'page not found', gone: 'page' })
   }
   if (!Number.isFinite(x) || !Number.isFinite(y)) return res.status(400).json({ error: 'x and y must be numbers' })
   if (
@@ -4051,7 +4063,7 @@ app.post('/api/canvases/:id/comments', async (req, res) => {
     return res.status(400).json({ error: 'timeStart/timeEnd must both be seconds on the page composition' })
   }
   if (!String(text ?? '').trim()) return res.status(400).json({ error: 'empty text' })
-  await answerClick(req, res, canvas, { status: 409, error: 'page removed meanwhile' }, (words) =>
+  await answerClick(req, res, canvas, PAGE_GONE, (words) =>
     actions.addCanvasComment(
       canvas.id,
       {
@@ -4570,7 +4582,8 @@ app.patch('/api/comments/:id/anchor', async (req, res) => {
    once. Drawing needs what a comment needs, asks no agent and spends nothing.
    Its author may change its words or delete it, and those of a click that came
    with `done: false`, for as long as
-   `drawingLock` (shared/comments.ts) says so. ---- */
+   `drawingLock` (shared/comments.ts) says so. Its words may come with it when its
+   page closes (`note`, with `done: false`). ---- */
 
 /* what a tab opened before December 2026 is told when it uses what is gone */
 const RELOAD = 'Reload the page. What you draw is saved at once.'
@@ -4590,7 +4603,8 @@ app.post('/api/canvases/:id/marks', async (req, res) => {
   }))
   if ('refused' in made) return refuseId(res, made.refused)
   const drawn = 'again' in made ? made.again : made.drawn
-  if (!drawn) return res.status(409).json({ error: 'This page is gone, so the drawing could not be saved.' })
+  if (!drawn)
+    return res.status(409).json({ error: 'This page is gone, so the drawing could not be saved.', gone: 'page' })
   res.json(drawn)
 })
 
@@ -4600,6 +4614,10 @@ const LOCKED: Record<DrawingLock, { status: number; error: (drawn: boolean) => s
     error: (drawn) => `Only the person who ${drawn ? 'drew' : 'wrote'} this can change or delete it.`,
   },
   click: { status: 409, error: () => 'Only a drawing can be changed or deleted.' },
+  solved: {
+    status: 409,
+    error: (drawn) => `This ${drawn ? 'drawing' : 'comment'} is solved, so it stays as it is.`,
+  },
   answered: {
     status: 409,
     error: (drawn) => `Somebody has answered, so this ${drawn ? 'drawing' : 'comment'} stays as it is.`,
@@ -4634,6 +4652,8 @@ app.patch('/api/comments/:id/mark', async (req, res) => {
   }
   const words = parseWords(req.body)
   if ('error' in words) return res.status(400).json(words)
+  /* the last words of a page that closes may overtake the comment itself */
+  await commentWords.arrived(req.params.id)
   /* "finished" alone changes nothing: once somebody answered or took it, the wait is over already */
   const said = actions.findComment(req.params.id)
   if (words.text === undefined && said?.fromUserId === req.user!.id && actions.lockOf(said, req.user!.id)) {
@@ -4645,6 +4665,10 @@ app.patch('/api/comments/:id/mark', async (req, res) => {
   const { text = found.text, picked } = words
   /* only ink says something by itself */
   if (!text && !found.ink) return res.status(400).json({ error: 'empty text' })
+  if (words.text !== undefined && commentWords.lostPlace(found)) {
+    const what = found.frameId ? 'frame' : 'page'
+    return res.status(409).json({ error: `This ${what} is gone, so the words could not be saved.`, gone: what })
+  }
   const waiting = actions.isUnfinished(found.id)
   const others = waiting && picked && picked.join() !== actions.lifeOf(found).picked.join()
   if (text !== found.text || others) actions.writeWords(found, text, picked)
@@ -4658,6 +4682,25 @@ app.delete('/api/comments/:id/mark', async (req, res) => {
   if (!found) return
   await commentWords.giveTaskBack(actions.deleteDrawing(found))
   res.json({ ok: true })
+})
+
+/* Undo of that deletion, for the person who made it, while the server remembers the
+   comment (server/actions.ts, `UNDO_MS`). Asked twice, it is the comment as it stands. */
+app.post('/api/comments/:id/restore', async (req, res) => {
+  const id = req.params.id
+  const comment = actions.removedComment(id)?.comment ?? actions.findComment(id)
+  if (!comment) return res.status(410).json({ error: 'This comment cannot come back any more.' })
+  if (!requireCanvas(req, res, comment.canvasId, 'comment')) return
+  if (comment.fromUserId !== req.user!.id)
+    return res.status(403).json({ error: LOCKED.author.error(!!comment.ink), lock: 'author' })
+  if (commentWords.lostPlace(comment)) {
+    const what = comment.frameId ? 'frame' : 'page'
+    return res.status(409).json({ error: `This ${what} is gone, so the comment cannot come back.`, gone: what })
+  }
+  const back = await commentWords.undoDeletion(id)
+  const here = back?.comment ?? actions.findComment(id)
+  if (!here) return res.status(410).json({ error: 'This comment cannot come back any more.' })
+  answerComment(res, here, back?.limit)
 })
 
 /* Send went with the review. A tab opened before still has the button. */

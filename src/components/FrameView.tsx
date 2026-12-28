@@ -72,7 +72,9 @@ import type { TextFormatState } from '../lib/richText'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from './ui/context-menu'
 import { posthog } from '../lib/posthog'
 import { isResidentLimit } from './TeamAllowance'
-import { CommentComposer, CommentPin, CommentThread } from './CommentPopovers'
+import { keepClick, keepComment } from '../lib/keptComments'
+import { mayWrite, openWindow, useMarkWindow } from '../lib/markWindow'
+import { CommentPin, CommentThread } from './CommentPopovers'
 import { PixelGrid } from './PixelGrid'
 import { FRAME_COMMENT_SELECTOR, isElementComment, isFrameComment, elementCommentPosition } from '../../shared/comments'
 import { elementIdSelector } from '../../shared/elementId'
@@ -482,9 +484,10 @@ export const FrameView = memo(function FrameView({
     if (action === 'pan') return
     if (action === 'comment') {
       /* the Comment tool: no drag — the frame is selected and a click on its
-         surface opens the composer on the element under the pointer */
+         surface opens the window for two words on the element under the pointer */
       e.stopPropagation()
       e.preventDefault()
+      if (!mayWrite()) return
       if (!s.selectedIds.includes(frame.id)) select(frame.id)
       if (probeOnClick) {
         const at = designOffset(e, frame.rotation)
@@ -1332,7 +1335,9 @@ export const FrameView = memo(function FrameView({
   /* element selected for text editing inside the iframe (edit mode only) */
   const [activeHit, setActiveHit] = useState<ProbeHit | null>(null)
   const [textFormat, setTextFormat] = useState<TextFormatState>({})
-  const [composing, setComposing] = useState(false)
+  /* the window for two words is open on something here: its outline stays, its
+     toolbar gives way */
+  const composing = useMarkWindow((s) => s.open?.place?.frameId === frame.id && !s.open.comment?.ink)
   /* the Comment tool over the frame's name: the whole frame is outlined,
      as an element under the pointer is */
   const [nameHovered, setNameHovered] = useState(false)
@@ -1442,7 +1447,7 @@ export const FrameView = memo(function FrameView({
     if (!layerHover) setHover(null)
   }
 
-  /* source view for the small bar */
+  /* source view of the element toolbar */
   const [codeView, setCodeView] = useState<string | null>(null)
   const codeReq = useRef(0)
 
@@ -1463,7 +1468,6 @@ export const FrameView = memo(function FrameView({
   /* everything hanging off the picked element except the pick itself */
   function closeElementPopovers() {
     cancelProbe()
-    setComposing(false)
     setCodeView(null)
     setOpenThread(null)
   }
@@ -1476,14 +1480,45 @@ export const FrameView = memo(function FrameView({
   function commentOnFrame() {
     closeElementPopovers()
     /* a frame smaller than the inset keeps the pin on itself, at its middle */
-    setProbe(
-      frameCommentHit(
-        Math.min(FRAME_NAME_COMMENT_AT, frame.width / 2),
-        Math.min(FRAME_NAME_COMMENT_AT, frame.height / 2),
-      ),
+    const hit = frameCommentHit(
+      Math.min(FRAME_NAME_COMMENT_AT, frame.width / 2),
+      Math.min(FRAME_NAME_COMMENT_AT, frame.height / 2),
     )
-    setComposing(true)
+    setProbe(hit)
+    writeOn(hit)
   }
+
+  /** Open the window for two words on what was clicked. Its comment keeps the point
+   *  until the element moves, and goes on the frame when the saved HTML does not
+   *  have the element. */
+  function writeOn(hit: ProbeHit, words = '') {
+    const { canvas } = useStore.getState()
+    if (!canvas || !mayWrite()) return
+    const kept = keepClick(canvas.id, {
+      pageId: framePageId(canvas, frame),
+      frameId: frame.id,
+      selector: hit.selector,
+      ...(hit.elementId ? { elementId: hit.elementId } : {}),
+      snippet: hit.snippet,
+      x: hit.point?.x ?? hit.rect.x,
+      y: hit.point?.y ?? hit.rect.y,
+      elementOrigin: { x: hit.rect.x, y: hit.rect.y },
+    })
+    if (words) kept.queue.write(words)
+    openWindow(kept)
+  }
+  const writeOnRef = useRef(writeOn)
+  useEffect(() => {
+    writeOnRef.current = writeOn
+  })
+  /* the window closed: what it was on is let go, unless its text is being edited */
+  const wasComposing = useRef(composing)
+  useLayoutEffect(() => {
+    const closed = wasComposing.current && !composing
+    wasComposing.current = composing
+    // eslint-disable-next-line react/set-state-in-effect -- queued on purpose, as the resets below
+    if (closed && !editing) setProbe(null)
+  }, [composing, editing])
 
   /* delayed slightly so the second click of a double-click (→ edit mode)
      cancels it instead of flashing the toolbar; a comment click has no
@@ -1584,7 +1619,6 @@ export const FrameView = memo(function FrameView({
     setSeenThreadRequest(requestedThread)
     if (requestedThread) {
       setProbe(null)
-      setComposing(false)
       setOpenThread(requestedThread.id)
     }
   }
@@ -1768,11 +1802,9 @@ export const FrameView = memo(function FrameView({
         if (hit && probeIntent.current === 'toolbar')
           useStore.getState().pickElement({ frameId: frame.id, selector: hit.selector }, true)
         setProbe(hit)
-        /* the Comment tool skips the element toolbar: the composer opens on
+        /* the Comment tool skips the element toolbar: the window opens on
            the hit, the same one the toolbar's own Comment button opens */
-        if (hit && probeIntent.current === 'comment') {
-          setComposing(true)
-        }
+        if (hit && probeIntent.current === 'comment') writeOnRef.current(hit)
       }
       if (ev.data?.type === 'doop:select-result' && ev.data.reqId === selectReq.current) {
         /* the answer is only acted on while the asked-for element is still
@@ -1809,13 +1841,9 @@ export const FrameView = memo(function FrameView({
       if (ev.data?.type === 'doop:text-state') setTextFormat(ev.data.state ?? {})
       if (ev.data?.type === 'doop:active') {
         const hit = (ev.data.hit ?? null) as ProbeHit | null
-        /* rect refreshes for the same element keep the composer open;
-           switching elements (or deselecting) closes it */
+        /* switching elements (or deselecting) starts its format again */
         const moved = (hit?.selector ?? null) !== activeSelRef.current
-        if (moved) {
-          setComposing(false)
-          setTextFormat({})
-        }
+        if (moved) setTextFormat({})
         activeSelRef.current = hit?.selector ?? null
         setActiveHit(hit)
         /* Editing retains an element selection for its Design/HTML panel.
@@ -1982,7 +2010,6 @@ export const FrameView = memo(function FrameView({
     setEditing(false)
     leaveTextTool()
     setActiveHit(null)
-    setComposing(false)
     activeSelRef.current = null
     setSuspendPost(true)
     window.setTimeout(() => setSuspendPost(false), 500)
@@ -2584,16 +2611,16 @@ export const FrameView = memo(function FrameView({
               </div>
             )}
 
-            {/* element comments: pins + element toolbar + composer, all in frame
+            {/* element comments: pins + element toolbar, all in frame
           coords. The toolbar anchors to the probed element normally, and to
           the actively edited element in edit mode. `data-comment-ui`: the
           Comment tool's cursor is forced over the whole stage except inside
           the comment UI, which keeps its own cursors. */}
             {(() => {
               const anchor = editing ? activeHit : probe
-              /* the line of a request takes the place of the small bar, not of a comment being written */
+              /* the line that asks, and the window for two words, take the place of the small bar */
               const barShown =
-                (editing || !multiPick) && selected && !contextMenuOpen && !elementMove.moving && (!asking || composing)
+                (editing || !multiPick) && selected && !contextMenuOpen && !elementMove.moving && !asking && !composing
               return (
                 <div data-comment-ui className="pointer-events-none absolute inset-0">
                   {comments.map((c) => {
@@ -2612,7 +2639,6 @@ export const FrameView = memo(function FrameView({
                         top={pos.y}
                         onToggle={() => {
                           setProbe(null)
-                          setComposing(false)
                           setOpenThread(open ? null : c.id)
                         }}
                       >
@@ -2642,6 +2668,12 @@ export const FrameView = memo(function FrameView({
                               else console.error(err)
                             })
                           }
+                          onChangeWords={() => {
+                            if (!mayWrite()) return
+                            setOpenThread(null)
+                            const { canvas } = useStore.getState()
+                            if (canvas) openWindow(keepComment(c, framePageId(canvas, frame), pos))
+                          }}
                         />
                       </CommentPin>
                     )
@@ -2651,15 +2683,11 @@ export const FrameView = memo(function FrameView({
                     <ElementBar
                       frame={frame}
                       at={{
-                        x: Math.min(
-                          Math.max(composing ? (anchor.point?.x ?? anchor.rect.x) : anchor.rect.x, 4),
-                          Math.max(4, frame.width - 60),
-                        ),
-                        y: Math.max(composing ? (anchor.point?.y ?? anchor.rect.y) : anchor.rect.y, 2),
+                        x: Math.min(Math.max(anchor.rect.x, 4), Math.max(4, frame.width - 60)),
+                        y: Math.max(anchor.rect.y, 2),
                       }}
-                      /* the box of a comment hangs from the point that was clicked */
-                      thing={composing && anchor.point ? { ...anchor.point, width: 0, height: 0 } : anchor.rect}
-                      clear={furnitureShown && !composing}
+                      thing={anchor.rect}
+                      clear={furnitureShown}
                     >
                       {editing ? (
                         <TextFormatToolbar
@@ -2668,13 +2696,13 @@ export const FrameView = memo(function FrameView({
                             iframeRef.current?.contentWindow?.postMessage({ type: 'doop:text-format', command }, '*')
                           }
                         />
-                      ) : !composing ? (
+                      ) : (
                         <>
                           <ElementTools
                             frame={frame}
                             picked={anchor}
                             codeOpen={codeView !== null}
-                            onComment={() => setComposing(true)}
+                            onComment={() => writeOn(anchor)}
                             onEditText={
                               canEdit && !anchor.locked && anchor.text !== ''
                                 ? () => enterEdit({ selector: anchor.selector })
@@ -2684,35 +2712,6 @@ export const FrameView = memo(function FrameView({
                           />
                           {codeView !== null && <CodePanel key={anchor.selector} code={codeView} />}
                         </>
-                      ) : (
-                        <CommentComposer
-                          placeholder={
-                            anchor.selector === FRAME_COMMENT_SELECTOR ? t('stage.commentOnFrame') : undefined
-                          }
-                          onSubmit={(text, mentions) => {
-                            /* Keep the clicked point until the element moves. If the
-                             element cannot be found in saved HTML, use a frame pin. */
-                            api
-                              .addComment(frame.id, {
-                                selector: anchor.selector,
-                                ...(anchor.elementId ? { elementId: anchor.elementId } : {}),
-                                snippet: anchor.snippet,
-                                text,
-                                mentions,
-                                x: anchor.point?.x ?? anchor.rect.x,
-                                y: anchor.point?.y ?? anchor.rect.y,
-                                elementOrigin: { x: anchor.rect.x, y: anchor.rect.y },
-                              })
-                              .then(() => posthog.capture('element_comment_created'))
-                              .catch((err) => {
-                                /* an @mention past the free tier raises the wall */
-                                if (isResidentLimit(err)) useStore.getState().setLimitWall(true)
-                                else console.error(err)
-                              })
-                            closePopovers()
-                          }}
-                          onCancel={closePopovers}
-                        />
                       )}
                     </ElementBar>
                   )}
