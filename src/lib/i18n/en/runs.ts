@@ -130,6 +130,7 @@ export const runs = {
   goTo: 'Go to {frame}',
   frameGone: 'This frame was deleted',
   actionFailed: 'That did not work. Try again.',
+  actionUnsent: 'That did not go through. Check your connection and try again.',
 
   /* an ask on comments */
   onYours: { one: '{agent} on your comment', other: '{agent} on your comments' },

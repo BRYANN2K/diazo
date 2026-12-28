@@ -4,6 +4,7 @@ import { frameDesignPoint } from '../../shared/frameRotation'
 import { FRAME_COMMENT_SELECTOR, sameCommentAnchor, type CommentAnchorInput } from '../../shared/comments'
 import { useStore } from './store'
 import { api } from './api'
+import { t } from './i18n'
 import { requestFrame } from './frameBridge'
 import { clickedOn, type PickedThing } from './frameThings'
 import type { ClickPlace } from './keptComments'
@@ -85,6 +86,14 @@ export async function resolveCommentDrop(
   return { frameId: frame.id, snippet: '', x, y, ...about }
 }
 
+/** What a pin that is let go here would be about, as `resolveCommentDrop` says it. */
+export const dropPlace = (
+  canvas: Pick<Canvas, 'id' | 'pages' | 'frames' | 'components'>,
+  pageId: string,
+  point: Point,
+): Promise<CommentAnchorInput> =>
+  resolveCommentDrop(canvas, pageId, point, (id, x, y) => probeFrame(id, x, y, CLICK_WAIT_MS))
+
 /* a click opens its window even when the frame does not say what is there */
 const CLICK_WAIT_MS = 1_000
 /* a comment left on the name of a frame is just inside its top-left corner, under that name */
@@ -107,7 +116,7 @@ export async function placeOfClick(
         y: Math.min(NAME_INSET, frame.height / 2),
         targets: clickedOn(frame, null, canvas.components).targets,
       }
-    : await resolveCommentDrop(canvas, pageId, point, (id, x, y) => probeFrame(id, x, y, CLICK_WAIT_MS))
+    : await dropPlace(canvas, pageId, point)
   if (!('frameId' in anchor)) return { pageId, x: anchor.x, y: anchor.y }
   const { x, y } = anchor
   return { pageId, selector: FRAME_COMMENT_SELECTOR, elementOrigin: { x, y }, ...anchor }
@@ -137,6 +146,6 @@ export async function dropComment(root: ElementComment, point: Point): Promise<v
     await api.moveComment(root.id, anchor)
   } catch (err) {
     console.error(err)
-    useStore.getState().pushNotice('The comment could not be moved.')
+    useStore.getState().pushNotice(t('stage.moveFailed'))
   }
 }

@@ -7,7 +7,6 @@ import {
   type Mentionable,
 } from '../../shared/personMentions'
 import type { ElementComment } from '../../shared/types'
-import { useKept } from '../hooks/use-kept'
 import { useMentionPeople } from '../hooks/use-mention-people'
 import { useNameable } from '../hooks/use-nameable'
 import { useOutsideAgents } from '../lib/askAgent'
@@ -62,7 +61,6 @@ export function useMentionPicker({
   onPicked,
   anchorRef = fieldRef,
   frameId,
-  keep,
   authors = NOBODY,
 }: {
   value: string
@@ -76,8 +74,6 @@ export function useMentionPicker({
   anchorRef?: RefObject<HTMLElement | null>
   /** the frame the words are about: the agent that drew it comes first */
   frameId?: string
-  /** the name under which who was picked is kept with the draft (useKept) */
-  keep?: string
   /** whoever wrote in the thread that it answers: they can be named, invited or not */
   authors?: readonly Mentionable[]
 }): MentionPicker {
@@ -98,7 +94,7 @@ export function useMentionPicker({
   const [closed, setClosed] = useState<{ start: number; query: string } | null>(null)
   /* what the list picked in this draft: the latest pick of a name stands for
      it, and an emptied field (a sent comment) starts again */
-  const [chosen, setChosen] = useKept<MentionOption[]>(keep, [])
+  const [chosen, setChosen] = useState<MentionOption[]>([])
   const [before, setBefore] = useState<readonly string[]>(initial ?? [])
   if (!value && chosen.length) setChosen([])
   if (!value && before.length) setBefore([])

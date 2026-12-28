@@ -650,7 +650,7 @@ const STEP_VERBS: Readonly<Record<string, string>> = {
   import_webpage: 'Import',
   view_website: 'Visit',
   reply_to_comment: 'Reply',
-  resolve_comment: 'Resolve a comment',
+  resolve_comment: 'Solve a comment',
   propose_plan: 'Propose a plan',
   ask_in_chat: 'Ask a question',
   ask_question: 'Ask a question',

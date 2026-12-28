@@ -16,6 +16,12 @@ vi.mock('../src/components/TeamAllowance', () => ({
 
 /* how often the words of a comment are cut into names */
 const cut = vi.hoisted(() => vi.fn())
+/* the pin of a line: how many lines are drawn again */
+const drawn = vi.hoisted(() => vi.fn())
+vi.mock('../src/components/ui/avatar', async (original) => {
+  const real = await original<typeof import('../src/components/ui/avatar')>()
+  return { ...real, faceLetters: (...of: Parameters<typeof real.faceLetters>) => (drawn(), real.faceLetters(...of)) }
+})
 vi.mock('../src/lib/nameTags', async (original) => {
   const real = await original<typeof import('../src/lib/nameTags')>()
   return {
@@ -42,6 +48,31 @@ function Panel() {
 let container: HTMLDivElement
 let root: Root
 
+/** Open one of the two tabs, as a pointer does. */
+const openTab = (state: 'open' | 'resolved') =>
+  act(async () => {
+    const tab = container.querySelector(`[data-comments-tab="${state}"]`)!
+    tab.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }))
+  })
+const tabNames = () => [...container.querySelectorAll('[role="tab"]')].map((el) => el.textContent)
+const line = (id: string) => container.querySelector<HTMLElement>(`[data-comment-row="${id}"]`)!
+const reply = (id: string) => container.querySelector<HTMLTextAreaElement>(`[data-row-reply="${id}"]`)
+const press = (el: HTMLElement, key: string, more: KeyboardEventInit = {}) =>
+  act(
+    async () => void el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more })),
+  )
+/** An answer, so that the line has its field. */
+const answer = (to: string, canvasId: string): ElementComment => ({
+  ...{ id: `${to}-a`, canvasId, frameId: 'f', parentId: to, from: 'Ada', text: 'Done', at: 2, snippet: '' },
+})
+const typeIn = (el: HTMLTextAreaElement, text: string) =>
+  act(() => {
+    el.focus()
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(el, text)
+    el.setSelectionRange(text.length, text.length)
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+
 beforeEach(async () => {
   /* the reply field asks who may be @mentioned; no server answers here */
   const { api } = await import('../src/lib/api')
@@ -56,7 +87,7 @@ afterEach(() => {
   container.remove()
 })
 
-it.each(['frame', 'canvas'])('reads resolved %s replies in chronological order', (anchor) => {
+it.each(['frame', 'canvas'])('reads the answers of a solved comment in a %s in chronological order', async (anchor) => {
   const comment: ElementComment = {
     id: 'root',
     canvasId: 'c',
@@ -77,23 +108,21 @@ it.each(['frame', 'canvas'])('reads resolved %s replies in chronological order',
       { ...comment, id: 'early', parentId: 'root', from: 'Ada', text: 'Please make it larger', at: 2 },
     ],
   })
-  act(() => root.render(<Panel />))
-  const resolved = [...container.querySelectorAll('button')].find((el) => el.textContent?.startsWith('Resolved'))!
-  act(() => resolved.click())
-  expect(container.textContent).toContain('Review the heading')
-  const expand = container.querySelector<HTMLButtonElement>('[data-slot="collapsible-trigger"]')!
-  expect(expand.textContent).toContain('2 replies')
-  expect(expand.getAttribute('aria-expanded')).toBe('false')
-  act(() => expand.click())
-  expect(expand.getAttribute('aria-expanded')).toBe('true')
-  const replies = [...container.querySelectorAll('ol[aria-label="Resolved replies"] li')]
+  await act(async () => root.render(<Panel />))
+  await openTab('resolved')
+  expect(line('root').textContent).toContain('Review the heading')
+  expect(line('root').textContent).toContain('2 replies')
+  expect(line('root').getAttribute('aria-expanded')).toBe('false')
+  act(() => line('root').click())
+  expect(line('root').getAttribute('aria-expanded')).toBe('true')
+  const replies = [...container.querySelectorAll('ol[aria-label="Replies to Ada"] li')]
   expect(replies.map((el) => el.querySelector('p')?.textContent)).toEqual([
     'Please make it larger',
     'Done\nReady to ship',
   ])
   expect(replies[0]?.textContent).toContain('Ada')
   expect(replies[1]?.textContent).toContain('Bob')
-  expect(container.querySelector('input')).toBeNull()
+  expect(container.querySelector('textarea')).toBeNull()
 })
 
 describe('"Open again", in the line of a solved comment', () => {
@@ -110,8 +139,8 @@ describe('"Open again", in the line of a solved comment', () => {
       notice: null,
     })
     await act(async () => root.render(<Panel />))
-    const tab = [...container.querySelectorAll('button')].find((el) => el.textContent?.startsWith('Resolved'))!
-    await act(async () => tab.click())
+    await openTab('resolved')
+    if (line('k').getAttribute('aria-expanded') === 'false') act(() => line('k').click())
     return container.querySelector<HTMLButtonElement>('[data-open-again]')
   }
 
@@ -175,14 +204,17 @@ it('picks a person to @mention from the reply field and highlights mentions', as
       frames: [{ id: 'f', pageId: 'p', name: 'Hero' }],
     } as Canvas,
     activePageId: 'p',
-    comments: [{ id: 'k', canvasId: 'c2', frameId: 'f', from: 'Bob', text: 'Ping @Ada Lovelace', at: 1, snippet: '' }],
+    comments: [
+      { id: 'k', canvasId: 'c2', frameId: 'f', from: 'Bob', text: 'Ping @Ada Lovelace', at: 1, snippet: '' },
+      answer('k', 'c2'),
+    ],
   })
   await act(async () => root.render(<Panel />))
   const mention = [...container.querySelectorAll('[data-mention]')].map((el) => el.textContent)
   expect(mention).toContain('@Ada Lovelace')
 
-  const input = container.querySelector('input')!
-  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+  const input = container.querySelector('textarea')!
+  const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
   act(() => {
     input.focus()
     setValue.call(input, 'thanks @ad')
@@ -212,13 +244,14 @@ it('cuts the names of two hundred comments once, and not at each letter one type
       frames: [{ id: 'f', pageId: 'p', name: 'Hero' }],
     } as Canvas,
     activePageId: 'p',
-    comments: many,
+    comments: [...many, answer('n0', 'c4')],
   })
   await act(async () => root.render(<Panel />))
   expect(container.querySelectorAll('[data-mention="others"]')).toHaveLength(200)
-  const input = container.querySelector('input')!
-  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+  const input = container.querySelector('textarea')!
+  const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
   cut.mockClear()
+  drawn.mockClear()
   for (const value of ['h', 'hi', 'hi @Ada Lovelace'])
     act(() => {
       setValue.call(input, value)
@@ -226,6 +259,7 @@ it('cuts the names of two hundred comments once, and not at each letter one type
     })
   /* its own words alone, and those of the 200 comments never */
   expect(cut.mock.calls.filter(([text]) => String(text).startsWith('Ping'))).toEqual([])
+  expect(drawn, 'lines drawn again').not.toHaveBeenCalled()
   /* the letters are in the layer behind the field, for the eye alone */
   const layer = container.querySelector('[data-names-behind]')!
   expect([layer.getAttribute('aria-hidden'), layer.textContent]).toEqual(['true', 'hi @Ada Lovelace'])
@@ -243,11 +277,14 @@ it('offers a comment-only visitor people, not agents, and closes the list on blu
       frames: [{ id: 'f', pageId: 'p', name: 'Hero' }],
     } as Canvas,
     activePageId: 'p',
-    comments: [{ id: 'k', canvasId: 'c3', frameId: 'f', from: 'Bob', text: 'Hi', at: 1, snippet: '' }],
+    comments: [
+      { id: 'k', canvasId: 'c3', frameId: 'f', from: 'Bob', text: 'Hi', at: 1, snippet: '' },
+      answer('k', 'c3'),
+    ],
   })
   await act(async () => root.render(<Panel />))
-  const input = container.querySelector('input')!
-  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+  const input = container.querySelector('textarea')!
+  const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
   act(() => {
     input.focus()
     setValue.call(input, '@d')
@@ -267,7 +304,7 @@ it('sends only the latest pick of a shared name, and forgets picks once the repl
     { id: 's1', name: 'Sam' },
     { id: 's2', name: 'Sam' },
   ])
-  const reply = vi.spyOn(api, 'replyComment').mockResolvedValue(undefined as never)
+  const send = vi.spyOn(api, 'replyComment').mockResolvedValue(undefined as never)
   useStore.setState({
     canvas: {
       id: 'c4',
@@ -275,11 +312,14 @@ it('sends only the latest pick of a shared name, and forgets picks once the repl
       frames: [{ id: 'f', pageId: 'p', name: 'Hero' }],
     } as Canvas,
     activePageId: 'p',
-    comments: [{ id: 'k', canvasId: 'c4', frameId: 'f', from: 'Bob', text: 'Hi', at: 1, snippet: '' }],
+    comments: [
+      { id: 'k', canvasId: 'c4', frameId: 'f', from: 'Bob', text: 'Hi', at: 1, snippet: '' },
+      answer('k', 'c4'),
+    ],
   })
   await act(async () => root.render(<Panel />))
-  const input = container.querySelector('input')!
-  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+  const input = container.querySelector('textarea')!
+  const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
   const type = (text: string) =>
     act(() => {
       input.focus()
@@ -300,12 +340,12 @@ it('sends only the latest pick of a shared name, and forgets picks once the repl
   expect(input.value).toBe('@Sam ')
   key('Enter')
   await settle()
-  expect(reply).toHaveBeenLastCalledWith('k', expect.any(String), ['s2'])
+  expect(send).toHaveBeenLastCalledWith('k', expect.any(String), ['s2'])
 
   type('@Sam again')
   key('Enter')
   await settle()
-  expect(reply).toHaveBeenLastCalledWith('k', expect.any(String), [])
+  expect(send).toHaveBeenLastCalledWith('k', expect.any(String), [])
 })
 
 it('says what the ink shows when nobody wrote a word, and at once in another language', async () => {
@@ -331,6 +371,225 @@ it('says what the ink shows when nobody wrote a word, and at once in another lan
   expect(container.textContent).toContain('Texto pequeno, para remover')
   await act(async () => setLocale('en'))
   expect(container.textContent).toContain('Small line, goes away')
+})
+
+/* ---- one clean list (DIA-143) ---- */
+
+describe('the lines of the list', () => {
+  const HOUR = 3_600_000
+  /* a fixed hour of the day: after midnight, three hours ago is yesterday */
+  const NOW = new Date(2026, 11, 27, 15).getTime()
+  const at = NOW - 3 * HOUR
+  const one = (id: string, over: Partial<ElementComment> = {}): ElementComment => ({
+    ...{ id, canvasId: 'l', frameId: 'f', elementId: 'title1', from: 'Maya Chen', text: 'Too loud', at, snippet: '' },
+    ...over,
+  })
+  const said = (to: string, over: Partial<ElementComment> = {}) =>
+    one(`${to}-${over.at ?? 'a'}`, { parentId: to, from: 'Noé', text: 'Quieter now', at: at + HOUR, ...over })
+  const show = async (comments: ElementComment[], role: 'edit' | 'comment' | 'view' = 'edit') => {
+    const html = '<h1 data-doop-id="title1">Plan it</h1>'
+    useStore.setState({
+      canvas: {
+        ...{ id: 'l', role, pages: [{ id: 'p', name: 'Site' }] },
+        frames: [{ id: 'f', pageId: 'p', name: 'Landing Hero', html, x: 0, y: 0, width: 400, height: 300 }],
+      } as Canvas,
+      activePageId: 'p',
+      comments,
+      notice: null,
+      threadRequest: null,
+    })
+    await act(async () => root.render(<Panel />))
+  }
+  const change = (id: string, over: Partial<ElementComment>) =>
+    act(() => useStore.setState((s) => ({ comments: s.comments.map((c) => (c.id === id ? { ...c, ...over } : c)) })))
+  const row = (id: string) => line(id).closest<HTMLElement>('[data-thread-row]')!
+  const button = (id: string, words: string) =>
+    [...row(id).querySelectorAll<HTMLButtonElement>('button')].find((el) => el.textContent === words)
+  const settle = () => act(() => new Promise((done) => setTimeout(done, 30)))
+  const menuRows = () =>
+    [...document.querySelectorAll('[data-comment-menu] [role="menuitem"]')].map((el) => el.textContent)
+
+  afterEach(() => void vi.useRealTimers())
+  beforeEach(async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+    vi.restoreAllMocks()
+    const { api } = await import('../src/lib/api')
+    vi.spyOn(api, 'canvasPeople').mockResolvedValue([])
+    const { useDrafts } = await import('../src/lib/threadDrafts')
+    const { useSolvedHere } = await import('../src/lib/solveComment')
+    useDrafts.setState({ of: {} })
+    useSolvedHere.setState({ ids: new Set() })
+  })
+
+  it('say who, when, the words, then the thing and its frame, which follow a new name', async () => {
+    await show([one('a')])
+    expect(line('a').textContent).toBe('MMaya Chen3h agoToo loudPlan it, Landing Hero')
+    act(() => {
+      const canvas = useStore.getState().canvas!
+      useStore.setState({ canvas: { ...canvas, frames: [{ ...canvas.frames[0]!, name: 'Home' }] } })
+    })
+    expect(line('a').querySelector('[data-row-thing]')!.textContent).toBe('Plan it, Home')
+    /* nobody answered: a line and no field, no button */
+    expect(row('a').querySelectorAll('textarea, button:not([data-comment-row])')).toHaveLength(0)
+  })
+
+  it('count in both tabs, and the count follows the page', async () => {
+    await show([one('a'), one('b'), one('c', { resolvedAt: at, resolvedBy: 'Noé' })])
+    expect(tabNames()).toEqual(['Open 2', 'Solved 1'])
+    act(() => useStore.setState({ activePageId: 'other' }))
+    expect(tabNames()).toEqual(['Open 0', 'Solved 0'])
+  })
+
+  it('open the thread with a click or a key, and tell which', async () => {
+    await show([one('a')])
+    act(() => void line('a').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })))
+    /* never an element in a deep comparison: it walks the whole page, and does not end */
+    const asked = () => {
+      const { id, byKeyboard, from } = useStore.getState().threadRequest!
+      return [id, byKeyboard, from === line('a')]
+    }
+    expect(asked()).toEqual(['a', false, true])
+    /* what a browser does with Enter on a button */
+    act(() => line('a').click())
+    expect(asked()).toEqual(['a', true, true])
+  })
+
+  it('show the last answer, how many, a field and Solve; who can only look has the answer alone', async () => {
+    const comments = [one('a'), said('a', { text: 'First', at: at + 1 }), said('a')]
+    await show(comments)
+    expect(row('a').querySelector('[data-row-answer]')!.textContent).toBe('2 repliesNoé2h agoQuieter now')
+    expect(reply('a')!.placeholder).toBe('Reply')
+    expect(button('a', 'Solve')?.textContent).toBe('Solve')
+    await show(comments, 'view')
+    expect(row('a').textContent).toContain('Quieter now')
+    expect(row('a').querySelectorAll('textarea, button:not([data-comment-row])')).toHaveLength(0)
+    expect(tabNames()).toEqual(['Open 1', 'Solved 0'])
+  })
+
+  it('keep the words one typed when the list closes, and send them once', async () => {
+    const { api } = await import('../src/lib/api')
+    let done = () => {}
+    const send = vi
+      .spyOn(api, 'replyComment')
+      .mockImplementation(() => new Promise((ok) => void (done = () => ok(undefined as never))))
+    await show([one('a'), said('a')])
+    typeIn(reply('a')!, 'Half a sent')
+    act(() => root.render(null))
+    await act(async () => root.render(<Panel />))
+    expect(reply('a')!.value).toBe('Half a sent')
+    await press(reply('a')!, 'Enter', { shiftKey: true })
+    expect(send).not.toHaveBeenCalled()
+    await press(reply('a')!, 'Enter')
+    await press(reply('a')!, 'Enter')
+    expect(send.mock.calls).toEqual([['a', 'Half a sent', []]])
+    done()
+    await settle()
+    expect(reply('a')!.value).toBe('')
+  })
+
+  it('say that an answer was not sent, keep it, and send it again', async () => {
+    const { api } = await import('../src/lib/api')
+    const send = vi.spyOn(api, 'replyComment').mockRejectedValueOnce(new ApiError(500, ''))
+    await show([one('a'), said('a')])
+    typeIn(reply('a')!, 'Here')
+    await press(reply('a')!, 'Enter')
+    await settle()
+    expect(row('a').querySelector('[role="alert"]')!.textContent).toBe('Not sent. It may be solved already.Try again')
+    expect(reply('a')!.value).toBe('Here')
+    send.mockResolvedValue(undefined as never)
+    await act(async () => button('a', 'Try again')!.click())
+    await settle()
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(row('a').querySelector('[role="alert"]')).toBeNull()
+  })
+
+  it('stay with the open ones while there are words in the field, when somebody else solves it', async () => {
+    await show([one('a'), said('a'), one('b'), said('b')])
+    typeIn(reply('a')!, 'Wait')
+    change('a', { resolvedAt: Date.now(), resolvedBy: 'Noé' })
+    change('b', { resolvedAt: Date.now(), resolvedBy: 'Noé' })
+    expect(tabNames()).toEqual(['Open 1', 'Solved 1'])
+    expect(row('a').querySelector('[data-row-solved]')!.textContent).toBe('Solved by Noé')
+    expect(reply('a')!.value).toBe('Wait')
+    expect([button('a', 'Solve')?.textContent, button('a', 'Open again')?.textContent]).toEqual([
+      undefined,
+      'Open again',
+    ])
+    typeIn(reply('a')!, '')
+    expect(tabNames()).toEqual(['Open 0', 'Solved 2'])
+  })
+
+  it('say beside Solve why it did not go through, and solve with the next press, also with words', async () => {
+    const { api } = await import('../src/lib/api')
+    const solve = vi.spyOn(api, 'resolveComment').mockRejectedValueOnce(new ApiError(500, ''))
+    await show([one('a'), said('a')])
+    typeIn(reply('a')!, 'Wait')
+    await act(async () => button('a', 'Solve')!.click())
+    await settle()
+    expect(row('a').querySelector('[role="alert"]')!.textContent).toMatch(/again/i)
+    expect(useStore.getState().notice).toBeNull()
+    solve.mockResolvedValue(undefined as never)
+    await act(async () => button('a', 'Solve')!.click())
+    await settle()
+    expect(solve.mock.calls).toEqual([['a'], ['a']])
+    expect(row('a').querySelector('[role="alert"]')).toBeNull()
+    /* one solved it oneself: the line goes, and the words wait */
+    change('a', { resolvedAt: Date.now(), resolvedBy: 'Maya Chen' })
+    expect(tabNames()).toEqual(['Open 0', 'Solved 1'])
+  })
+
+  it('have one menu, by a right click, the menu key or Shift F10', async () => {
+    const { api } = await import('../src/lib/api')
+    const solve = vi.spyOn(api, 'resolveComment').mockResolvedValue(undefined as never)
+    await show([one('a')])
+    await press(line('a'), 'F10', { shiftKey: true })
+    expect(menuRows().map((words) => words!.replace(/↩|↵|Enter/, ''))).toEqual(['Open', 'Copy the link', 'Solve'])
+    const items = document.querySelectorAll<HTMLElement>('[data-comment-menu] [role="menuitem"]')
+    await act(async () => items[2]!.click())
+    expect(solve.mock.calls).toEqual([['a']])
+    await settle()
+
+    await show([one('a')], 'view')
+    await press(line('a'), 'ContextMenu')
+    expect(menuRows().map((words) => words!.replace(/↩|↵|Enter/, ''))).toEqual(['Open', 'Copy the link'])
+  })
+
+  it('unfold when solved, with or without answers, and have "Go to it" that opens nothing', async () => {
+    const solved = { resolvedAt: NOW - 26 * HOUR, resolvedBy: 'Noé' }
+    await show([one('a', solved), one('b', { ...solved, resolvedBy: undefined })])
+    await openTab('resolved')
+    expect(line('a').querySelector('[data-row-solved]')!.textContent).toBe('Landing Hero, solved by Noé yesterday')
+    expect(line('b').querySelector('[data-row-solved]')!.textContent).toBe('Landing Hero, solved yesterday')
+    expect(line('a').textContent).not.toContain('repl')
+    act(() => line('a').click())
+    expect(line('a').getAttribute('aria-expanded')).toBe('true')
+    expect(button('a', 'Open again')?.textContent).toBe('Open again')
+    act(() => button('a', 'Go to it')!.click())
+    expect(useStore.getState().selectedId).toBe('f')
+    expect(useStore.getState().threadRequest).toBeNull()
+
+    await show([one('a', solved)], 'view')
+    expect(button('a', 'Open again')?.textContent).toBeUndefined()
+    expect(button('a', 'Go to it')?.textContent).toBe('Go to it')
+  })
+
+  it('say why there is none, in each of the three empty lists', async () => {
+    const empty = () => container.querySelector('[data-comments-empty]')?.textContent
+    await show([])
+    expect(empty()).toBe('No comments yetPress M, then click a thing or draw on it.Add a comment')
+    act(() => container.querySelector<HTMLButtonElement>('[data-add-comment]')!.click())
+    expect(useStore.getState().tool).toBe('mark')
+    act(() => useStore.getState().setTool('select'))
+    await openTab('resolved')
+    expect(empty()).toBe('Nothing solved yetSolve a comment when it is done. It waits for you here.')
+    await openTab('open')
+    await show([one('a', { resolvedAt: at })])
+    expect(empty()).toBe('Nothing openThe only comment is solved.')
+    await show(['a', 'b', 'c', 'd'].map((id) => one(id, { resolvedAt: at })))
+    expect(empty()).toBe('Nothing openAll 4 comments are solved.')
+    await show([], 'view')
+    expect(empty()).toBe('No comments yet')
+  })
 })
 
 /* ---- who is on a comment (DIA-145) ---- */
@@ -707,12 +966,10 @@ describe('"Ask an agent", at the head of the list', () => {
     expect(title()).toBeUndefined()
     /* the list shows the solved ones: an open one is free, but it is not in the list */
     await show()
-    const part = (name: string) =>
-      [...container.querySelectorAll('button')].find((el) => el.textContent?.startsWith(name))!
-    await act(async () => part('Resolved').click())
+    await openTab('resolved')
     expect(reason()).toBe('Show the open comments to ask an agent')
     /* the canvas keeps the filter */
-    await act(async () => part('Open').click())
+    await openTab('open')
     expect(button()!.getAttribute('aria-disabled')).toBeNull()
   })
 

@@ -44,7 +44,7 @@ import { LayersPanel } from '../components/LayersPanel'
 import { GettingStartedSheet } from '../components/GettingStarted'
 import { AccessBanner } from '../components/AccessBanner'
 import { AccessNote, AccessNoteSaid, useLimitedTo } from '../components/editor/AccessNote'
-import { CommentLine } from '../components/editor/ToolLine'
+import { CommentLine, PinLine } from '../components/editor/ToolLine'
 import { AskSliderLine, TuneLine, TuneLineSaid } from '../components/editor/TuneLine'
 import { SliderAskSaid } from '../components/tune/TuneAsks'
 import { ShareModal } from '../components/ShareModal'
@@ -130,6 +130,7 @@ import { NO_CANVAS, onViewCommand, syncViewMenu } from '../lib/viewMenu'
 import { readColumnWidth, saveColumnWidth } from '../lib/panelWidths'
 import { ABOVE_BAR, BAR_BOTTOM, EDGE, HEAD_H, editorShell } from '../lib/editorShell'
 import { barLine } from '../lib/barLine'
+import { usePinDrag } from '../lib/pinDrag'
 import { useSliderHand } from '../lib/sliderHand'
 import { SLIDER_AGENT, placeKey } from '../lib/askForSlider'
 import { inField, useSliderAsks, watchSliderAsks } from '../lib/sliderAsks'
@@ -818,7 +819,9 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
     field === null ? null : (asks.find((ask) => inField(ask) && placeKey(ask.place) === field)?.words ?? null),
   )
   /* the one black line above the bar */
+  const isMovingPin = usePinDrag((s) => s.isHeld)
   const line = barLine({
+    isMovingPin,
     tool,
     isPulling: !!held,
     isAsking: askedFor !== null,
@@ -1121,6 +1124,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
                 {tuneWords && <TuneLine words={tuneWords} />}
                 {line === 'ask' && askedFor !== null && <AskSliderLine words={askedFor} agent={SLIDER_AGENT} />}
                 {line === 'hint' && toAsk && <AskHint name={toAsk} />}
+                {line === 'pin' && <PinLine />}
                 {line === 'comment' && <CommentLine onDismiss={() => setAccessRead(true)} />}
                 {!columnOpen && guest && <AccessNote place="bar" guest onSignUp={onSignUp} onSignIn={onSignIn} />}
                 {/* the place of the line that asks (AskBeside), 12px from the bar and from

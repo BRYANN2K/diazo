@@ -10,6 +10,11 @@ const kept = new Map<string, unknown>()
 /** Another canvas starts with nothing. */
 export const forgetKept = () => kept.clear()
 
+/** The same for what draws nothing by itself: how far a list is scrolled, the line the
+ *  keyboard was on. */
+export const remember = (name: string, value: unknown) => void kept.set(name, value)
+export const recall = <T>(name: string) => kept.get(name) as T | undefined
+
 /** A state that outlives its component in the column at the right, under a name of its
  *  own. In a phone's sheet it is an ordinary one. One component at a time has a name. */
 export function useKept<T>(name: string | undefined, first: T): [T, (next: T | ((now: T) => T)) => void] {

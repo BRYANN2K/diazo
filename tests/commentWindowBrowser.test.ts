@@ -43,10 +43,10 @@ const said = (page: Page) => page.$eval(POPOVER, (el) => (el as HTMLElement).inn
  *  lies over the pins. */
 async function listed(page: Page): Promise<string[]> {
   await page.click(COMMENTS)
-  await page.waitForSelector('[role=button] .line-clamp-3')
-  const rows = await page.$$eval('[role=button] .line-clamp-3', (all) => all.map((el) => el.textContent ?? ''))
+  await page.waitForSelector('[data-row-words]')
+  const rows = await page.$$eval('[data-row-words]', (all) => all.map((el) => el.textContent ?? ''))
   await page.click('[data-column-close]')
-  await page.waitForSelector('[role=button] .line-clamp-3', { hidden: true })
+  await page.waitForSelector('[data-row-words]', { hidden: true })
   return rows
 }
 
