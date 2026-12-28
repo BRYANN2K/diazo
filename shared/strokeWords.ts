@@ -1164,7 +1164,10 @@ function readingOf(said: Said, { frame, frames }: StrokeScene): StrokeReading {
 export function readStrokes(strokes: readonly InkStroke[], scene: StrokeScene): StrokeReading | null {
   const reader = readerOf(scene)
   if (!reader) return null
-  const drawn = strokes.filter((s) => s.points.length > 0)
+  const inked = strokes.filter((s) => s.points.length > 0)
+  /* the dot of an "i" says nothing by itself, and takes nothing from what the strokes say */
+  const lines = inked.filter((s) => s.points.length > 1)
+  const drawn = lines.length ? lines : inked
   const detail = Math.max(48, Math.min(160, Math.floor(2400 / Math.max(1, drawn.length))))
   const traces = withoutHeads(
     drawn.map((s) => traceOf(s, scene, detail)),

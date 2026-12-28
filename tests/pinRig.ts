@@ -1,5 +1,5 @@
 import type { Page } from 'puppeteer-core'
-import type { InkPoint } from '../shared/reviewInk.ts'
+import { GROUP_WINDOW_MS, type InkPoint } from '../shared/reviewInk.ts'
 import { screenPixels } from './screenPixels.ts'
 
 /* What one sees of a comment on the page of a canvas, read on the screen: its pin, its
@@ -147,3 +147,29 @@ export const inkUnder = (page: Page, box: Box): Promise<number> =>
     },
     box,
   )
+
+/** Hold the time in which one more stroke joins, and give back what lets it go on:
+ *  a slow machine takes longer than that between two strokes. */
+export async function holdJoining(page: Page): Promise<() => Promise<void>> {
+  await page.evaluate((joining) => {
+    const { setTimeout: later, clearTimeout: forget } = window
+    const now = Date.now
+    const at = now()
+    const held = new Map<number, () => void>()
+    let last = 0
+    Date.now = () => at
+    window.setTimeout = ((run: () => void, ms?: number, ...more: unknown[]) => {
+      if (ms !== joining) return later(run, ms, ...more)
+      held.set(--last, run)
+      return last
+    }) as typeof window.setTimeout
+    window.clearTimeout = (id) => (held.delete(id as number) ? undefined : forget(id))
+    const release = () => {
+      Object.assign(window, { setTimeout: later, clearTimeout: forget })
+      Date.now = now
+      held.forEach((run) => run())
+    }
+    Object.assign(window, { release })
+  }, GROUP_WINDOW_MS)
+  return () => page.evaluate(() => (window as unknown as { release: () => void }).release())
+}

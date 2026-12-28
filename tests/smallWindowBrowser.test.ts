@@ -7,7 +7,7 @@ import { nextFrames, pagePerTest } from './browser'
 import { canvasFrame } from './canvasPageFixture'
 import { FLOATING, boxOf, headOf } from './rightHeadRig'
 
-/* The small bar of a text between the two columns, and the Comment tool on a frame that is
+/* The small bar of a text between the two columns, and a click with Mark on a frame that is
    tiny on the screen (DIA-180). */
 
 const HTML = `<!doctype html><html><head><style>body { margin: 0; font: 40px/50px sans-serif } h1, p { position: absolute; margin: 0; font: inherit }</style></head>
@@ -166,7 +166,7 @@ describe.skipIf(!findBrowserPath())('in a small window', { timeout: 60_000 }, ()
     await page.click(`${BAR} button[aria-label="${en.stage.elementComment}"]`)
     await page.waitForSelector(FIELD)
     await nextFrames(page)
-    await expectBetween('[data-comment-ui] div:has(> div > textarea)', 'the box of a comment')
+    await expectBetween('[data-mark-window]', 'the window of a comment')
   })
 
   it('follows the camera and the room, and does not move where it fits', async () => {
@@ -186,9 +186,11 @@ describe.skipIf(!findBrowserPath())('in a small window', { timeout: 60_000 }, ()
     expect(await boxOf(page, BAR)).toEqual(free)
   })
 
-  it.each([0.08, 0.02, 1])('opens the box of a comment with one click on a frame, at %d', async (zoom) => {
+  const posted = () => sent.filter(({ path }) => path.endsWith('/comments'))
+
+  it.each([0.08, 0.02, 1])('opens the window of a comment with one click on a frame, at %d', async (zoom) => {
     await head.open({ frames: [frame({ width: 1440, height: 900 })] })
-    await head.set({ tool: 'comment', viewport: { x: 500, y: 400, zoom } })
+    await head.set({ tool: 'mark', viewport: { x: 500, y: 400, zoom } })
     /* the level of detail follows the camera once it has settled */
     await page.evaluate(() => window.canvasPageHarness.settled())
     if (zoom < 1) expect(await page.$('[data-frame-surface] iframe')).toBeNull()
@@ -197,26 +199,34 @@ describe.skipIf(!findBrowserPath())('in a small window', { timeout: 60_000 }, ()
     await page.waitForSelector(FIELD)
     expect(await page.$eval(FIELD, (el) => el === document.activeElement)).toBe(true)
     await page.keyboard.type('Here')
-    await page.keyboard.down('Control')
     await page.keyboard.press('Enter')
-    await page.keyboard.up('Control')
-    const posted = () => sent.filter(({ path }) => path.endsWith('/comments'))
     await expect.poll(posted).toHaveLength(1)
     expect(posted()[0]!.path).toBe('/api/frames/a/comments')
-    expect(JSON.parse(posted()[0]!.body)).toMatchObject({ text: 'Here', elementId: 'low' })
+    const body = JSON.parse(posted()[0]!.body) as { text: string; elementId?: string; x: number; y: number }
+    expect(body.text).toBe('Here')
+    /* where one clicked, as near as a px of the screen says it */
+    expect(Math.abs(body.x - 330)).toBeLessThanOrEqual(1 / zoom)
+    expect(Math.abs(body.y - 325)).toBeLessThanOrEqual(1 / zoom)
+    /* a frame that is a picture has the comment on it as a whole */
+    expect(body.elementId).toBe(zoom < 1 ? undefined : 'low')
   })
 
-  it('waits for the HTML of a frame for a comment alone: a plain click picks the frame, however fast it comes', async () => {
+  it('does not wait for the HTML of a frame that has none yet, and a plain click picks the frame', async () => {
     const whole = frame({ width: 1440, height: 900 })
     const coming = { ...whole, html: '', htmlDeferred: true } as typeof whole
-    for (const tool of ['select', 'comment']) {
+    for (const tool of ['select', 'mark']) {
       await head.open({ frames: [coming] })
       await head.set({ tool, viewport: { x: 500, y: 400, zoom: 0.3 } })
       await page.mouse.click(500 + 330 * 0.3, 400 + 325 * 0.3)
-      /* well inside the 250ms that a plain click waits for a second one */
-      await head.canvas({}, [whole])
-      if (tool === 'comment') await page.waitForSelector(FIELD)
-      else {
+      if (tool === 'mark') {
+        await page.waitForSelector(FIELD)
+        await page.keyboard.type('Here')
+        await page.keyboard.press('Enter')
+        await expect.poll(posted).toHaveLength(1)
+        expect(posted()[0]!.path).toBe('/api/frames/a/comments')
+      } else {
+        /* well inside the 250ms that a plain click waits for a second one */
+        await head.canvas({}, [whole])
         await page.waitForSelector('[data-frame-surface] iframe')
         await new Promise((done) => setTimeout(done, 600))
         expect(await page.$(BAR)).toBeNull()
@@ -238,8 +248,6 @@ describe.skipIf(!findBrowserPath())('in a small window', { timeout: 60_000 }, ()
       window.addEventListener('message', (event) => {
         const name = String(event.data?.type)
         if (!kept || !event.isTrusted || !name.startsWith('doop:')) return
-        /* no other frame has a document until one is clicked, so the first to speak is A */
-        frameA ??= event.source
         if (event.source !== frameA || !name.startsWith(says)) return
         event.stopImmediatePropagation()
         kept.push(event)
@@ -247,7 +255,8 @@ describe.skipIf(!findBrowserPath())('in a small window', { timeout: 60_000 }, ()
       Object.assign(window, {
         keepBack: () => {
           kept = []
-          frameA = null
+          /* the frames are on the page in their order: the first one is A */
+          frameA = document.querySelector<HTMLIFrameElement>('[data-frame-surface] iframe')!.contentWindow
         },
         hasKept: () => !!kept?.length,
         letGo: () => {
@@ -263,15 +272,16 @@ describe.skipIf(!findBrowserPath())('in a small window', { timeout: 60_000 }, ()
     ['before the document answers', 'doop:'],
     ['with the answer on its way', 'doop:probe-result'],
   ])('forgets that click with another tool, Esc, another frame, or the frame deleted, %s', async (_when, says) => {
-    const other = { ...canvasFrame({ id: 'b', name: 'B', x: 3000, y: 0, width: 1440, height: 900 }), html: HTML }
+    const other = { ...canvasFrame({ id: 'b', name: 'B', x: 2000, y: 0, width: 1440, height: 900 }), html: HTML }
     const both = [frame({ width: 1440, height: 900 }), other]
     await readyToHold(says)
     await head.open({ frames: both })
+    const zoom = 0.25
     const ends: Record<string, () => Promise<unknown>> = {
       nothing: () => Promise.resolve(),
       'another tool': () => page.keyboard.press('v'),
       Esc: () => page.keyboard.press('Escape'),
-      'another frame': () => page.mouse.click(500 + 3700 * 0.02, 400 + 450 * 0.02),
+      'another frame': () => page.mouse.click(320 + 2330 * zoom, 300 + 325 * zoom),
       'the frame is deleted': () => head.canvas({}, [other]),
     }
     for (const [what, end] of Object.entries(ends)) {
@@ -280,24 +290,25 @@ describe.skipIf(!findBrowserPath())('in a small window', { timeout: 60_000 }, ()
         selectedId: null,
         selectedIds: [],
         selectedElement: null,
-        tool: 'comment',
-        viewport: { x: 500, y: 400, zoom: 0.02 },
+        tool: 'mark',
+        viewport: { x: 320, y: 300, zoom },
       })
       await page.evaluate(() => window.canvasPageHarness.settled())
-      await page.waitForFunction(() => !document.querySelector('[data-frame-surface] iframe'))
+      await page.waitForFunction(() => document.querySelectorAll('[data-frame-surface] iframe').length === 2)
       await page.evaluate('keepBack()')
-      await page.mouse.click(500 + 330 * 0.02, 400 + 325 * 0.02)
-      /* the document has spoken, and nobody heard it yet */
+      await page.mouse.click(320 + 330 * zoom, 300 + 325 * zoom)
+      /* the document has spoken, or was spoken to, and nobody heard it yet */
       await page.waitForFunction('hasKept()')
       expect(await page.$(FIELD), what).toBeNull()
       await end()
       if (what === 'another frame') await page.waitForSelector(FIELD)
       await page.evaluate('letGo()')
       if (what === 'nothing') await page.waitForSelector(FIELD)
-      await page.evaluate(() => window.canvasPageHarness.settled())
-      const boxes = await page.$$eval(FIELD, (all) => all.length)
-      expect(boxes, what).toBe(what === 'nothing' || what === 'another frame' ? 1 : 0)
-      if (boxes) await page.keyboard.press('Escape')
+      /* a document that never answers is waited for so long, then the click is on the frame */
+      await new Promise((done) => setTimeout(done, 1_200))
+      const windows = await page.$$eval(FIELD, (all) => all.length)
+      expect(windows, what).toBe(what === 'nothing' || what === 'another frame' ? 1 : 0)
+      if (windows) await page.keyboard.press('Escape')
     }
   })
 })

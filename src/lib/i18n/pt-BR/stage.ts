@@ -7,8 +7,8 @@ export const stage: Catalog['stage'] = {
   canvasMode: 'Modo do canvas',
   modeEdit: 'Modo de edição',
   modePrototype: 'Modo protótipo: conecte interações',
-  modeComment: 'Modo comentário (C)',
-  howMark: 'Desenhe na página. É salvo como um comentário.',
+  howMark: 'Clique em algo ou desenhe por cima.',
+  howMarkSaved: 'Está salvo. Desenhe o próximo ou pare aqui.',
   howFrame: 'Clique para 640 × 480 ou arraste para o tamanho que quiser.',
   howRectangle:
     'Arraste para desenhar, Shift para um quadrado. Um clique deixa 120 × 120, no frame ou no canvas vazio.',
@@ -191,8 +191,7 @@ export const stage: Catalog['stage'] = {
   retry: 'Tentar de novo',
   replyFailed: 'Essa resposta não foi enviada — talvez a conversa já esteja resolvida. Tente de novo.',
   resolve: 'Resolver',
-  noComments:
-    'Ainda não há comentários nesta página. Use a ferramenta de comentário ou clique com o botão direito em um elemento para deixar um.',
+  noComments: 'Ainda não há comentários nesta página. Pressione M e clique em algo ou desenhe por cima.',
   commentFilter: 'Filtro de comentários',
   filterOpen: 'Abertos',
   filterResolved: 'Resolvidos',

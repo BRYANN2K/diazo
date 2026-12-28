@@ -18,7 +18,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { CodeIcon, CommentIcon, LinkIcon, MoreHorizontalIcon, TextIcon } from './ui/icons'
 import { Tooltip } from './ui/tooltip'
 
-const COMMENT_KEY = TOOLS.find(({ id }) => id === 'comment')!.key
+/* of the two keys of Mark, C is the one that says Comment */
+const COMMENT_KEY = TOOLS.find(({ id }) => id === 'mark')!.keys.at(-1)!
 
 type Picked = LiveHit & { selector: string }
 
