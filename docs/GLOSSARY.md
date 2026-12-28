@@ -58,6 +58,9 @@ Code: `ink`, `targets`, `refs` on `comments`, `isMark`. Avoid: annotation, scrib
 **Finished words.** The words of a comment that its author has stopped writing: the browser says so, they rested for two minutes, or somebody answered, solved or took the comment. Until then the people of the canvas read them, and nobody is told or asked.
 Code: `done: false` on the routes, `server/commentLife.ts`, `unfinished` in `get_comments`. Avoid: draft, unsaved.
 
+**Taken.** A comment that an agent has, because a person asked it to work on it. Its pin says so, its author can no longer change its words, and no other agent gets it.
+Code: `claimedBy` on `comments`, `claim` and `claim_all` of `get_review`, `isTaken`. Avoid: claimed, assigned (in the interface).
+
 **Pin.** What a comment is on the page: a round button with the letter of its author, on the thing it is about. A click opens its thread.
 Code: `CommentPins.tsx`, `shared/commentPlace.ts`. Avoid: badge, marker, bubble.
 
@@ -67,7 +70,7 @@ Code: `ThreadWindow.tsx`, `parent_id` on `comments`. Avoid: conversation, note.
 **Mark.** The tool that draws (the bar, key M). In a review from before, also one of its drawings: red fix, green keep or blue idea, numbered.
 Code: `intent`, `review_id` on `comments`, `isReviewMark`.
 
-**Review.** From before drawings were comments: one person's batch of marks on a page, sent to the agents together. They read it with `get_review`; it is done once every mark is resolved. Nothing makes a new one today, and the marks of one never sent are ordinary comments.
+**Review.** From before drawings were comments: one person's batch of marks on a page, sent to the agents together. They read it with `get_review` and its id; it is done once every mark is resolved. Nothing makes a new one today, and the marks of one never sent are ordinary comments.
 Code: `reviews` table, `status` (`draft`, `sent`, `done`). Avoid: feedback round.
 
 **Frame status.** Where a frame stands, picked from its workspace's list (Draft, Changes requested, Ready for review, Approved, Implemented by default). Solving the last open comment of a frame in Changes requested moves it to Ready for review.
@@ -79,7 +82,7 @@ Code: `approval.category`, `statusCategory`.
 **Approval.** A person's sign-off that a frame is ready for development: a status in the approved or done category. Any HTML or size edit reopens it to Ready for review.
 Code: `approvalStatus` (`draft`, `ready_for_dev`, `needs_review`), kept for older clients.
 
-**Review loop.** How an agent works through what people ask on the page: `diazo wait`, `get_comments` (`get_review` for a review from before), fix, `check_frame`, then `resolve_comment` on each.
+**Review loop.** How an agent works through what people ask on the page: `diazo wait`, `get_review` for what a person asked it to take, fix, `check_frame`, then `resolve_comment` on each.
 
 ## Libraries
 

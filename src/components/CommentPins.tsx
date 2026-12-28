@@ -8,6 +8,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type Ref,
 } from 'react'
+import { wasAsked } from '../../shared/comments'
 import { canvasPages } from '../../shared/pages'
 import type { ElementComment } from '../../shared/types'
 import { saidByColour, wordsOf } from '../lib/aboutComment'
@@ -59,7 +60,7 @@ const LIFTED = { '--lifted': IN_PIN_LAYER.lifted } as CSSProperties
 type AgentState = 'working' | 'failed' | undefined
 
 function agentState(thread: readonly ElementComment[]): AgentState {
-  const asked = [...thread].reverse().find((c) => c.forAgent && !c.resolvedAt)
+  const asked = [...thread].reverse().find((c) => wasAsked(c) && !c.resolvedAt)
   if (asked?.failedAt) return 'failed'
   return asked?.claimedBy ? 'working' : undefined
 }

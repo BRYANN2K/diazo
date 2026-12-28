@@ -1289,6 +1289,18 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   (`get_review`), `waitingRequests` (what an agent may begin) and `isCommentShown` (an email when it leaves); what
   must see every comment reads `allComments`. The browser keeps them all in its store and asks it in `shownComments`
   and `pageThreads`. A new reader of comments goes through one of these.
+- What an agent reads of the comments (`get_review`, `server/mcpReview.ts`): `chooseComments` (`commentChoice.ts`) gives one
+  list of twenty at most, and the JSON (`reviewBrief.ts`), the words (`reviewWords.ts`), the code (`frameCode.ts`), the
+  pictures (`reviewImages.ts`) and `claim` all take it. The first text is what `diazo wait` parses in every version
+  installed: `review`, `marks`, `frames` and `reviews` keep their names and types. What was drawn is said by
+  `whatWasDrawn` (`shared/markWords.ts`) for `get_review`, `get_comments` and Diazo. What people wrote stands on lines
+  that start with ">", and code in a fence that it cannot close. The code is a piece of `compactFrameHtml`, found through
+  `compactWithPlaces`; a frame is parsed once per answer (500 KB: about 25 ms). Where a comment is comes from
+  `shared/commentPlace.ts`: `commentPageId`, `inkOnFrame` and `commentBox`, in the px of the frame with its turn undone,
+  as its HTML and its picture are. The page that is rendered for the pictures says where a clicked thing is now, as the
+  frame does in the browser. `frameChanged` is for a new design (HTML or size): a new place, turn, page, name or status
+  takes the version of the open drawings along (`keepDrawings`). Tests: `agentPlaces.test.ts`, `reviewTools.test.ts`, `frameCode.test.ts`, `mcp-comments.test.ts`,
+  `cli/test/wait.test.ts`, which also runs the first `wait` published (`cli/test/firstWait.ts`).
 - A deleted frame comes back under its id. Undo sends it (`POST /api/canvases/:id/frames`, edit role) and
   `actions.recreateFrame` takes it when it looks like one of ours, no frame has it, in memory or in the database, and no
   other canvas keeps anything under it (`isFrameIdFree`); else the frame gets a new one, nothing says why, and

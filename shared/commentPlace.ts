@@ -2,7 +2,10 @@ import { frameDesignPoint, frameWorldPoint, type TurnedRect } from './frameRotat
 import { framePageId } from './pages.ts'
 import {
   boxOf,
+  clipBox,
   commentFrameId,
+  roundBox,
+  toLocal,
   unionBox,
   type InkBox,
   type InkPoint,
@@ -29,6 +32,11 @@ export function inkNow(ink: MarkInk, frame: TurnedRect | undefined): readonly In
   })
 }
 
+/** The same strokes in the px of the frame, its turn undone: the axes of its HTML and of
+ *  its picture, which is never turned. */
+export const inkOnFrame = (ink: MarkInk, frame: TurnedRect): InkStroke[] =>
+  inkNow(ink, frame).map((stroke) => ({ ...stroke, points: toLocal(stroke.points, frame) }))
+
 /** The bounds of some strokes. */
 export const inkBox = (strokes: readonly InkStroke[]): InkBox => unionBox(strokes.map((s) => boxOf(s.points)))
 
@@ -48,6 +56,16 @@ export interface CommentPlace {
   strokes?: readonly InkStroke[]
 }
 
+/** The page a comment is on now: the one its frame is on, else the one it was left on. */
+export function commentPageId(
+  canvas: Pick<Canvas, 'id' | 'pages' | 'frames'>,
+  comment: Pick<Placed, 'frameId' | 'pageId' | 'ink'>,
+): string | undefined {
+  const frameId = commentFrameId(comment)
+  const frame = canvas.frames.find((f) => f.id === frameId)
+  return frame ? framePageId(canvas, frame) : comment.pageId
+}
+
 /** Where a thread is now. `onFrame` is the point of a clicked one in its frame's px
  *  when something knows better than what was saved: the thing under it may have moved.
  *  Null when its frame is not on the canvas, or when no point is known. */
@@ -59,7 +77,7 @@ export function commentPlace(
   const frameId = commentFrameId(comment)
   const frame = canvas.frames.find((f) => f.id === frameId)
   if (frameId !== undefined && !frame) return null
-  const pageId = frame ? framePageId(canvas, frame) : comment.pageId
+  const pageId = commentPageId(canvas, comment)
   if (pageId === undefined) return null
   const hidden = !!frame?.hidden
   if (comment.ink) {
@@ -73,6 +91,19 @@ export function commentPlace(
 
 function savedPoint({ x, y }: Placed): InkPoint | undefined {
   return x === undefined || y === undefined ? undefined : { x, y }
+}
+
+/** The box of a comment in numbers, for an agent: its ink, cut to the frame when it runs
+ *  past it, or the point of a click. In the px of its frame, its turn undone; world px off
+ *  every frame. Null when no point is known. */
+export function commentBox(comment: Placed, frame: TurnedRect | undefined): InkBox | null {
+  if (!comment.ink) {
+    const point = savedPoint(comment)
+    return point ? roundBox({ ...point, width: 0, height: 0 }) : null
+  }
+  if (!frame) return roundBox(inkBox(comment.ink.strokes))
+  const box = inkBox(inkOnFrame(comment.ink, frame))
+  return roundBox(clipBox(box, { x: 0, y: 0, width: frame.width, height: frame.height }) ?? box)
 }
 
 /* ---- drawings from before December 2026 ---- */

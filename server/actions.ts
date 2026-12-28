@@ -56,7 +56,9 @@ import {
   drawingLock,
   isCanvasComment,
   isOnCanvas,
+  isTaken,
   keptComments,
+  wasAsked,
   type CanvasNow,
   type CommentAnchorInput,
   type DrawingLock,
@@ -851,9 +853,10 @@ function drawnVersion(frameId: string, seen: number): number {
   return stamped?.from.has(seen) ? stamped.to : seen
 }
 
-/** An element was given its id: the frame has a new version and the same design.
- *  The open drawings made on the one before go along, so that none of them says
- *  the frame changed. Returns them: their rows are written after the frame's. */
+/** The frame has a new version and the same design: an element was given its id, or the
+ *  frame was moved, turned, renamed or given a status. The open drawings made on the one
+ *  before go along, so that none of them says the frame changed. Returns them: their rows
+ *  are written after the frame's. */
 function carryDrawings(frame: Frame, before: number): string[] {
   const known = stampedVersions.get(frame.id)
   stampedVersions.set(frame.id, {
@@ -867,6 +870,11 @@ function carryDrawings(frame: Frame, before: number): string[] {
     carried.push(c.id)
   }
   return carried
+}
+
+/** The same, with the rows written. A design is its HTML and its size. */
+function keepDrawings(frame: Frame, before: number) {
+  for (const id of carryDrawings(frame, before)) persist.saveComment(findComment(id)!)
 }
 
 /** Resolves true once `id` is in a stored copy of the frame: at once for an
@@ -1433,6 +1441,7 @@ export function takeAgentCommentsFor(
   const pending = openCommentsFor(canvasId, agentName, payer, runner)
   for (const c of pending) {
     endWait(c)
+    takenFor.delete(c.id)
     c.claimedBy = agentName
     c.claimedAt = Date.now()
     heldTasks.delete(c.id)
@@ -1460,6 +1469,11 @@ export function retryComment(commentId: string, by: string): ElementComment | un
     const comment = list.find((c) => c.id === commentId)
     if (!comment || comment.resolvedAt) continue
     if (!comment.failedAt) return comment
+    /* an agent had taken it without a request in its words: now it is one, for Diazo */
+    if (!comment.forAgent) {
+      comment.forAgent = true
+      askedAt.set(comment.id, nextMoment(canvasId))
+    }
     delete comment.claimedBy
     delete comment.claimedAt
     delete comment.failedAt
@@ -1518,7 +1532,7 @@ export function resolveComment(commentId: string, by: string, statusBy?: StatusB
       /* a resolved @agent comment was an instruction that got carried out —
          capture it as a decision (plain human-to-human notes are not; nor
          is a mark with no note, whose words are its ink) */
-      if (item.forAgent && item.text.trim()) {
+      if (wasAsked(item) && item.text.trim()) {
         captureDecision(canvasId, {
           text: item.text,
           source: 'comment',
@@ -1997,20 +2011,48 @@ export function sendReview(
   return review
 }
 
-/** An agent takes a sent review's open marks: they read "on it" on the
- *  canvas and the Diazo Agent leaves them alone. Marks already claimed,
- *  failed or resolved stay as they are. Returns the marks it claimed. */
-export function claimMarks(reviewId: string, agentName: string): ElementComment[] {
-  const review = findReview(reviewId)
-  if (!review || review.status !== 'sent') return []
-  const open = reviewMarks(review).filter((m) => !m.claimedBy && !m.failedAt && !m.resolvedAt)
-  for (const mark of open) {
-    mark.claimedBy = agentName
-    mark.claimedAt = Date.now()
-    persist.saveComment(mark)
-    broadcast(review.canvasId, { type: 'comment', comment: mark })
+/* The account behind the agent that took a comment, by comment: two people may each
+   have an agent of the same name. In memory: a start of the server stops every
+   comment that an agent had. */
+const takenFor = new Map<string, string>()
+
+/** An agent from outside, as it reads and takes comments. */
+export interface OutsideAgent {
+  name: string
+  /** the account it works for */
+  account?: string
+}
+
+/** Whether another agent than this one has the comment now. */
+export function isWithAnother(comment: ElementComment, agent: OutsideAgent | undefined): boolean {
+  if (!isTaken(comment)) return false
+  return comment.claimedBy !== agent?.name || (takenFor.get(comment.id) ?? agent?.account) !== agent?.account
+}
+
+/** An agent takes comments, because a person told it to: they read "on it" on the
+ *  canvas, their author can no longer change them, and Diazo leaves them alone. One
+ *  that is solved, gone or with an agent by now stays as it is, and one that failed
+ *  is taken again. One step with nothing awaited, so two agents never take the same.
+ *  It asks nobody anything: `forAgent` is for the words that name a role. */
+export function takeComments(comments: readonly ElementComment[], agent: OutsideAgent): ElementComment[] {
+  const free = comments.flatMap(({ id }) => {
+    const now = findComment(id)
+    return now && !now.resolvedAt && !isTaken(now) && isCommentShown(now) ? [now] : []
+  })
+  /* Diazo will not start on these: the task that was spent for it goes back */
+  giveBackWaitingTasks(free)
+  for (const comment of free) {
+    endWait(comment)
+    comment.claimedBy = agent.name
+    comment.claimedAt = Date.now()
+    delete comment.failedAt
+    delete comment.failureReason
+    if (agent.account) takenFor.set(comment.id, agent.account)
+    else takenFor.delete(comment.id)
+    persist.saveComment(comment)
+    broadcast(comment.canvasId, { type: 'comment', comment })
   }
-  return open
+  return free
 }
 
 /* The review loop (shared/frameStatuses.ts): a sent review puts every frame
@@ -2062,14 +2104,6 @@ function settleReview(reviewId: string) {
   review.doneAt = Date.now()
   persist.saveReview(review)
   broadcast(review.canvasId, { type: 'review', review })
-}
-
-/** The review `get_review` reads by default: the newest sent one that still has an open mark. */
-export function latestOpenReview(canvasId: string): Review | undefined {
-  return getReviews(canvasId)
-    .filter((r) => r.status === 'sent')
-    .sort((a, b) => (b.sentAt ?? 0) - (a.sentAt ?? 0))
-    .find((r) => reviewMarks(r).some((m) => !m.resolvedAt))
 }
 
 /* ------------------------------------------------------------------ */
@@ -4279,6 +4313,7 @@ export function updateFrame(
      files one version per burst of tweaks, not one per keystroke */
   const smallTweak = htmlChanged && shared >= frame.html.length * 0.5 && shared >= prevHtml.length * 0.5
   const resized = prior.width !== frame.width || prior.height !== frame.height
+  if (!htmlChanged && !resized) keepDrawings(frame, prior.updatedAt)
   if (htmlChanged) noteHtmlChange(prior, actor, { tweak: smallTweak && !opts.replace })
   else if (resized && resizeTakesOver(frameId, actor)) noteHtmlChange(prior, actor, { tweak: false })
   if (htmlChanged && actor.kind === 'agent') {
@@ -4381,7 +4416,12 @@ export function answerSlider(
  *  gone or on another canvas. Not a design edit: no activity line. */
 export function restackFrames(canvasId: string, writes: StackWrite[], actor: Actor): Frame[] | undefined {
   if (writes.some((w) => store.getFrame(w.id)?.canvasId !== canvasId)) return undefined
-  const frames = writes.map((w) => store.updateFrame(w.id, { z: w.z }, actor.name)!)
+  const frames = writes.map((w) => {
+    const before = store.getFrame(w.id)!.updatedAt
+    const frame = store.updateFrame(w.id, { z: w.z }, actor.name)!
+    keepDrawings(frame, before)
+    return frame
+  })
   for (const frame of frames) broadcast(canvasId, { type: 'frame:updated', frame, actor })
   touch(canvasId, actor, frames[0]?.id)
   return frames
@@ -4433,7 +4473,9 @@ export function setFrameStatus(frameId: string, status: FrameStatus, { user, age
     at: Math.max(Date.now(), current.updatedAt + 1),
     frameUpdatedAt: current.updatedAt,
   })
+  const drawnOn = current.updatedAt
   const frame = store.updateFrame(frameId, { approval }, actor.name)!
+  keepDrawings(frame, drawnOn)
   broadcast(frame.canvasId, { type: 'frame:updated', frame, actor })
   logActivity(
     frame.canvasId,

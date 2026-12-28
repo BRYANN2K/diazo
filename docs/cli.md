@@ -39,7 +39,7 @@ doop config                     # where the URL and key come from (the key is ne
   it has seen as `seenAt` in the project file, so the next `wait` only wakes on something newer.
   `--timeout <s>` (default 1800) ends a quiet wait with exit code 3 and a message on stderr. A
   restarting server is waited out; a refused key stops it with exit code 1. The review loop it
-  starts: `wait`, then `get_comments` (or `get_review` with `claim: true`), fix, `check_frame`,
+  starts: `wait`, then `get_review` with `claim: true` and what the person named, fix, `check_frame`,
   `resolve_comment`.
 - Exit codes: 0 done, 1 failed, 2 bad usage, 3 `wait` timed out.
 - `mcp install` writes the `/mcp` URL only, as `claude mcp add`, `codex mcp add` and
