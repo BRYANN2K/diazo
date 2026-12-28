@@ -3,6 +3,7 @@ import { useStore, type Viewport } from '../lib/store'
 import { frameLods, liveFrameBudget, type FrameLod, type LodRect } from '../lib/frameLod'
 import { CAMERA_SETTLE_MS } from '../lib/layoutZoom'
 import { framesAlone, useOtherHands } from '../lib/otherHands'
+import { framesWithThings, useOpenAbout } from '../lib/openAbout'
 import { useShownSliders } from '../lib/sliderSaves'
 
 interface SettledView {
@@ -44,6 +45,8 @@ export function useFrameLods(
   const tunedIds = useShownSliders((s) => Object.keys(s.alone).join('\n'))
   /* nor that of one that somebody else pulls: live while it is on the screen, and nothing to draw elsewhere */
   const handIds = useOtherHands((s) => framesAlone(s.hands).join('\n'))
+  /* nor can a picture say where the thing is that the open comment is about */
+  const aboutIds = useOpenAbout((s) => framesWithThings(s.byFrame).join('\n'))
 
   useEffect(() => {
     const stage = stageRef.current
@@ -75,7 +78,7 @@ export function useFrameLods(
     return frameLods(frames, view.camera, view, {
       budget,
       pinned,
-      preferred: new Set(`${streamIds}\n${handIds}`.split('\n').filter(Boolean)),
+      preferred: new Set(`${streamIds}\n${handIds}\n${aboutIds}`.split('\n').filter(Boolean)),
     })
   }, [
     frames,
@@ -89,5 +92,6 @@ export function useFrameLods(
     peerFrameIds,
     tunedIds,
     handIds,
+    aboutIds,
   ])
 }

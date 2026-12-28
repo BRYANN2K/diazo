@@ -1,3 +1,4 @@
+import { FRAME_ABOUT_RUNTIME } from './frameAboutRuntime'
 import { FRAME_CANVAS_RUNTIME } from './frameCanvasRuntime'
 import { FRAME_REPLAY_RUNTIME } from './frameReplayRuntime'
 import { FRAME_DROP_RUNTIME } from './frameDropRuntime'
@@ -48,6 +49,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
   ${FRAME_TUNE_RUNTIME}
   ${FRAME_GRIP_RUNTIME}
   ${FRAME_THINGS_RUNTIME}
+  ${FRAME_ABOUT_RUNTIME}
   ${SLOP_COLLECTOR_SOURCE}
   /* horizontal overscroll inside a frame must not chain to the parent page,
      where the browser turns it into a history back/forward swipe. Adopted
@@ -1103,11 +1105,11 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
   /* ---- the things that have a comment ----
      The page names them once and hears where they are; then again each time one
      has moved, whatever moved it: an edit, a font, a picture, the size of the
-     frame, a script. A timer and not a frame of animation, which a browser stops
-     in a frame that is out of sight. */
+     frame, a script. What the open comment is about is told in the same way
+     (frameAboutRuntime.ts). A timer and not a frame of animation, which a browser
+     stops in a frame that is out of sight. */
   var things = {}, thingsSaid = '', thingsTimer = null
   function tellThings() {
-    thingsTimer = null
     var at = {}
     Object.keys(things).forEach(function (id) {
       var thing = null
@@ -1121,7 +1123,12 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     parent.postMessage({ type: 'doop:things-at', at: at }, '*')
   }
   function thingsMoved() {
-    if (thingsTimer === null && Object.keys(things).length) thingsTimer = setTimeout(tellThings, 40)
+    if (thingsTimer !== null || (!about && !Object.keys(things).length)) return
+    thingsTimer = setTimeout(function () {
+      thingsTimer = null
+      tellThings()
+      tellAbout()
+    }, 40)
   }
   new MutationObserver(thingsMoved).observe(document, { subtree: true, childList: true, attributes: true, characterData: true })
   new ResizeObserver(thingsMoved).observe(document.documentElement)
@@ -1932,6 +1939,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       thingsSaid = ''
       tellThings()
     }
+    if (d.type === 'doop:about') askAbout(d.about, d.key)
     if (d.type === 'doop:locate') {
       var found = null
       try {

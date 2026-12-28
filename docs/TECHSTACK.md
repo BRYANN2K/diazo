@@ -1479,14 +1479,20 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
     (`src/lib/frameThingsRuntime.ts`, in the answers to `doop:ink-elements`, `doop:probe` and `doop:locate`), and
     `src/lib/frameThings.ts` reads that answer field by field. A frame that does not answer gives no facts.
   - The facts are saved on the first of `targets` (`facts`, `shared/commentFacts.ts`). A move has `goes` beside them:
-    the thing it goes over or under, by id or by path, with its box that day. What moves is the first target, so it
-    is the one that gets the id. The whole page, or a shape alone on the canvas, is a target on `body`
-    (`isWholeFrame`), which never gets one. No migration: `targets` is JSON.
+    the thing it goes over or under, by id or by path, with its box, its tag and its words that day. What moves is
+    the first target, so it is the one that gets the id. The whole page, or a shape alone on the canvas, is a target
+    on `body` (`isWholeFrame`), which never gets one. No migration: `targets` is JSON.
   - The server keeps the fields it knows (`server/reviewInput.ts`: `parseMarkInput`, `parseClicked`), writes the
     names of the frames itself, and drops what is false. A bad fact never refuses a comment. A pin that is dragged
     loses its facts and takes those of its new thing; its answers have none.
   - Words are made each time somebody reads: `wordsOf` in the browser, `shownToAgent` for an agent (`shows` in
     `get_review` and `get_comments`). A stroke that only is on a thing (`mark`) is told to an agent by `whatWasDrawn`.
+  - The line round what the open comment is about: `useOpenAbout` (`src/lib/openAbout.ts`) lists the things, frame by
+    frame, from `targets`. `AboutLines` gives the list to the document of its frame (`doop:about`), which says where
+    they are, and again when one moved (`doop:about-at`, `src/lib/frameAboutRuntime.ts`). It watches what
+    `doop:things` watches, and nothing while no comment is open. Nothing is written in the document, so no export,
+    thumbnail or screenshot has the line. `useFrameLods` prefers these frames, so that they stay documents on the
+    screen. Tests: `openAbout.test.ts`, `markWindowBrowser.test.ts`.
   - Tests: `strokeWordsBrowser.test.ts`, `frameThings.test.ts`, `aboutComment.test.ts`, `reviewTools.test.ts`.
 - What a sketch is made of is found the same way in `shared/sketchWords.ts`, which nothing calls until
   DIA-150: `readSketch` counts the photos, the lines and the buttons in the largest closed stroke,

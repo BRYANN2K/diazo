@@ -524,6 +524,20 @@ The rules are in [interface.md, What is picked](design/interface.md#what-is-pick
   label "Time 16:00 ?". It cannot be pulled and lies under one's own square, which is still caught. The label goes while the one
   of one's own square shows.
 
+- **What an open comment is about has the same line** (`AboutLines.tsx`), as long as its window or its thread is open:
+  each thing, twelve at most, or the frame for the whole page, an image and a shape alone on the canvas. It has no
+  squares and no tag, and takes no click. A comment off every frame, a drawing over nothing and a thing that has left
+  the page have none.
+- For a move, a dashed line of 1px, 4 on and 3 off, is where the thing goes: as wide as the thing beside it, in the
+  middle of the space between two things, or between the first or the last one and the edge of what holds them. It is
+  on the edge itself when there is no space, and gone once the thing is there.
+- With the pointer on another thing, that one has its line and its black tag beside it. After a click with Comment the
+  line is round the whole thing, the button and not its label.
+- `useOpenAbout` (`src/lib/openAbout.ts`) makes the list from the `targets` of the comment, and it is the only thing to
+  change for one more line. The document of the frame says where the things are, once and then when one has moved
+  (`frameAboutRuntime.ts`): nothing that moves costs nothing. A thing without an id is found by its path as long as its
+  tag and its words are its own. While the comment is open its frame stays a page, on the screen, also from afar.
+
 ## Who is there
 
 The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
