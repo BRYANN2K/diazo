@@ -682,6 +682,54 @@ describe('a question alone', () => {
   })
 })
 
+describe('the code of a comment on the thing that a slider moves', () => {
+  /** What `get_review` gives of the one comment of this canvas. */
+  async function codeOf(html: string, elementId: string) {
+    const id = saved(html)
+    await actions.addElementComment(id, { x: 1, y: 1, elementId, text: 'Softer' }, 'Noé', 'noe-id')
+    const said = await mcp('get_review', { canvas_id: canvasId, include_images: false })
+    expect(said).not.toMatch(/noe-id|data-(?:set-by|ask|refused)/)
+    return { id, said, code: /^```html\n([^]*?)\n```$/m.exec(said)![1]! }
+  }
+
+  it('goes back into the frame as it is, and the value that a person set stays', async () => {
+    const sun = '<i class="sun" data-doop-id="sun001" data-doop-grip="--time"></i>'
+    const { id, code } = await codeOf(page(time(18.75, { attrs: SET }), sun), 'sun001')
+    expect(code).toBe(sun)
+    const warmer = code.replace('class="sun"', 'class="sun warm"')
+    await mcp('edit_frame_html', { frame_id: id, old_str: code, new_str: warmer })
+    expect(htmlOf(id)).toContain('class="sun warm" data-doop-id="sun001" data-doop-grip="--time"')
+    expect(sliderOf(htmlOf(id))).toMatchObject({ text: '18.75', left: '13', setBy: 'noe-id' })
+  })
+
+  it('has the slider without its marks when the slider is written in the thing, and after it', async () => {
+    const sky = `<div data-doop-id="sky001">${time(18.75, { attrs: SET })}<i class="sun"></i></div>`
+    const pier = '<p data-doop-id="pier01">The old pier</p>'
+    const { id, code } = await codeOf(page('', sky + pier), 'sky001')
+    expect(code).toBe(sky.replace(' data-set-by="noe-id"', ''))
+    const written = code.replace('18.75', '16').replace('class="sun"', 'class="sun warm"')
+    await mcp('edit_frame_html', { frame_id: id, old_str: code, new_str: written })
+    expect(htmlOf(id)).toContain('class="sun warm"')
+    expect(sliderOf(htmlOf(id))).toMatchObject({ text: '18.75', setBy: 'noe-id' })
+    expect((await codeOf(page('', sky + pier), 'pier01')).said).toContain(pier)
+  })
+})
+
+it('a frame that is deleted and brought back has its values, who set them and what is asked', async () => {
+  const id = saved()
+  await mcp('set_frame_html', { frame_id: id, html: page(time(16, { attrs: why('Dusk') })) })
+  const { html, name, width, height } = frameOf(id)
+  expect(sliderOf(html)).toMatchObject({ text: '18.75', left: '13', setBy: 'noe-id', ask: { text: '16' } })
+  actions.deleteFrame(id, noe)
+  expect(actions.createFrame(canvasId, { name, html, width, height }, noe, { id })?.id).toBe(id)
+  expect(htmlOf(id)).toBe(html)
+  /* a revert that is taken back puts an older version there, and no old question */
+  actions.deleteFrame(id, noe)
+  actions.createFrame(canvasId, { name, html, width, height }, noe, { id, copyOf: html })
+  expect(sliderOf(htmlOf(id))).toMatchObject({ text: '18.75', setBy: 'noe-id' })
+  expect(sliderOf(htmlOf(id))?.ask).toBeUndefined()
+})
+
 describe('the answer', () => {
   async function asked(value = 16) {
     const id = saved()

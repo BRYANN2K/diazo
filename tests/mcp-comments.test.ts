@@ -191,6 +191,52 @@ describe('get_comments MCP tool', () => {
     }
   })
 
+  it('says what was drawn in the words of get_review', async () => {
+    const target = { frameId: FRAME_A.id, kind: 'element' as const, bbox: { x: 0, y: 0, width: 9, height: 9 } }
+    const drawn = (id: string, kind: 'pen' | 'arrow', targets: ElementComment['targets']) =>
+      comment({
+        id,
+        frameId: undefined,
+        elementId: undefined,
+        ink: {
+          frameId: FRAME_A.id,
+          strokes: [
+            {
+              kind,
+              points: [
+                { x: 0, y: 0 },
+                { x: 5, y: 5 },
+              ],
+            },
+          ],
+          bbox: { x: 0, y: 0, width: 5, height: 5 },
+        },
+        targets,
+      })
+    vi.spyOn(actions, 'getComments').mockReturnValue([
+      drawn('m3', 'arrow', [{ ...target, relation: 'points', tag: 'button', text: 'Buy' }]),
+      drawn('m2', 'pen', [{ ...target, relation: 'crosses', tag: 'p', text: 'Free' }]),
+      drawn('m1', 'pen', [{ ...target, relation: 'encloses', tag: 'p', text: 'by Monday.' }]),
+    ])
+    const { client, close } = await connect()
+    try {
+      const { parsed } = await callComments(client, { canvas_id: CANVAS.id })
+      const inks = (parsed as Array<{ id: string; ink: { drawn: string } }>).map(({ id, ink }) => [id, ink.drawn])
+      expect(inks).toEqual([
+        ['m3', 'an arrow to “Buy”'],
+        ['m2', 'crossed “Free”'],
+        ['m1', 'circled “by Monday.”'],
+      ])
+      const answer = (await client.callTool({
+        name: 'get_review',
+        arguments: { canvas_id: CANVAS.id, include_images: false },
+      })) as unknown as CallResult
+      for (const [, words] of inks) expect(answer.content[1]!.text).toContain(`\n  ${words}\n`)
+    } finally {
+      await close()
+    }
+  })
+
   it('returns canvas comments with their page and point, and leaves them out of a frame filter', async () => {
     const onCanvas = comment({
       id: 'm4',

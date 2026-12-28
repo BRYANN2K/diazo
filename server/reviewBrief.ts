@@ -1,27 +1,61 @@
 import * as actions from './actions.ts'
+import type { Choice } from './commentChoice.ts'
+import { findThings, type FoundThing, type ThingRef } from './frameCode.ts'
+import { thingOf, type ReadComment } from './reviewWords.ts'
 import { store } from './store.ts'
-import { renderFrame } from './screenshot.ts'
+import { renderFrame, renderFrameWithBoxes, type FrameBox } from './screenshot.ts'
 import { renderedHeight } from './renderLimits.ts'
-import { cropMark, drawOverlay, fitImage, type OverlayMark, type OverlayRef } from './reviewImages.ts'
 import {
-  compileBrief,
-  isReviewMark,
+  cropMark,
+  drawOverlay,
+  fitImage,
+  placePicture,
+  type OverlayMark,
+  type OverlayPin,
+  type OverlayRef,
+} from './reviewImages.ts'
+import { commentBox, commentPageId, inkOnFrame } from '../shared/commentPlace.ts'
+import { elementCommentPosition } from '../shared/comments.ts'
+import { elementIdSelector } from '../shared/elementId.ts'
+import { quoted } from '../shared/markWords.ts'
+import { canvasPages, framePageId, pageFrames } from '../shared/pages.ts'
+import {
+  briefEntry,
+  commentFrameId,
+  isMark,
+  markNumbers,
+  padBox,
+  reviewHead,
+  roundBox,
+  unionBox,
   type BriefEntry,
   type BriefFrame,
-  type ReviewMark,
+  type BriefTarget,
+  type InkBox,
+  type InkPoint,
+  type MarkColor,
   type Review,
-  type ReviewBrief,
 } from '../shared/reviewInk.ts'
-import type { Frame } from '../shared/types.ts'
+import type { Canvas, ElementComment, Frame } from '../shared/types.ts'
 
 /**
- * What `get_review` answers: the review as JSON (one entry per mark) and,
- * per frame the review touches, a picture of the frame with the ink and the
- * numbered badges, then one close-up per mark. The numbers in the pictures
- * are the `n` of the JSON.
+ * What `get_review` answers for the comments that were chosen (commentChoice.ts): the
+ * JSON, one entry for each, then the same in words with the code (reviewWords.ts), then
+ * the pictures: per frame one with all of its comments, and a close-up of each. The
+ * numbers are the same in the three.
  */
 
-export type RenderFn = (frame: Frame, scale: number) => Promise<Buffer>
+export interface RenderedFrame {
+  png: Buffer
+  /** the boxes of the elements asked for, by selector */
+  boxes: ReadonlyMap<string, FrameBox>
+}
+export type RenderFn = (frame: Frame, scale: number, selectors: readonly string[]) => Promise<RenderedFrame>
+
+const renderWithBoxes: RenderFn = async (frame, scale, selectors) =>
+  selectors.length
+    ? renderFrameWithBoxes(frame, scale, selectors)
+    : { png: await renderFrame(frame, scale), boxes: new Map() }
 
 export interface ReviewImage {
   caption: string
@@ -34,13 +68,12 @@ const MAX_FRAMES = 6
 const MAX_CROPS = 20
 
 /** A review an agent may read: sent or done, never a draft. */
-export function readableReview(canvasId: string, reviewId: string | undefined): Review | undefined {
-  if (!reviewId) return actions.latestOpenReview(canvasId)
+export function readableReview(canvasId: string, reviewId: string): Review | undefined {
   const review = actions.findReview(reviewId)
   return review && review.canvasId === canvasId && review.status !== 'draft' ? review : undefined
 }
 
-/** The reviews an agent could ask for, newest first, when none is open. */
+/** The reviews an agent could ask for, newest first. `diazo wait` wakes on the newest. */
 export function sentReviews(canvasId: string) {
   return actions
     .getReviews(canvasId)
@@ -60,12 +93,12 @@ export function sentReviews(canvasId: string) {
     })
 }
 
-/** Each frame a review's marks are drawn over, with its status now (the
- *  review loop moves it: Changes requested on send, Ready for review once
- *  its last open comment is solved). */
-export function reviewFrameStatuses(brief: ReviewBrief) {
-  const ids = [...new Set(brief.marks.flatMap((e) => (e.frame ? [e.frame] : [])))]
-  return ids.flatMap((id) => {
+/** Each frame the comments are on, with its status now (the review loop moves it: Ready
+ *  for review once its last open comment is solved). */
+function frameStatuses(canvasId: string, reads: readonly ReadComment[]) {
+  const ids = new Set(reads.flatMap((r) => (r.entry.frame ? [r.entry.frame] : [])))
+  const roots = actions.getComments(canvasId).filter((c) => !c.parentId && !c.resolvedAt)
+  return [...ids].flatMap((id) => {
     const frame = store.getFrame(id)
     if (!frame) return []
     const view = actions.frameStatusView(frame)
@@ -75,22 +108,94 @@ export function reviewFrameStatuses(brief: ReviewBrief) {
         name: frame.name,
         status: view.status,
         statusCategory: view.statusCategory,
+        /* the marks of the reviews that were sent, as before; every comment beside it */
         openMarks: actions.openMarksOn(frame.canvasId, frame.id).length,
+        openComments: roots.filter((c) => commentFrameId(c) === id).length,
       },
     ]
   })
 }
 
-export function reviewBrief(review: Review): ReviewBrief {
-  const frames = new Map<string, BriefFrame>()
-  for (const mark of actions.reviewMarks(review)) {
-    for (const id of [mark.ink?.frameId, ...(mark.refs ?? []).map((r) => r.frameId)]) {
-      const frame = id ? store.getFrame(id) : undefined
-      if (frame)
-        frames.set(frame.id, { name: frame.name, updatedAt: frame.updatedAt, width: frame.width, height: frame.height })
-    }
+const briefFrame = ({ name, updatedAt }: Frame): BriefFrame => ({ name, updatedAt })
+
+/** The things of a comment, as it kept them. */
+function thingsOf(comment: ElementComment): ThingRef[] {
+  if (isMark(comment)) return (comment.targets ?? []).filter((t) => t.kind === 'element')
+  return comment.elementId ? [{ elementId: comment.elementId }] : []
+}
+
+function clickedTarget(comment: ElementComment, found: FoundThing | undefined): BriefTarget[] {
+  if (!comment.frameId || !comment.elementId) return []
+  const { frameId, elementId } = comment
+  const seen = found && { tag: found.tag, ...(found.text ? { text: found.text } : {}) }
+  return [{ frameId, elementId, kind: 'element', relation: 'clicked', ...seen }]
+}
+
+/** Read the chosen comments. Every frame they are on is read once. */
+export function readComments(canvas: Canvas, comments: readonly ElementComment[], review?: Review): ReadComment[] {
+  const found = new Map<string, FoundThing | undefined>()
+  const key = (comment: ElementComment, i: number) => `${comment.id} ${i}`
+  for (const frameId of new Set(comments.flatMap((c) => commentFrameId(c) ?? []))) {
+    const frame = store.getFrame(frameId)
+    if (!frame) continue
+    const asked = comments
+      .filter((c) => commentFrameId(c) === frameId)
+      .flatMap((c) => thingsOf(c).map((thing, i) => ({ key: key(c, i), thing })))
+    const things = findThings(
+      frame,
+      asked.map((a) => a.thing),
+    )
+    asked.forEach((a, i) => found.set(a.key, things[i]))
   }
-  return compileBrief(review, actions.getComments(review.canvasId), frames)
+  /* the marks of a review keep the numbers it had */
+  const numbers = review && markNumbers(actions.getComments(canvas.id))
+  const pages = canvasPages(canvas)
+  return comments.map((comment, i) => {
+    const frameId = commentFrameId(comment)
+    const frame = frameId ? store.getFrame(frameId) : undefined
+    const things = thingsOf(comment).map((_, k) => found.get(key(comment, k)))
+    const pageName = frame ? undefined : pages.find((p) => p.id === commentPageId(canvas, comment))?.name
+    /* a click whose thing left the frame has no pin, so it has no place either */
+    const isGone = !isMark(comment) && comment.elementId !== undefined && !things[0]
+    return {
+      comment,
+      entry: briefEntry(comment, numbers?.get(comment.id) ?? i + 1, {
+        box: isGone ? null : commentBox(comment, frame),
+        ...(frame ? { frame: briefFrame(frame) } : {}),
+        ...(isMark(comment) ? {} : { targets: clickedTarget(comment, things[0]) }),
+        answers: actions.commentThread(comment).filter((c) => c.id !== comment.id),
+      }),
+      things,
+      ...(pageName ? { pageName } : {}),
+      isHidden: !!frame?.hidden,
+      isUnfinished: actions.isUnfinished(comment.id),
+    }
+  })
+}
+
+const placeOf = (comment: ElementComment) => ({
+  commentId: comment.id,
+  frame: commentFrameId(comment) ?? null,
+})
+
+const HOW_A_REVIEW_WORKS =
+  'Each mark is a comment thread: commentId is its id. red/fix = change it as the note says (no note on a strike or cross = remove it); green/keep = do not regress it; blue/idea = a question, reply_to_comment before changing anything. After a fix, run check_frame on the frame and clear what it reports. Resolve each mark with resolve_comment once done: when a frame in Changes requested has no open comment left, drawn or left by a click, it moves to Ready for review (frames lists each frame’s status). Never set Approved yourself.'
+
+/** The first text. `diazo wait` reads this one, in every version installed: `review`,
+ *  `marks`, `frames` and `reviews` keep their names, their types and their meaning. */
+export function answerJson(canvas: Canvas, reads: readonly ReadComment[], choice: Choice, review?: Review) {
+  return {
+    review: review ? reviewHead(review) : null,
+    marks: reads.map(({ entry, isUnfinished }): BriefEntry & { unfinished?: true } => ({
+      ...entry,
+      ...(isUnfinished ? { unfinished: true } : {}),
+    })),
+    frames: frameStatuses(canvas.id, reads),
+    reviews: sentReviews(canvas.id),
+    withAnotherAgent: choice.withAnother.map((c) => ({ ...placeOf(c), claimedBy: c.claimedBy })),
+    notInThisAnswer: choice.others.map(placeOf),
+    ...(review ? { how: HOW_A_REVIEW_WORKS } : {}),
+  }
 }
 
 /** Draw at 2× when the whole frame fits the render budget, else at 1×. */
@@ -98,67 +203,142 @@ function renderScale(frame: Frame): number {
   return renderedHeight(frame, 2) >= Math.round(frame.height) ? 2 : 1
 }
 
-/** The frames a review's pictures cover, in the order their marks are numbered. */
-function framesOf(entries: readonly BriefEntry[]): string[] {
-  const ids: string[] = []
-  for (const e of entries) {
-    for (const id of [e.frame, ...e.refs.map((r) => r.frameId)]) if (id && !ids.includes(id)) ids.push(id)
-  }
-  return ids
+/** The frames the pictures cover, in the order of the comments. */
+function framesOf(reads: readonly ReadComment[]): string[] {
+  return [...new Set(reads.flatMap(({ entry: e }) => [...(e.frame ? [e.frame] : []), ...e.refs.map((r) => r.frameId)]))]
+}
+
+/** Ink without a colour is red here: the yellow of the page is not seen on a light one. */
+const colorOf = ({ entry }: ReadComment): MarkColor => entry.color ?? 'red'
+
+/** A drawing where it is now: in the px of its frame, or of the canvas off every frame. */
+function overlayMark(read: ReadComment, frame?: Frame): OverlayMark[] {
+  const { comment, entry } = read
+  if (!isMark(comment)) return []
+  const strokes = frame ? inkOnFrame(comment.ink, frame) : comment.ink.strokes
+  return [{ n: entry.n, color: colorOf(read), strokes }]
+}
+
+/** A click as its picture shows it. The page that was rendered says where its thing is, and
+ *  so where its pin is on the canvas: on the point while the thing has not moved, else at
+ *  its corner, where the number of the box is. One whose thing shows nowhere has no pin. */
+function overlayPin(read: ReadComment, boxes: ReadonlyMap<string, FrameBox>): OverlayPin[] {
+  const { comment, entry } = read
+  if (isMark(comment)) return []
+  const own = { n: entry.n, color: colorOf(read) }
+  const { x, y, elementId } = comment
+  if (!elementId) return x === undefined || y === undefined ? [] : [{ ...own, at: { x, y } }]
+  const box = boxes.get(elementIdSelector(elementId))
+  if (!box) return []
+  const at = elementCommentPosition(comment, box)
+  const isOnPoint = at && at.x === x && at.y === y
+  return [{ ...own, box, ...(isOnPoint ? { at } : {}) }]
+}
+
+const pointBox = ({ x, y }: InkPoint): InkBox => ({ x, y, width: 0, height: 0 })
+
+/** The point of a pin: where one clicked, else the corner of its thing. */
+function placeOfPin(pin: OverlayPin | undefined): InkBox | null {
+  const at = pin?.at ?? pin?.box
+  return at ? roundBox(pointBox(at)) : null
+}
+
+/** How far around the point of a click its picture goes, when it is on no element. */
+const AROUND_A_POINT = 120
+
+function closeUpBox({ comment, entry }: ReadComment, pin: OverlayPin | undefined): InkBox | undefined {
+  if (!pin) return isMark(comment) ? (entry.bbox ?? undefined) : undefined
+  if (pin.box) return pin.box
+  return pin.at && padBox(pointBox(pin.at), AROUND_A_POINT)
+}
+
+export interface ReviewPictures {
+  images: ReviewImage[]
+  notes: string[]
+  /** where the page that was rendered has the clicks on a thing, by comment: it knows
+   *  better than the point that was saved. Null is a thing that shows nowhere */
+  places: ReadonlyMap<string, InkBox | null>
 }
 
 export async function reviewImages(
-  review: Review,
-  brief: ReviewBrief,
-  render: RenderFn = (frame, scale) => renderFrame(frame, scale),
-): Promise<{ images: ReviewImage[]; notes: string[] }> {
-  const marks = new Map(
-    actions
-      .reviewMarks(review)
-      .filter((c): c is ReviewMark => isReviewMark(c))
-      .map((m) => [m.id, m]),
-  )
+  canvas: Canvas,
+  reads: readonly ReadComment[],
+  { isReview = false, render = renderWithBoxes }: { isReview?: boolean; render?: RenderFn } = {},
+): Promise<ReviewPictures> {
   const images: ReviewImage[] = []
+  const places = new Map<string, InkBox | null>()
   const notes: string[] = []
-  const frameIds = framesOf(brief.marks)
+  const noun = isReview ? 'Mark' : 'Comment'
+  const frameIds = framesOf(reads)
   if (frameIds.length > MAX_FRAMES) notes.push(`Pictures cover the first ${MAX_FRAMES} of ${frameIds.length} frames.`)
   let crops = 0
   for (const frameId of frameIds.slice(0, MAX_FRAMES)) {
     const live = store.getFrame(frameId)
     if (!live) {
-      notes.push(`Frame ${frameId} is gone: its marks have no picture.`)
+      notes.push(`Frame ${frameId} is gone, so it has no picture.`)
       continue
     }
     const frame = { ...live }
-    const drawn = brief.marks.filter((e) => e.frame === frameId)
-    const overlayMarks: OverlayMark[] = drawn.flatMap((e) => {
-      const m = marks.get(e.commentId)
-      return m ? [{ n: e.n, color: e.color, ink: m.ink }] : []
-    })
-    const overlayRefs: OverlayRef[] = brief.marks.flatMap((e) =>
-      e.refs.filter((r) => r.frameId === frameId).map((ref) => ({ n: e.n, color: e.color, ref })),
+    const here = reads.filter((r) => r.entry.frame === frameId)
+    const refs: OverlayRef[] = reads.flatMap((r) =>
+      r.entry.refs.filter((ref) => ref.frameId === frameId).map((ref) => ({ n: r.entry.n, color: colorOf(r), ref })),
+    )
+    const selectors = here.flatMap(({ comment }) =>
+      !isMark(comment) && comment.elementId ? [elementIdSelector(comment.elementId)] : [],
     )
     const scale = renderScale(frame)
+    const pins = new Map<ReadComment, OverlayPin>()
     let overlaid: Buffer
     try {
-      overlaid = await drawOverlay(await render(frame, scale), frame, scale, overlayMarks, overlayRefs)
+      const { png, boxes } = await render(frame, scale, selectors)
+      for (const read of here) {
+        const [pin] = overlayPin(read, boxes)
+        if (pin) pins.set(read, pin)
+        if (!isMark(read.comment) && read.comment.elementId) places.set(read.comment.id, placeOfPin(pin))
+      }
+      const marks = here.flatMap((read) => overlayMark(read, frame))
+      overlaid = await drawOverlay(png, frame, scale, marks, refs, [...pins.values()])
     } catch (e) {
-      notes.push(`Frame “${frame.name}” could not be rendered: ${e instanceof Error ? e.message : String(e)}`)
+      notes.push(`Frame ${quoted(frame.name)} could not be rendered: ${e instanceof Error ? e.message : String(e)}`)
       continue
     }
-    const numbers = [...drawn.map((e) => `${e.n}`), ...overlayRefs.map((r) => `${r.n} (ref)`)].join(', ')
+    const numbers = [...here.map((r) => `${r.entry.n}`), ...refs.map((r) => `${r.n} (ref)`)].join(', ')
+    const changed = here.some((r) => r.entry.frameChanged)
     images.push({
-      caption: `Frame “${frame.name}” (${frame.id}), ${frame.width}×${frame.height}: marks ${numbers}${frame.updatedAt !== drawn[0]?.frameVersion && drawn.length ? ' — the frame changed since the review was drawn' : ''}`,
+      caption: `Frame ${quoted(frame.name)} (${frame.id}), ${frame.width}×${frame.height}: ${noun.toLowerCase()}s ${numbers}${changed ? ' — the frame changed since some of the ink was drawn' : ''}`,
       png: await fitImage(overlaid, OVERVIEW_EDGE),
     })
-    for (const e of drawn) {
-      if (crops >= MAX_CROPS) break
-      const crop = await cropMark(overlaid, e.bbox, scale)
+    for (const read of here) {
+      const box = closeUpBox(read, pins.get(read))
+      if (!box || crops >= MAX_CROPS) continue
+      const crop = await cropMark(overlaid, box, scale)
       if (!crop) continue
       crops++
-      images.push({ caption: `Mark ${e.n} close-up (${scale}×) on “${frame.name}”`, png: crop })
+      images.push({
+        caption: `${noun} ${read.entry.n} close-up (${scale}×) on ${quoted(frame.name)}: ${thingOf(read)}`,
+        png: crop,
+      })
     }
   }
-  if (brief.marks.length > MAX_CROPS) notes.push(`Close-ups cover the first ${MAX_CROPS} marks.`)
-  return { images, notes }
+  for (const read of reads.filter((r) => r.entry.frame === null)) {
+    if (crops >= MAX_CROPS) break
+    const picture = await offFrames(canvas, read)
+    if (!picture) continue
+    crops++
+    images.push({ caption: `${noun} ${read.entry.n} close-up on the canvas, off every frame`, png: picture })
+  }
+  return { images, notes, places }
+}
+
+/** The picture of a comment on the empty canvas: the frames around it are only edges. */
+async function offFrames(canvas: Canvas, read: ReadComment): Promise<Buffer | undefined> {
+  const { comment, entry } = read
+  const pageId = commentPageId(canvas, comment)
+  if (!entry.bbox || !pageId) return undefined
+  const [mark] = overlayMark(read)
+  const [pin] = overlayPin(read, new Map())
+  const area = padBox(unionBox([entry.bbox]), mark ? 80 : AROUND_A_POINT * 2)
+  const frames = pageFrames(canvas, pageId).filter((f) => !f.hidden && framePageId(canvas, f) === pageId)
+  const { png } = await placePicture(area, frames, { mark, pin })
+  return png
 }

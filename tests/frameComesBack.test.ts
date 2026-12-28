@@ -555,6 +555,46 @@ describe('the task of a request', () => {
   })
 })
 
+describe('a comment an outside agent takes because a person told it to', () => {
+  const claude = { name: 'Claude Code', account: 'ann' }
+  const used = async () => (await db.select().from(t.residentUsage)).map((row) => row.used)
+
+  it('tells nobody, starts nobody and spends nothing', async () => {
+    await db.delete(t.residentUsage)
+    const [plain, second] = [await say('Softer'), await draw()]
+    vi.clearAllMocks()
+    expect(ids(actions.takeComments([plain, second], claude))).toEqual([plain.id, second.id])
+    expect(actions.takeComments([plain, second], claude)).toEqual([])
+    await new Promise((done) => setTimeout(done, 30))
+    for (const call of [told, mocks.woken, mocks.sendMail]) expect(call).not.toHaveBeenCalled()
+    expect(await used()).toEqual([])
+    expect(heard('comment')).toHaveLength(2)
+    expect(actions.takeAgentCommentsFor(canvasId, AGENT)).toEqual([])
+  })
+
+  it('gives back the task of a request that waited for Diazo, once, and Diazo no longer gets it', async () => {
+    await db.delete(t.residentUsage)
+    await db.insert(t.residentUsage).values({ userId: 'ann', used: 10, updatedAt: 1 })
+    const asked = await say('@Diazo do this')
+    actions.holdTask(asked, 'ann')
+    for (let i = 0; i < 2; i++) actions.takeComments([asked], claude)
+    await vi.waitFor(async () => expect(await used()).toEqual([9]))
+    expect(actions.takeAgentCommentsFor(canvasId, AGENT)).toEqual([])
+    expect(actions.findComment(asked.id)?.claimedBy).toBe('Claude Code')
+  })
+
+  it('finishes words that were still being written, which are told once', async () => {
+    const input = { x: 5, y: 5, text: 'Softer', unfinished: { picked: [] } }
+    const comment = (await actions.addElementComment(frameId, input, 'Ann', 'ann'))!
+    const created = () => told.mock.calls.filter(([, event]) => event.type === 'comment.created').length
+    expect([actions.isUnfinished(comment.id), created()]).toEqual([true, 0])
+    actions.takeComments([comment], claude)
+    expect([actions.isUnfinished(comment.id), created()]).toEqual([false, 1])
+    actions.takeComments([comment], claude)
+    expect(created()).toBe(1)
+  })
+})
+
 describe('the decision on a frame of a run', () => {
   it.each(['failed', 'stopped', 'needs_review'] as const)('of a run that is %s does not wake up', async (state) => {
     const run = runs.openRun({ canvasId, kind: 'task', agent: AGENT, owner: { name: 'Ann' }, title: 'Hero' })

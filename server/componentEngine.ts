@@ -1091,10 +1091,42 @@ export function splice(html: string, edits: { start: number; end: number; text: 
 /** Short form of a whole document: instances as `<doop-use>`, their CSS copies gone.
  *  What agents read: a screen of 40 buttons costs 40 lines rather than 40 subtrees. */
 export function compactDocument(html: string, ctx: EngineContext): string {
-  if (!html.includes(INSTANCE_ATTR) && !html.includes(CSS_ATTR)) return html
+  return compactWithPlaces(html, ctx).html
+}
+
+export interface CompactPlace {
+  start: number
+  end: number
+  /** the place is inside an instance, and this is the `<doop-use>` that holds it */
+  isInstance: boolean
+}
+
+/** The short form, and where a piece of the whole document is in it. */
+export function compactWithPlaces(
+  html: string,
+  ctx: EngineContext,
+): { html: string; placeOf: (start: number, end: number) => CompactPlace } {
+  if (!html.includes(INSTANCE_ATTR) && !html.includes(CSS_ATTR))
+    return { html, placeOf: (start, end) => ({ start, end, isInstance: false }) }
   const instances = findInstancesEverywhere(html)
   const edits = instances.map((found) => ({ start: found.start, end: found.end, text: useTagFor(found.el, ctx) }))
-  return stripComponentHead(splice(html, edits))
+  const spliced = splice(html, edits)
+  /* what is cut from the head is cut whole, so a place after it moves by what
+     is cut from the text before that place */
+  const moved = (offset: number) => {
+    const before = edits.filter((edit) => edit.end <= offset)
+    const shift = before.reduce((sum, edit) => sum + edit.text.length - (edit.end - edit.start), 0)
+    return stripComponentHead(spliced.slice(0, offset + shift)).length
+  }
+  return {
+    html: stripComponentHead(spliced),
+    placeOf(start, end) {
+      const holder = edits.find((edit) => edit.start <= start && end <= edit.end)
+      if (!holder) return { start: moved(start), end: moved(end), isInstance: false }
+      const from = moved(holder.start)
+      return { start: from, end: from + holder.text.length, isInstance: true }
+    },
+  }
 }
 
 /** Outermost instances, also those below a main: the main itself is not an instance. */

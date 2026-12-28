@@ -269,7 +269,7 @@ person asked.
 
 Agents read `status`, `statusCategory`, `approvalStatus` (`draft`, `ready_for_dev`,
 `needs_review`) and `approval` attribution in `get_canvas` and `get_frame`; `get_canvas` also lists
-the canvas's `frameStatuses`, and `get_review` lists each marked frame's status and open marks.
+the canvas's `frameStatuses`, and `get_review` lists the status and the open comments of each frame it is about.
 Call `get_canvas({ canvas_id, status: "approved" })` (a status id, name or category) or
 `get_canvas({ canvas_id, approval_status: "ready_for_dev" })` to find approved screens, then
 re-read `get_frame` before implementing. `set_frame_approval({ frame_id, status })` sets a status,

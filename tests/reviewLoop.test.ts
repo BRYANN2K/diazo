@@ -332,10 +332,19 @@ describe('statuses for agents', () => {
     const review = send(canvas.id, pageId, [fix, mark(pageId, pricing, 'green')])
     const { call, close } = await connect()
     try {
-      const read = (await call('get_review', { canvas_id: canvas.id, include_images: false })).json()
+      const read = (
+        await call('get_review', { canvas_id: canvas.id, review_id: review.id, include_images: false })
+      ).json()
       expect(read.frames).toEqual([
-        { id: home.id, name: 'Home', status: 'Changes requested', statusCategory: 'draft', openMarks: 1 },
-        { id: pricing.id, name: 'Pricing', status: 'Draft', statusCategory: 'draft', openMarks: 1 },
+        {
+          id: home.id,
+          name: 'Home',
+          status: 'Changes requested',
+          statusCategory: 'draft',
+          openMarks: 1,
+          openComments: 1,
+        },
+        { id: pricing.id, name: 'Pricing', status: 'Draft', statusCategory: 'draft', openMarks: 1, openComments: 1 },
       ])
       expect(String(read.how)).toContain('check_frame')
 
