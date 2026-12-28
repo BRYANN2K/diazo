@@ -1,53 +1,42 @@
-/* The canvas page's two resizable panels share the window with the tool rail,
-   the Inspector and the icon islands. Each panel is capped on its own (480px,
-   35% of the window), and the open ones together never take more than what
-   that fixed chrome leaves, so widening one can't push it under the other. */
+/* The width of the editor's left column: the one a person dragged its edge to,
+   kept in this browser, and what the window leaves of it. */
 
-export const LAYERS_MIN = 220
-export const AGENTS_MIN = 260
-const PANEL_MAX = 480
-const PANEL_SHARE = 0.35
+export const COLUMN_W = 292
+export const COLUMN_MIN = 264
+const COLUMN_MAX = 480
+const COLUMN_SHARE = 0.35
 
-interface PanelFitInput {
-  saved: { layers: number; agents: number }
-  viewport: number
-  /** the chrome's width with both panels at zero: rails, islands, Inspector, gaps */
-  reserved: number
-  layersOpen: boolean
-  agentsOpen: boolean
-}
-
-export interface PanelFit {
-  layers: number
-  agents: number
-  /** how far each panel's resize handle can go with the other as it is */
-  layersMax: number
-  agentsMax: number
-}
+const WIDTH_KEY = 'doop:canvas-panel-widths'
+/* what every browser saved by itself before the column: nobody chose it */
+const OLD_DEFAULT = 252
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value))
 
-export function fitPanelWidths({ saved, viewport, reserved, layersOpen, agentsOpen }: PanelFitInput): PanelFit {
-  const cap = Math.min(PANEL_MAX, Math.floor(viewport * PANEL_SHARE))
-  const budget = viewport - reserved
-  let layers = clamp(saved.layers, LAYERS_MIN, Math.max(LAYERS_MIN, cap))
-  let agents = clamp(saved.agents, AGENTS_MIN, Math.max(AGENTS_MIN, cap))
-  const open = (layersOpen ? layers : 0) + (agentsOpen ? agents : 0)
-  if (open > budget) {
-    /* give back the overflow from each open panel's room above its minimum */
-    const layersSlack = layersOpen ? layers - LAYERS_MIN : 0
-    const agentsSlack = agentsOpen ? agents - AGENTS_MIN : 0
-    const slack = layersSlack + agentsSlack
-    const cut = Math.min(open - budget, slack)
-    if (slack > 0) {
-      layers -= Math.round((cut * layersSlack) / slack)
-      agents -= cut - Math.round((cut * layersSlack) / slack)
-    }
+/** The width somebody chose, or the default. */
+export function readColumnWidth(): number {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(WIDTH_KEY) ?? 'null')
+    const width = saved && typeof saved === 'object' && 'layers' in saved ? saved.layers : null
+    if (typeof width === 'number' && Number.isFinite(width) && width !== OLD_DEFAULT)
+      return clamp(width, COLUMN_MIN, COLUMN_MAX)
+  } catch {
+    /* unavailable or invalid storage must not prevent opening a canvas */
   }
-  return {
-    layers,
-    agents,
-    layersMax: clamp(budget - (agentsOpen ? agents : 0), LAYERS_MIN, Math.max(LAYERS_MIN, cap)),
-    agentsMax: clamp(budget - (layersOpen ? layers : 0), AGENTS_MIN, Math.max(AGENTS_MIN, cap)),
+  return COLUMN_W
+}
+
+export function saveColumnWidth(width: number): void {
+  try {
+    localStorage.setItem(WIDTH_KEY, JSON.stringify({ layers: width }))
+  } catch {
+    /* the edge can still be dragged when the choice cannot be saved */
   }
+}
+
+/** The column in a window where the rest needs `reserved` px: how wide it is,
+ *  and how far its edge can be dragged. It never goes under its minimum. */
+export function fitColumn(wanted: number, viewport: number, reserved: number): { width: number; max: number } {
+  const cap = Math.min(COLUMN_MAX, Math.floor(viewport * COLUMN_SHARE), viewport - reserved)
+  const max = Math.max(COLUMN_MIN, cap)
+  return { width: clamp(wanted, COLUMN_MIN, max), max }
 }

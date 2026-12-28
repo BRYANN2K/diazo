@@ -8,6 +8,15 @@ export const stage = {
   modeEdit: 'Edit mode',
   modePrototype: 'Prototype mode: wire up interactions',
   modeComment: 'Comment mode (C)',
+  /* the line of a tool above the bar (src/components/editor/ToolLine.tsx) */
+  howFrame: 'Click for 640 × 480, or drag for your own size.',
+  howRectangle: 'Drag to draw, Shift for a square. A click leaves 120 × 120, in the frame or on the empty canvas.',
+  howCircle: 'Drag to draw, it stays round. A click leaves 120 × 120, Esc stops.',
+  howPath: 'Click for corners, drag for curves. It snaps to points, Enter to finish.',
+  howPathDrawn: 'Click for corners, drag for curves. Backspace takes back a point.',
+  howText: 'Click or drag, then type. Click a text to change it. Esc when you are done.',
+  finish: 'Finish',
+  /* a phone says it at the top of the page */
   hintPath: 'Click for corners · Drag for curves · Snap to points · Enter to finish',
   hintText: 'Click or drag, then type · {mod}Enter to save',
   hintCircle: 'Drag to draw a circle · Esc to cancel',
@@ -200,6 +209,8 @@ export const stage = {
   mentionPeople: 'People',
   mentionAgents: 'Agents',
   replyPanelPlaceholder: 'Reply… @diazo to ask the agent',
+  /** the same, in the column at the right, which is narrow */
+  replyColumnPlaceholder: 'Reply… @diazo to ask the agent',
   replyTo: 'Reply to {name}',
   markResolved: 'Mark this thread as resolved',
 } as const

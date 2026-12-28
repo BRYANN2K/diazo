@@ -3,13 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   MAX_PARKED_CHARS,
   clearComposerDraft,
-  flushComposerDrafts,
   pruneComposerDrafts,
-  purgeComposerDrafts,
   readComposerDraft,
-  setComposerDraftOwner,
   writeComposerDraft,
 } from '../src/lib/composerDrafts'
+import { flushWords, purgeWords, setWordsOwner } from '../src/lib/parkedWords'
 
 /**
  * The composer's parked drafts: one `doop:composer-draft:<userId>:<canvasId>`
@@ -36,16 +34,16 @@ function parkedKeys(): string[] {
 
 beforeEach(() => {
   localStorage.clear()
-  setComposerDraftOwner('u1')
+  setWordsOwner('u1')
 })
 
 afterEach(() => {
   /* land (then drop) anything still inside a debounce window, and hand the
      real clock back — several tests swap it for a fake one */
-  flushComposerDrafts()
+  flushWords()
   localStorage.clear()
   /* back to signed out, so the next test's owner is a change */
-  setComposerDraftOwner(null)
+  setWordsOwner(null)
   vi.useRealTimers()
 })
 
@@ -101,7 +99,7 @@ describe('the composer draft parking', () => {
   it('flushes every pending write on demand', () => {
     writeComposerDraft('c1', 'one')
     writeComposerDraft('c2', 'two')
-    flushComposerDrafts()
+    flushWords()
     expect(JSON.parse(localStorage.getItem(KEY('c1'))!)).toMatchObject({ text: 'one' })
     expect(JSON.parse(localStorage.getItem(KEY('c2'))!)).toMatchObject({ text: 'two' })
   })
@@ -145,15 +143,15 @@ describe('the composer draft owner', () => {
     park('c1', 'alice was here', Date.now())
     expect(readComposerDraft('c1')).toBe('alice was here')
     /* another account reads nothing, and its arrival removes the other's */
-    setComposerDraftOwner('u2')
+    setWordsOwner('u2')
     expect(readComposerDraft('c1')).toBeNull()
     expect(localStorage.getItem(KEY('c1'))).toBeNull()
   })
 
   it('parks nothing while signed out', () => {
-    setComposerDraftOwner(null)
+    setWordsOwner(null)
     writeComposerDraft('c1', 'nobody owns this')
-    flushComposerDrafts()
+    flushWords()
     expect(parkedKeys()).toEqual([])
     expect(readComposerDraft('c1')).toBeNull()
   })
@@ -163,7 +161,7 @@ describe('the composer draft owner', () => {
     park('c1', 'parked', Date.now())
     park('c2', 'other account', Date.now(), 'u9')
     writeComposerDraft('c3', 'still in the window')
-    setComposerDraftOwner(null)
+    setWordsOwner(null)
     vi.advanceTimersByTime(1000)
     expect(parkedKeys()).toEqual([])
   })
@@ -174,7 +172,7 @@ describe('the composer draft owner', () => {
     park('c1', 'theirs', Date.now(), 'u9')
     localStorage.setItem('doop:layers-open', '1')
     writeComposerDraft('c2', 'still in the window')
-    purgeComposerDrafts()
+    purgeWords()
     vi.advanceTimersByTime(1000)
     expect(parkedKeys()).toEqual([])
     expect(localStorage.getItem('doop:layers-open')).toBe('1')
@@ -182,7 +180,7 @@ describe('the composer draft owner', () => {
 
   it("keeps the same account's drafts when it is set again", () => {
     park('c1', 'mine', Date.now())
-    expect(setComposerDraftOwner('u1')).toBe(false)
+    expect(setWordsOwner('u1')).toBe(false)
     expect(readComposerDraft('c1')).toBe('mine')
   })
 

@@ -91,6 +91,9 @@ export function useCanvasDrawing(stage: RefObject<HTMLDivElement | null>) {
           cancel()
           useStore.getState().setTool('select')
         }
+      } else if (e.key === 'Enter' && e.target instanceof Element && e.target.closest('[data-tool-line]')) {
+        /* Finish or Cancel has the focus: the key presses it */
+        e.stopImmediatePropagation()
       } else if (
         e.key === 'Enter' &&
         (current.drawing.tool === 'path' || (current.typing && (e.metaKey || e.ctrlKey)))

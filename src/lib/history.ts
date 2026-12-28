@@ -51,7 +51,15 @@ type Entry =
   /* a ruler guide added (before null), moved, or removed (after null) */
   | { type: 'guide'; canvasId: string; before: CanvasGuide | null; after: CanvasGuide | null }
   /* a page's canvas colour set (after), changed or cleared (after null) */
-  | { type: 'page-background'; canvasId: string; pageId: string; before: string | null; after: string | null }
+  | {
+      type: 'page-background'
+      canvasId: string
+      pageId: string
+      before: string | null
+      after: string | null
+      /** the gesture that made it: the shades of one drag in a picker are one step */
+      gesture?: PaintGesture
+    }
   | { type: 'delete'; frameId: string; snapshot: Snapshot }
   /* Destination first, then source removal; reverse that order on undo so
      a failed request can never remove the only copy of a drawing. */
@@ -351,9 +359,33 @@ export function recordGuide(canvasId: string, before: CanvasGuide | null, after:
   push({ type: 'guide', canvasId, before, after })
 }
 
-export function recordPageBackground(canvasId: string, pageId: string, before: string | null, after: string | null) {
+/** One change of a colour, whatever the number of shades it went through. */
+export type PaintGesture = object
+
+export function recordPageBackground(
+  canvasId: string,
+  pageId: string,
+  before: string | null,
+  after: string | null,
+  gesture?: PaintGesture,
+) {
   if (before === after) return
-  push({ type: 'page-background', canvasId, pageId, before, after })
+  const top = undoStack.at(-1)
+  /* the next shade of the same gesture, with nobody else's colour in between */
+  if (
+    gesture &&
+    top?.type === 'page-background' &&
+    top.gesture === gesture &&
+    top.pageId === pageId &&
+    top.after === before
+  ) {
+    top.after = after
+    redoStack = []
+    /* back to where it started: there is nothing to take back */
+    if (top.before === after) undoStack.pop()
+    return
+  }
+  push({ type: 'page-background', canvasId, pageId, before, after, ...(gesture && { gesture }) })
 }
 
 export type HistoryEntry = Entry
@@ -656,6 +688,8 @@ async function apply(e: Entry, direction: 'undo' | 'redo'): Promise<Entry | null
   } else if (e.type === 'guide') {
     await applyGuide(e, forward ? e.after : e.before)
   } else if (e.type === 'page-background') {
+    /* a step taken back or given back is closed: a later shade is a step of its own */
+    delete e.gesture
     await applyPageBackground(e, forward ? e.after : e.before)
   } else if (e.type === 'stack') {
     if (useStore.getState().canvas?.id !== e.canvasId) throw new Error('Canvas changed')

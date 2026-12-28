@@ -372,8 +372,6 @@
   --danger: #b4232c;
   --danger-wash: rgba(180, 35, 44, 0.1);
   --scrim: rgba(11, 11, 12, 0.28);
-  /* the canvas steps back under the Ask sheet, still live */
-  --veil: rgba(11, 11, 12, 0.12);
   /* the still water behind the jellyfish, opaque on any fill */
   --life-tile: #ecfaff;
   /* The points of a path and the links of a prototype, in blue until lots 3 and
@@ -738,7 +736,6 @@
   --danger: #ff8a8f;
   --danger-wash: rgba(255, 138, 143, 0.1);
   --scrim: rgba(0, 0, 0, 0.55);
-  --veil: rgba(0, 0, 0, 0.35);
   --life-tile: #19282e;
   --overlay: #4c82ff;
   --overlay-tag: #2e64f5;
@@ -767,6 +764,23 @@
   --ink-3: var(--trace);
   --danger: var(--trace);
   --status-color: var(--trace);
+}
+
+/* The head of a closed column, at the left or at the right, over a page with a
+   colour of its own: it is painted with that colour, and everything in it is
+   black or white. */
+:is([data-canvas-head], [data-people-head])[data-page-colour] {
+  --paper: var(--head-ground);
+  --ink: var(--trace);
+  --ink-2: var(--trace);
+  --ink-3: var(--trace);
+  --danger: var(--trace);
+  --diazo-signal: var(--trace);
+  --fill-2: color-mix(in srgb, var(--trace) 12%, transparent);
+  --edge: color-mix(in srgb, var(--trace) 40%, transparent);
+  --line: var(--edge);
+  --shadow-ring: 0 0 0 1px var(--edge);
+  --shadow-field-focus: inset 0 0 0 2px var(--trace);
 }
 
 /* What resolves to the roles above. It is set on `.dark` too, so that a `.dark`

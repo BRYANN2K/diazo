@@ -2,14 +2,16 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Run, RunPage } from '../shared/runs'
 
-/* The rows a client reads over REST while the room keeps telling it
-   (src/lib/runSync.ts): whichever arrives last, the newest one stays. */
+/* The rows a client gets over REST while the room keeps telling it
+   (src/lib/runSync.ts, src/lib/runAnswer.ts): whichever arrives last, the
+   newest one stays. */
 
-const calls = vi.hoisted(() => ({ getRun: vi.fn() }))
+const calls = vi.hoisted(() => ({ getRun: vi.fn(), answerRun: vi.fn() }))
 vi.mock('../src/lib/api', () => ({ api: calls }))
 
 const { useStore } = await import('../src/lib/store')
 const { receiveRuns } = await import('../src/lib/runSync')
+const { answerRun } = await import('../src/lib/runAnswer')
 
 const running: Run = {
   id: 'r1',
@@ -45,4 +47,19 @@ it('keeps what the room said while the read was on its way', async () => {
 it('takes the row it reads when the room said nothing meanwhile', async () => {
   answer({ run: { ...running, state: 'needs_input' }, events: [] })
   await vi.waitFor(() => expect(row()?.state).toBe('needs_input'))
+})
+
+it.each([
+  ['keeps what the room said while the answer was on its way', 'running'],
+  ['takes the row that comes back with the answer when the room said nothing meanwhile', undefined],
+] as const)('%s', async (_, meanwhile) => {
+  const s = useStore.getState()
+  s.upsertRun({ ...running, state: 'needs_input' })
+  let reply!: (answered: { run: Run }) => void
+  calls.answerRun.mockReturnValue(new Promise((resolve) => (reply = resolve)))
+  const answered = answerRun('r1', { option: 'Yearly' })
+  if (meanwhile) s.upsertRun({ ...running, state: meanwhile })
+  reply({ run: { ...running, state: 'queued' } })
+  await answered
+  expect(row()?.state).toBe(meanwhile ?? 'queued')
 })

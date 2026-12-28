@@ -50,7 +50,7 @@ const texts = (html: string) =>
 beforeEach(() => {
   clearHistory()
   localStorage.clear()
-  useStore.setState({ selectedElement: null, selectedElements: [], elementPanelOpen: false })
+  useStore.setState({ selectedElement: null, selectedElements: [] })
 })
 
 describe('picked element set', () => {
@@ -65,7 +65,6 @@ describe('picked element set', () => {
     expect(useStore.getState().selectedElement).toEqual({ frameId: 'a', selector: '#one' })
     s.toggleElement({ frameId: 'a', selector: '#one' })
     expect(useStore.getState().selectedElement).toBeNull()
-    expect(useStore.getState().elementPanelOpen).toBe(false)
   })
 
   it('starts a new set for an element in another frame', () => {
