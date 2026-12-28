@@ -263,10 +263,10 @@ describe.skipIf(!findBrowserPath())('a list in the right column', { timeout: 60_
         ],
         [
           'a pin of the canvas',
-          () =>
-            page.$eval('[data-comment-ui] > [data-who] button, [data-comment-ui] > [data-who]', (el) =>
-              (el as HTMLElement).click(),
-            ),
+          async () => {
+            await page.click('[data-comment-pin][aria-label*="Warmer"]')
+            await page.waitForSelector('[data-comment-popover]')
+          },
           'comments',
         ],
       ]

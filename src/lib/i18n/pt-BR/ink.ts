@@ -2,7 +2,6 @@ import type { Catalog } from '..'
 
 export const ink: Catalog['ink'] = {
   drawing: 'Desenho',
-  drawingBy: 'Desenho de {name}',
   window: 'Escreva sobre isto',
   inFrame: 'em {name}',
   noteLabel: 'Seu texto',
@@ -38,15 +37,12 @@ export const ink: Catalog['ink'] = {
   leaveText: 'O que você escreveu aqui não foi salvo. Se sair agora, será perdido.',
   leaveStay: 'Ficar',
   leaveGo: 'Sair',
-  intentFix: 'Corrigir',
   intentKeep: 'Manter',
   intentIdea: 'Ideia',
   countFix: { one: '{count} a corrigir', other: '{count} a corrigir' },
   countKeep: { one: '{count} a manter', other: '{count} a manter' },
   countIdea: { one: '{count} ideia', other: '{count} ideias' },
   countDrawing: { one: '{count} desenho', other: '{count} desenhos' },
-  markLabel: 'Marca {n}',
-  markBadge: 'Marca {n}: {intent}',
   imageRegion: 'região da imagem',
   noNote: 'Sem texto',
 }

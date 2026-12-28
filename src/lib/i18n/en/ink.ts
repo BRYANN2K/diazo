@@ -1,7 +1,6 @@
 /** What one draws with the Mark tool, and the window for two words (src/components/MarkWindow.tsx). */
 export const ink = {
   drawing: 'Drawing',
-  drawingBy: 'Drawing by {name}',
   /* the window for two words, on what one drew or clicked */
   window: 'Write on it',
   inFrame: 'in {name}',
@@ -41,15 +40,12 @@ export const ink = {
   leaveStay: 'Stay',
   leaveGo: 'Leave',
   /* the marks of a review, from before */
-  intentFix: 'Fix',
   intentKeep: 'Keep',
   intentIdea: 'Idea',
   countFix: { one: '{count} to fix', other: '{count} to fix' },
   countKeep: { one: '{count} to keep', other: '{count} to keep' },
   countIdea: { one: '{count} idea', other: '{count} ideas' },
   countDrawing: { one: '{count} drawing', other: '{count} drawings' },
-  markLabel: 'Mark {n}',
-  markBadge: 'Mark {n}: {intent}',
   imageRegion: 'image region',
   noNote: 'No words',
 } as const

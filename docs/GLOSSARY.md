@@ -58,6 +58,12 @@ Code: `ink`, `targets`, `refs` on `comments`, `isMark`. Avoid: annotation, scrib
 **Finished words.** The words of a comment that its author has stopped writing: the browser says so, they rested for two minutes, or somebody answered, solved or took the comment. Until then the people of the canvas read them, and nobody is told or asked.
 Code: `done: false` on the routes, `server/commentLife.ts`, `unfinished` in `get_comments`. Avoid: draft, unsaved.
 
+**Pin.** What a comment is on the page: a round button with the letter of its author, on the thing it is about. A click opens its thread.
+Code: `CommentPins.tsx`, `shared/commentPlace.ts`. Avoid: badge, marker, bubble.
+
+**Thread.** A comment and its answers, until somebody solves it.
+Code: `ThreadWindow.tsx`, `parent_id` on `comments`. Avoid: conversation, note.
+
 **Mark.** The tool that draws (the bar, key M). In a review from before, also one of its drawings: red fix, green keep or blue idea, numbered.
 Code: `intent`, `review_id` on `comments`, `isReviewMark`.
 

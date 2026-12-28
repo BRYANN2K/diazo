@@ -4,13 +4,15 @@ import { findBrowserPath } from '../server/screenshot.ts'
 import type { Canvas, ElementComment, Frame } from '../shared/types.ts'
 import { BAR, LINE } from './barStackRig.ts'
 import { EditorRig, type EditorPerson } from './editorRig.ts'
+import { pointAt } from './pinRig.ts'
 import { COMMENTS } from './rightHeadRig.ts'
 
 /* Drawing with the real pointer, in the editor and over the real server: what one
    draws is one comment of its page, whatever one does next; the others see it at
    once; and nothing drawn is lost when a save fails. */
 
-const NOTE = '[data-mark-note-open]'
+const PIN = '[data-comment-pin]'
+const THREAD = '[data-comment-popover]'
 const WINDOW = '[data-mark-window]'
 const TOAST = '[data-slot="toast"]'
 const PAGES = ['First', 'Second']
@@ -123,19 +125,17 @@ describe.skipIf(!findBrowserPath())('drawing on the page', { timeout: 40_000 }, 
     /* yellow for who drew it, pink for the others */
     const ink = (of: Page) => of.$eval('[data-ink] g', (el) => getComputedStyle(el).stroke)
     await other.click('[data-column-close]')
-    await other.click(`${BAR} [data-tool="mark"]`)
-    await other.waitForSelector('[data-ink] g')
+    for (const of of [page, other]) {
+      await pointAt(of, PIN)
+      await of.waitForSelector('[data-ink] g')
+    }
     expect([await ink(page), await ink(other)]).toEqual(['rgb(255, 255, 45)', 'rgb(243, 196, 212)'])
-    expect(await page.$eval('[data-ink-badge]', (el) => el.textContent)).toBe('A')
+    expect(await page.$eval(PIN, (el) => el.textContent)).toBe('A')
 
     /* once somebody answered, its author can no longer change or delete it */
     await ben.client.post(`/api/comments/${comment!.id}/replies`, { text: 'Agreed' })
-    await page.click('[data-ink-badge]')
-    await page.waitForFunction(
-      (el) => document.querySelector(el)?.textContent?.includes('Somebody has answered'),
-      {},
-      NOTE,
-    )
+    await page.click(PIN)
+    await page.waitForFunction((el) => document.querySelector(el)?.textContent?.includes('Agreed'), {}, THREAD)
     expect(await page.$('[data-own-words], [aria-label="Delete this drawing"]')).toBeNull()
   })
 
@@ -217,6 +217,7 @@ describe.skipIf(!findBrowserPath())('drawing on the page', { timeout: 40_000 }, 
     await first.end()
     await second.end()
     await drawn(on)
+    /* its window is still open, so its ink shows */
     await expect.poll(() => strokesShown(page)).toBe(1)
     const zoomed = (await (await page.$('[data-frame-surface]'))!.boundingBox())!
     expect(zoomed.width).toBeGreaterThan(frame.width * 1.5)
@@ -310,7 +311,9 @@ describe.skipIf(!findBrowserPath())('drawing on the page', { timeout: 40_000 }, 
     await page.waitForSelector(WINDOW, { hidden: true })
     await stroke(page, frame, 0.8)
     await drawn(on, 2)
-    await expect.poll(() => strokesShown(page)).toBe(2)
+    /* the ink of the one whose window is open, and a pin for each */
+    await expect.poll(() => strokesShown(page)).toBe(1)
+    await page.waitForFunction((el) => document.querySelectorAll(el).length === 2, {}, PIN)
   })
 
   it('is not for somebody who can only look', async () => {

@@ -480,9 +480,13 @@ Status: current, updated 2026-12-27
   - `gripPull.ts` is one pull, from the press on. It has the steps and the keys of the row and the same door
     (`sliderEdits.ts`). `gripCatch.ts` says which square a pointer catches. The squares never take the pointer themselves:
     the stage hears the press first, so a right click and a double click go to what is under.
+  - `FrameGrips` draws the squares in the layer of the pins, through the context `PinLayer` that `Stage` fills: a frame
+    is under that layer whatever its `z-index`. `IN_PIN_LAYER` (`PinLayer.ts`) has the order there: a pin, a pin that is
+    touched, the squares, an open pin. The path, the outline and the cyan square stay in the frame, under the pins.
   - `sliderHand.ts` holds what the row, the square and the line above the bar share: the slider in the hand, and whether
     a person ever changed one in this browser (`doop:slider-pulled`), which `sliderEdits.ts` alone says, for every kind. `playing.ts` says when a prototype or a film plays.
-  - Tests: `gripPath.test.ts`, `sliderGripBrowser.test.ts` (over the frame of `gripRig.ts`).
+  - Tests: `gripPath.test.ts`, `sliderGripBrowser.test.ts` (over the frame of `gripRig.ts`), and with the pins, the pen,
+    ⌘Z and Esc `markOnTheShellBrowser.test.ts`.
 - A value set by hand, and what an agent asks about it:
   - `server/sliderGuard.ts` is pure: `guardSliders` takes what an agent wrote, the last finished drawing and the frame as it
     is now, and gives the HTML to keep with what was held back. `guarded` in `server/actions.ts` is the one door to it, for
@@ -1263,8 +1267,10 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   outlines the whole frame on hover and pins the comment just inside its top-left corner); a canvas comment is `pageId` + world `x`/`y`. One whose element is gone keeps the
   frame and snippet only and is listed without a pin. The browser still sends the runtime's
   positional selector (plus `elementId` when the element already wears one, and always the
-  point); the server stamps and stores the id. `FrameView` places pins by
-  `doop:locate` on `[data-doop-id="…"]`. Comments stored before element ids carry their old
+  point); the server stamps and stores the id. `FrameView` gives its frame the ids that have a
+  comment (`doop:things`), and the frame answers where each is, then again when the page is edited, a font, a
+  picture or a sheet arrives, the frame is resized, scrolls, or a transition ends (`doop:things-at`). The answers
+  are in `useThings` (`src/lib/pinPlaces.ts`), and until the first one a pin stands on its saved point. Comments stored before element ids carry their old
   selector in the `selector` column, which `actions.backfillElementIds` resolves once after the
   server starts listening, frame by frame with awaited, ordered writes (the stamped frame, then
   the comments naming its ids); unresolvable paths become lost anchors, a row that throws or a
@@ -1324,10 +1330,9 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   server resolves mentions on every comment route, `reply_to_comment` (MCP and resident) and
   the words of a drawing, emits them on `comment.created` / `comment.replied`, and
   `server/commentNotifications.ts` emails each mentioned person at once (`mentionEmail`) and
-  leaves them out of the two-minute digest. A thread's pin, its Comments panel row, its popover
-  and the note of a drawing copy a link to it (`src/lib/commentLink.ts`, the same
+  leaves them out of the two-minute digest. A thread, its pin and its Comments panel row copy a link to it (`src/lib/commentLink.ts`, the same
   `?frame=…&comment=` / `?page=…&comment=` shape as the email's): the canvas opens on the thread,
-  on the frame the root is pinned to now, or on the mark with its note open. Tests:
+  on the frame the root is pinned to now, or on the page the drawing is on now. Tests:
   `personMentions.test.ts`, `commentLink.test.ts`, `commentsPanel.test.tsx`,
   `commentNotifications.test.ts`, `canvasCommentsRoute.test.ts`, `mcp-comments-write.test.ts`,
   `residentComments.test.ts`, `reviewTools.test.ts`.
@@ -1348,7 +1353,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `comment.deleted`, which takes the drawing out of the mail that waits, and `comment.restored`, which puts it back. `settleCommentedFrame` moves a frame
   in Changes requested to Ready for review with its last open comment. Tests: `reviewInk.test.ts`,
   `reviewTools.test.ts`, `reviewLoop.test.ts`, `drawingHttp.test.ts`, `drawBrowser.test.ts`,
-  `reviewNotesBrowser.test.ts`, `inkGround.test.ts`, `inkLookBrowser.test.ts`.
+  `inkPinsBrowser.test.ts`, `inkGround.test.ts`, `inkLookBrowser.test.ts`.
 - The words one writes on a comment, drawn or clicked (`src/components/MarkWindow.tsx`). Its author's one place to
   write; answers are written in the thread.
   - `src/lib/commentQueue.ts` saves one comment, and knows neither React nor the network. It holds what its author wants
@@ -1406,9 +1411,23 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   not leave today. `POST …/reviews/:reviewId/send` tells a tab opened before the change to reload. The marks
   of a draft are read as open comments, and nothing is written for them when the server starts. Tests:
   `oldReviews.test.ts`.
-- Comment pins move by drag (`src/lib/commentMove.ts`, gesture in `CommentPin`): anyone who may
-  comment drags a thread's root pin; a ghost rides the pointer in the world layer
-  (`CanvasComments`), above every frame, since the pin itself sits inside a clipped frame surface.
+- Where a comment is (`commentPlace` in `shared/commentPlace.ts`): its page, its point and its ink now, from the frame
+  it is about. The pin, the ink, the camera, the link, the list, the count and the frames an agent draws all ask it
+  (the browser through `placeOf`, which adds what the frames said of their things). Ink is kept twice: `strokes` in
+  points of the canvas, as drawn, and `local` in the axes of the frame, with the frame's `turn` that day; the second
+  gives where it is once the frame moved. A stroke follows the frame under its start, else the one under its end.
+  A drawing from before December 2026 has no `turn`: `settledInk` gives it the one its frame has when the server
+  starts, and the row is written just before that frame is turned or resized (`saveTurns` in `server/actions.ts`).
+  Tests: `commentPlace.test.ts`, `oldReviews.test.ts`, `inkPinsBrowser.test.ts`.
+- The pins are one layer in `.world` (`CommentPins.tsx`), and each keeps its size through `--zoom`, so the camera draws
+  none of them again. The thread (`ThreadWindow.tsx`, `src/lib/openThread.ts`) and the window for two words share one
+  hook for their place (`src/hooks/use-window-place.ts`). What is typed and not sent is in `src/lib/threadDrafts.ts`.
+  A quarter of a second after the last move, `useWholePixels` (`src/lib/wholePixels.ts`) writes where the camera rests on
+  the layer, once, and CSS moves each pin by a part of a pixel. `PinTip.tsx` asks `placeTip` (`src/lib/tipPlace.ts`) for
+  the place of the tip.
+  Tests: `pinLayerBrowser.test.ts`, `inkPinsBrowser.test.ts`, `aboutComment.test.ts`, `tipPlace.test.ts`.
+- Comment pins move by drag (`src/lib/commentMove.ts`, gesture in `CommentPins.tsx`): anyone who may
+  comment drags a thread's root pin; a ghost rides the pointer in the layer of the pins. The pin of a drawing stays on its ink.
   On release the drop point is resolved in order: the topmost visible frame under it is probed
   (`doop:probe`) for an element, else the frame as a whole at that design point, else the canvas
   at that world point, so a thread changes kind either way (element → canvas comment and back).

@@ -4,6 +4,7 @@ import { findBrowserPath } from '../server/screenshot.ts'
 import type { InkGround } from '../shared/reviewInk.ts'
 import type { Canvas, ElementComment, Frame } from '../shared/types.ts'
 import { EditorRig, type EditorPerson } from './editorRig.ts'
+import { pointAt } from './pinRig.ts'
 import { screenPixels } from './screenPixels.ts'
 
 /* What ink looks like over what it lies on, read on the screen: one reads the words
@@ -57,6 +58,7 @@ describe.skipIf(!findBrowserPath())('ink over the page', { timeout: 40_000 }, ()
   let light: Page
   let dark: Page
   let canvas: Canvas
+  const frameIds: Partial<Record<Name, string>> = {}
 
   const near = (a: readonly number[], b: readonly number[]) => a.every((v, i) => Math.abs(v - b[i]!) <= 3)
   const rgb = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16))
@@ -126,13 +128,23 @@ describe.skipIf(!findBrowserPath())('ink over the page', { timeout: 40_000 }, ()
   /** The same, once it is on the screen: a slow machine paints a frame after the ink over it. */
   const looks = (page: Page, name: Name, ink: number[], look: typeof READ, when?: string) =>
     expect.poll(() => under(page, name, ink), { timeout: 8_000, message: when }).toEqual(look)
+  /** The same for a drawing that is saved: its ink shows while the pointer is on its pin. */
+  async function savedLooks(page: Page, name: Name, ink: number[], look: typeof READ) {
+    const drawing = (await drawings()).find((c) => c.ink!.frameId === frameIds[name])
+    await page.bringToFront()
+    await pointAt(page, `[data-comment-pin="${drawing!.id}"]`)
+    await looks(page, name, ink, look)
+  }
+  /** Ink shows while the pointer is on its pin: here, the last thing drawn. */
+  const pointAtLast = async (page: Page) => pointAt(page, `[data-comment-pin="${(await drawings()).at(-1)!.id}"]`)
 
-  const strokes = async () => {
+  const drawings = async () => {
     const room = await ann.client.room(canvas.id)
     room.close()
     const { comments } = room.messages.find((m) => m.type === 'init') as unknown as { comments: ElementComment[] }
-    return comments.sort((a, b) => a.at - b.at).flatMap((c) => c.ink?.strokes ?? [])
+    return comments.sort((a, b) => a.at - b.at).filter((c) => c.ink)
   }
+  const strokes = async () => (await drawings()).flatMap((c) => c.ink!.strokes)
   /** A colour given to the page, or null for the one of the theme. */
   async function pageColour(color: string | null) {
     const res = await ann.client.put(`/api/canvases/${canvas.id}/pages/${canvas.pages![0]!.id}/background`, { color })
@@ -160,7 +172,8 @@ describe.skipIf(!findBrowserPath())('ink over the page', { timeout: 40_000 }, ()
     canvas = (await (await ann.client.post('/api/canvases', { name: 'Ink' })).json()) as Canvas
     for (const [name, frame] of Object.entries(FRAMES)) {
       const res = await ann.client.post(`/api/canvases/${canvas.id}/frames`, { name, ...SIZE, ...frame })
-      expect(((await res.json()) as Frame).id).toBeTruthy()
+      frameIds[name as Name] = ((await res.json()) as Frame).id
+      expect(frameIds[name as Name]).toBeTruthy()
     }
     await ann.client.patch(`/api/canvases/${canvas.id}`, { linkAccess: 'comment' })
     const first = await ben.visit('/', { width: 1400, height: 900 }, 'en')
@@ -207,22 +220,25 @@ describe.skipIf(!findBrowserPath())('ink over the page', { timeout: 40_000 }, ()
     await expect
       .poll(async () => (await strokes()).map((s) => s.ground), { timeout: 8_000 })
       .toEqual(['light', 'dark', 'page'])
-    await looks(light, 'white', YELLOW, READ)
-    await looks(light, 'black', YELLOW, HIDDEN)
-    await looks(light, 'words', YELLOW, READ)
+    /* the window of the last one would stand over the pins */
+    await light.keyboard.press('Enter')
+    await light.waitForSelector('[data-mark-window]', { hidden: true })
+    await savedLooks(light, 'white', YELLOW, READ)
+    await savedLooks(light, 'black', YELLOW, HIDDEN)
+    await savedLooks(light, 'words', YELLOW, READ)
   })
 
   it('follows the page of who looks for ink on the page, and never for ink on a frame', async () => {
-    await dark.waitForFunction(() => document.querySelectorAll('[data-ink] path').length === 3)
-    await looks(dark, 'white', PINK, READ)
-    await looks(dark, 'black', PINK, HIDDEN)
-    await looks(dark, 'words', PINK, HIDDEN)
+    await dark.waitForFunction(() => document.querySelectorAll('[data-comment-pin]').length === 3)
+    await savedLooks(dark, 'white', PINK, READ)
+    await savedLooks(dark, 'black', PINK, HIDDEN)
+    await savedLooks(dark, 'words', PINK, HIDDEN)
     /* a colour given to the page after the drawing is the same for everybody */
     await pageColour('#101014')
-    await looks(light, 'words', YELLOW, HIDDEN)
+    await savedLooks(light, 'words', YELLOW, HIDDEN)
     await pageColour('#f0f0e0')
-    await looks(dark, 'words', PINK, READ)
-    await looks(light, 'white', YELLOW, READ)
+    await savedLooks(dark, 'words', PINK, READ)
+    await savedLooks(light, 'white', YELLOW, READ)
     await pageColour(null)
   })
 
@@ -295,17 +311,18 @@ describe.skipIf(!findBrowserPath())('ink over the page', { timeout: 40_000 }, ()
   })
 
   it('is 6 wide at every zoom with no edge, and stays one yellow where two strokes cross', async () => {
-    const before = (await strokes()).length
-    await draw(light, [
-      ['white', 270, 100],
-      ['white', 350, 100],
-    ])
-    await draw(light, [
-      ['white', 310, 70],
-      ['white', 310, 130],
-    ])
-    await expect.poll(async () => (await strokes()).length, { timeout: 8_000 }).toBe(before + 2)
-    await closeWindow(light)
+    /* two strokes of one comment: only the ink of the pin one points at shows */
+    const line = (from: [number, number], to: [number, number]) => ({
+      kind: 'pen',
+      ground: 'light',
+      points: [from, to].map(([x, y]) => ({ x: FRAMES.white.x + x, y: FRAMES.white.y + y })),
+    })
+    const res = await ann.client.post(`/api/canvases/${canvas.id}/marks`, {
+      pageId: canvas.pages![0]!.id,
+      strokes: [line([270, 100], [350, 100]), line([310, 70], [310, 130])],
+    })
+    expect(res.status).toBeLessThan(300)
+    await light.waitForSelector(`[data-comment-pin="${(await drawings()).at(-1)!.id}"]`)
     for (const wheel of [0, 300, -900]) {
       const at = await onScreen(light, 'white', 310, 100)
       await light.mouse.move(at.x, at.y)
@@ -315,34 +332,38 @@ describe.skipIf(!findBrowserPath())('ink over the page', { timeout: 40_000 }, ()
         await light.keyboard.up('Control')
         await new Promise((done) => setTimeout(done, 500))
       }
+      await pointAtLast(light)
+      /* the tip of the pin and its shadow lie over what is measured, and the ink stays without them */
+      await light.waitForSelector('[data-pin-tip]')
+      await light.keyboard.press('Escape')
+      await light.waitForSelector('[data-pin-tip]', { hidden: true })
+      /* the ink away from the crossing and the crossing itself, in one picture */
       const look = async () => {
-        const { x, y, zoom } = await onScreen(light, 'white', 290, 100)
+        const [{ x, y, zoom }, cross] = await Promise.all([
+          onScreen(light, 'white', 290, 100),
+          onScreen(light, 'white', 310, 100),
+        ])
         const wanted = Math.max(6, 6 * zoom)
-        const reach = Math.ceil(wanted)
-        const column = (
-          await screenPixels(light, { x: Math.round(x), y: Math.round(y) - reach, width: 1, height: reach * 2 })
-        ).map(([p]) => rgb(p!))
+        const [left, reach] = [Math.round(x), Math.ceil(wanted)]
+        const pixels = await screenPixels(light, {
+          ...{ x: left, y: Math.round(y) - reach },
+          ...{ width: Math.round(cross.x) - left + 1, height: reach * 2 },
+        })
+        const column = pixels.map((row) => rgb(row[0]!))
         const ink = column.filter((p) => near(p, YELLOW)).length
         const isWide = ink >= wanted - 2 && ink <= wanted + 1
-        return { column, isWide, seen: `zoom ${zoom}: ${ink} for ${wanted}` }
+        return { column, isWide, middle: pixels[reach]!.at(-1)!, seen: `zoom ${zoom}: ${ink} for ${wanted}` }
       }
       let last = await look()
-      /* a slow machine paints a new zoom late */
+      /* a slow machine paints the ink after the tip is gone */
       await expect
         .poll(async () => (last.isWide || (last = await look()).isWide ? 'as wide as wanted' : last.seen), {
           timeout: 8_000,
         })
         .toBe('as wide as wanted')
-      const { column, seen } = last
+      const { column, middle, seen } = last
       /* from white to yellow and back, and nothing else: no edge, no shadow */
       for (const [r, g] of column) expect(Math.min(r!, g!), seen).toBeGreaterThanOrEqual(252)
-      const cross = await onScreen(light, 'white', 310, 100)
-      const [[middle]] = (await screenPixels(light, {
-        x: Math.round(cross.x),
-        y: Math.round(cross.y),
-        width: 1,
-        height: 1,
-      })) as [[string]]
       expect(near(rgb(middle), YELLOW), middle).toBe(true)
     }
   })

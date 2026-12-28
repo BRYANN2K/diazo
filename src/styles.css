@@ -590,6 +590,37 @@
     pointer-events: none;
   }
 }
+
+/* the pin of a comment, 24px: round, but for the corner that points at its thing */
+@utility pin-shape {
+  border-radius: 12px 12px 12px 3px;
+}
+/* A point of the canvas (`--pin-x`, `--pin-y`) in the layer of the pins. What is on it keeps its
+   size at every zoom and falls on whole pixels of the screen, or its 1px edge would be two
+   grey ones. The part of a pixel it is moved by follows the camera at rest (`--still-*`,
+   src/lib/wholePixels.ts): it does not change on the way, so nothing trembles. Before it is
+   known, that part is nothing. All in one declaration: each step of the camera works it out again for every pin. */
+@utility pin-point {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  /* the zoom the world is laid out at would round an edge before it is scaled back */
+  zoom: var(--unlaid, 1);
+  transform: translate(calc(var(--pin-x) * var(--laid, 1) * 1px), calc(var(--pin-y) * var(--laid, 1) * 1px))
+    scale(calc(var(--laid, 1) / var(--zoom, 1)));
+  @supports (width: mod(3px, 2px)) {
+    transform: translate(calc(var(--pin-x) * var(--laid, 1) * 1px), calc(var(--pin-y) * var(--laid, 1) * 1px))
+      scale(calc(var(--laid, 1) / var(--zoom, 1)))
+      translate(
+        calc(
+          var(--half-px, 0.5px) - mod(var(--pin-x) * var(--still-zoom, 0px) + var(--still-x, 0.5px), var(--px, 1px))
+        ),
+        calc(var(--half-px, 0.5px) - mod(var(--pin-y) * var(--still-zoom, 0px) + var(--still-y, 0.5px), var(--px, 1px)))
+      );
+  }
+}
 /* The square at a corner of what is picked: 7 screen pixels, its edge included.
    Yellow, unless `--pick` says that somebody else holds the thing. */
 @utility pick-square {

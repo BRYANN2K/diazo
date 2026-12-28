@@ -49,14 +49,9 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
 - **The small bar over what is picked**: Ask with its key, then a comment, the words, the code and the link, then "…", which
   is the menu of a right click. While one writes, the bar of the text takes its place. In Prototype mode a yellow square
   pulls the link to another frame.
-- **Review notes in the margin** — in review mode a note sits outside its frame, 16px from the edge
-  and 236px wide at every zoom, on the side its mark is on and level with it; the notes of one side
-  stack without covering one another. Where the window or a neighbouring frame leaves no room, it
-  goes back beside its mark, once the camera rests. The frame's name is followed by its open marks
-  (1 fix, 1 keep, 1 idea; the digits alone on a narrow frame) and nothing else.
-  `src/lib/noteColumns.ts` picks the side, `NoteColumns.tsx` lets the browser stack the notes.
-  Outside review mode the canvas shows the designs alone. A mark opened from the Comments panel, or
-  from a link, shows with its note until the note closes.
+- **Pins and threads** — every comment, clicked or drawn, is one round pin with the letter of its author, in one
+  layer over the frames (`CommentPins.tsx`). What was drawn shows when one points at its pin or its row, or opens it,
+  and follows its frame (`shared/commentPlace.ts`). A click opens the thread beside the pin (`ThreadWindow.tsx`).
 - **Abyss dialogs** — every dialog, sheet and confirm shares one language: a 15px title with
   quiet context after it, right-aligned actions with one blue action at most, the × last in focus
   order. Share follows mockup 09 (invite line, people with their access, link access and workspace

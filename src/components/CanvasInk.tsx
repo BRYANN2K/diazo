@@ -1,56 +1,33 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type PointerEvent as ReactPointerEvent,
-  type RefObject,
-} from 'react'
-import { drawingLock } from '../../shared/comments'
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
+import type { CommentPlace } from '../../shared/commentPlace'
 import {
   GROUP_WINDOW_MS,
   arrowHeadPathData,
   boxOf,
   inkPathData,
-  isMark,
-  isReviewMark,
   joinsMark,
-  markNumbers,
   padBox,
   unionBox,
   type InkGround,
   type InkPoint,
   type InkStroke,
-  type MarkComment,
-  type MarkIntent,
 } from '../../shared/reviewInk'
-import { authClient } from '../lib/auth'
-import { copyCommentLink } from '../lib/commentLink'
 import { shownComments } from '../lib/comments'
 import { drawingOf, lightStroke, penPage, samePage, type PenPage } from '../lib/drawings'
 import { gesture } from '../lib/gesture'
-import { useT } from '../lib/i18n'
-import { MARK_FILL } from '../lib/inkColors'
 import { penGround } from '../lib/inkGround'
-import { keepComment, keepDrawing, redraw, sendKept, useKept, type Kept } from '../lib/keptComments'
-import { isTypingTarget } from '../lib/keys'
+import { HEAD_SIZE, INK_PX } from '../lib/inkShape'
+import { keepDrawing, placeOfKept, redraw, sendKept, useKept, type Kept } from '../lib/keptComments'
 import { closeWindow, mayWrite, openWindow, stopJoining, useMarkWindow, useShownWindow } from '../lib/markWindow'
+import { closeThread, openThread, useOpenThread } from '../lib/openThread'
 import { usePaper } from '../lib/paper'
+import { placeOf } from '../lib/pinPlaces'
+import { usePointed } from '../lib/pointedComment'
 import { WHO_COLOR, useWhoWrote } from '../lib/presence'
 import { useStore } from '../lib/store'
-import { timeAgo, timeShort } from '../lib/time'
 import type { ResolvedTheme } from '../lib/theme'
 import { resolvePointerAction } from '../lib/tools'
 import { cn } from '../lib/utils'
-import { OwnWords } from './CommentPopovers'
-import { MentionText } from './MentionPicker'
-import { NoteColumns } from './NoteColumns'
-import { faceLetters } from './ui/avatar'
-import { IconButton } from './ui/icon-button'
-import { LinkIcon } from './ui/icons'
-import { Pressable } from './ui/pressable'
-import { RowMark } from './ui/row-mark'
 
 /**
  * Ink on the stage: the Mark tool draws strokes in world space above the frames.
@@ -60,12 +37,8 @@ import { RowMark } from './ui/row-mark'
  * frame's HTML.
  */
 
-/* ink keeps a readable width at every zoom: 6 world px, never under 6 screen px */
-const INK_PX = 6
 const INK_SCALE = 'max(1, calc(1 / var(--zoom, 1)))'
 const INK_WIDTH = `calc(${INK_PX}px * ${INK_SCALE})`
-/* the barbs of an arrow, which grow with its line */
-const HEAD_SIZE = 24
 
 /* what the frame says of the point where the pen went down counts this long; a
    stroke that is already long keeps the look it has until the pen lifts */
@@ -84,22 +57,6 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
   const pen = useRef<Pen | null>(null)
   const timer = useRef<number | null>(null)
   const [ground] = useState(penGround)
-  const [noteFor, setNoteFor] = useState<string | null>(null)
-
-  /* a link to a drawing (?comment=) or its row in the Comments panel asks for
-     it: its note opens. Consumed once open, like a comment pin's request. */
-  const requestedMark = useStore((s) =>
-    s.threadRequest && shownComments(s).some((c) => c.id === s.threadRequest?.id && isMark(c)) ? s.threadRequest : null,
-  )
-  const [seenMark, setSeenMark] = useState<typeof requestedMark>(null)
-  if (requestedMark !== seenMark) {
-    setSeenMark(requestedMark)
-    if (requestedMark) setNoteFor(requestedMark.id)
-  }
-  useEffect(() => {
-    if (requestedMark) useStore.getState().clearThreadRequest()
-  }, [requestedMark])
-
   const stopTimer = useCallback(() => {
     if (timer.current !== null) window.clearTimeout(timer.current)
     timer.current = null
@@ -129,12 +86,11 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
     const unsub = useStore.subscribe((s, prev) => {
       if (s.tool === prev.tool && s.activePageId === prev.activePageId && s.canvas?.id === prev.canvas?.id) return
       leave()
-      if (s.tool !== 'mark') setNoteFor(null)
     })
-    /* a press beside the page: the bar, a menu, the head, a note */
+    /* a press beside the page: the bar, a menu, the head, a window. The pen may start on a pin */
     function onPress(e: PointerEvent) {
       const target = e.target as Element
-      if (!stage.current?.contains(target) || target.closest('[data-ink-ui], [data-comment-ui]')) commit()
+      if (!stage.current?.contains(target) || isWindow(target)) commit()
     }
     function onPageHide() {
       leave()
@@ -200,7 +156,9 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
   function onPointerDown(e: ReactPointerEvent<HTMLDivElement>) {
     const s = useStore.getState()
     if (s.tool !== 'mark') return
-    if ((e.target as Element).closest('[data-ink-ui], [data-comment-ui], [data-ruler]')) return
+    const target = e.target as Element
+    if (isWindow(target) || target.closest('[data-ruler]')) return
+    const pin = target.closest<HTMLElement>('[data-comment-pin]')?.dataset.commentPin
     if (!e.isPrimary || gesture.pinching) return
     const action = resolvePointerAction({
       tool: 'mark',
@@ -215,7 +173,6 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
     e.stopPropagation()
     /* words that are not saved come first */
     if (!mayWrite()) return
-    setNoteFor(null)
     stopTimer()
     const startedAt = Date.now()
     const start = toWorld(e.clientX, e.clientY)
@@ -243,10 +200,11 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
       drop()
       const zoom = useStore.getState().viewport.zoom
       const box = boxOf(points)
-      /* a tap is not ink: it is a press elsewhere, which closes the window */
+      /* a tap is not ink: it is a press elsewhere, which closes the window, or a click on a pin */
       if (Math.max(box.width, box.height) * zoom < 4) {
         commit()
         closeWindow()
+        if (pin) togglePin(pin)
         return
       }
       const whole = drawn()
@@ -293,19 +251,15 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
     window.addEventListener('pointercancel', cancelled)
   }
 
-  const layer = (
-    <InkLayer
-      stage={stage}
-      live={live}
-      noteFor={noteFor}
-      onOpenNote={(id) => {
-        commit()
-        setNoteFor(id)
-      }}
-      onCloseNote={() => setNoteFor(null)}
-    />
-  )
-  return { layer, onPointerDown, onPointerMove }
+  return { layer: <InkLayer live={live} />, onPointerDown, onPointerMove }
+}
+
+/** What stands over the page and is not a pin: the pen does not draw in it. */
+const isWindow = (target: Element) => !!target.closest('[data-comment-ui]') && !target.closest('[data-comment-pin]')
+
+function togglePin(id: string) {
+  if (useOpenThread.getState().id === id) closeThread()
+  else openThread(id)
 }
 
 function StrokePaths({ color, strokes }: { color: string; strokes: readonly InkStroke[] }) {
@@ -375,7 +329,7 @@ const seesThrough = (ground: InkGround | undefined, page: ResolvedTheme) =>
 /**
  * All the ink of the page, straight in `.world`: only there does what multiplies
  * have the frames to multiply with. One element for each kind of ink, so that two
- * strokes that cross stay one colour. The badges and the notes are over both.
+ * strokes that cross stay one colour. The pins are over both.
  */
 function InkSheets({ inks, page }: { inks: readonly InkOf[]; page: ResolvedTheme }) {
   return [true, false].map((through) => {
@@ -397,267 +351,34 @@ function InkSheets({ inks, page }: { inks: readonly InkOf[]; page: ResolvedTheme
   })
 }
 
-/* badges keep their screen size at every zoom, like comment pins */
-const COUNTER_SCALE = 'origin-top-left [transform:scale(calc(1/var(--zoom,1)))]'
-/* an outline, since a badge and a note have a shadow of their own, which a ring would fight */
-const FOCUS_OUTLINE =
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink focus-visible:outline-solid'
-
-function InkLayer({
-  stage,
-  live,
-  noteFor,
-  onOpenNote,
-  onCloseNote,
-}: {
-  stage: RefObject<HTMLElement | null>
-  live: InkStroke | null
-  noteFor: string | null
-  onOpenNote: (id: string) => void
-  onCloseNote: () => void
-}) {
-  const canvasId = useStore((s) => s.canvas?.id)
+/**
+ * The ink one looks at: the stroke under the pen, and the drawing whose window or
+ * thread is open, or whose pin or row one points at. At any other time the page shows
+ * the designs and the pins alone, with the pen on too.
+ */
+function InkLayer({ live }: { live: InkStroke | null }) {
+  const canvas = useStore((s) => s.canvas)
   const pageId = useStore((s) => (s.canvas ? (s.activePageId ?? s.canvas.pages?.[0]?.id) : undefined))
-  const comments = useStore((s) => s.comments)
   const shown = useStore(shownComments)
-  const drawing = useStore((s) => s.tool === 'mark')
-  const kept = useKept((s) => s.list)
-  const written = useShownWindow()?.queue.view().id
+  const written = useShownWindow()
+  /* its strokes change under the pen */
+  useKept((s) => s.list)
+  const openId = useOpenThread((s) => s.id)
+  const { hovered, focused } = usePointed()
   const whoOf = useWhoWrote()
   const paper = usePaper()
-  const numbers = useMemo(() => markNumbers(comments), [comments])
-  /* without the pen the canvas shows the designs alone, but for the drawing whose note is
-     open: the Comments panel or a link asked for it */
-  const marks = useMemo(
-    () =>
-      shown.filter(
-        (c): c is MarkComment =>
-          isMark(c) && c.pageId === pageId && !c.resolvedAt && (drawing || c.id === noteFor || c.id === written),
-      ),
-    [shown, pageId, drawing, noteFor, written],
-  )
-  const open = noteFor && noteFor !== written ? marks.find((m) => m.id === noteFor) : undefined
-  /* with the pen on every note shows, so the page reads without opening one */
-  const noted = useMemo(
-    () => marks.filter((m) => m.id !== written && (m.id === noteFor || m.text.trim())),
-    [marks, noteFor, written],
-  )
-  /* what is not saved yet: the room may have it before the answer is here */
-  const unsaved = kept.flatMap(({ id, gone, kept: { drawing: drawn, ...at } }) => {
-    const isHere = at.canvasId === canvasId && at.pageId === pageId && !comments.some((c) => c.id === id)
-    return drawn && !gone && isHere ? [{ id, strokes: drawn.strokes }] : []
-  })
-  const inks: InkOf[] = [
-    ...marks.map((m) => ({ key: m.id, color: WHO_COLOR[whoOf(m)], strokes: m.ink.strokes })),
-    ...unsaved.map(({ id, strokes }) => ({ key: id, color: WHO_COLOR.you, strokes })),
-    ...(live ? [{ key: 'live', color: WHO_COLOR.you, strokes: [live] }] : []),
-  ]
-  return (
-    <>
-      <InkSheets inks={inks} page={paper.tone} />
-      <div data-ink-layer="" className="pointer-events-none absolute left-0 top-0 z-20">
-        {marks.map((m) => (
-          <div key={`badge-${m.id}`} className={`absolute flex ${COUNTER_SCALE}`} style={{ left: m.x, top: m.y }}>
-            <MarkBadge mark={m} n={numbers.get(m.id)} onOpen={() => onOpenNote(m.id)} />
-          </div>
-        ))}
-        {noted.length > 0 && (
-          <NoteColumns marks={noted} openId={open?.id} stage={stage}>
-            {(m) =>
-              m.id === open?.id ? (
-                <MarkNote key={m.id} mark={m} n={numbers.get(m.id)} onClose={onCloseNote} />
-              ) : (
-                <MarkNotePreview mark={m} onOpen={() => onOpenNote(m.id)} />
-              )
-            }
-          </NoteColumns>
-        )}
-      </div>
-    </>
-  )
-}
 
-const INTENT_LABEL = { fix: 'ink.intentFix', keep: 'ink.intentKeep', idea: 'ink.intentIdea' } as const
-const INTENT_DOT: Record<MarkIntent, string> = { fix: 'bg-fix', keep: 'bg-keep', idea: 'bg-idea' }
-
-/** What a badge has in it: the number of a review's mark on the colour of its
- *  intent, or the letters of who drew, on their colour. */
-function useBadge(mark: MarkComment, n: number | undefined) {
-  const t = useT()
-  const who = useWhoWrote()(mark)
-  if (isReviewMark(mark) && mark.ink.color && n !== undefined) {
-    return {
-      text: String(n),
-      label: t('ink.markBadge', { n, intent: t(INTENT_LABEL[mark.intent]) }),
-      ink: 'text-on-review',
-      fill: MARK_FILL[mark.ink.color],
-      edge: '',
-    }
+  const inks: InkOf[] = []
+  const add = (key: string, color: string, place: CommentPlace | null) => {
+    if (place?.strokes && !place.hidden && place.pageId === pageId) inks.push({ key, color, strokes: place.strokes })
   }
-  return {
-    text: faceLetters(mark.from, who),
-    label: t('ink.drawingBy', { name: mark.from }),
-    ink: 'text-on-mark',
-    fill: WHO_COLOR[who],
-    edge: '0 0 0 1px var(--on-mark), ',
+  const writtenId = written?.queue.view().id
+  if (canvas) {
+    const ids = new Set([openId, hovered, focused].filter((id) => id !== null && id !== writtenId))
+    for (const c of ids.size ? shown : [])
+      if (c.ink && ids.has(c.id)) add(c.id, WHO_COLOR[whoOf(c)], placeOf(canvas, c))
   }
-}
-
-function MarkBadge({ mark, n, onOpen }: { mark: MarkComment; n: number | undefined; onOpen: () => void }) {
-  const badge = useBadge(mark, n)
-  return (
-    <Pressable
-      data-ink-ui=""
-      data-ink-badge={mark.id}
-      layout="inline"
-      focus="none"
-      aria-label={badge.label}
-      onClick={onOpen}
-      className={cn(
-        'pointer-events-auto -translate-x-3/4 -translate-y-3/4 justify-center rounded-tick text-caption font-medium',
-        badge.ink,
-        FOCUS_OUTLINE,
-      )}
-      style={{
-        backgroundColor: badge.fill,
-        boxShadow: `${badge.edge}0 0 0 3px var(--ground)`,
-        minWidth: 22,
-        height: 22,
-        padding: '0 6px',
-      }}
-    >
-      {badge.text}
-    </Pressable>
-  )
-}
-
-/** A note beside its frame: who wrote it and when, the words, and the intent of a
- *  review's mark. */
-function MarkNotePreview({ mark, onOpen }: { mark: MarkComment; onOpen: () => void }) {
-  const t = useT()
-  const who = useWhoWrote()(mark)
-  const drawnAt = isReviewMark(mark) ? `${mark.from} · ${timeAgo(mark.at)}` : timeAgo(mark.at)
-  return (
-    <Pressable
-      data-ink-ui=""
-      data-mark-note-preview={mark.id}
-      layout="inline"
-      focus="none"
-      onClick={onOpen}
-      className={cn(
-        'pointer-events-auto flex w-full glass flex-col items-stretch gap-1 rounded-menu px-3 py-2.5 text-left',
-        FOCUS_OUTLINE,
-      )}
-    >
-      <span className="flex items-center gap-[7px] text-label">
-        {isReviewMark(mark) ? (
-          <>
-            <span className={cn('size-1.5 shrink-0 rounded-full', INTENT_DOT[mark.intent])} aria-hidden />
-            <span className="font-medium text-ink">{t(INTENT_LABEL[mark.intent])}</span>
-          </>
-        ) : (
-          <>
-            <RowMark who={who} />
-            <span className="min-w-0 truncate font-medium text-ink">{mark.from}</span>
-          </>
-        )}
-        <span className="ml-auto shrink-0 truncate text-caption text-ink-3" title={drawnAt}>
-          <span className="sr-only">{drawnAt}</span>
-          <span data-mark-note-meta="" aria-hidden>
-            {isReviewMark(mark) && `${mark.from.trim().split(/\s+/)[0]} · `}
-            {timeShort(mark.at)}
-          </span>
-        </span>
-      </span>
-      <span className="line-clamp-3 text-copy text-ink-2">
-        <MentionText text={mark.text} />
-      </span>
-    </Pressable>
-  )
-}
-
-/** The note of a drawing, to read. A click on one's own words opens the window on
- *  them, until somebody answers or an agent takes it. */
-function MarkNote({ mark, n, onClose }: { mark: MarkComment; n: number | undefined; onClose: () => void }) {
-  const t = useT()
-  const comments = useStore((s) => s.comments)
-  const review = useStore((s) => s.reviews.find((r) => r.id === mark.reviewId)?.status)
-  const { data: session } = authClient.useSession()
-  const lock = drawingLock(mark, comments, review, session?.user.id)
-  const root = useRef<HTMLDivElement>(null)
-  const badge = useBadge(mark, n)
-
-  /* a press anywhere else closes the note, and Escape */
-  useEffect(() => {
-    function onPress(e: PointerEvent) {
-      if (!root.current?.contains(e.target as Node)) onClose()
-    }
-    function onKey(e: KeyboardEvent) {
-      if (e.key !== 'Escape' || isTypingTarget(e.target)) return
-      e.preventDefault()
-      e.stopImmediatePropagation()
-      onClose()
-    }
-    window.addEventListener('pointerdown', onPress, true)
-    window.addEventListener('keydown', onKey, true)
-    return () => {
-      window.removeEventListener('pointerdown', onPress, true)
-      window.removeEventListener('keydown', onKey, true)
-    }
-  }, [onClose])
-
-  function changeWords() {
-    if (!mark.pageId || !mayWrite()) return
-    onClose()
-    openWindow(keepComment(mark, mark.pageId))
-  }
-
-  const words = mark.text ? <MentionText text={mark.text} /> : t('ink.noNote')
-  return (
-    <div
-      ref={root}
-      data-ink-ui=""
-      data-mark-note-open={mark.id}
-      className="glass pointer-events-auto flex flex-col gap-2 rounded-menu p-2.5"
-      style={{ boxShadow: `0 0 0 1.5px ${badge.fill}, var(--drop-menu)` }}
-    >
-      <div className="flex items-center gap-2 text-label font-medium text-ink">
-        <span
-          aria-hidden
-          className={cn(
-            'inline-flex h-5 min-w-5 flex-none items-center justify-center rounded-tick px-1.5 text-caption font-medium',
-            badge.ink,
-          )}
-          style={{ backgroundColor: badge.fill, boxShadow: badge.edge.replace(', ', '') || undefined }}
-        >
-          {badge.text}
-        </span>
-        <span className="min-w-0 truncate">
-          {isReviewMark(mark) && n !== undefined ? t('ink.markLabel', { n }) : mark.from}
-        </span>
-        {isReviewMark(mark) && (
-          <span className="flex-none text-caption text-ink-3">{t(INTENT_LABEL[mark.intent])}</span>
-        )}
-        <IconButton
-          size="sm"
-          className="ml-auto"
-          aria-label={t('stage.copyCommentLink')}
-          title={t('stage.copyCommentLink')}
-          onClick={() => void copyCommentLink(mark)}
-        >
-          <LinkIcon size="rail" />
-        </IconButton>
-      </div>
-      {lock ? (
-        <>
-          <p className="m-0 whitespace-pre-wrap text-body text-ink-2">{words}</p>
-          {(lock === 'answered' || lock === 'agent') && (
-            <p className="m-0 text-caption text-ink-3">{t(lock === 'agent' ? 'ink.whyAgent' : 'ink.whyAnswered')}</p>
-          )}
-        </>
-      ) : (
-        <OwnWords onOpen={changeWords}>{words}</OwnWords>
-      )}
-    </div>
-  )
+  if (written && !written.queue.view().gone) add(writtenId!, WHO_COLOR.you, placeOfKept(written))
+  if (live) inks.push({ key: 'live', color: WHO_COLOR.you, strokes: [live] })
+  return <InkSheets inks={inks} page={paper.tone} />
 }

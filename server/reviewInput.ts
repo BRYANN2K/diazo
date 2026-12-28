@@ -14,15 +14,14 @@ import {
   type MarkRef,
   type MarkTarget,
 } from '../shared/reviewInk.ts'
+import { normalizeRotation, type TurnedRect } from '../shared/frameRotation.ts'
 import { MAX_ELEMENT_SELECTOR_CHARS, type DrawingInput } from './actions.ts'
 import { pickedIds } from './canvasPeople.ts'
 import { MAX_WORDS } from '../shared/comments.ts'
 
-/** What a drawing's frame must offer: where it sits now and its revision. */
-export interface MarkFrame {
+/** What a drawing's frame must offer: where it is now, and its revision. */
+export interface MarkFrame extends TurnedRect {
   id: string
-  x: number
-  y: number
   updatedAt: number
 }
 
@@ -123,10 +122,20 @@ function ref(value: unknown, frameOf: (id: string) => MarkFrame | undefined): Ma
   return { frameId: value.frameId, region, ...(value.image === true ? { image: true } : {}) }
 }
 
-/** The frame as the pen saw it: it may have moved or changed since. */
+/** The frame as the pen saw it: it may have moved, turned or changed since. An older
+ *  tab does not say its size nor its turn: they are the ones it has now. */
 function seenFrame(value: unknown, frame: MarkFrame): MarkFrame {
   if (!isRecord(value) || !finite(value.x) || !finite(value.y) || !finite(value.updatedAt)) return frame
-  return { id: frame.id, x: value.x, y: value.y, updatedAt: value.updatedAt }
+  const { x, y, updatedAt, width, height } = value
+  const place = { id: frame.id, x, y, updatedAt }
+  if (!finite(width) || !finite(height) || width <= 0 || height <= 0)
+    return { ...place, width: frame.width, height: frame.height, ...turnOf(frame.rotation) }
+  return { ...place, width, height, ...turnOf(value.rotation) }
+}
+
+const turnOf = (value: unknown): { rotation?: number } => {
+  const rotation = normalizeRotation(value)
+  return rotation === undefined ? {} : { rotation }
 }
 
 /**
@@ -168,6 +177,7 @@ export function parseMarkInput(
           frameVersion: frame.updatedAt,
           local,
           localBbox: roundBox(unionBox(local.map((points) => boxOf(points)))),
+          turn: frame.rotation ?? 0,
         }
       : {}),
   }

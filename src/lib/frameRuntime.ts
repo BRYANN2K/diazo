@@ -1166,7 +1166,38 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
      edited document then goes to the parent through the usual save path. */
   function notifyFrameUpdated() {
     parent.postMessage({ type: 'doop:frame-updated' }, '*')
+    thingsMoved()
   }
+
+  /* ---- the things that have a comment ----
+     The page names them once and hears where they are; then again each time one
+     has moved, whatever moved it: an edit, a font, a picture, the size of the
+     frame, a script. A timer and not a frame of animation, which a browser stops
+     in a frame that is out of sight. */
+  var things = {}, thingsSaid = '', thingsTimer = null
+  function tellThings() {
+    thingsTimer = null
+    var at = {}
+    Object.keys(things).forEach(function (id) {
+      var thing = null
+      try { thing = document.querySelector(things[id]) } catch (e) { /* bad selector -> null */ }
+      var box = thing && designRect(thing)
+      at[id] = box ? { x: box.x, y: box.y } : null
+    })
+    var said = JSON.stringify(at)
+    if (said === thingsSaid) return
+    thingsSaid = said
+    parent.postMessage({ type: 'doop:things-at', at: at }, '*')
+  }
+  function thingsMoved() {
+    if (thingsTimer === null && Object.keys(things).length) thingsTimer = setTimeout(tellThings, 40)
+  }
+  new MutationObserver(thingsMoved).observe(document, { subtree: true, childList: true, attributes: true, characterData: true })
+  new ResizeObserver(thingsMoved).observe(document.documentElement)
+  window.addEventListener('resize', thingsMoved)
+  document.addEventListener('scroll', thingsMoved, true)
+  document.addEventListener('transitionend', thingsMoved, true)
+  document.addEventListener('animationend', thingsMoved, true)
   document.fonts.addEventListener('loadingdone', notifyFrameUpdated)
   /* A linked sheet can declare unused faces without loading any font files.
      Capture its non-bubbling load event, including links added by later renders. */
@@ -1964,6 +1995,11 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       } catch (e) {
         answer(null)
       }
+    }
+    if (d.type === 'doop:things' && d.things && typeof d.things === 'object') {
+      things = d.things
+      thingsSaid = ''
+      tellThings()
     }
     if (d.type === 'doop:locate') {
       var found = null
