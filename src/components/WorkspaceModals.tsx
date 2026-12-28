@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { WorkspaceDetail, WorkspaceSummary } from '../../shared/types'
 import { ENTERPRISE_CONTACT, formatUsd, seatPerMonth, TEAM_SEAT_PRICE } from '../../shared/billing'
-import type { BillingInterval, Plan } from '../../shared/billing'
-import { api, errorMessage, paywalledWorkspace, type PlansResponse } from '../lib/api'
+import type { BillingInterval, Plan, PlanId } from '../../shared/billing'
+import { api, ApiError, errorMessage, paywalledWorkspace, type PlansResponse } from '../lib/api'
 import { authClient } from '../lib/auth'
 import { posthog } from '../lib/posthog'
+import { FailureLine } from './FailureLine'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Callout } from './ui/callout'
@@ -15,7 +16,7 @@ import { Segmented, SegmentedItem } from './ui/segmented'
 import { Skeleton } from './ui/skeleton'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
 import { cn } from '@/lib/utils'
-import { useT } from '../lib/i18n'
+import { useT, type PlainMessageKey } from '../lib/i18n'
 
 /**
  * The workspace dialogs every page shares: creating one, the upgrade wall
@@ -92,6 +93,18 @@ export function CreateWorkspaceModal({
 
 /* ---- the wall ---- */
 
+/** How long the wall waits for its workspace before it says that it did not
+ *  load. An answer that comes later still fills it in. */
+const LOAD_PATIENCE_MS = 10_000
+
+/** Why the server refused a checkout, for the reasons a person can act on.
+ *  Its own words are in English, and stay in its log. */
+const CHECKOUT_REFUSALS: Partial<Record<number, PlainMessageKey>> = {
+  403: 'workspace.ownerHoldsBilling',
+  404: 'workspace.notFound',
+  409: 'home.planAlready',
+}
+
 /** The pricing table, aimed at one workspace. Opens from three places —
  *  right after creating a workspace, from any 402, and from the billing
  *  page — and always ends the same way: a hosted Stripe Checkout. */
@@ -112,16 +125,39 @@ export function UpgradeModal({
   const [interval, setInterval] = useState<BillingInterval>('month')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const [gaveUp, setGaveUp] = useState(false)
+  const seatsRow = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     posthog.capture('paywall_shown', { workspaceId, reason })
+  }, [workspaceId, reason])
+
+  useEffect(() => {
     let live = true
-    api.billingPlans().then((p) => live && setPlans(p), console.error)
-    api.getWorkspace(workspaceId).then((w) => live && setWorkspace(w), console.error)
+    const giveUp = () => live && setGaveUp(true)
+    const refused = (caught: unknown) => {
+      console.error(caught)
+      giveUp()
+    }
+    api.billingPlans().then((p) => live && setPlans(p), refused)
+    api.getWorkspace(workspaceId).then((w) => live && setWorkspace(w), refused)
+    const patience = window.setTimeout(giveUp, LOAD_PATIENCE_MS)
     return () => {
       live = false
+      window.clearTimeout(patience)
     }
-  }, [workspaceId, reason])
+  }, [workspaceId, attempt])
+
+  const failed = gaveUp && (!plans || !workspace)
+
+  function retry() {
+    setGaveUp(false)
+    setAttempt((n) => n + 1)
+    /* the button leaves with the failure: the keyboard stays on its row, one
+       Tab before what comes in its place */
+    seatsRow.current?.focus()
+  }
 
   /* the server can hold one price or both; sell what it has — derived, so a
      missing price never leaves the toggle pointing at something unbuyable */
@@ -142,7 +178,8 @@ export function UpgradeModal({
       const { url } = await api.workspaceCheckout(workspaceId, chosen)
       location.assign(url)
     } catch (caught) {
-      setError(errorMessage(caught, t('home.checkoutFailed')))
+      const refusal = caught instanceof ApiError ? CHECKOUT_REFUSALS[caught.status] : undefined
+      setError(t(refusal ?? 'home.checkoutFailed'))
       setBusy(false)
     }
   }
@@ -156,7 +193,13 @@ export function UpgradeModal({
   return (
     <Modal size="xl" onClose={onClose}>
       <>
-        <ModalTitle context={t('home.upgradePrice', { price: formatUsd(TEAM_SEAT_PRICE.month) })}>{title}</ModalTitle>
+        {/* two lines on a phone from the start: the name of the workspace makes the second */}
+        <ModalTitle
+          className="max-sm:min-h-12"
+          context={t('home.upgradePrice', { price: formatUsd(TEAM_SEAT_PRICE.month) })}
+        >
+          {title}
+        </ModalTitle>
         <ModalLede>
           {reason ?? t('home.upgradeDefaultReason')} {t('home.upgradeLede')}
         </ModalLede>
@@ -196,38 +239,52 @@ export function UpgradeModal({
                       current={plan.id === 'free' && !workspace?.active}
                     />
                   ))
-                : [0, 1, 2].map((i) => <Skeleton key={i} index={i} shape="card" />)}
+                : !failed && [0, 1, 2].map((i) => <Skeleton key={i} index={i} shape="card" />)}
             </div>
 
-            <div className="mt-5 flex flex-col gap-3 rounded-card bg-fill px-4 py-3.5 sm:flex-row sm:items-center">
-              <div className="min-w-0 flex-1 text-body text-ink-soft">
-                {workspace ? (
-                  <>
-                    <b className="text-ink">
-                      {t('home.seats', { count: seats, price: formatUsd(TEAM_SEAT_PRICE[chosen]) })}
-                    </b>{' '}
-                    {chosen === 'year'
-                      ? t('home.totalPerYear', { total: formatUsd(seats * TEAM_SEAT_PRICE[chosen]) })
-                      : t('home.totalPerMonth', { total: formatUsd(seats * TEAM_SEAT_PRICE[chosen]) })}
-                    {workspace.active && workspace.plan ? t('home.alreadyOnTeam') : ''}
-                  </>
-                ) : (
-                  t('home.countingSeats')
-                )}
-                <span className="mt-0.5 block text-caption text-ink-faint">{t('home.stripeNote')}</span>
-              </div>
-              {workspace && !canBuy ? (
+            {/* as tall as what the owner reads in it, the longer of the two languages,
+                so nothing moves when the workspace comes */}
+            <div
+              ref={seatsRow}
+              tabIndex={-1}
+              data-plan-seats=""
+              className="mt-5 flex min-h-[147px] flex-col gap-3 rounded-card bg-fill px-4 py-3.5 outline-none sm:min-h-[82px] sm:flex-row sm:items-center"
+            >
+              {failed ? (
+                <FailureLine className="min-w-0 flex-1" onRetry={retry}>
+                  {t('home.plansLoadFailed')}
+                </FailureLine>
+              ) : (
+                <div className="min-w-0 flex-1 text-body text-ink-soft" aria-live="polite">
+                  {workspace ? (
+                    <>
+                      <b className="text-ink">
+                        {t('home.seats', { count: seats, price: formatUsd(TEAM_SEAT_PRICE[chosen]) })}
+                      </b>{' '}
+                      {chosen === 'year'
+                        ? t('home.totalPerYear', { total: formatUsd(seats * TEAM_SEAT_PRICE[chosen]) })
+                        : t('home.totalPerMonth', { total: formatUsd(seats * TEAM_SEAT_PRICE[chosen]) })}
+                      {workspace.active && workspace.plan ? t('home.alreadyOnTeam') : ''}
+                    </>
+                  ) : (
+                    t('home.countingSeats')
+                  )}
+                  {canBuy && <span className="mt-0.5 block text-caption text-ink-faint">{t('home.stripeNote')}</span>}
+                </div>
+              )}
+              {workspace && !canBuy && (
                 <span className="text-body text-ink-soft">
                   {t('home.askOwnerBefore')}{' '}
                   <b className="text-ink">{owner?.name ?? t('home.workspaceOwnerFallback')}</b>{' '}
                   {t('home.askOwnerAfter')}
                 </span>
-              ) : (
+              )}
+              {canBuy && (
                 <Button
                   variant="action"
                   size="lg"
                   className="flex-none"
-                  disabled={busy || !workspace || !plans || (workspace.active && !!workspace.plan)}
+                  disabled={busy || !plans || (workspace.active && !!workspace.plan)}
                   onClick={checkout}
                 >
                   {busy ? t('home.openingStripe') : t('home.continueCheckout')}
@@ -235,15 +292,21 @@ export function UpgradeModal({
               )}
             </div>
             {error && <p className="mt-2 text-label text-danger">{error}</p>}
-            {session?.user.email && (
-              <p className="mt-3 text-caption text-ink-faint">
-                {t('home.receipts', { email: session.user.email })}{' '}
-                <a className="font-medium text-ink underline underline-offset-2" href={ENTERPRISE_CONTACT}>
+            <p className="mt-3 text-caption text-ink-faint">
+              <span className="inline-block">
+                {t('home.needMore')}{' '}
+                <a
+                  className="whitespace-nowrap font-medium text-ink underline underline-offset-2"
+                  href={ENTERPRISE_CONTACT}
+                >
                   {t('home.talkToUs')}
                 </a>
-                {t('home.receiptsEnd')}
-              </p>
-            )}
+                {t('home.needMoreEnd')}
+              </span>{' '}
+              {canBuy && session?.user.email && (
+                <span className="inline-block wrap-anywhere">{t('home.receipts', { email: session.user.email })}</span>
+              )}
+            </p>
           </>
         )}
       </>
@@ -251,10 +314,33 @@ export function UpgradeModal({
   )
 }
 
+/** What a plan is called and holds, in the reader's language. The server sends
+ *  the same words, in English only: they show for a plan this page does not
+ *  know. */
+const PLAN_WORDS: Record<PlanId, { name: PlainMessageKey; tagline: PlainMessageKey; features: PlainMessageKey[] }> = {
+  free: {
+    name: 'workspace.planPersonal',
+    tagline: 'home.personalTagline',
+    features: ['home.personalCanvases', 'home.personalCollaborators', 'home.personalAgents', 'home.personalGallery'],
+  },
+  team: {
+    name: 'workspace.planTeam',
+    tagline: 'home.teamTagline',
+    features: ['home.teamWorkspaces', 'home.teamRoles', 'home.teamInvites', 'home.teamMoves', 'home.teamEverything'],
+  },
+  enterprise: {
+    name: 'home.enterpriseName',
+    tagline: 'home.enterpriseTagline',
+    features: ['home.enterpriseSignIn', 'home.enterpriseSupport', 'home.enterpriseTerms'],
+  },
+}
+
 function PlanCard({ plan, interval, current }: { plan: Plan; interval: BillingInterval; current: boolean }) {
   const team = plan.id === 'team'
   const price = plan.seatPrice ? plan.seatPrice[interval] : null
   const t = useT()
+  const words: (typeof PLAN_WORDS)[PlanId] | undefined = PLAN_WORDS[plan.id]
+  const features = words ? words.features.map((key) => t(key)) : plan.features
   return (
     <div
       className={cn(
@@ -263,11 +349,11 @@ function PlanCard({ plan, interval, current }: { plan: Plan; interval: BillingIn
       )}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="text-lead font-medium">{plan.name}</span>
+        <span className="text-lead font-medium">{words ? t(words.name) : plan.name}</span>
         {team && <Badge tone="brand">{t('home.popular')}</Badge>}
         {current && <span className="text-caption text-ink-faint">{t('home.current')}</span>}
       </div>
-      <p className="mt-1 text-body text-ink-soft">{plan.tagline}</p>
+      <p className="mt-1 text-body text-ink-soft">{words ? t(words.tagline) : plan.tagline}</p>
       <div className="mt-3 text-title font-medium text-ink">
         {price === null ? (
           plan.id === 'free' ? (
@@ -286,7 +372,7 @@ function PlanCard({ plan, interval, current }: { plan: Plan; interval: BillingIn
         <span className="text-caption text-ink-faint">{t('home.billedYearly', { price: formatUsd(price) })}</span>
       )}
       <ul className="mt-3.5 flex flex-col gap-[7px] text-body text-ink-soft">
-        {plan.features.map((f) => (
+        {features.map((f) => (
           <li key={f} className="flex gap-2">
             <CheckIcon className="mt-[2px] size-3.5 flex-none text-ink" />
             <span>{f}</span>

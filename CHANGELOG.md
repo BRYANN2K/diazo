@@ -9,6 +9,9 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- The window of the plans says where the receipts go only to the owner of the workspace, who pays.
+- When a workspace does not load, the window of the plans says so and offers to try again. Only the owner reads
+  about paying, and the plans are in Portuguese for who reads Portuguese.
 - On Home, the plus of the prompt box no longer offers to connect designs from Figma, Canva and Photoshop: Diazo
   cannot import them. "Import a design" is still there, for a website or a GitHub repository.
 - Pull the thing itself. On a frame you picked, what a slider moves has the same square as its row: take the sun, the
