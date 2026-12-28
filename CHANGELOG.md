@@ -9,6 +9,8 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- On Home, the plus of the prompt box no longer offers to connect designs from Figma, Canva and Photoshop: Diazo
+  cannot import them. "Import a design" is still there, for a website or a GitHub repository.
 - Pull the thing itself. On a frame you picked, what a slider moves has the same square as its row: take the sun, the
   water or the corner of a card where it is, and it follows your hand. Its name and its value are beside it, a dotted
   line shows where it can go, and a dashed one where the agent had left it. What hardly moves, as the space between

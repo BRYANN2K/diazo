@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -12,6 +13,9 @@ import {
   type GhostState,
 } from '../src/lib/ghostSuggestion'
 import { setPromptBoxHidden } from '../src/lib/homePreferences'
+import { setLocale } from '../src/lib/i18n'
+import { en } from '../src/lib/i18n/en'
+import { ptBR } from '../src/lib/i18n/pt-BR'
 
 vi.mock('../src/components/ModelPicker', () => ({ ModelPicker: () => null }))
 /* the mini jellyfish draws into a canvas happy-dom does not paint */
@@ -73,6 +77,7 @@ describe('the home composer', () => {
 
   afterEach(async () => {
     await act(async () => root.unmount())
+    setLocale('en')
     container.remove()
     vi.useRealTimers()
     vi.restoreAllMocks()
@@ -175,11 +180,69 @@ describe('the home composer', () => {
     expect(actions.onPrompt).not.toHaveBeenCalled()
   })
 
+  it('still opens the integrations with the / command', async () => {
+    await render()
+    await focus()
+    await type('/integ')
+    await key('Enter')
+    expect(actions.onIntegrations).toHaveBeenCalledTimes(1)
+    expect(actions.onPrompt).not.toHaveBeenCalled()
+  })
+
   it('sends the brief with Enter', async () => {
     await render()
     await focus()
     await type('A booking flow')
     await key('Enter')
     expect(actions.onPrompt).toHaveBeenCalledWith('A booking flow', expect.any(Number))
+  })
+
+  it.each([
+    [
+      'en',
+      'Add to the brief',
+      ['Import a design', 'Connect your agents', 'Run an automation', 'Explore templates', '3 drafts'],
+    ],
+    [
+      'pt-BR',
+      'Adicionar ao pedido',
+      ['Importar um design', 'Conectar seus agentes', 'Rodar uma automação', 'Explorar modelos', '3 rascunhos'],
+    ],
+  ] as const)('promises under the plus only what is there, in %s', async (locale, plus, lines) => {
+    setLocale(locale)
+    await render()
+    const trigger = container.querySelector(`[aria-label="${plus}"]`)!
+    await act(async () => {
+      trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    })
+    const rows = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')]
+    expect(rows.map((row) => row.textContent?.trim())).toEqual(lines)
+    await act(async () => rows[0]!.click())
+    expect(actions.onImport).toHaveBeenCalledTimes(1)
+    expect(actions.onIntegrations).not.toHaveBeenCalled()
+  })
+})
+
+describe('the words of the app', () => {
+  /** the key of each message that names an app Diazo cannot import from */
+  function naming(messages: object, path = ''): string[] {
+    return Object.entries(messages).flatMap(([key, value]) => {
+      if (typeof value === 'object') return naming(value, `${path}${key}.`)
+      return /figma|\bcanva\b|photoshop|\bpsd\b/i.test(value) ? [path + key] : []
+    })
+  }
+
+  it('promise no import from Figma, Canva or Photoshop', () => {
+    expect(naming(en)).toEqual([])
+    /* says what an exported SVG does not become in Figma */
+    expect(naming(ptBR)).toEqual(['panels.frameExportSvgHint'])
+  })
+
+  it('promise no Photoshop import in the ChatGPT listing', () => {
+    const listing = readFileSync('chatgpt-plugin/plugin.json', 'utf8')
+    /* what it exports stays: "Export frames as PNG, JPG or PSD" */
+    expect(listing.match(/import[^.•"]*(photoshop|psd)|(photoshop|psd)[^.•"]*import/gi)).toBeNull()
+    expect(listing).toContain('Import an existing webpage to redesign it')
+    expect(listing).toContain('Export frames as PNG, JPG or PSD, or send them to Canva')
   })
 })
