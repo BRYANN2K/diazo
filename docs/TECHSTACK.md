@@ -1321,13 +1321,40 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   the first thing under the ink its id (`ensureElementId`), then goes through `postComment` like a click. The
   id is a new version of the frame and no change of its design: `carryDrawings` brings `ink.frameVersion` of
   the open drawings along, in memory and, once the frame is written, in their rows
-  (`persist.moveDrawnVersion`). `rewordDrawing` and `deleteDrawing` are behind `drawingLock`
+  (`persist.moveDrawnVersion`). `writeWords` and `deleteDrawing` are behind `drawingLock`
   (`shared/comments.ts`): the author alone, until an answer or an agent. Two events stay inside the server
   (`isInternalEvent`): `comment.mentioned`, a name written after the stroke, told at once, and
   `comment.deleted`, which takes the drawing out of the mail that waits. `settleCommentedFrame` moves a frame
   in Changes requested to Ready for review with its last open comment. Tests: `reviewInk.test.ts`,
   `reviewTools.test.ts`, `reviewLoop.test.ts`, `drawingHttp.test.ts`, `drawBrowser.test.ts`,
   `reviewNotesBrowser.test.ts`, `inkGround.test.ts`, `inkLookBrowser.test.ts`.
+- When the words of a comment are told. A comment that comes whole is told as it is posted. One whose words
+  may still change is saved and shown to the room, and nothing else leaves until they are finished.
+  - How the browser says it, one word for every route: `done: false` in the body of
+    `POST /api/canvases/:id/comments`, `POST /api/frames/:id/comments` and `POST /api/canvases/:id/marks` says
+    that they are not finished. `PATCH /api/comments/:id/mark` takes `{ note, done: false }` for each change and
+    `{ done: true }`, with `note` or alone, at the end. Without `done` the words are finished, as from an older
+    tab. `mentions` holds the people picked in the list of names. An answer always comes whole.
+  - `server/commentLife.ts` is the state, pure: what each step (changed, finished, interrupted) sends.
+    `server/commentWords.ts` does what takes time, the names and the meter, one telling at a time for a comment.
+    `actions.writeWords` and `tellWords` write it down. Names read in older words are dropped (`change`).
+  - The clock is `DOOP_COMMENT_REST_MS`, two minutes after the last change; only a test sets it. It goes with
+    the comment, its page and its canvas. An answer, Solve and an agent that takes the comment end the wait, and
+    `comment.created` leaves before their own event (`endWait`). Solve asks no role.
+  - The row remembers, in the `intent` column of `comments` (`life:{…}`), which only a mark of an old review
+    used: whether the words wait, whether `comment.created` left, and who was told. A stop of the server tells
+    nobody; the next start waits two minutes again. A comment without this note was told when it came.
+  - The name of a role is only a word when the author cannot edit, by the rights of the moment it leaves. With no
+    task left the comment is saved, and the answer is a 403 `resident_limit` with `used`, `limit` and `comment`.
+    `get_comments` gives `unfinished: true` while the words wait, and `at` is the moment a role was asked when
+    that came after the comment (in memory, until DIA-168).
+  - The browser may choose the `id` of a comment, 8 to 32 letters, figures, `-` or `_`. `once` looks for it in
+    memory and in the database. Sent again by the same person on the same canvas, the answer is the comment as it
+    stands. Taken by anything else it is a 409, and deleted a 410. `persist.writeComment` is the second lock: it
+    writes over a row of the same person on the same canvas only.
+  - Tests: `commentLife.test.ts`, `commentNotifications.test.ts`, `comments.test.ts` (over the real server, with
+    a mailbox and a webhook receiver in `post.ts`), `mcp-comments.test.ts`, `drawingHttp.test.ts`,
+    `canvasCommentsRoute.test.ts`.
 - Reviews are from before. `sendReview`, `reviewMarks`, `claimMarks` and `settleReview` stay
   (`server/actions.ts`), for the ones already sent and for DIA-74; no route sends one, so `review.sent` does
   not leave today. `POST …/reviews/:reviewId/send` tells a tab opened before the change to reload. The marks
