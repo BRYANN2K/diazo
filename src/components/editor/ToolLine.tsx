@@ -22,7 +22,7 @@ export interface PathInHand {
 
 /* white on black, a little tighter with a button at its end, and tighter again where the
    room is short (data-short, on the slot of the line) */
-const LINE =
+export const LINE =
   'on-black flex h-8 w-max max-w-(--line-room) flex-none animate-enter items-center gap-2 rounded-control px-3.5 text-body whitespace-nowrap has-[button]:gap-1.5 has-[button]:pr-0.5 has-[button]:pl-2.5 in-data-short:has-[button]:gap-1 in-data-short:has-[button]:pl-1.5'
 
 /** How the drawing tool in use works, just above the bar: its name, its key, one

@@ -152,9 +152,9 @@ export const HowTo: Story = {
   name: 'Steps',
   render: () => (
     <Steps className="max-w-[420px]">
-      <Step>Copy your frames below.</Step>
-      <Step>In Figma, run the “Diazo — Editable import” plugin.</Step>
-      <Step>Paste, then add to your current page.</Step>
+      <Step>Choose Import, then Website.</Step>
+      <Step>Type the address of the site.</Step>
+      <Step>Choose the pages to bring in.</Step>
     </Steps>
   ),
 }
@@ -167,9 +167,9 @@ export const Choices: Story = {
     <ChoiceList className="max-w-[560px]">
       <ChoiceRow icon={<AppIcon brand="website" />} title="Website" description="One page, or discover a whole site." />
       <ChoiceRow
-        icon={<AppIcon brand="figma" />}
-        title="Figma file"
-        description="Paste a file link. Frames stay editable."
+        icon={<AppIcon brand="live-app" />}
+        title="Live app"
+        description="Behind a login, a VPN or localhost."
       />
       <ChoiceRow
         icon={<AppIcon brand="github" />}
@@ -177,9 +177,9 @@ export const Choices: Story = {
         description="Screens read from the repo’s routes."
       />
       <ChoiceRow
-        icon={<AppIcon brand="canva" />}
-        title="Canva design"
-        description="Paste a design link. Pages become frames."
+        icon={<AppIcon brand="live-frame" />}
+        title="Live frame"
+        description="A page from your dev server, kept fresh."
         disabled
         trailing={<span className="text-caption">Soon</span>}
       />

@@ -1,6 +1,6 @@
 # TECHSTACK - Diazo
 
-Status: current, updated 2026-12-26
+Status: current, updated 2026-12-27
 
 ## 1. Language and Runtime
 
@@ -363,6 +363,85 @@ Status: current, updated 2026-12-26
   `set_token_themes`, mirrored on the resident agent; the Tokens part of Assets, in the left column
   (`TokensPanel.tsx`) and token menus on the Design panel's colour, radius and font-size fields.
   Tests: `designTokens.test.ts`, `designTokenWrites.test.ts`, `designTokensHttp.test.ts`.
+- Sliders (`shared/sliders.ts`, format in [sliders.md](sliders.md)): the few values a frame leaves to the hand, one
+  `<style data-doop-slider>` each, in its own HTML and nowhere else. No DOM: the browser and the server share it, and
+  parse5 reads the HTML as a browser does. `readSliders` gives the sliders and why any other was skipped; a frame
+  without one costs one look for the attribute's name, and the last 16 answers are kept. `textFor` turns what one
+  chooses into the text to write, `writeSlider` puts it in by source offset, with who left it and who set it, and
+  `withoutSliderMarks` is the HTML that leaves Diazo: "Export HTML", "Copy HTML" of a frame or of an element, and the
+  document inside an SVG (`frameSvg`, `renderLayerSvg`). `withTokenBlock` leaves out a token that has the
+  variable of a slider, and a renamed token leaves that frame alone. An element that is copied or moved
+  (`src/lib/styleCarry.ts`) takes the value, never the slider, and not even the value where the destination has this
+  slider. How one is pulled, and the rows that do it, are the next two entries. Tests: `sliders.test.ts`, and a part of
+  `designTokens`, `designTokenWrites`, `elementClipboard`, `styleCarry`, `frameClipboard`, `frameExport`, `frameRaster`,
+  `layerExport`, `elementContextMenu`, `frameVersions`, `components`, `componentTools`, `findText`, `reuseNotes` and
+  `elementPanelBrowser`.
+- Pulling a slider (`src/lib/sliderEdits.ts`, the only door): `showSliders` shows values, `keepSliders` saves them for
+  an account, `giveSlidersBack` lets go. Each takes a list, one gesture for one frame or for several. Call `showSliders`
+  on the press too: it notes the value ⌘Z goes back to, and ends the step of another slider.
+  - A value that shows is in an adopted sheet of the frame's runtime (`frameTuneRuntime.ts`), sent as `doop:tune` and
+    never read by a save, a copy or a check (`slopSnapshotOf` waits). `useShownSliders` has them all. A frame that shows
+    one is live, even where the canvas would have a picture of it (`use-frame-lods.ts`).
+  - `sliderSaves.ts` saves, one queue for each frame: wait while an agent draws (`streams`), then for the texts and
+    styles of this page that are on their way (`useFrameSaves`), then a save on the condition of `expectedUpdatedAt`.
+    A 409 brings the newer frame: the value is written in that one, and saved again three times at most. `drawnFrames`
+    in the store says that a drawing passed by here, so the HTML of the page may be a mended part of it: the frame is
+    read from the server first.
+  - Two versions of a frame that differ by their sliders alone (`differBySlidersAlone`) are not rendered again:
+    `FrameView` and `PrototypePlayer` send `doop:sliders`, which changes the `<style>` elements and tells the scripts. A frame where
+    a text is edited gets them as well, and `withKeptSliders` puts them in that text's save.
+  - A step of ⌘Z (`history.ts`, type `slider`) holds a value and who had set it for each frame, never an HTML.
+  - Tests: `sliderHistory.test.ts`, `sliderLiveBrowser.test.ts` (over `fixtures/sliderApp.html`, the whole app with the
+    door on `window`).
+- "Tune", the rows of the sliders (`src/components/tune/`), the first group of `Inspector` outside a phone's sheet:
+  - `TuneGroup` reads the sliders of the frame. A row is keyed by its variable and subscribes to its own shown value, so
+    one that is pulled is the only one to draw. `NumberRow` takes what it shows, never the frame. The line, the
+    square and the tick are apart in `SliderLine.tsx`.
+  - `ColourRow`, `ChoiceRow`, `SwitchRow` and `WordRow` stand in `SliderRow`: the name, the square of who set it, the keys
+    that never reach the canvas and the layer of a row that is off. A row takes its slider, its text (null when several
+    frames do not agree), who set it and what to call. `use-options.ts` is the radio buttons of the first two. The width
+    of the row decides where the options are, in CSS (`@container`, wrapping, options by pairs), so nothing is measured.
+    `data-keeps-space` on a row keeps Space from the hand of the canvas, also after a click (`Stage.tsx`).
+  - `use-number-pull.ts` is beside `useValueSlide`: the steps are the slider's, the row is the whole range, and a pull may
+    start on the number or on the tick. `movedTo` and `typedText` (`shared/sliders.ts`) turn a hand and typed words into a text.
+  - A held arrow goes through `keepSlidersSoon`, kept once 500ms after the last key. `keepSlidersNow` keeps it at once: on
+    blur, when the row goes, before ⌘Z. A page that closes sends it with `keepalive` (`sendWaitingSliders`); a frame over
+    60 KB is too long for that, so the browser asks first (`holdPageForSliders`).
+  - `src/lib/agentMoves.ts` notes, in this tab only, what an agent has just moved or added, from the `actor` of
+    `frame:updated`. A drawing in pieces is compared once it is over with the frame from before it, and the rows stay
+    those of before meanwhile. A note goes when the frame was picked alone and let go, or when the value changes.
+  - Tests: `tuneGroup.test.tsx`, `tuneBrowser.test.ts` (two accounts and an agent), and a screen of `cutWordsBrowser`.
+- Pulling the thing itself (`src/components/grips/`), one element in `FrameView` while its own squares show (`gripsShown`):
+  - `frameGripRuntime.ts`, in the frame, measures. `followGrips` (`frameBridge.ts`) asks for the things of some sliders:
+    the frame looks at them once for each drawing of the browser and sends `doop:grips-moved` when one has moved by half
+    a pixel or more, until it is told to stop. `tryGrip` asks where one can go: up to 30 values shown and measured before
+    the browser paints, transitions off, then the value of now again. It saves nothing and sends nothing.
+  - `gripPath.ts` has the sums, with no DOM: `valuesToTry`, `pathOf`, `valueNear` (the value for a place, the one nearest
+    to now where a path meets itself), `placeFor` (the place for a value) and `staysWithin`.
+  - `gripPull.ts` is one pull, from the press on. It has the steps and the keys of the row and the same door
+    (`sliderEdits.ts`). `gripCatch.ts` says which square a pointer catches. The squares never take the pointer themselves:
+    the stage hears the press first, so a right click and a double click go to what is under.
+  - `sliderHand.ts` holds what the row, the square and the line above the bar share: the slider in the hand, and whether
+    a person ever changed one in this browser (`doop:slider-pulled`), which `sliderEdits.ts` alone says, for every kind. `playing.ts` says when a prototype or a film plays.
+  - Tests: `gripPath.test.ts`, `sliderGripBrowser.test.ts` (over the frame of `gripRig.ts`).
+- The black line above the bar is one at a time: `barLine()` (`src/lib/barLine.ts`) alone says which goes first. The tool
+  in hand, the pull, the sliders one could pull, then what a commenter may do. A new line takes its place there, and in
+  `STANDS_ABOVE` of `use-notice-lift.ts`.
+- Sliders and components (`server/componentSliders.ts`): the stylesheet of a component made beside a slider holds the
+  slider's value in a rule of its own, `:where(:root [data-doop-instance="…"])`, one for each variable.
+  `cssInFrame` leaves that rule out in a frame that has the slider, so nothing hides it, and a token of the same name never
+  counts on an instance elsewhere. A `style()` query asks the parent of an element, and nothing above an instance holds
+  the value, so `cssInFrame` answers such a query itself in a frame without the slider. `cssOfMain` compares a main with its component as if each slider had the value that
+  is held, so a pull is no revision and `propagateComponents` is not called. `rawCss` holds the value on `:where(:root)`,
+  under any slider, and `besideSliders` puts it there when a new `css` sets it on `:root`. Tests: `components`.
+- Sliders and agents: `SLIDERS` (`server/guide.ts`) is the one part that the guide and every role of Diazo's agent share.
+  `signSliders` (`server/actions.ts`) writes who left a value, at the four writes an agent can make: a new frame, a whole
+  or a small edit, a piece of a stream, and a stream that expires. It compares with `StreamState.finished`, the last finished
+  HTML, so a drawing in pieces does not lose who had set a value. A copy, a restore, the spread of a component and a
+  person's write go past it. `sliderNotes` (`server/sliderNotes.ts`) is the note after a whole-frame write, and
+  `sliderReading.ts` the words of `get_frame` and of the request of Diazo's agent, where they are quoted as data. Tests:
+  `sliderGuidance.test.ts`, `sliderStamps.test.ts`, `sliderReading.test.ts`, and a part of `reuseNotes`, `mcp-tools`,
+  `frameToCode` and `chatActions`.
 - Hosted fonts (`shared/webFonts.ts`): the Design panel's font menu offers the "Fonts" group, a
   curated roster of open families on Google Fonts (`WEB_FONTS`, each with its css2 axes), plus
   two "Device fonts" (system UI, system monospace) labelled as varying by viewer; the OS stacks
@@ -728,7 +807,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
 - What stands above the bar on a computer is in the bar's dock (`data-bar-dock`, `CanvasPage`): the place of the
   line that asks while it stands on the bar (`data-beside-place`), a note, the line of
   a drawing tool (`ToolLine`, which the Stage draws in a slot of the dock, since it owns the path in hand) or of a
-  commenter (`CommentLine`), the chip of a review and the run cards. `ToastStack` and `UpdateCard` are mounted
+  commenter (`CommentLine`) or of a slider (`TuneLine`), the chip of a review and the run cards. `ToastStack` and `UpdateCard` are mounted
   outside the page and stand on `--float-bottom` and `--float-right`. `useNoticeLift`
   (`src/hooks/use-notice-lift.ts`) writes the first: the corner, or the lowest place where neither lies on
   something of the dock. In a window too low for that they stay in the corner. The variable stays between two
@@ -1475,6 +1554,12 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   test). Only a test about what the server does starts one, and serves the same build in front of
   it with `serveBuilt(proxy)`: `pageControlsBrowser.test.ts`, whose subject is the room's broadcasts
   racing the HTTP responses and undo against the stored pages.
+- A test of the server starts a real one (`startServer()`, `tests/harness.ts`). One that starts again on its
+  port waits until the port is free. `crash()` kills the server without warning, then the browser it had open,
+  which would outlive it. A server that a test listens on itself binds `127.0.0.1` and is called there: on a
+  Mac another program can take the same port on that address from a server that listens on every address.
+  Server code that a test imports may open a browser in the test's own process: `tests/setup.ts` closes it when
+  that process ends. `harness.test.ts` holds these.
 - CI runs the browser tests on the Chrome for Testing build named in `.chrome-version`, installed
   by the `test` job and passed as `CHROME_PATH`, so a runner image update cannot change the
   browser without a commit. `bun run test:linux [vitest args]` (`scripts/test-linux.sh`,

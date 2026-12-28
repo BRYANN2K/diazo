@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type RefObject } from 'react'
 import { useStore, type Viewport } from '../lib/store'
 import { frameLods, liveFrameBudget, type FrameLod, type LodRect } from '../lib/frameLod'
 import { CAMERA_SETTLE_MS } from '../lib/layoutZoom'
+import { useShownSliders } from '../lib/sliderSaves'
 
 interface SettledView {
   camera: Viewport
@@ -37,6 +38,8 @@ export function useFrameLods(
       .filter(Boolean)
       .join('\n'),
   )
+  /* a picture cannot show the value of a slider that is pulled */
+  const tunedIds = useShownSliders((s) => Object.keys(s.shown).join('\n'))
 
   useEffect(() => {
     const stage = stageRef.current
@@ -64,10 +67,11 @@ export function useFrameLods(
     if (menuFrameId) pinned.add(menuFrameId)
     for (const id of peerFrameIds.split('\n')) if (id) pinned.add(id)
     for (const id of streamIds.split('\n')) if (id) pinned.add(id)
+    for (const id of tunedIds.split('\n')) if (id) pinned.add(id)
     return frameLods(frames, view.camera, view, {
       budget,
       pinned,
       preferred: new Set(streamIds ? streamIds.split('\n') : []),
     })
-  }, [frames, view, budget, selectedIds, prototypeMode, streamIds, pickedFrameId, menuFrameId, peerFrameIds])
+  }, [frames, view, budget, selectedIds, prototypeMode, streamIds, pickedFrameId, menuFrameId, peerFrameIds, tunedIds])
 }

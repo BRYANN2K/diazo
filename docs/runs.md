@@ -136,6 +136,10 @@ Beside the agent's name stands where the run is:
 - **One quiet action** ends that line: Stop until the work is over, Retry once it failed or was
   stopped. Each takes the other's place, so a double click counts for one (`isFirstClick` in
   `src/lib/agentUi.ts`). A plan has its own buttons instead.
+- **What did not go through** is said beside the button that was pressed, on an answer as on a plan
+  (`useAskAction` in `src/hooks/use-ask-action.ts`). The words are the ones of the run cards
+  (`actionProblem` in `src/lib/runActions.ts`): the server's reason, or the connection when no answer
+  came. They leave with the next press. A Stop or a Retry of several asks sends again only what is left.
 - **The time** is the agent's own. What it spent waiting on a person is left out (`timeSpent` in
   `src/lib/askRun.ts`).
 - **The steps** are the ones the agent [said](#steps), after the last two tool calls it made before

@@ -4,6 +4,7 @@ import { canEditOpenCanvas, useStore } from '../lib/store'
 import { api, errorMessage } from '../lib/api'
 import { beginFrameSave } from '../lib/frameSaves'
 import { copyFramePng, downloadFrameHtml } from '../lib/frameExport'
+import { withoutSliderMarks } from '../../shared/sliders'
 import { useExportSettings } from '../lib/exportSettings'
 import { fitExportScale, formatExportScale } from '../../shared/exportScale'
 import { deleteFrameTracked, recordUpdate, trackSave } from '../lib/history'
@@ -16,6 +17,7 @@ import { FrameExportModal } from './FrameExportModal'
 import { FrameQuality } from './FrameQuality'
 import { FrameRootStyle } from './FrameRootStyle'
 import { InspectorGroup, InspectorNumber } from './InspectorGroup'
+import { TuneGroup } from './tune/TuneGroup'
 import { cn } from '@/lib/utils'
 import { PanelBody, PanelClose, PanelHeader } from './ui/panel'
 import {
@@ -291,7 +293,9 @@ export function Inspector({ frame, inSheet = false }: { frame: Frame; inSheet?: 
                 <span className="flex-1">{t('inspector.editHtml')}</span>
               </DropdownMenuCheckboxItem>
               <DropdownMenuItem
-                onSelect={() => void copyText(draft, t('inspector.htmlCopied'), t('inspector.copyHtmlFailed'))}
+                onSelect={() =>
+                  void copyText(withoutSliderMarks(draft), t('inspector.htmlCopied'), t('inspector.copyHtmlFailed'))
+                }
               >
                 <CopyIcon />
                 {t('inspector.copyHtml')}
@@ -370,6 +374,7 @@ export function Inspector({ frame, inSheet = false }: { frame: Frame; inSheet?: 
         </div>
       )}
       <PanelBody>
+        {!inSheet && <TuneGroup key={frame.id} frame={frame} />}
         <PropertyScrubContext.Provider value={boxScrub}>
           <InspectorGroup title={t('inspector.sectionFrame')}>
             <div className="grid grid-cols-2 gap-2">

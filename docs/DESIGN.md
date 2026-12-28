@@ -232,6 +232,10 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   It always keeps a letter: under 312px of room (`data-short`) the gaps and the ends of the
   buttons tighten, and beside a floating column its own 12px of air are enough (`--line-room`).
   `ToolLineSaid` says it to a screen reader once, when the tool changes.
+- `TuneLine` is in the same place and has the same look. While one pulls a slider: its name in 500, then "Let go, it is
+  kept. ⌘Z goes back.". On a picked frame that has sliders: "4 sliders", then what one can pull, until one has changed
+  a slider in this browser, of any kind and in any way. `TuneLineSaid` says each to a screen reader once, and never the value. Two lines never stand
+  there at once: `barLine()` (`src/lib/barLine.ts`) says which goes first.
 - `AccessNote` says what one may do here, at the foot of the left column under the open tab, with no cross: a guest
   has Sign up in black and Sign in, somebody who can only look has two sentences. With the column closed a guest has
   it above the bar, and a viewer has "View only" in the head.
@@ -497,6 +501,15 @@ The rules are in [interface.md, What is picked](design/interface.md#what-is-pick
   included, and one can grab 14px there. The line one pulls from it is yellow, 3px, with a 1px black edge on each side and
   the same square at its end. The frame under the pointer has `trace-line`. The link of what is picked keeps that look, with
   no head of an arrow (`PrototypeOverlay.tsx`). The black is `--on-mark`, on every page.
+- The square on what a slider moves (`src/components/grips/`) is the one of its row: 11px at every zoom, an edge of 1px in
+  `--on-mark`, white while the value is the agent's, else the colour of who set it. It is caught from 12px on each side,
+  the nearest one first. Under the pointer and in the hand it has 2px of `--trace` round it, and `GripLabel`: the name and
+  the value on `on-black`, 24px tall, 6px over the ring, or under it where there is no room, never under a column.
+- While it is pulled, dots of 1.25px in `--trace` show where the thing can go, and a dashed line of 1px at 60% where the
+  agent had left it, with its round corners. All of it turns with the frame, as the squares of the frame do; the label
+  stays level.
+- Where a square meets a corner or an edge of the frame, or the pin of a comment, the square is on top and is caught on
+  its own 11px; all round it, the corner, the edge and the pin are. A pin that is open is over the squares.
 
 ## Who is there
 
@@ -684,6 +697,22 @@ Each has a story.
   square thumb, a dot per step, a native range input underneath. `variant="rail"` is a section of a menu: the
   label and the level on one line, a 4px rail, a word at each end (`ends`), a line on what the level changes
   (`hint`) or why there is none (`note`), as tall at every level, and ↑ ↓ left to the menu.
+- `NumberRow` (`src/components/tune/`) - a number of a frame that is pulled, in "Tune", the first group of a frame's
+  settings. 42px: the name and its value at 13px, then a line of 2px, ink up to the value and `--edge` after it.
+  `SliderSquare` is 11px with an edge of 1px in `--on-mark`: white while the value is the agent's, `--you`, `--others` or
+  `--life` for who set it. It is whole inside the line at both ends. Under the pointer and while it is pulled it has 2px of
+  ink around it, with the focus a ring of 2px, 2px away. `SliderTick` is 1px by 10, where the agent had left the value,
+  and is caught from 6px on each side. The square lies over a tick that is closer than its own width: a press on the
+  square is the square's, one beside it goes back, and Tab still reaches the tick. The square says who set the value
+  in words, never by its colour alone. A name gives way before a value.
+- `ColourRow`, `ChoiceRow`, `SwitchRow`, `WordRow` (`src/components/tune/`) - the four other kinds, 36px each, among the
+  numbers. They have no line and no tick: a `RowMark` beside the name says who set the value, once it is not the agent's.
+  It is caught from 22 by 28px, goes back to what the agent had left and says so under the pointer; in cyan it only says
+  who. Its place is kept, so the name never moves. A swatch is 16px with corners of 4 and an edge of 1px, ink at 25%, one every 24px;
+  the chosen one has a ring of 1.5px of ink, 2px away, and the focus is one more ring outside it. A choice is `Segmented`,
+  a word a field of 132 by 28px on `--fill`, with 1px of ink while one types. The options of a colour or a choice go under
+  a name that leaves them no room, as wide as the group: four are two by two when they do not fit on one line, three are
+  two and one, and a word longer than half the group ends in "…". CSS alone decides (`SliderRow`, a container).
 - `Card` (`tone` default/flat/raised/dashed, `shape` hero for the 18px empty-state corner),
   `SettingsCard` - one section of a settings pane (Settings, Workspace, Admin): no box, a 16px
   title and a line of description, its rows on hairlines, separated from the next section by
