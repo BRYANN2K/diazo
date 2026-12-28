@@ -57,6 +57,40 @@ export const TabsStory: Story = {
   ),
 }
 
+/** The left column of the editor: `plain` for its tabs, `line` for the parts of one. */
+export const ColumnTabsStory: Story = {
+  name: 'Tabs of the left column',
+  render: () => (
+    <Tabs defaultValue="assets" className="w-[292px] flex-col gap-3">
+      <TabsList variant="plain" aria-label="Left column">
+        <TabsTrigger value="layers">Layers</TabsTrigger>
+        <TabsTrigger value="assets">Assets</TabsTrigger>
+      </TabsList>
+      <TabsContent value="layers" className="text-body text-ink-2">
+        The pages, then the layers.
+      </TabsContent>
+      <TabsContent value="assets">
+        <Tabs defaultValue="components" className="flex-col gap-3">
+          <TabsList variant="line" aria-label="Assets">
+            <TabsTrigger value="components">Components</TabsTrigger>
+            <TabsTrigger value="tokens">Tokens</TabsTrigger>
+            <TabsTrigger value="library">Libraries</TabsTrigger>
+          </TabsList>
+          <TabsContent value="components" className="text-body text-ink-2">
+            The components of the canvas.
+          </TabsContent>
+          <TabsContent value="tokens" className="text-body text-ink-2">
+            Its themes and its tokens.
+          </TabsContent>
+          <TabsContent value="library" className="text-body text-ink-2">
+            What can be inserted from a library.
+          </TabsContent>
+        </Tabs>
+      </TabsContent>
+    </Tabs>
+  ),
+}
+
 function SegmentedDemo() {
   const [view, setView] = useState('grid')
   const [tier, setTier] = useState('fast')

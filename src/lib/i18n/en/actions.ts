@@ -17,6 +17,7 @@ export const actions = {
   paletteEmpty: 'No matching action',
   paletteAsk: 'Ask the agent: “{query}”',
   askAgent: 'Ask the agent',
+  askBeside: 'Ask beside what is picked',
   goToFiles: 'Go to files',
 
   /* File */

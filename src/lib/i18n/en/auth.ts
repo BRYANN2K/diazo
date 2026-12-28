@@ -23,6 +23,7 @@ export const auth = {
   or: 'or',
 
   nameLabel: 'Name',
+  nameRequired: 'Enter the name that people will see.',
   emailLabel: 'Email',
   emailPlaceholder: 'you@example.com',
   passwordLabel: 'Password',

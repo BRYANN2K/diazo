@@ -1,6 +1,6 @@
 # Diazo features
 
-Status: current, updated 2026-12-22
+Status: current, updated 2026-12-26
 
 What this fork adds on top of [kgoedecke/doop](https://github.com/kgoedecke/doop), and the
 upstream pull requests it merged ahead of upstream. Resync notes are in
@@ -11,7 +11,7 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
 ## Features added in this fork
 
 - **Diazo's own identity** — doop's name and logo are trademarks, so the fork is Diazo: its mark
-  (an ink-outline D and a blue print D), the "diazo" wordmark, the Diazo Agent's mark, Diazo in every interface string, email and agent guide,
+  (a ring of six ellipses), alone or with the word beside it, Diazo in every interface string, email and agent guide,
   `@diazo` mentions (`@doop` still routes), the desktop app `Diazo.app` (`dev.bryann2k.diazo`,
   data copied over from the doop shell on first launch) and the install scripts. Internal
   identifiers (`data-doop-*`, `DOOP_*`, tables, MCP tool names) are unchanged
@@ -30,19 +30,25 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   its "+" menu. Below it, Recent with All / Owned by me / Shared with me. The app rail is a slim
   icon column; workspaces moved into a switcher over the page, Integrations and the agents list
   into the account menu.
-- **Abyss editor shell** — the canvas comes first: no side panel opens by default. Two
-  islands at the top, so no chrome sits on a frame (left: the Diazo mark's menu with Home,
-  Settings, help and shortcuts, the canvas name, the page switcher, a Layers toggle; right:
-  presence, Play, Share) and one 44px bar at the bottom centre: Talk and Ask, Select, Hand,
-  Mark, Frame, Rectangle, Ellipse, Text, Comment and "…" (undo and redo, the vector path and zoom
-  tools, prototype mode, Layers, Import, Export, Motion, page settings, find, history, canvas
-  info, the agent views, each with its glyph and key cap). The chrome is 13px, its meta 12px. Talk
-  is dictation through the browser's speech recognition (`useDictation`, hidden where there is none)
-  into Ask, the sheet that rises from the bar. Agents' runs are cards above the bar (two, then
-  "n more"); Layers is summoned (toggle or L) and the Inspector follows the selection, both as
-  islands. The line over a frame ends with the shape of its status; what the checks found shows on hover; the zoom level is a small
+- **Editor shell** — one column at the left has two tabs, Layers (the pages, then the layers) and Assets
+  (components, tokens, libraries), and at its head the Diazo mark's menu (Home, Settings, help and shortcuts), the canvas name, the page switcher and the button
+  that closes it. The head stays when the column closes, and nothing on the page moves. An island at the top
+  right has presence, Play and Share, and one 44px bar at the bottom centre holds the tools and nothing else: Select, Hand,
+  Mark, then Frame, Rectangle, Circle, Vector path, Text, then Comment and Prototype mode, then Ask, the
+  one black button. Where the room is too small the tools scroll sideways and Ask stays. What acts on the canvas as a
+  whole is in the main menu, and the Zoom tool in the menu of the zoom. On a phone the bar also has Talk and "…".
+  The chrome is 13px, its meta 12px. The field of the tab Agent has a microphone: dictation through the browser's
+  speech recognition (`useDictation`, hidden where there is none), and Talk on a phone is the same. A "…" beside the tabs of the left
+  column has Memory, Usage, everything that happened, Connect an agent, the linked folder, and the link and the ID of
+  the canvas. Agents' runs are cards above the bar (two, then
+  "n more"); L closes and opens the column, and the one at the right has two tabs, until its button
+  folds it: Agent, open each time a canvas opens, with a yellow or a cyan square when a run waits or works, and Settings, of
+  what is picked or of the page when nothing is. Both lie on the window's edges, or float (Settings, Appearance). The line over a frame ends with the shape of its status; what the checks found shows on hover; the zoom level is a small
   pill in the corner. In review the bar turns into Fix / Keep / Idea with counts, an eraser and Send
   review ([design/abyss.md](design/abyss.md)).
+- **The small bar over what is picked**: Ask with its key, then a comment, the words, the code and the link, then "…", which
+  is the menu of a right click. While one writes, the bar of the text takes its place. In Prototype mode a yellow square
+  pulls the link to another frame.
 - **Review notes in the margin** — in review mode a note sits outside its frame, 16px from the edge
   and 236px wide at every zoom, on the side its mark is on and level with it; the notes of one side
   stack without covering one another. Where the window or a neighbouring frame leaves no room, it
@@ -54,7 +60,9 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
 - **Abyss dialogs** — every dialog, sheet and confirm shares one language: a 15px title with
   quiet context after it, right-aligned actions with one blue action at most, the × last in focus
   order. Share follows mockup 09 (invite line, people with their access, link access and workspace
-  as rows, the community gallery as a switch). The command palette has a big quiet search line and
+  as rows, the community gallery as a switch). The owner, the people invited and the members of the
+  workspace read the addresses there; somebody who came by the link reads names. The command palette
+  has a big quiet search line and
   key caps. Arrows are gone from the UI and ESLint keeps them out. Home's composer has a mic before
   Create that dictates into the field where the browser has speech recognition
   ([design/abyss.md, Dialogs](design/abyss.md#dialogs)).
@@ -139,25 +147,38 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   20 canvases; the workspace's design libraries come along without being picked. On a design
   library `find_references` answers from its index (families, with `item_id`), and a plan may name
   the item, which is checked and shown with its own image.
-- **Ask** — one conversation with the agent and one field, on a sheet above the bar (on a phone, a
-  sheet from the bottom). The canvas stays live behind it: what you select attaches itself to the
+- **Ask** — one conversation with the agent and one field, in the tab Agent of the right column (on
+  a phone, a sheet from the bottom). It never covers the canvas: what you select attaches itself to the
   next ask, `@` points at a frame or a page, `/` names a skill or runs an action (new thread, attach
-  images, compare models, connect AI), and images come by the paperclip, a paste or a drop. Everyone
+  images, past conversations, compare models, connect an agent), and images come by the "+", a paste or a drop. On a computer the "+" of the
+  field has all of it, and the list of `/` makes a new skill. Everyone
   on the canvas follows the agent's turn live: where it stands and for how long, its steps, its words
   as they come, then what it leaves you to settle. That is a question with answers to pick from, a
   plan (Go design, Revise, Edit, Cancel) whose screens you then follow in place, or frames to keep or
   revert. An ask that failed says why, with a Retry. A press that does not go through says so beside
   its button. New thread starts another conversation, with a
-  few asks tied to the canvas to start from and the recent conversations to go back to. New frames
+  few asks tied to the canvas to start from and the recent conversations to go back to. On a computer, a clock before
+  Runs lists all the past conversations that the canvas keeps, also for who can only comment or read. New frames
   land beside the sheet, not under it. The thread follows new lines while you read at its end;
-  scrolled up, "Jump to latest" (or "New messages") brings you back. The agents' tasks, their
-  activity, Memory, the usage and the comments are views of the same sheet, in the bar's "…" menu.
+  scrolled up, "Jump to latest" (or "New messages") brings you back. The agents' tasks are a view of
+  the same tab, behind Runs under the tabs. The activity, called "Everything that happened", Memory and the usage are in
+  the "…" of the left column, and the comments behind their button at the top right. These four open in
+  the place of the two tabs of the right column, and give it back when you pick something or press their cross. On a
+  phone all of them are views of one sheet, from the "…" of its bar.
   See [runs.md, The thread](runs.md#the-thread).
+- **Ask beside what is picked** — `/`, or Ask in the bar, opens one line beside the frame, the frames or the element you
+  picked, or for the whole page when nothing is. It names what will change, never hides it, and starts a conversation of
+  its own. `/` lists the skills and the actions, `@` names a frame or a page, and a picture is pasted, dropped or chosen,
+  as in Agent. It has the same "+", "Skills" opens the list of `/`, and its menus stay with it while you pan or zoom.
+  "Past conversations" there opens them in Agent, and the line keeps its words.
+  Words you did not send wait for the same thing, for thirty days, in your browser and for your account alone. A request
+  tried again is never sent twice. Until you have opened it once, a line above the bar says its key. For an editor on a
+  computer.
 - **Canvas skills** (upstream issue #380) — named know-how per canvas: a saved brief, or "how we
   do a pricing page here". Agents see each skill's "when to use it" line and load the matching
   one on their own (`list_skills`, `get_skill`, `set_skill` over MCP, and the same tools for the
   resident agent). Typing `/name` in an ask, or picking it from the field's `/` list, loads it
-  for sure. You manage skills in the Memory panel.
+  for sure. You manage skills in the Memory panel, and make one from that list too.
 - **Link a local project** (desktop app) — link a canvas to a folder on your Mac. The agent can
   only list, read and search it (`repo_list`, `repo_read`, `repo_search`); the path stays on the
   machine.
@@ -280,7 +301,7 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   scroll. A run opens in the list's place: its model, time, tokens, cost (editors only) and effort,
   a timeline in plain words that leads to each frame, the question to answer or the frames to keep or
   revert, and Stop, Cancel, Retry or Open. See [runs.md, Runs in Ask](runs.md#runs-in-ask).
-- **Run cards** — the same runs above the bar while Ask is closed, one card each: queued, working with
+- **Run cards** — the same runs above the bar while the tab Agent is not in view, one card each: queued, working with
   its step and its time, a question, a plan, frames to review, done, failed and why, stopped and by
   whom, with the one action that fits. What waits on a person comes first; two show, then "n more",
   which opens Runs. A finished one leaves after 8 seconds, a failed one stays until it is retried or
@@ -375,7 +396,7 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   one island, Import / Export / Motion / Play / Share in another, Connect AI in the agent panel),
   the orange beam round a frame an agent is writing, the new composer and the dotted home hero
   ([DESIGN.md](DESIGN.md)).
-- **Motion Studio (timeline UI)** — the bar's Motion button opens a timeline under the stage for
+- **Motion Studio (timeline UI)** — Motion, in the View menu, opens a timeline under the stage for
   the page: transport and timecode, a ruler, the camera lane with its keys, the shots between them
   and any element lanes, one playhead to scrub. Playing or scrubbing moves the editor's own view
   through the camera's shots (cuts instead of glides under reduced motion). "Key the camera here"

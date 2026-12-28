@@ -1,6 +1,7 @@
 import * as React from 'react'
 import * as PopoverPrimitive from '@radix-ui/react-popover'
 import { cn } from '@/lib/utils'
+import { useStripPadding } from './app-inset'
 
 const Popover = PopoverPrimitive.Root
 const PopoverTrigger = PopoverPrimitive.Trigger
@@ -22,7 +23,7 @@ function PopoverContent({
         data-slot="popover-content"
         align={align}
         sideOffset={sideOffset}
-        collisionPadding={12}
+        collisionPadding={useStripPadding(12)}
         className={cn(
           'z-[70] w-[min(280px,calc(100vw-24px))] max-h-(--radix-popover-content-available-height) overflow-y-auto rounded-menu glass-strong text-body text-ink outline-none',
           className,

@@ -281,17 +281,18 @@ function InteractionRow({
             options={transitions}
             onChange={(transition) => onChange({ ...i, transition })}
           />
-          {i.transition !== 'instant' && (
-            <NumberField
-              label={t('inspector.durationN', { n })}
-              prefix={<DurationIcon size="rail" />}
-              className="max-w-[88px]"
-              value={i.duration}
-              unit="ms"
-              max={MAX_PROTO_DURATION}
-              onCommit={(duration) => onChange({ ...i, duration: Math.round(duration) })}
-            />
-          )}
+        </PropertyRow>
+      )}
+      {leavesFrame && i.transition !== 'instant' && (
+        <PropertyRow label={t('inspector.rowDuration')}>
+          <NumberField
+            label={t('inspector.durationN', { n })}
+            prefix={<DurationIcon size="rail" />}
+            value={i.duration}
+            unit="ms"
+            max={MAX_PROTO_DURATION}
+            onCommit={(duration) => onChange({ ...i, duration: Math.round(duration) })}
+          />
         </PropertyRow>
       )}
     </fieldset>

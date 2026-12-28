@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Canvas, Frame } from '../shared/types'
 
 vi.mock('../src/lib/api', () => ({ api: {} }))
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
 
 const { useStore } = await import('../src/lib/store')
+const { viewOfPicked } = await import('../src/lib/rightView')
 
 /* the element outlined in a frame is shared between the frame surface and
    the Layers rail — the store is what keeps the two views on one element */
@@ -14,7 +16,6 @@ describe('selectedElement', () => {
       selectedIds: [],
       selectedElement: null,
       inspectorOpen: false,
-      elementPanelOpen: false,
     })
   })
 
@@ -47,46 +48,27 @@ describe('selectedElement', () => {
     useStore.getState().setSelectedElement({ ...el })
     expect(useStore.getState().selectedElement).toBe(before)
   })
-
-  it('closes the element panel when the selection leaves the frame', () => {
-    useStore.getState().select('a')
-    useStore.getState().setSelectedElement({ frameId: 'a', selector: '#hero' })
-    useStore.getState().setElementPanelOpen(true)
-    useStore.getState().select('a')
-    expect(useStore.getState().elementPanelOpen).toBe(true)
-    useStore.getState().select('b')
-    expect(useStore.getState().elementPanelOpen).toBe(false)
-  })
 })
 
 /* a pick is what a click on an element does — on the frame surface and on a
-   Layers row alike: the element is selected and its properties panel opens */
+   Layers row alike */
 describe('pickElement', () => {
   beforeEach(() => {
-    useStore.setState({ selectedId: 'a', selectedIds: ['a'], selectedElement: null, elementPanelOpen: false })
+    useStore.setState({ selectedId: 'a', selectedIds: ['a'], selectedElement: null })
   })
 
-  it('selects the element and opens the panel', () => {
+  it('selects the element', () => {
     useStore.getState().pickElement({ frameId: 'a', selector: '#hero' })
     expect(useStore.getState().selectedElement).toEqual({ frameId: 'a', selector: '#hero' })
-    expect(useStore.getState().elementPanelOpen).toBe(true)
   })
 
-  it('picking nothing (a click on empty frame space) clears the selection and closes the panel', () => {
+  it('picking nothing (a click on empty frame space) clears the selection', () => {
     useStore.getState().pickElement({ frameId: 'a', selector: '#hero' })
     useStore.getState().pickElement(null)
     expect(useStore.getState().selectedElement).toBeNull()
-    expect(useStore.getState().elementPanelOpen).toBe(false)
   })
 
-  it('reopens a closed panel when the same element is picked again', () => {
-    useStore.getState().pickElement({ frameId: 'a', selector: '#hero' })
-    useStore.getState().setElementPanelOpen(false)
-    useStore.getState().pickElement({ frameId: 'a', selector: '#hero' })
-    expect(useStore.getState().elementPanelOpen).toBe(true)
-  })
-
-  it('does not produce a new state object for a repeat pick of the open element', () => {
+  it('does not produce a new state object for a repeat pick of the same element', () => {
     useStore.getState().pickElement({ frameId: 'a', selector: '#hero' })
     const before = useStore.getState()
     useStore.getState().pickElement({ frameId: 'a', selector: '#hero' })
@@ -95,5 +77,30 @@ describe('pickElement', () => {
     const cleared = useStore.getState()
     useStore.getState().pickElement(null)
     expect(useStore.getState()).toBe(cleared)
+  })
+})
+
+/* what is picked says what the column at the right shows */
+describe('viewOfPicked', () => {
+  const frame = (id: string) => ({ id }) as Frame
+  const canvas = { frames: [frame('a'), frame('b')] } as Canvas
+  const picks = (state: Partial<Parameters<typeof viewOfPicked>[0]>) =>
+    viewOfPicked({ canvas, selectedId: null, selectedIds: [], selectedElement: null, ...state })
+  const element = { frameId: 'a', selector: '#hero' }
+
+  it('is the page when nothing is picked, or when the frame is gone', () => {
+    expect(picks({})).toEqual({ of: 'page' })
+    expect(picks({ selectedId: 'gone', selectedIds: ['gone'] })).toEqual({ of: 'page' })
+  })
+
+  it('is the frame, then its element', () => {
+    expect(picks({ selectedId: 'a', selectedIds: ['a'] })).toEqual({ of: 'frame', frameId: 'a' })
+    expect(picks({ selectedId: 'a', selectedIds: ['a'], selectedElement: element })).toEqual({
+      ...{ of: 'element', frameId: 'a', selector: '#hero' },
+    })
+  })
+
+  it('is how many when several frames are picked', () => {
+    expect(picks({ selectedId: 'b', selectedIds: ['a', 'b'] })).toEqual({ of: 'frames', count: 2 })
   })
 })

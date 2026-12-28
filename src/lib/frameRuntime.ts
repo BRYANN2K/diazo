@@ -1,3 +1,4 @@
+import { FRAME_CANVAS_RUNTIME } from './frameCanvasRuntime'
 import { FRAME_REPLAY_RUNTIME } from './frameReplayRuntime'
 import { FRAME_DROP_RUNTIME } from './frameDropRuntime'
 import { FRAME_PROTO_RUNTIME } from './frameProtoRuntime'
@@ -37,6 +38,7 @@ export function frameBootstrap(appOrigin: string): string {
 const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
 <html><head><meta http-equiv="Content-Security-Policy" content="__FRAME_CSP__" data-v-boot></head><body><script data-v-boot>
 (function () {
+  ${FRAME_CANVAS_RUNTIME}
   ${FRAME_REPLAY_RUNTIME}
   ${FRAME_DROP_RUNTIME}
   ${FRAME_PROTO_RUNTIME}
@@ -63,7 +65,9 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     var rest = document.adoptedStyleSheets.filter(function (s) { return s !== vOutlineSheet })
     document.adoptedStyleSheets = on ? rest.concat(vOutlineSheet) : rest
   }
+
   function syncAttrs(from, to) {
+    if (from.nodeName === 'CANVAS') to = keepCanvasSize(from, to)
     for (var i = from.attributes.length - 1; i >= 0; i--) {
       var name = from.attributes[i].name
       if (name === 'data-v-ran') continue
@@ -81,58 +85,86 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     return n === 'STYLE' || n === 'TEXTAREA' || n === 'IFRAME' || el.namespaceURI !== 'http://www.w3.org/1999/xhtml'
   }
 
+  /* a node of the new HTML, for the live document. A box that holds a canvas
+     is filled child by child: one of them may be on screen already */
+  function adopt(t) {
+    if (t.nodeName === 'CANVAS') return newCanvas(t)
+    if (t.nodeType !== 1 || isOpaque(t) || !t.querySelector('canvas')) return document.importNode(t, true)
+    var box = document.importNode(t, false)
+    morphChildren(box, t)
+    return box
+  }
+
   function morphChildren(from, to) {
+    if (ownNodes) lineUpChildren(from, to)
     var tc = to.childNodes
+    var at = from.firstChild // the live node whose turn it is
     for (var i = 0; i < tc.length; i++) {
       var t = tc[i]
-      var f = from.childNodes[i]
-      if (!f) {
-        from.appendChild(document.importNode(t, true))
+      var f = ownNodes && ownNodes.get(t)
+      if (f && f.parentNode !== from) from.insertBefore(f, at)
+      else if (f) {
+        while (at !== f) {
+          var surplus = at
+          at = at.nextSibling
+          from.removeChild(surplus)
+        }
+        at = f.nextSibling
+      } else if (!at || (ownedNodes && ownedNodes.has(at))) {
+        from.insertBefore(adopt(t), at)
         continue
-      }
-      if (f.nodeType !== t.nodeType || (f.nodeType === 1 && f.nodeName !== t.nodeName)) {
-        from.replaceChild(document.importNode(t, true), f)
-        continue
+      } else {
+        f = at
+        at = at.nextSibling
+        /* a canvas is never matched by its place: it would show another's drawing */
+        if (f.nodeType !== t.nodeType || (f.nodeType === 1 && (f.nodeName !== t.nodeName || t.nodeName === 'CANVAS'))) {
+          from.replaceChild(adopt(t), f)
+          continue
+        }
       }
       if (t.nodeType === 3 || t.nodeType === 8) {
         if (f.nodeValue !== t.nodeValue) f.nodeValue = t.nodeValue
         continue
       }
       if (t.nodeType === 1) {
+        /* a changed script is a new one: words put in a live script that was
+           empty would run at once, and again in activateScripts */
+        if (f.nodeName === 'SCRIPT' && f.textContent !== t.textContent) {
+          from.replaceChild(adopt(t), f)
+          continue
+        }
         syncAttrs(f, t)
-        if (f.nodeName === 'SCRIPT') {
-          if (f.textContent !== t.textContent) {
-            f.textContent = t.textContent
-            f.removeAttribute('data-v-ran') // changed script: re-execute
-          }
-        } else if (isOpaque(f)) {
+        if (f.nodeName === 'SCRIPT') continue
+        if (isOpaque(f)) {
           if (f.innerHTML !== t.innerHTML) f.innerHTML = t.innerHTML
         } else {
           morphChildren(f, t)
         }
       }
     }
-    while (from.childNodes.length > tc.length) from.removeChild(from.lastChild)
+    while (at) {
+      var rest = at
+      at = at.nextSibling
+      from.removeChild(rest)
+    }
   }
 
   /* cloned/imported script nodes never execute — swap in fresh ones */
   function activateScripts() {
     var scripts = document.querySelectorAll('script:not([data-v-ran]):not([data-v-boot])')
     for (var i = 0; i < scripts.length; i++) {
-      var old = scripts[i]
-      if (old === replayScript) continue
-      var s = document.createElement('script')
-      for (var j = 0; j < old.attributes.length; j++) s.setAttribute(old.attributes[j].name, old.attributes[j].value)
-      s.textContent = old.textContent
-      s.setAttribute('data-v-ran', '1')
-      old.parentNode.replaceChild(s, old)
+      if (scripts[i] !== replayScript) runScript(scripts[i])
     }
+    putBackValues()
+    lineUpCallbacks()
+    bindHandlers()
   }
 
   function render(html) {
     var doc
     try {
       doc = new DOMParser().parseFromString(html, 'text/html')
+      matchCanvases(doc)
       syncAttrs(document.documentElement, doc.documentElement)
       /* the body's own attributes carry whole design systems (<body class="glaze">
          with every rule scoped under .glaze) — morphing only its children left
@@ -140,6 +172,8 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       syncAttrs(document.body, doc.body)
       morphChildren(document.head, doc.head)
       morphChildren(document.body, doc.body)
+      ownNodes = ownedNodes = null
+      renewCanvases()
       activateScripts()
       syncPathVisibility()
     } catch (e) {
@@ -175,7 +209,11 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     '[data-v-active]{cursor:text}' +
     '[data-v-active]:focus{outline:none!important}'
 
+  /* what these hold is written like a text, and nobody sees it on the page */
+  var NOT_TEXT = /^(style|script|template|noscript|title)$/i
+
   function hasOwnText(el) {
+    if (NOT_TEXT.test(el.tagName)) return false
     for (var n = el.firstChild; n; n = n.nextSibling) {
       if (n.nodeType === 3 && n.nodeValue.replace(/[\\s\\u00a0]+/g, '')) return true
     }
@@ -208,6 +246,21 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
         return el
       }
       el = el.parentElement
+    }
+    return null
+  }
+
+  /* the text an element holds: its own, else the first one inside it */
+  function textToEdit(selector) {
+    var el = null
+    try { el = document.querySelector(selector) } catch (e) { /* bad selector */ }
+    if (!el) return null
+    var own = candidate(el)
+    if (own) return own
+    var inside = el.querySelectorAll('*')
+    for (var i = 0; i < inside.length; i++) {
+      var text = hasOwnText(inside[i]) && candidate(inside[i])
+      if (text) return text
     }
     return null
   }
@@ -323,7 +376,9 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
   }
 
   function serialize() {
-    return '<!doctype html>\\n' + cleanClone(document.documentElement.cloneNode(true)).outerHTML
+    var root = document.documentElement.cloneNode(true)
+    dropScriptCanvasSizes(root)
+    return '<!doctype html>\\n' + cleanClone(root).outerHTML
   }
 
   function rulesText(sheet) {
@@ -423,7 +478,9 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
   }
 
   function postEdited(discrete) {
-    parent.postMessage({ type: 'doop:edited', html: serialize(), discrete: discrete === true }, '*')
+    var html = serialize()
+    noteEditedHtml(html)
+    parent.postMessage({ type: 'doop:edited', html: html, discrete: discrete === true }, '*')
     /* typing can move/grow the element — keep the parent's toolbar anchored */
     if (editing && activeEl) postActive()
   }
@@ -738,9 +795,12 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     return { width: w * s.x, height: h * s.y }
   }
 
-  function hitInfo(el) {
+  function excerpt(el) {
     var snippet = el.outerHTML || ''
-    if (snippet.length > 400) snippet = snippet.slice(0, 397) + '...'
+    return snippet.length > 400 ? snippet.slice(0, 397) + '...' : snippet
+  }
+
+  function hitInfo(el) {
     var canSize = sizable(el)
     return {
       selector: cssPath(el),
@@ -748,7 +808,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       elementId: el.getAttribute('data-doop-id') || undefined,
       tag: el.tagName.toLowerCase(),
       text: (el.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 80),
-      snippet: snippet,
+      snippet: excerpt(el),
       rect: designRect(el),
       /* the stage's resize grips: shown only where a drag can change the box */
       sizable: canSize,
@@ -1356,6 +1416,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       fontFamilies: fontFamilies,
       textAlign: cs.textAlign,
       direction: cs.direction,
+      snippet: excerpt(el),
     }
   }
 
@@ -1444,6 +1505,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
      apply, when el itself is detached (a run in a copied fragment). */
   function patchStyle(el, styles, original, context) {
     var style = el.style
+    var canvas = canvasSizes.has(el) ? noteCanvasSize(el) : null
     for (var k in styles) {
       if (!Object.prototype.hasOwnProperty.call(styles, k)) continue
       if (styles[k] === null || styles[k] === '') style.removeProperty(k)
@@ -1454,6 +1516,11 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
         if (!priority && sheetOutranksInline(context || el, k, value)) priority = 'important'
         style.setProperty(k, value, priority)
       }
+    }
+    if (canvas) {
+      var size = readCanvasSize(el)
+      if ('width' in styles) canvas.edited.cssWidth = size.cssWidth
+      if ('height' in styles) canvas.edited.cssHeight = size.cssHeight
     }
   }
   function previewStyle(el, styles) {
@@ -1696,8 +1763,9 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     } else if (d.type === 'doop:text-format') formatText(d.command)
     if (d.type === 'doop:edit') {
       setEdit(!!d.on)
-      if (d.on && typeof d.x === 'number' && typeof d.y === 'number') {
-        var dblEl = candidate(document.elementFromPoint(d.x, d.y))
+      var atPoint = typeof d.x === 'number' && typeof d.y === 'number'
+      if (d.on && (atPoint || typeof d.selector === 'string')) {
+        var dblEl = atPoint ? candidate(document.elementFromPoint(d.x, d.y)) : textToEdit(d.selector)
         if (dblEl) {
           activate(dblEl, d.x, d.y, true)
           /* the Text tool's click puts the caret where it landed; a double-click selects the whole text */

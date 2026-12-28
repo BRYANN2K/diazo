@@ -122,7 +122,7 @@ describe.skipIf(!findBrowserPath())('the run label on a zoomed-out or large canv
     expect(await at(0.65)).toEqual(words) // 234px on screen
     expect(await at(0.35)).toEqual(squares) // 126px
     expect(await at(0.2)).toEqual(squares) // 72px
-    expect(await at(0.08)).toEqual(squares) // 29px, the lowest zoom
+    expect(await at(0.08)).toEqual(squares) // 29px, the lowest zoom of a phone
     expect(await at(0.65)).toEqual(words)
   })
 

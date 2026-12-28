@@ -42,6 +42,7 @@ import {
   weekdayShort,
 } from '../components/AutomateShell'
 import { RoleMark } from '../components/RoleMark'
+import { useStripHeight } from '../components/ui/app-inset'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
@@ -395,7 +396,7 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
               onClick={() => navigate('/automations')}
               aria-label={t('rail.automations')}
             >
-              <DiazoMark size={24} tone="color" className="block" />
+              <DiazoMark size={24} className="block text-ink" />
             </Button>
           </Tooltip>
           <Pressable
@@ -762,6 +763,7 @@ function CanvasPicker({
   onChange: (id: string) => void
 }) {
   const t = useT()
+  const hasStrip = useStripHeight() > 0
   const current = canvases.find((c) => c.id === value)
   return (
     <div className="mt-2.5 flex items-center gap-2 text-body text-ink-2">
@@ -780,7 +782,14 @@ function CanvasPicker({
             <ChevronDownIcon width={12} height={12} className="flex-none text-ink-3" />
           </Pressable>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" width="lg" className="max-h-[320px] overflow-y-auto">
+        <DropdownMenuContent
+          align="start"
+          width="lg"
+          className={cn(
+            'max-h-[320px] overflow-y-auto',
+            hasStrip && 'max-h-[min(320px,var(--radix-dropdown-menu-content-available-height))]',
+          )}
+        >
           {canvases.length === 0 && (
             <DropdownMenuLabel className="text-label font-normal text-ink-3">
               {t('automations.noCanvases')}
