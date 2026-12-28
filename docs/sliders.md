@@ -80,6 +80,32 @@ When to leave some, and which ones, is in the guide of the agents (`SLIDERS`, `s
 <div class="sun" data-doop-grip="--time"></div>
 ```
 
+## In a component
+
+An element that a slider moves still follows it once it is a component, and so do its instances in this frame. The slider
+stays the frame's: a component has none of its own.
+
+- **In a frame that has a slider of the same variable**, an instance follows that one, whatever its name.
+- **In any other frame**, it holds the value that the slider had when the component was made, written in the
+  component's stylesheet. A token or a variable of that frame with the same name does not change it.
+- **A pull changes one frame.** The component has no new revision, and the other frames are not written. The same goes
+  for `data-left`, `data-by`, `data-set-by`, and for the ends, the options or the name of the slider.
+- The value that is held stays when the component changes for good. It is taken again, from the slider, only when the
+  slider cannot have it any more: other ends, other options. Setting the variable on `:root` in the `css` of
+  `update_component` changes it by hand.
+- A component that is written with no slider beside it reads the variable with a value to fall back on:
+  `var(--corners, 16)`. No value is held for it, so a token or a variable of the frame with that name counts too.
+- A component made before 2026-12-27 holds a copy of the value, which hides the slider. It follows again after its next
+  change for good.
+
+All of this counts in the element's own `style`, in its rules, also in `@media` and `@container`, in `@keyframes`, in an SVG,
+and in a variable that reads the slider. A script reads the variable of the page: no value is held for it.
+
+A held value is set on nothing above its instance, so it changes neither the frame nor another component. A query such as
+`@container style(--season: winter)` asks the parent of an element: in a frame without the slider, Diazo answers
+`style(--season: winter)` and `style(--season)` itself. A range, `style(--corners > 10)`, is not answered: on the root of
+a component it does not see the held value.
+
 ## When a slider is skipped
 
 A broken slider is skipped, with the reason in words. The others still work, and so does the frame. It is broken when:

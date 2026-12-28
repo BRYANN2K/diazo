@@ -406,6 +406,13 @@ Status: current, updated 2026-12-27
     `frame:updated`. A drawing in pieces is compared once it is over with the frame from before it, and the rows stay
     those of before meanwhile. A note goes when the frame was picked alone and let go, or when the value changes.
   - Tests: `tuneGroup.test.tsx`, `tuneBrowser.test.ts` (two accounts and an agent), and a screen of `cutWordsBrowser`.
+- Sliders and components (`server/componentSliders.ts`): the stylesheet of a component made beside a slider holds the
+  slider's value in a rule of its own, `:where(:root [data-doop-instance="…"])`, one for each variable.
+  `cssInFrame` leaves that rule out in a frame that has the slider, so nothing hides it, and a token of the same name never
+  counts on an instance elsewhere. A `style()` query asks the parent of an element, and nothing above an instance holds
+  the value, so `cssInFrame` answers such a query itself in a frame without the slider. `cssOfMain` compares a main with its component as if each slider had the value that
+  is held, so a pull is no revision and `propagateComponents` is not called. `rawCss` holds the value on `:where(:root)`,
+  under any slider, and `besideSliders` puts it there when a new `css` sets it on `:root`. Tests: `components`.
 - Sliders and agents: `SLIDERS` (`server/guide.ts`) is the one part that the guide and every role of Diazo's agent share.
   `signSliders` (`server/actions.ts`) writes who left a value, at the four writes an agent can make: a new frame, a whole
   or a small edit, a piece of a stream, and a stream that expires. It compares with `StreamState.finished`, the last finished

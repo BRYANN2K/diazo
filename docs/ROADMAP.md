@@ -45,6 +45,7 @@ The first piece of the sliders is under way. An agent leaves a few of them in it
 | [DIA-155] | A slider moves live, and nobody loses their work when it is let go. | now   |
 | [DIA-156] | The numbers of a frame are pulled at the top of its settings.       | now   |
 | [DIA-158] | Every new drawing of an agent comes with three to five sliders.     | now   |
+| [DIA-159] | A component keeps following the slider it was made under.           | now   |
 
 The lots after this one: Ask, the settings of what is picked, reviews and comments, sign-in and Home, the settings and the libraries, windows and menus, prototype and film, the phone, then from an approved frame to a pull request.
 
@@ -169,4 +170,5 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 [DIA-155]: https://linear.app/bryann2k/issue/DIA-155
 [DIA-156]: https://linear.app/bryann2k/issue/DIA-156
 [DIA-158]: https://linear.app/bryann2k/issue/DIA-158
+[DIA-159]: https://linear.app/bryann2k/issue/DIA-159
 [DIA-180]: https://linear.app/bryann2k/issue/DIA-180
