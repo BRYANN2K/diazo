@@ -101,6 +101,11 @@ stays the frame's: a component has none of its own.
 All of this counts in the element's own `style`, in its rules, also in `@media` and `@container`, in `@keyframes`, in an SVG,
 and in a variable that reads the slider. A script reads the variable of the page: no value is held for it.
 
+A held value is set on nothing above its instance, so it changes neither the frame nor another component. A query such as
+`@container style(--season: winter)` asks the parent of an element: in a frame without the slider, Diazo answers
+`style(--season: winter)` and `style(--season)` itself. A range, `style(--corners > 10)`, is not answered: on the root of
+a component it does not see the held value.
+
 ## When a slider is skipped
 
 A broken slider is skipped, with the reason in words. The others still work, and so does the frame. It is broken when:

@@ -113,15 +113,60 @@ function declared(nodes: CssNode[], selector: string): Map<string, string> {
   )
 }
 
-/** The component's stylesheet for this frame: without the values it keeps for the sliders the frame has. */
+/** The component's stylesheet for this frame: without the values it keeps for the sliders the frame has,
+ *  and with its style queries answered for those the frame does not have. */
 export function cssInFrame({ id, css }: Pick<ComponentDef, 'id' | 'css'>, html: string): string {
   const onInstance = keptOnInstance(id)
   if (!css.includes(onInstance)) return css
-  let out = css
-  for (const variable of variablesOf(html))
-    for (const selector of [onInstance, KEPT_ON_ROOT]) out = withoutRule(out, selector, variable)
+  const sliders = variablesOf(html)
+  let out = withQueriesAnswered(css, id, sliders)
+  for (const variable of sliders) out = withoutRule(out, onInstance, variable)
   return out
 }
+
+/* `style(--season: winter)` and `style(--season)`, in the prelude of a container query */
+const STYLE_QUERY = /\bstyle\(\s*(--[\w-]+)\s*(?::((?:[^()]|\([^()]*\))*))?\)/g
+const ONE_VARIABLE = /^var\(\s*(--[\w-]+)\s*\)$/
+/* no design sets this variable, so the first is true of every element and the second of none */
+const HOLDS = '(not style(--doop-never))'
+const HOLDS_NOT = 'style(--doop-never)'
+
+/**
+ * A style query asks the parent of what it styles, and a held value goes no higher than its instance: set
+ * above it, it would reach the frame and the other components. So the server answers such a query itself.
+ * One about a slider of the frame is left to the browser, as is one about a variable that the component sets
+ * in a rule of its own, where only the browser knows which value counts.
+ */
+function withQueriesAnswered(css: string, id: string, sliders: ReadonlySet<string>): string {
+  if (!css.includes('@container')) return css
+  const nodes = parseCss(css)
+  const [onInstance, onScope] = [keptOnInstance(id), `:where([${INSTANCE_ATTR}="${id}"])`]
+  const held = declared(nodes, onInstance)
+  const read = declared(nodes, onScope)
+  const own = new Set(
+    rulesOf(nodes)
+      .filter(({ selector }) => selector !== onInstance && selector !== onScope)
+      .flatMap(({ body }) => declarationsOf(body).map(({ name }) => name)),
+  )
+
+  const answer = (query: string, variable: string, wanted: string | undefined) => {
+    /* a variable that only stands for another one is asked about as that one */
+    const seen = new Set<string>()
+    let name = variable
+    for (let next; !seen.has(name) && (next = ONE_VARIABLE.exec(read.get(name)?.trim() ?? '')?.[1]); name = next)
+      seen.add(name)
+    if (sliders.has(name)) return query.replace(variable, name)
+    const value = held.get(name)
+    if (value === undefined || own.has(name)) return query
+    return wanted === undefined || spaced(wanted) === spaced(value) ? HOLDS : HOLDS_NOT
+  }
+  return css.replace(/@container[^{};]*\{/g, (prelude) => prelude.replace(STYLE_QUERY, answer))
+}
+
+const spaced = (value: string) => value.trim().replace(/\s+/g, ' ')
+
+const rulesOf = (nodes: CssNode[]): Extract<CssNode, { kind: 'rule' }>[] =>
+  nodes.flatMap((node) => (node.kind === 'group' ? rulesOf(node.nodes) : node.kind === 'rule' ? [node] : []))
 
 function withoutRule(css: string, selector: string, variable: string): string {
   const start = css.indexOf(`${selector} {${variable}:`)

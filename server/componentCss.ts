@@ -505,8 +505,6 @@ export function extractComponentCss(
       ...scopedAtomics,
       ...(declarations ? [`:where(${scope}) {${declarations}}`] : []),
       ...kept.map((declaration) => `${keptOnInstance(componentId)} {${declaration}}`),
-      /* a query asks the parent, so what it compares has to stand above the instance too */
-      ...declared(queried).map((declaration) => `${KEPT_ON_ROOT} {${declaration}}`),
       withOwnAnimations(ruleText, keyframes, componentId),
     ]
       .filter(Boolean)
