@@ -116,7 +116,7 @@ whole answer once at the end of the turn.
 
 ### The thread
 
-Ask shows one conversation at a time (`src/components/ask/`), what people said on the right and the
+Ask shows one conversation at a time (`src/components/ask/`), in the tab Agent of the right column, what people said on the right and the
 agent on the left. `src/lib/askThreads.ts` cuts the canvas's chat log into threads, then a thread into
 what each ask led to: its lines, and its run told once. Asks that waited while the agent worked are
 taken on together and share one answer.
@@ -147,7 +147,7 @@ Beside the agent's name stands where the run is:
 - **A launched plan** follows its screens: the state of each card, its Stop or Retry, then Keep and
   Revert once it is drawn.
 - **The panel opens** on the last conversation with work in it or a line from the last hour. Without
-  one it starts a new one, with the recent ones listed under it.
+  one it starts a new one, with the recent ones listed under it. On a computer, "Past conversations" lists them all.
 - **Its end** stays in view while it grows, until the reader scrolls up. A button then leads back down,
   and says when something new was said.
 - **Someone who cannot edit** reads the same thread without its buttons. Who may comment writes to the
@@ -158,9 +158,10 @@ Beside the agent's name stands where the run is:
 
 ### Runs in Ask
 
-Runs (`src/components/ask/AskRuns.tsx`) is a view of the Ask sheet: every run of the canvas, whoever
-asked for it and whichever agent works it. The word Runs in the head of a conversation opens it, with
-a yellow square when a run waits for an answer, or an ink dot when one only waits to be looked at; the bar's "…" menu opens it too, for readers as well.
+Runs (`src/components/ask/AskRuns.tsx`) is a view of the tab Agent, in the right column: every run of the canvas, whoever
+asked for it and whichever agent works it. The word Runs over a conversation opens it, with
+a yellow square when a run waits for an answer, or an ink dot when one only waits to be looked at. Somebody who cannot edit
+has the same line over Conversation, in the "…" of the left column. On a phone the "…" of the bar opens it.
 
 - **The list** (`src/components/runs/RunsList.tsx`) reads [the runs list](#the-runs-list) page by page,
   and the room's `run` messages move a row at once. A burst of changes reads the first page again
@@ -178,9 +179,12 @@ a yellow square when a run waits for an answer, or an ink dot when one only wait
 - Once its work is over, a run's time is the one between its start and its end, in the list and on its
   page: the list has no events to take the waits out of it.
 
+The tab itself has a square, whoever asked: yellow when a run waits for an answer, else cyan while one
+works (`agentsStand` in `src/lib/runs.ts`). Somebody who cannot edit has no tab, so no square either.
+
 ### The cards above the bar
 
-While Ask is closed a run has a card above the bar, whoever asked for it and whichever agent works it
+While the tab Agent is not in view, a run has a card above the bar, whoever asked for it and whichever agent works it
 (`src/components/editor/RunCardStack.tsx`). Which runs have one, in what order and for how long is in
 `src/lib/runCards.ts`.
 
@@ -202,8 +206,9 @@ While Ask is closed a run has a card above the bar, whoever asked for it and whi
 - **No card for the past.** What had ended before the page opened stays in Runs. A review that was put
   away has a card again once its run moves.
 - **Pressing a card** flies to the last frame its run touched, or opens the run when it touched none.
-- **The words** name the agent, then where it stands, then the time. On a narrow card the time goes
-  first, and whole. An outside agent on work of its own puts what it is on (`set_status`) in the title.
+- **The words** name the agent, then where it stands, then the time. On a computer the
+  name gives way first, then the time, which goes whole, and never where it stands. On a phone the time
+  goes first. An outside agent on work of its own puts what it is on (`set_status`) in the title.
 - **While the properties are open** the stack is one line: the first run and how many more.
 - **Someone who cannot edit** reads the same cards without what they may not do.
 
@@ -264,7 +269,7 @@ under reduced motion.
   client uploads it and places it as a frame first, so it lands on the canvas as a reference.
 - Every id must be on this canvas now. One that is not answers 400 with `error` and `missing`, the
   ids to drop; nothing is posted and no task is spent.
-- In Ask's field each of them is a chip (`src/lib/askField.ts`, `src/lib/askContext.ts`). What is
+- In Ask's field each of them is a chip (`src/lib/askField.ts`, `src/lib/askExtras.ts`, `src/lib/askContext.ts`). What is
   selected on the canvas attaches itself and can be taken off before sending. `@` lists the frames of
   the page, then the pages. Images come from the paperclip, a paste or a drop. A send that fails
   leaves the words and the chips in the field.
@@ -275,6 +280,14 @@ under reduced motion.
   element with its HTML, and what was deleted since. The images go in its first message when the
   model sees images. A text-only model is told it cannot see them; a desktop CLI, which takes text
   only, looks at their frames with `screenshot_frame`.
+- The line beside what is picked (`src/lib/askBeside.ts`) sends the same `context`: one element, the frames, or the
+  open page when nothing is picked. It names an element by its id, `[data-doop-id="..."]`. An id that is no longer in
+  the saved HTML answers 400, with that selector in `missing`: the element was deleted. What one names there with `@` goes
+  first in `frames` and `pages`, within the same limits, and one place is always left for the thing itself. Its pictures
+  are `attachments`, uploaded when one sends. Each remembers its frame, so a second try never adds another.
+- `id`, 16 to 32 letters, figures, `-` or `_`, is optional: the id the line will have. Sent again with the same one,
+  because the answer was lost, a request is still one line, one run and one task, and the answer is the line made the
+  first time. An id that another person or another canvas used answers 409.
 - An answer (`POST /api/runs/:runId/answer`) and a reply in the thread take a `context` too.
 - The run opens on the frames pointed at, and on their page.
 

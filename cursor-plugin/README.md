@@ -25,7 +25,7 @@ If you previously added Doop through an MCP install link or a manual config, kee
 - `.cursor-plugin/plugin.json`: plugin identity, metadata, and component paths.
 - `mcp.json`: one remote HTTP connection to `https://doop.design/mcp`, authenticated with OAuth.
 - `skills/doop-design/SKILL.md`: a scoped workflow that loads Doop's live guide, reads canvas context, and reviews screenshots.
-- `assets/logo.png` and `LICENSE`: Doop's logo and AGPL-3.0 license.
+- `assets/logo.png` and `LICENSE`: Diazo's logo and the AGPL-3.0 license.
 
 The plugin has no executable hooks, shell commands, bundled runtime, or embedded credentials. Doop enforces the signed-in account's canvas access on server requests. Authorizing the connection allows the agent to read and modify accessible designs; disconnect it from Cursor when it is no longer needed.
 

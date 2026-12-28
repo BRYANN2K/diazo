@@ -8,6 +8,14 @@ export const stage: Catalog['stage'] = {
   modeEdit: 'Modo de edição',
   modePrototype: 'Modo protótipo: conecte interações',
   modeComment: 'Modo comentário (C)',
+  howFrame: 'Clique para 640 × 480 ou arraste para o tamanho que quiser.',
+  howRectangle:
+    'Arraste para desenhar, Shift para um quadrado. Um clique deixa 120 × 120, no frame ou no canvas vazio.',
+  howCircle: 'Arraste para desenhar, fica sempre redondo. Um clique deixa 120 × 120, Esc interrompe.',
+  howPath: 'Clique para cantos, arraste para curvas. Encaixa nos pontos, Enter conclui.',
+  howPathDrawn: 'Clique para cantos, arraste para curvas. Backspace apaga um ponto.',
+  howText: 'Clique ou arraste e digite. Clique em um texto para alterá-lo. Esc quando terminar.',
+  finish: 'Concluir',
   hintPath: 'Clique para cantos · Arraste para curvas · Encaixa nos pontos · Enter para concluir',
   hintText: 'Clique ou arraste e digite · {mod}Enter para salvar',
   hintCircle: 'Arraste para desenhar um círculo · Esc para cancelar',
@@ -62,7 +70,7 @@ export const stage: Catalog['stage'] = {
   isDesigning: '{name} está desenhando',
   isOnIt: '{name} está cuidando disso',
   elementComment: 'Comentar',
-  askAi: 'Pedir à IA',
+  elementTools: 'Comandos do que está selecionado',
   code: 'Código',
   editText: 'Editar texto',
   textFormatting: 'Formatação de texto',
@@ -73,6 +81,7 @@ export const stage: Catalog['stage'] = {
   textBulletList: 'Lista com marcadores',
   textNumberedList: 'Lista numerada',
   frameChanged: 'O frame mudou. Clique com o botão direito de novo.',
+  frameChangedMore: 'O frame mudou. Abra este menu de novo.',
   findingElement: 'Procurando elemento…',
 
   /* the frame and element menus */
@@ -202,6 +211,7 @@ export const stage: Catalog['stage'] = {
   mentionPeople: 'Pessoas',
   mentionAgents: 'Agentes',
   replyPanelPlaceholder: 'Responder… @diazo para chamar o agente',
+  replyColumnPlaceholder: 'Responder… @diazo chama o agente',
   replyTo: 'Responder a {name}',
   markResolved: 'Marcar esta conversa como resolvida',
 }

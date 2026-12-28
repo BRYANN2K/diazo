@@ -29,7 +29,7 @@ vi.mock('../src/lib/frameBridge', () => ({
 const { useStore } = await import('../src/lib/store')
 const { ApiError } = await import('../src/lib/api')
 const { placeElement } = await import('../src/lib/layers')
-const { detachLayer, standaloneSelector, transferLayer } = await import('../src/lib/layerEdits')
+const { detachLayer, saveFrameHtml, standaloneSelector, transferLayer } = await import('../src/lib/layerEdits')
 const { clearHistory, undo, redo } = await import('../src/lib/history')
 
 const page = (body: string) => `<!doctype html>\n<html><head></head><body>${body}</body></html>`
@@ -581,4 +581,135 @@ describe('detachLayer', () => {
     expect(await detachLayer(source, P_B)).toBe(false)
     expect(createFrame).not.toHaveBeenCalled()
   })
+})
+
+describe('a move whose save fails after somebody else changed a frame', () => {
+  const source = frameWith('f1', page('<div><p>A</p><p>B</p></div>'))
+  const dest = frameWith('f2', page('<section></section>'))
+  const shape = frameWith('f1', STANDALONE('<div>x</div>'))
+  /* the refusal carries their first edit; the room brings their second one before it */
+  const first = (frame: Frame, body: string) => ({ ...frame, html: page(body), updatedAt: 8 })
+  const second = (frame: Frame, body: string) => ({ ...frame, html: page(body), updatedAt: 9 })
+  const refuseWith = (theirs: Frame, newer: Frame) => () => {
+    useStore.getState().upsertFrame(newer)
+    return Promise.reject(Object.assign(new ApiError(409, '{}'), { status: 409, body: { frame: theirs } }))
+  }
+  const saves = () => Promise.resolve({ ...dest, updatedAt: 7 })
+  const move = () => transferLayer(source, P_B, dest, { selector: SECTION, place: 'inside' })
+
+  /** The page holds their newest words, and the next edit made there sends them. */
+  async function keeps(newer: Frame) {
+    for (let i = 0; i < 12; i++) await Promise.resolve()
+    const held = useStore.getState().canvas!.frames.find((f) => f.id === newer.id)!
+    expect(held.html).toBe(newer.html)
+    updateFrame.mockClear()
+    saveFrameHtml(held, held.html.replace('</body>', '<i>next</i></body>'))
+    expect(updateFrame.mock.calls[0]?.[1]).toEqual({ html: newer.html.replace('</body>', '<i>next</i></body>') })
+  }
+
+  beforeEach(() => {
+    updateFrame.mockClear()
+    deleteFrame.mockClear()
+    clearHistory()
+    holdCanvas(source, dest)
+  })
+
+  it('keeps their change of the source', async () => {
+    const newer = second(source, '<div><p>theirs, again</p><p>B</p></div>')
+    updateFrame
+      .mockImplementationOnce(saves)
+      .mockImplementationOnce(refuseWith(first(source, '<div><p>theirs</p><p>B</p></div>'), newer))
+    expect(move()).toBe(true)
+    await keeps(newer)
+  })
+
+  it('keeps their change of the source when the move stands', async () => {
+    const newer = second(source, '<div><p>theirs, again</p></div>')
+    updateFrame
+      .mockImplementationOnce(saves)
+      .mockImplementationOnce(refuseWith(first(source, '<div><p>theirs</p></div>'), newer))
+    expect(move()).toBe(true)
+    await keeps(newer)
+  })
+
+  it('keeps their change of a standalone source', async () => {
+    holdCanvas(shape, dest)
+    const newer = second(shape, '<div>theirs, again</div>')
+    updateFrame.mockImplementationOnce(saves)
+    deleteFrame.mockImplementationOnce(refuseWith(first(shape, '<div>theirs</div>'), newer))
+    expect(transferLayer(shape, SHAPE, dest, { selector: SECTION, place: 'inside' })).toBe(true)
+    await keeps(newer)
+  })
+
+  it('keeps their change of the destination', async () => {
+    const newer = second(dest, '<section>theirs, again</section>')
+    updateFrame.mockImplementationOnce(refuseWith(first(dest, '<section>theirs</section>'), newer))
+    expect(move()).toBe(true)
+    await keeps(newer)
+  })
+
+  it('keeps their change of the destination when putting it back is refused', async () => {
+    const newer = second(dest, '<section><p>B</p>theirs, again</section>')
+    updateFrame
+      .mockImplementationOnce(saves)
+      .mockImplementationOnce(() => Promise.reject(new Error('nope')))
+      .mockImplementationOnce(refuseWith(first(dest, '<section><p>B</p>theirs</section>'), newer))
+    expect(move()).toBe(true)
+    await keeps(newer)
+  })
+
+  it('keeps their change of the destination when putting it back fails', async () => {
+    const newer = second(dest, '<section><p>B</p>theirs</section>')
+    updateFrame
+      .mockImplementationOnce(saves)
+      .mockImplementationOnce(() => Promise.reject(new Error('nope')))
+      .mockImplementationOnce(() => {
+        useStore.getState().upsertFrame(newer)
+        return Promise.reject(new Error('nope'))
+      })
+    expect(move()).toBe(true)
+    await keeps(newer)
+  })
+
+  it('keeps their change of the frame a layer was lifted from', async () => {
+    const newer = second(source, '<div><p>theirs, again</p><p>B</p></div>')
+    updateFrame.mockImplementationOnce(refuseWith(first(source, '<div><p>theirs</p><p>B</p></div>'), newer))
+    expect(await detachLayer(source, P_B)).toBe(true)
+    await keeps(newer)
+  })
+
+  it('keeps their change of the frame a layer was lifted from when the lift stands', async () => {
+    const newer = second(source, '<div><p>theirs, again</p></div>')
+    updateFrame.mockImplementationOnce(refuseWith(first(source, '<div><p>theirs</p></div>'), newer))
+    expect(await detachLayer(source, P_B)).toBe(true)
+    await keeps(newer)
+  })
+
+  /** The save fails only once a quick edit of the source, made after the move, came back without the element. */
+  async function quickEditBeside(start: () => unknown, failure: Error, ...before: (typeof saves)[]) {
+    let fail!: () => void
+    for (const answer of before) updateFrame.mockImplementationOnce(answer)
+    updateFrame.mockImplementationOnce(() => new Promise((_, reject) => (fail = () => reject(failure))))
+    expect(await start()).toBe(true)
+    for (let i = 0; i < 6; i++) await Promise.resolve()
+    const held = useStore.getState().canvas!.frames.find((f) => f.id === 'f1')!
+    const edited = held.html.replace('<p>A</p>', '<p>A, edited</p>')
+    expect(edited).not.toContain('<p>B</p>')
+    saveFrameHtml(held, edited)
+    useStore.getState().upsertFrame({ ...held, html: edited, updatedAt: 9 })
+    fail()
+    await keeps(source)
+  }
+
+  it('brings the element back to a source edited beside a move whose destination is refused', async () => {
+    const theirs = first(dest, '<section>theirs</section>')
+    await quickEditBeside(move, Object.assign(new ApiError(409, '{}'), { status: 409, body: { frame: theirs } }))
+    expect(html('f2')).toBe(theirs.html)
+  })
+
+  it('brings the element back to a source edited beside a move that then fails on it', () =>
+    quickEditBeside(move, new Error('nope'), saves))
+
+  it('brings the element back to a source edited beside a lift that fails', () =>
+    quickEditBeside(() => detachLayer(source, P_B), new Error('nope')))
 })

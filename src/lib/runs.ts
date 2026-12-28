@@ -24,6 +24,13 @@ export function waitsOnPerson(run: Run): boolean {
   return run.state === 'needs_input' || run.state === 'needs_review'
 }
 
+/** What the agents of a canvas have to say at a glance, whoever asked: one waits
+ *  for an answer or for a yes to its plan, else one is at work. */
+export function agentsStand(runs: readonly Run[]): 'needs_input' | 'running' | null {
+  if (runs.some((run) => run.state === 'needs_input')) return 'needs_input'
+  return runs.some((run) => run.state === 'running') ? 'running' : null
+}
+
 /** The runs that wait on a person: the questions and plans first, the oldest
  *  on top since its agent has waited longest, then the newest reviews. */
 export function runsWaiting<R extends Run>(runs: readonly R[]): R[] {

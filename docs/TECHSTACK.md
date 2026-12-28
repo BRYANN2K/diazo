@@ -1,6 +1,6 @@
 # TECHSTACK - Diazo
 
-Status: current, updated 2026-12-22
+Status: current, updated 2026-12-26
 
 ## 1. Language and Runtime
 
@@ -8,7 +8,9 @@ Status: current, updated 2026-12-22
   `bun run typecheck` uses `tsgo` (`@typescript/native-preview`, the TypeScript 7 Go compiler) for
   speed; the JS `typescript` package serves editors and the ESLint parser.
 - Node.js - runtime; `tsx` 4.23.9 runs server TypeScript directly with no build step, both in dev
-  (`tsx watch`) and prod (`NODE_ENV=production tsx server/index.ts`).
+  (`tsx watch`) and prod (`NODE_ENV=production node --import tsx server/index.ts`).
+  Production loads `tsx` inside Node so the server receives stop signals directly and can flush
+  pending edits even when its event loop is briefly busy.
 - Bun 1.3.10 - pinned via `packageManager` in `package.json`; used as the package manager and
   script runner, not as the server runtime.
 - Rust (stable) - `desktop/src-tauri`, the Tauri desktop shell.
@@ -358,7 +360,7 @@ Status: current, updated 2026-12-22
   version). Stored in `design_tokens` + `canvases.token_themes` (migration 0050); REST under
   `/api/canvases/:id/tokens`, `/token-themes` and `/styleguide.md` (tokens + guidelines as one
   markdown); MCP `get_tokens` (json / css / tailwind / markdown), `create_tokens`, `set_tokens`,
-  `set_token_themes`, mirrored on the resident agent; the Layers panel's Variables face
+  `set_token_themes`, mirrored on the resident agent; the Tokens part of Assets, in the left column
   (`TokensPanel.tsx`) and token menus on the Design panel's colour, radius and font-size fields.
   Tests: `designTokens.test.ts`, `designTokenWrites.test.ts`, `designTokensHttp.test.ts`.
 - Hosted fonts (`shared/webFonts.ts`): the Design panel's font menu offers the "Fonts" group, a
@@ -520,7 +522,8 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
 - The line over a frame (`FrameTitle`): its name, then what is said of it, then the shape of its status
   (`FrameStatusMark`, `StatusShape`) or the tag of the agent that draws it. `src/lib/titleFit.ts` holds the
   order in which things leave when the frame is small on the screen, and `useTitleFit` measures the line once per
-  content, so a zoom is arithmetic and reads no layout. Tests: `titleFit.test.ts`, `statusShape.test.tsx`,
+  content, so a zoom is arithmetic and reads no layout. Its `hasTitleLine()` says which frames have no line, under
+  8%. Tests: `titleFit.test.ts`, `statusShape.test.tsx`,
   `frameTitleBrowser.test.ts`.
 - A frame's run label (`src/lib/frameRuns.ts`, `RunLabel`): the notes of every frame are worked
   out once per change of the runs, `pendingFrames`, presences or streams, and a frame draws again
@@ -539,14 +542,30 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `askContextHttp.test.ts`, `askContextMigration.test.ts`, `askDesignHttp.test.ts`,
   `askDesignStagesHttp.test.ts`, `chatActions.test.ts`; `tests/stubModel.ts` plays the model over
   HTTP, as a person's own provider or as the server's tier.
-- Ask on the client (`src/components/ask/`, on the sheet of `src/components/editor/AskSheet.tsx`):
+- Ask on the client (`src/components/ask/`, in the tab Agent of the right column, `RightColumn.tsx`, or in a
+  phone's sheet). `src/lib/askOpen.ts` is the one truth for "the agent is in view" and the one way to open it;
+  `rightTab.ts` names the tabs and the one a canvas opens on, which no browser keeps, and `keepAskKeys.ts` says what the keys do there.
   `src/lib/askThreads.ts` cuts the chat log into threads, `askRun.ts` a run's events into steps, words
   and time, `askMenu.ts` finds the `@` or the `/` being typed and `askText.ts` reads the agent's words
   (never as HTML); all four are pure. `askField.ts` holds what the next ask carries and sends it.
+  `askRequest.ts` puts one request on the server, for that field and for the line below.
   `use-stick-to-end.ts` follows the end of a thread, `use-keep-focus.ts` gives the keyboard back to the
   field when the control it was on goes away. Tests: one file for each of these in `tests/`,
   `askField.test.tsx`, `askPanel.test.tsx`, and `askPanelBrowser.test.ts` on the real server and a stub
-  model (the keyboard alone, two people, a guest).
+  model (the keyboard alone, two people, a guest), `agentTabBrowser.test.ts` (the tab, each way to it, the
+  keys, what it keeps) and `agentTabRolesBrowser.test.ts` (who has it).
+- The line beside what is picked (`src/components/ask/AskBeside.tsx`, an editor's on a computer). `askBeside.ts` holds
+  the line, the words of each thing and the requests on their way. Its state is its own, and it changes its names and
+  pictures with the same pure functions as `askField.ts` (`askExtras.ts`). `askEntries.tsx` has the rows of the two lists
+  for both, and `AskPlus.tsx` is the "+" of both. `AskPast.tsx` is the view of Agent that lists the past conversations;
+  `showPast()` and `openAskView()` (`askOpen.ts`) open it. `besideDrafts.ts` keeps the words in the browser: 24 things on a
+  canvas and 12 canvases, the ones touched longest ago leave first, and none after thirty days. It is a shelf of
+  `parkedWords.ts`, as `composerDrafts.ts` is, which holds them for one account and empties both when it signs out.
+  `askThing.ts` says what it is about and finds it again in a later save, by its `data-doop-id`, else by its markup;
+  `besidePlace.ts` says where it and its list stand. Both are pure. The id of an element is asked for at the first letter; that
+  save goes to the room with `annotation: true`, so no screen shows it as an edit. Tests: one file for each,
+  `slashKeys.test.ts` (`/` on eight kinds of keyboard), `askBesideBrowser.test.ts` and `askPlusBrowser.test.ts`. Once the server has a request,
+  `showAskedBeside()` in `askField.ts` puts its conversation in Agent, unless its field holds something.
 - Questions, plans and review (`server/runAnswers.ts`, `server/runFrames.ts`, `server/runReview.ts`,
   migration 0089: `run_frames`, `runs.outcome`): a run waits in `needs_input` for an answer and in
   `needs_review` for a decision on each frame it wrote. A write names its execution
@@ -559,7 +578,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
 - The runs list (`server/runList.ts`, `GET /api/canvases/:id/run-list`): filters, counts, totals and
   key-cut pages; a run's cost reaches editors only (`server/runCost.ts`). Client:
   `src/lib/runList.ts` (one list per canvas), `runsView.ts` (the filters, the scroll and the open run,
-  kept while Ask is closed), `runStory.ts` and `runLines.ts` (a run's events, then its lines),
+  kept while the agent is not in view), `runStory.ts` and `runLines.ts` (a run's events, then its lines),
   `runWords.ts` (what a row and a run's page both say). Rows have a fixed height and use
   `content-visibility`, so a thousand scroll without a virtual list. Tests: `runList.test.ts` and
   `runListHttp.test.ts` (the server's), `runListView.test.ts`, `runLines.test.ts`,
@@ -615,7 +634,9 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
 
 ## 4. Canvas Drawing
 
-- Canvas zoom: the camera runs from 8% to 1600% (`MAX_ZOOM`, mirrored by `FOLLOW_MAX_ZOOM`).
+- Canvas zoom: the camera runs from 2% to 1600%, and from 8% at 900px and under. `zoomLimits()` in
+  `src/lib/zoomLimits.ts` says so to the wheel, a pinch, the keys, the menu, a fit, a link and following: a phone that
+  follows somebody at 3% stops at 8%. A window that crosses 900px moves nothing: the next zoom takes the floor it has then.
   `Stage.tsx` lays the `.world` out at CSS zoom k, the settled camera zoom clamped
   to 1-16, and its transform carries only the camera's movement since (`scale(zoom / k)`).
   Chromium passes k into each frame iframe (and the drag preview) as pixel density, so frame
@@ -634,11 +655,13 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   zoom and stack with their own frame (a later frame covers an earlier frame's name, never the
   reverse). The selected frame's size badge lives in a screen-space layer (`FrameLabelLayer`),
   placed from `--vx`/`--vy`/`--zoom`. ⇧1 / ⇧2 (fit all / fit selection), frame deep links and
-  fly-tos fit into the stage area the top bar and floating panels leave open: `CanvasPage` passes
-  `Stage` the `insets` its chrome covers and `fitBox` (`src/lib/viewFit.ts`) centres there.
+  fly-tos fit into the stage area the chrome leaves open: `CanvasPage` passes `Stage` the `insets`
+  that `editorShell()` works out, `Stage` keeps them in `src/lib/stageRoom.ts`, and `fitBox`
+  (`src/lib/viewFit.ts`) centres there. A paste, a new frame, a film's camera and a follow ask the
+  same module (`stageMiddle`, `stageRoom`).
   Tests: `viewFit.test.ts`, `fitSelectionBrowser.test.ts`.
-- View options (`src/lib/viewOptions.ts`, per browser under `doop:view-options`): the zoom pill's
-  menu opens on a field for a typed level (`150`, `150%`; `parseZoomPercent`) and switches the
+- View options (`src/lib/viewOptions.ts`, per browser under `doop:view-options`): the menu of the
+  zoom (in the head at the right, or in a phone's pill above the bar) opens on a field for a typed level (`150`, `150%`; `parseZoomPercent`) and switches the
   pixel grid (⇧'), other people's cursors (⌘⌥\ / Ctrl+Alt+\) and the comment pins (⇧C), each read
   by `code` (registry actions `pixel-grid`, `comments`, `cursors`). Hidden pins still show under
   the Comment tool and for a thread that is open. Tests: `viewOptions.test.ts`, `zoomMenu.test.tsx`.
@@ -684,13 +707,33 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `thumbs.test.ts`, `previews.test.ts`, `framePreviewHttp.test.ts`, `framePreviewsBrowser.test.ts`,
   `frameLodBrowser.test.ts`, `framePreviewPerformance.test.ts`.
 - Canvas panel layout (Settings → Appearance → Canvas panels, `src/lib/panelLayout.ts`, per
-  browser under `doop:panel-layout`): `floating` (the default) keeps the islands over a
-  full-window stage; `docked` makes Layers, the tool rail, the icon islands, the Inspector /
-  element panel and Agents flush columns (`Panel surface="docked"`), the bar a solid strip
-  (`TopBar variant="docked"`), and the stage itself the gap between them (`Stage bounds`), so its
-  rulers sit on its own edges and fits need no insets. Phones and ⌘. ignore it. `chromeLayout` in
-  `CanvasPage.tsx` holds both geometries; docked panels keep the stage at least 320px wide as far as their minimums allow, and ⌘V / image drops centre on the stage (`stageViewportSize`), not the window. Tests: `panelLayout.test.ts`, the docked case in
-  `fitSelectionBrowser.test.ts`.
+  browser under `doop:panel-layout`): `docked` (the default) lays the left column and the right one
+  (`RightColumn.tsx`: the settings of a frame or an element, how many frames, or the open page) flush on the window's
+  edges (`Panel surface="docked"`), `floating` gives them 12px of air. The stage fills the window in both, so the camera never changes when a column does. Phones
+  and ⌘. ignore the setting. `editorShell()` (`src/lib/editorShell.ts`) holds both geometries: the column,
+  the insets, the bar's middle and room, the edges the rulers lie on.
+  The left column (`src/components/editor/LeftColumn.tsx`) is open unless this browser closed it
+  (`doop:left-column`, `open` or `closed`; `doop:layers-open` is not read any more). Its width is `layers` in
+  `doop:canvas-panel-widths`, written by a drag alone; 252, which every browser used to save, counts as
+  no choice (`src/lib/panelWidths.ts`). The right column is open unless this browser folded it (`doop:right-column`,
+  `open` or `closed`; `setRightColumnOpen` is the only writer), and `src/lib/rightView.ts` says what it shows: a tab, or
+  the comments, Memory or Usage in the place of the tabs (`rightList`, never stored; `src/lib/askOpen.ts` opens and
+  closes them). Its "…" is `ColumnMenu.tsx`, whose folder row is what was known when the menu opened. Somebody who cannot edit has a key of their own, `doop:reader-column`, and is folded the first time.
+  The bar (`EditorBar.tsx`) has one list of tools for a computer and a phone. On a computer they are in `ToolStrip.tsx`,
+  which scrolls: `src/lib/barTools.ts` says how wide it is, so that its edge cuts a tool in half, and where it stops.
+  Ask is outlined while Agent shows a `YesButton` (`src/lib/asksYes.ts`). Tests: `barTools.test.ts`,
+  `askPanel.test.tsx`, `runWaiting.test.tsx`, `editorBarBrowser.test.ts`, `barDoorsBrowser.test.ts`.
+  Tests: `editorShell.test.ts`, `panelWidths.test.ts`, `panelLayout.test.ts`, `leftColumnBrowser.test.ts`,
+  `rightColumnBrowser.test.ts`, `rightListsBrowser.test.ts`, `fitSelectionBrowser.test.ts`.
+- What stands above the bar on a computer is in the bar's dock (`data-bar-dock`, `CanvasPage`): the place of the
+  line that asks while it stands on the bar (`data-beside-place`), a note, the line of
+  a drawing tool (`ToolLine`, which the Stage draws in a slot of the dock, since it owns the path in hand) or of a
+  commenter (`CommentLine`), the chip of a review and the run cards. `ToastStack` and `UpdateCard` are mounted
+  outside the page and stand on `--float-bottom` and `--float-right`. `useNoticeLift`
+  (`src/hooks/use-notice-lift.ts`) writes the first: the corner, or the lowest place where neither lies on
+  something of the dock. In a window too low for that they stay in the corner. The variable stays between two
+  notices, and `--float-glide` is 0ms when the corner itself moved, so that none crosses the timeline. Tests: `noticeLift.test.ts`,
+  `noticeLiftBrowser.test.ts`, `barStackBrowser.test.ts`, `toolLineBrowser.test.ts`, `accessNoteBrowser.test.ts`.
 - Stacking (`shared/frameStack.ts`): frames and standalone elements stack per page by `frames.z`
   (nullable double, migration `0043_frame_stack`; unset stacks by `createdAt`), and `canvas.frames` is kept in that order, back
   to front, on the server and in the client store, so "topmost under a point" walks it backwards.
@@ -708,11 +751,11 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
 - Page background (`shared/pageBackground.ts`): a page may carry `background` (`#rrggbb`),
   kept across page-list saves the way `startFrameId` is and copied with the page and the
   canvas; `PUT /api/canvases/:id/pages/:pageId/background { color | null }` (edit role) and MCP
-  `set_page_background` set it, peers get the page list. `PagePanel.tsx` is the page's own
-  settings in the properties slot: with nothing selected, the rail's sliders icon opens it
-  (`pagePanelOpen`, kept until closed) in place of the frame Inspector, as Figma's Design panel
-  shows "Page" then; its Background `ColorField` edits the active page, one undo step
-  (`page-background` history entry).
+  `set_page_background` set it, peers get the page list. `PagePanel.tsx` is what the right
+  column shows with nothing picked: the name of the active page, how many frames it has, and its Background
+  `ColorField`. One gesture in the picker is one undo step (`page-background` history entry, `PaintGesture`), and a
+  shade still waiting to be saved is dropped once a newer one is there. A native ⌘Z with the focus on that swatch
+  goes to the canvas (`leavesUndoToCanvas`, `src/lib/keys.ts`).
   `src/lib/paper.ts` resolves the paper a page shows (its colour, else the theme) and its tone;
   `Stage` paints it with contrast dots and a standalone drawing takes its ink from that tone.
   Tests: `pageBackground.test.ts`, the background cases in `storePages.test.ts`, `pages.test.ts`
@@ -732,13 +775,21 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   copy the selection, then remove it the way ⌫ does (one undo step, locked frames and layers stay),
   editors only and only once the copy landed. Tests: `cutSelection.test.ts`, the cut cases in
   `elementContextMenuBrowser.test.ts`.
+- Dictation (`src/components/ask/AskDictation.tsx`, over `src/hooks/useDictation.ts`): one session for the canvas,
+  whichever button started it (the microphone of Ask's field, or Talk in the bar of a phone). `hear()` (`src/lib/heardWords.ts`)
+  says where the words go in a draft that somebody may be typing in. It stops once `useAskFieldInView()` is false, and
+  `cut()` drops what comes late after a send. Tests: `heardWords.test.ts`, `useDictation.test.tsx`, `askField.test.tsx`,
+  the Talk cases in `agentTabBrowser.test.ts` (`fakeEar.ts` stands in for the browser's recogniser).
 - Canvas commands (`src/lib/actions/`): every editor command is one entry in `registry.ts` (id,
   label key in the `actions` catalog, menu and section, chords, `edit`, `enabled`, `checked`,
   `run`), and the keyboard (`dispatchActionKey`, called first by `CanvasPage`'s keydown), the ⌘K
   palette (`CommandPalette.tsx`, cmdk through `ui/command.tsx`; text that names no command goes to
   Ask's field), the main menu off the bar's Doop mark (`MainMenu.tsx`: Go to files, then File,
   Edit, View, Object, Text, Arrange, Help) and the ⌃⇧? sheet (`ShortcutsSheet.tsx`) all read it.
-  `CanvasPage` lends the registry its modals and panels as the `ActionHost`. Chords (`chords.ts`)
+  `CanvasPage` lends the registry its modals and panels as the `ActionHost`. A command that is not for this person or
+  this window says so with `there`: `rowsOf(menu)` leaves its row out of all of these, and of the desktop's menu bar,
+  which gets its menus again when a row comes or goes (`appMenu.ts`). One that cannot run now has a grey row, and
+  `reason` for it to say why. Chords (`chords.ts`)
   are `mod` (⌘ on a Mac, Ctrl elsewhere), ⌥ chords by `code`, `macOnly` / `notMac` per platform (⌘Y
   is outlines on a Mac, redo elsewhere), `global` for the two that act from fields (⌘K palette, ⌘/
   agent; a bare `/` opens the agent outside fields). A chord whose command is disabled or finds
@@ -840,7 +891,8 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   press asks the frame under it (`textEditUnder`, 300 ms budget) and, on a hit, enters inline
   editing with the caret at the click (`doop:edit` with `caret`). A click on empty space, or one
   the frame does not answer in time, still drafts a new text layer; a click while a text edit is
-  open only ends that edit. Tests: the text-tool cases in `drawingShapesBrowser.test.ts`.
+  open only ends that edit. "Edit text" in the small bar has no point to look under, so it names the element
+  (`doop:edit` with `selector`), and all of its text is selected (`editTextButtonBrowser.test.ts`). Tests: the text-tool cases in `drawingShapesBrowser.test.ts`.
 - Holding ⌥ with something selected (Select tool) shows distances, as in Figma
   (`src/components/MeasureOverlay.tsx`, geometry in `src/lib/measure.ts`, key state in
   `src/lib/measureKey.ts`): from the selected frame or element to the frame, element or drawing
@@ -957,12 +1009,14 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   bounds and turned with it, so a turned layer keeps its grips and resizes along its own axes
   (`derotateDelta`; no guide snapping while turned). `sizable` now admits the element's own turn
   and still refuses a turned, skewed, 3D or nonuniformly scaled ancestor; unsupported transforms
-  use the axis-aligned rendered bounds for the selection outline. The element toolbar lifts to 30px above a
-  selection wearing furniture, clear of the top zones. Tests: `elementRotate.test.ts`,
+  use the axis-aligned rendered bounds for the selection outline. The small bar lifts to 30px above a
+  selection wearing furniture, clear of the top zones, and `ElementBar.tsx` keeps it between the columns
+  (`elementBarPlace.ts`, with the shell that `CanvasPage` gives to `useOpenShell`). Tests: `elementBarPlace.test.ts`,
+  `smallBarBrowser.test.ts`, `smallWindowBrowser.test.ts`, `elementRotate.test.ts`,
   `elementRotateBrowser.test.ts`, the turned cases in `elementResizeBrowser.test.ts`.
 - Rulers and guides (`src/components/Rulers.tsx`, math in `src/lib/rulers.ts`): ⇧R or the zoom menu
-  toggles `<canvas>` rulers docked on the stage's top and left edges (the top bar and the floating
-  chrome step in by `RULER_PX`) (remembered under
+  toggles `<canvas>` rulers on the canvas's top and left edges: beside the docked column, or on the
+  window's edges, where the floating chrome steps in by `RULER_PX` (remembered under
   `doop:rulers`, hidden on phones and under ⌘.). Ticks step 1/2/5×10ⁿ by zoom; labels count from the
   selected frames' top-left, whose extent is a yellow band. Dragging out of a ruler adds a guide;
   guides drag, drop back on their ruler or Delete to remove, and undo/redo (`history.ts` `guide`
@@ -1117,9 +1171,9 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   parameters the shape does not list are kept. The speech and Blender tools check their shared
   shape in their own runners, and the registry tools (`server/tools/`) theirs before the handler
   runs; the resident-only tools with a hand-written JSON Schema are not checked. Tests:
-  `residentToolInput.test.ts`. `src/lib/components.ts` and `ComponentsPanel.tsx` (the Layers panel's Components
-  face, in the menu of its title) / `ComponentSection.tsx` are the editor's side. A component is renamed from its card's menu
-  or a double-click on its name on that face, or from its main's Layers row (`renameComponent`; instances are
+  `residentToolInput.test.ts`. `src/lib/components.ts` and `ComponentsPanel.tsx` (the Components
+  part of Assets, in the left column) / `ComponentSection.tsx` are the editor's side. A component is renamed from its card's menu
+  or a double-click on its name there, or from its main's Layers row (`renameComponent`; instances are
   linked by id, so they follow); an instance's row is not renamed on its own. Stored in `components`
   (migration `0052_components`). Tests: `components.test.ts`, `componentsEdgeCases.test.ts`,
   `componentTools.test.ts`, `componentsRoutes.test.ts`, `componentsBrowser.test.ts`.
@@ -1198,7 +1252,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   blocks whole under the scope (`fidelity: 'static'`). Either is one ordinary design write.
   The gallery (`/libraries`, `/l/<id>`, `/l/<id>/i/<item>`: `src/pages/Libraries.tsx`,
   `src/pages/LibraryPage.tsx`, `src/components/library/*`, view in the URL via `src/lib/libraryQuery.ts`,
-  a windowed grid through `src/hooks/use-windowed-grid.ts`) and the Layers panel's Libraries face
+  a windowed grid through `src/hooks/use-windowed-grid.ts`) and the Libraries part of Assets
   (`LibraryPanel.tsx`, shown once the person has a library; its pick is kept per browser under
   `doop:library-panel`).
   Rules live on the library row (`libraries.rules`, versioned, read through `parseLibraryRules`); only
@@ -1282,7 +1336,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `motion::tests`, `blender::tests`.
 
 - Motion Studio UI (`src/components/motion/`, `src/lib/motion/`, contract `docs/motion-api.md`):
-  the bar's Motion button mounts `MotionTimeline` over the stage for the active page (transport,
+  Motion, in the View menu, mounts `MotionTimeline` over the stage for the active page (transport,
   ruler, camera lane, shots, element lanes, one playhead, collaborators' playheads). The room is
   the source: `init.canvas.compositions`, `composition` and `composition:playhead` messages land
   in `src/lib/motion/store.ts` (src/lib/ws.ts); REST answers a page the room has not mentioned.
@@ -1387,7 +1441,8 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
 - Canvas access: `canvasRole` in `server/access.ts` gives owners, members and workspace members
   edit, and share-link visitors the link's level (`none` / `view` / `comment` / `edit`). REST,
   the WebSocket room and MCP gate reads, comments and writes on it separately; spec in
-  `.workflow/specs/share-link-roles.md`.
+  `.workflow/specs/share-link-roles.md`. `GET /api/canvases/:id/members` gives an `email` only when
+  `hasDurableCanvasAccess` says yes, never to a share link, whatever its level.
 - Design libraries add their own gate beside canvas access, never inside it: `libraryRole` in
   `server/libraries.ts` (manage = `canManageCanvas`, curate = `canEditCanvas`, read =
   `canAccessCanvas`, plus every signed-in account for a `public` library while
@@ -1504,7 +1559,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   not yet converted still render English.
 - Home (`src/pages/Home.tsx`, `src/components/HomeHero.tsx`): a 12.5px rail (canvases, workspaces,
   explore, resources, agents, an Ask Doop pill bound to ⌘/), Import + New canvas in the top bar, and
-  a hero over the brand's gradient wave: the hopping Disc-D, a greeting, a strip of suggestion chips
+  a hero over the brand's gradient wave: a greeting, a strip of suggestion chips
   (the "on" chip wears the drifting colour beam from `src/styles.css`) and a composer. A prompt makes
   a canvas named after it (`src/lib/homePrompt.ts`), queues it as the first board card asking for N
   drafts, and opens the canvas; a card that cannot queue rides along as the draft of Ask's field.

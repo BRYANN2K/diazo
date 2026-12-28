@@ -1,0 +1,107 @@
+import { useT, type PlainMessageKey } from '../../lib/i18n'
+import { TOOLS, type DrawingTool } from '../../lib/tools'
+import { Button } from '../ui/button'
+import { IconButton } from '../ui/icon-button'
+import { XIcon } from '../ui/icons'
+import { Tag } from '../ui/tag'
+
+const HOW: Record<DrawingTool, PlainMessageKey> = {
+  frame: 'stage.howFrame',
+  rectangle: 'stage.howRectangle',
+  circle: 'stage.howCircle',
+  path: 'stage.howPath',
+  text: 'stage.howText',
+}
+
+/** A path being drawn, which one ends or drops from the line. */
+export interface PathInHand {
+  canFinish: boolean
+  onFinish: () => void
+  onCancel: () => void
+}
+
+/* white on black, a little tighter with a button at its end, and tighter again where the
+   room is short (data-short, on the slot of the line) */
+const LINE =
+  'on-black flex h-8 w-max max-w-(--line-room) flex-none animate-enter items-center gap-2 rounded-control px-3.5 text-body whitespace-nowrap has-[button]:gap-1.5 has-[button]:pr-0.5 has-[button]:pl-2.5 in-data-short:has-[button]:gap-1 in-data-short:has-[button]:pl-1.5'
+
+/** How the drawing tool in use works, just above the bar: its name, its key, one
+ *  sentence. When the room is short, only the sentence gives way. The canvas is
+ *  under it, so nothing but its two buttons takes the pointer. */
+export function ToolLine({ tool, path }: { tool: DrawingTool; path: PathInHand | null }) {
+  const t = useT()
+  const { label, key } = TOOLS.find(({ id }) => id === tool)!
+  return (
+    <div data-tool-line={tool} className={LINE}>
+      {/* ToolLineSaid is what a screen reader hears */}
+      <span aria-hidden data-tool-name="" className="flex-none font-medium text-ink">
+        {t(label)}
+      </span>
+      <Tag aria-hidden tone="you" className="flex-none">
+        {key}
+      </Tag>
+      <span aria-hidden data-tool-how="" className="min-w-0 truncate text-ink-2">
+        {t(path ? 'stage.howPathDrawn' : HOW[tool])}
+      </span>
+      {path && (
+        /* takes the pointer for a button that is off: the press would add a point under it */
+        <span className="pointer-events-auto flex flex-none items-center">
+          <Button
+            size="sm"
+            variant="primary"
+            className="px-2 in-data-short:px-1 disabled:bg-ink/12"
+            disabled={!path.canFinish}
+            onClick={path.onFinish}
+          >
+            {t('stage.finish')}
+          </Button>
+          <Button
+            size="sm"
+            variant="bare"
+            className="px-2 text-ink in-data-short:px-1 in-data-short:md:px-1 hover:bg-ink/12"
+            onClick={path.onCancel}
+          >
+            {t('common.cancel')}
+          </Button>
+        </span>
+      )}
+    </div>
+  )
+}
+
+/** What somebody who can only comment may do, in the place and the look of a tool's
+ *  line. Its cross alone takes the pointer. */
+export function CommentLine({ onDismiss }: { onDismiss: () => void }) {
+  const t = useT()
+  return (
+    <div data-comment-line="" className={LINE}>
+      {/* AccessNoteSaid is what a screen reader hears */}
+      <span aria-hidden className="flex-none font-medium text-ink">
+        {t('canvas.commentLine')}
+      </span>
+      <span aria-hidden data-comment-how="" className="min-w-0 truncate text-ink-2">
+        {t('canvas.commentLineHow')}
+      </span>
+      <IconButton
+        size="sm"
+        aria-label={t('canvas.dismissBanner')}
+        className="pointer-events-auto hover:bg-ink/12"
+        onClick={onDismiss}
+      >
+        <XIcon size="rail" />
+      </IconButton>
+    </div>
+  )
+}
+
+/** The same words for a screen reader. The region is always there and follows the
+ *  tool alone, so they are said once, when the tool changes. */
+export function ToolLineSaid({ tool }: { tool: DrawingTool | null }) {
+  const t = useT()
+  const meta = TOOLS.find(({ id }) => id === tool)
+  return (
+    <p role="status" data-tool-said="" className="sr-only">
+      {tool && meta && `${t(meta.label)}, ${meta.key}. ${t(HOW[tool])}`}
+    </p>
+  )
+}

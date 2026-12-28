@@ -1,19 +1,12 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type RefObject,
-} from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
 import { roleOf, useStore, type Viewport } from '../lib/store'
 import { usePaper, type Paper } from '../lib/paper'
 import { roleAllows } from '../../shared/canvasRole'
 import { onViewCommand } from '../lib/viewMenu'
 import type { Frame } from '../../shared/types'
 import { usePageCanvas, currentPageCanvas } from '../lib/pages'
+import { pickedByHand } from '../lib/rightView'
 import { sendWs } from '../lib/ws'
 import { throttle } from '../lib/throttle'
 import { type FrameLod } from '../lib/frameLod'
@@ -49,6 +42,7 @@ import { ClipboardIcon, PlusIcon } from './ui/icons'
 import { ContextMenuRow } from './ContextMenuRow'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
 import { ZoomControls } from './ZoomControls'
+import { ToolLine, ToolLineSaid } from './editor/ToolLine'
 import { isDrawingTool, resolvePointerAction, toolForKey, type Tool } from '../lib/tools'
 import { useCanvasDrawing } from './CanvasDrawing'
 import { useMarkTool } from './CanvasInk'
@@ -56,18 +50,14 @@ import { FrameLabelLayer } from './FrameLabelLayer'
 import { pixelGridLines } from './PixelGrid'
 import { CAMERA_SETTLE_MS, settledLayoutZoom } from '../lib/layoutZoom'
 import { useT } from '../lib/i18n'
-import { NO_INSETS, fitBeside, fitBox, type Camera, type StageInsets } from '../lib/viewFit'
+import { NO_INSETS, fitBox, type Camera, type StageInsets } from '../lib/viewFit'
+import { getStageInsets, setStageInsets, stageMiddle, stageRoom } from '../lib/stageRoom'
 import { spaceWouldScroll } from '../lib/spaceScroll'
+import { clampZoom, zoomLimits } from '../lib/zoomLimits'
 import { ZOOM_DRAG_MIN, ZOOM_TOOL_STEP, zoomAtPoint, zoomToBox } from '../lib/zoomTool'
 
-const MIN_ZOOM = 0.08
+const NO_EDGES = { left: 0, right: 0 }
 const NO_FRAMES: Frame[] = []
-/* The settled world is laid out at up to this zoom too (settledLayoutZoom), so
-   the desktop app stays sharp all the way in. That costs little: WebKit and
-   Chromium both tile what is on screen, so backing memory follows the
-   viewport rather than the zoom, and frame documents never re-lay out (each
-   iframe undoes the zoom). Mirrored by FOLLOW_MAX_ZOOM. */
-const MAX_ZOOM = 16
 
 /* The Comment tool's cursor wins over everything under the stage — frames
    included, like the Hand tool's grab — except inside the comment UI itself
@@ -137,13 +127,12 @@ function lockTextSelection(): () => void {
   }
 }
 
-/* zoom to an absolute level pivoting on the view center — the world point in
-   the middle of the stage stays in the middle */
+/* zoom to an absolute level pivoting on the middle of the open part of the
+   stage: the world point there stays there */
 function zoomCentered(el: HTMLElement, next: number) {
-  const cx = el.clientWidth / 2
-  const cy = el.clientHeight / 2
+  const { x: cx, y: cy } = stageMiddle(el)
   const vp = useStore.getState().viewport
-  const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, next))
+  const zoom = clampZoom(next)
   const scale = zoom / vp.zoom
   useStore.getState().setViewport({
     x: cx - (cx - vp.x) * scale,
@@ -176,48 +165,41 @@ function paperStyle(paper: Paper): CSSProperties {
 export function Stage({
   onAddFrame,
   insets = NO_INSETS,
-  bounds,
-  cover,
+  edges = NO_EDGES,
+  zoomSlot = null,
+  toolSlot = null,
 }: {
   onAddFrame: () => void
-  /** px the top bar, floating panels and islands cover at each of the
-   *  stage's edges — fits centre in what is left, and there is no room
-   *  under them for a comment composer */
+  /** px the columns, the head and the bar cover at each of the stage's edges:
+   *  whatever aims at the middle aims at what is left, and there is no room
+   *  under them for a comment composer. The stage itself fills the window, so
+   *  a change here moves nothing on the screen */
   insets?: StageInsets
-  /** where the stage sits inside the page when it is not the whole of it:
-   *  docked panels leave it the gap between their columns */
-  bounds?: StageInsets
-  /** what lies over the middle of the stage while it is open (the Ask
-   *  sheet): a frame the camera flies to lands beside it */
-  cover?: RefObject<HTMLElement | null>
+  /** where the canvas starts at the left and at the right: docked, beside the
+   *  columns. The rulers and the border of a follow lie on these edges */
+  edges?: { left: number; right: number }
+  /** where the zoom is on a computer: in the head at the right */
+  zoomSlot?: HTMLElement | null
+  /** where the line of a drawing tool is on a computer: above the bar */
+  toolSlot?: HTMLElement | null
 }) {
   const ref = useRef<HTMLDivElement>(null)
-  /* read by the fit callbacks, which outlive a render */
-  const insetsRef = useRef(insets)
-  /* a fit that opens a panel (a frame link opens the Inspector) runs once
-     more when that panel arrives, so the panel can't cover it: floating, it
-     changes the insets; docked, it narrows the stage itself */
-  const refitRef = useRef<(() => void) | null>(null)
-  const stageSizeRef = useRef({ width: 0, height: 0 })
+  /* a follow under way, fitted again in the room a column leaves or gives back */
+  const refollow = useRef<() => void>(() => {})
   useLayoutEffect(() => {
-    const el = ref.current
-    const size = { width: el?.clientWidth ?? 0, height: el?.clientHeight ?? 0 }
-    const changed =
-      (Object.keys(insets) as (keyof StageInsets)[]).some((k) => insets[k] !== insetsRef.current[k]) ||
-      size.width !== stageSizeRef.current.width ||
-      size.height !== stageSizeRef.current.height
-    insetsRef.current = insets
-    stageSizeRef.current = size
-    const refit = refitRef.current
-    refitRef.current = null
-    if (refit && changed) refit()
+    const before = getStageInsets()
+    const covered = (Object.keys(insets) as (keyof StageInsets)[]).some((k) => insets[k] !== before[k])
+    setStageInsets(insets)
+    if (covered) refollow.current()
   })
+  /* the next page's stage starts with nothing over it */
+  useEffect(() => () => setStageInsets(NO_INSETS), [])
   /* the camera that fits a world box into the open part of the stage */
   const fitView = useCallback(
     (el: HTMLElement, box: { x: number; y: number; width: number; height: number }, maxZoom: number) =>
-      fitBox(box, { width: el.clientWidth, height: el.clientHeight }, insetsRef.current, {
-        min: MIN_ZOOM,
-        max: Math.min(MAX_ZOOM, maxZoom),
+      fitBox(box, { width: el.clientWidth, height: el.clientHeight }, getStageInsets(), {
+        min: zoomLimits().min,
+        max: clampZoom(maxZoom),
       }),
     [],
   )
@@ -345,7 +327,7 @@ export function Stage({
       if (ref.current) sendViewport(s.viewport, ref.current)
       window.clearTimeout(settle)
       settle = window.setTimeout(() => {
-        setLayoutZoom(settledLayoutZoom(layoutZoomRef.current, useStore.getState().viewport.zoom, MAX_ZOOM))
+        setLayoutZoom(settledLayoutZoom(layoutZoomRef.current, useStore.getState().viewport.zoom, zoomLimits().max))
       }, CAMERA_SETTLE_MS)
     })
     return () => {
@@ -417,11 +399,11 @@ export function Stage({
       }
       const leaderViewport = s.peerViewports[s.following]
       const cursor = s.cursors[s.following]
-      const stage = { width: el.clientWidth, height: el.clientHeight }
+      const room = stageRoom(el)
       if (leaderViewport?.pageId && leaderViewport.pageId !== s.activePageId)
         s.setActivePage(leaderViewport.pageId, { keepFollow: true })
-      if (leaderViewport) target = cameraToFollow(leaderViewport, stage)
-      else if (cursor) target = cameraOnCursor(cursor, stage, s.viewport.zoom)
+      if (leaderViewport) target = cameraToFollow(leaderViewport, room)
+      else if (cursor) target = cameraOnCursor(cursor, room, s.viewport.zoom)
       else return
       if (!raf) raf = requestAnimationFrame(step)
     }
@@ -442,9 +424,11 @@ export function Stage({
         s.cursors[s.following] !== prev.cursors[s.following]
       if (started || moved) retarget()
     })
-    /* the stage growing or shrinking changes what we can see: followers of
+    refollow.current = retarget
+    /* the window growing or shrinking changes what we can see: followers of
        ours need the new size, and if we are following, the leader's view
-       has to be refitted to it */
+       has to be refitted to it. A column of ours that opens tells them
+       nothing: the stage they follow is the same, and so is their view */
     const el = ref.current
     const ro = new ResizeObserver(() => {
       if (!el) return
@@ -455,44 +439,22 @@ export function Stage({
     return () => {
       unsub()
       ro.disconnect()
+      refollow.current = () => {}
       if (raf) cancelAnimationFrame(raf)
     }
   }, [fitView])
 
   const flyTo = useStore((s) => s.flyTo)
-  /* the last flight that landed beside the cover, and where */
-  const besideRef = useRef<{ request: NonNullable<typeof flyTo>; camera: Camera } | null>(null)
-
-  /** the camera on a frame beside what covers the stage, when something does
-   *  and leaves the room */
-  function fitBesideCover(el: HTMLDivElement, frame: Frame): Camera | undefined {
-    const over = cover?.current?.getBoundingClientRect()
-    if (!over) return undefined
-    const { left, top } = el.getBoundingClientRect()
-    return fitBeside(
-      frame,
-      { width: el.clientWidth, height: el.clientHeight },
-      insetsRef.current,
-      { min: MIN_ZOOM, max: 1 },
-      { left: over.left - left, top: over.top - top, right: over.right - left },
-    )
-  }
 
   /** where a fly-to lands: a frame fitted with padding, or a bare world
    *  point centred at the zoom we already have (a peer's cursor) */
   function flyTargetFor(req: NonNullable<typeof flyTo>, el: HTMLDivElement, from: Camera): Camera | undefined {
     if ('point' in req) {
-      return {
-        x: el.clientWidth / 2 - req.point.x * from.zoom,
-        y: el.clientHeight / 2 - req.point.y * from.zoom,
-        zoom: from.zoom,
-      }
+      const middle = stageMiddle(el)
+      return { x: middle.x - req.point.x * from.zoom, y: middle.y - req.point.y * from.zoom, zoom: from.zoom }
     }
     const f = currentPageCanvas()?.frames.find((x) => x.id === req.frameId)
-    if (!f) return undefined
-    const beside = fitBesideCover(el, f)
-    besideRef.current = beside ? { request: req, camera: beside } : null
-    return beside ?? fitView(el, f, 1)
+    return f && fitView(el, f, 1)
   }
 
   function fly(request: NonNullable<typeof flyTo>) {
@@ -524,17 +486,6 @@ export function Stage({
     if (flyTo) return fly(flyTo)
   }, [flyTo]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* the cover is gone: a frame still where its flight left it takes the room */
-  useEffect(() => {
-    const landed = besideRef.current
-    if (cover || !landed) return
-    besideRef.current = null
-    const { x, y, zoom } = useStore.getState().viewport
-    const { camera, request } = landed
-    if (Math.abs(x - camera.x) < 1 && Math.abs(y - camera.y) < 1 && Math.abs(zoom - camera.zoom) < 0.001)
-      return fly(request)
-  }, [cover]) // eslint-disable-line react-hooks/exhaustive-deps
-
   /* center one frame in the viewport and select it (shared frame links) */
   const focusFrame = useCallback(
     (f: Frame, selector: string | null) => {
@@ -542,9 +493,7 @@ export function Stage({
       if (!el) return
       select(f.id)
       focusedPage.current = useStore.getState().activePageId
-      const fit = () => setViewport(fitView(el, f, 1))
-      fit()
-      refitRef.current = fit
+      setViewport(fitView(el, f, 1))
       const s = useStore.getState()
       s.pickElement(null)
       if (selector) {
@@ -569,7 +518,8 @@ export function Stage({
       const s = useStore.getState()
       focusedPage.current = c.pageId
       s.setActivePage(c.pageId)
-      setViewport({ x: el.clientWidth / 2 - c.x, y: el.clientHeight / 2 - c.y, zoom: 1 })
+      const middle = stageMiddle(el)
+      setViewport({ x: middle.x - c.x, y: middle.y - c.y, zoom: 1 })
       s.requestOpenThread(c.id)
     },
     [setViewport],
@@ -582,7 +532,7 @@ export function Stage({
       const el = ref.current
       if (!el) return
       if (!frames.length) {
-        const { left, top } = insetsRef.current
+        const { left, top } = getStageInsets()
         setViewport({ x: left + 80, y: top + 80, zoom: 1 })
         return
       }
@@ -680,7 +630,7 @@ export function Stage({
            zoom tracks the finger spread 1:1 like Figma; per-event clamping
            (below) keeps discrete mouse-wheel notches from over-jumping */
         const factor = Math.exp(-zoomDelta * 0.01)
-        const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom * factor))
+        const next = clampZoom(zoom * factor)
         const scale = next / zoom
         x = pivotX - (pivotX - x) * scale
         y = pivotY - (pivotY - y) * scale
@@ -748,7 +698,7 @@ export function Stage({
       const cur = pinchOf(e.touches)
       if (!cur) return
       const vp = useStore.getState().viewport
-      const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, vp.zoom * (cur.dist / Math.max(1, prev.dist))))
+      const zoom = clampZoom(vp.zoom * (cur.dist / Math.max(1, prev.dist)))
       const scale = zoom / vp.zoom
       /* the world point under the previous midpoint stays under the new one */
       useStore.getState().setViewport({
@@ -975,9 +925,9 @@ export function Stage({
     const origin = { x: e.clientX, y: e.clientY }
     const point = toWorld(e.clientX, e.clientY)
     /* the composer hangs beside the pin on whichever side keeps it on the
-       visible stage (the side panel overlays the stage's right edge) */
+       open part of the stage (the columns lie over its edges) */
     const rect = e.currentTarget.getBoundingClientRect()
-    const placement = placeComposer(e.clientX, rect.left, rect.right - insets.right)
+    const placement = placeComposer(e.clientX, rect.left + insets.left, rect.right - insets.right)
     function onUp(ev: PointerEvent) {
       window.removeEventListener('pointerup', onUp)
       if (Math.abs(ev.clientX - origin.x) + Math.abs(ev.clientY - origin.y) > 3) return
@@ -1082,13 +1032,13 @@ export function Stage({
       end()
       if (gesture.pinching) return
       const vp = useStore.getState().viewport
-      const limits = { min: MIN_ZOOM, max: MAX_ZOOM }
+      const limits = zoomLimits()
       const stage = { width: el.clientWidth, height: el.clientHeight }
       useStore
         .getState()
         .setViewport(
           box
-            ? zoomToBox(vp, box, stage, insetsRef.current, limits)
+            ? zoomToBox(vp, box, stage, getStageInsets(), limits)
             : zoomAtPoint(vp, origin, ev.altKey ? 1 / ZOOM_TOOL_STEP : ZOOM_TOOL_STEP, limits),
         )
     }
@@ -1149,6 +1099,8 @@ export function Stage({
       end()
       /* a plain click on empty canvas clears the selection */
       if (!moved && !e.shiftKey) select(null)
+      /* the box picks frames on its way: only what it holds in the end counts */
+      if (moved) pickedByHand()
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
@@ -1194,7 +1146,7 @@ export function Stage({
             data-backdrop={paper.tone}
             /* a page with a colour of its own: the title lines are black or white too */
             data-page-colour={paper.background ? '' : undefined}
-            style={{ ...bounds, ...paperStyle(paper) }}
+            style={paperStyle(paper)}
             onPointerDownCapture={(e) => {
               marking.onPointerDown(e)
               drawing.onPointerDown(e)
@@ -1258,19 +1210,32 @@ export function Stage({
                 the world so no frame, however it stacks, covers it */}
             <div className="pointer-events-none absolute inset-0" ref={attachLabelLayer} />
             <div className="contents" ref={guidesLayerRef}>
-              {showRulers && <Rulers stage={ref} />}
+              {showRulers && <Rulers stage={ref} left={edges.left} />}
             </div>
           </div>
         </ContextMenuTrigger>
-        <FollowFrame />
+        <FollowFrame edges={edges} insets={insets} heads={!!zoomSlot} />
 
-        {/* the drawing tools' hint (the vector pen's Finish and Cancel), a
-            line of its own under the top line; the tools themselves are in the
-            page's bottom bar (EditorBar) */}
-        {isDrawingTool(tool) && !uiHidden && (
+        {/* how the drawing tool in use works, with the vector pen's Finish and Cancel:
+            above the bar on a computer, under the top line on a phone */}
+        {toolSlot && <ToolLineSaid tool={isDrawingTool(tool) && !uiHidden ? tool : null} />}
+        {toolSlot &&
+          isDrawingTool(tool) &&
+          createPortal(
+            <ToolLine
+              tool={tool}
+              path={
+                drawing.pathActive
+                  ? { canFinish: drawing.canFinishPath, onFinish: drawing.finish, onCancel: drawing.cancel }
+                  : null
+              }
+            />,
+            toolSlot,
+          )}
+        {!toolSlot && isDrawingTool(tool) && !uiHidden && (
           <div
             data-drawing-hint
-            className="glass absolute left-1/2 z-[35] flex w-max max-w-[min(420px,calc(100vw-16px))] -translate-x-1/2 animate-enter flex-wrap items-center justify-center gap-3 rounded-bar px-4 py-2 text-center text-body text-ink-2"
+            className="glass absolute left-(--bar-middle,50%) z-[35] flex w-max max-w-[min(420px,var(--bar-room,calc(100vw-16px)))] -translate-x-1/2 animate-enter flex-wrap items-center justify-center gap-3 rounded-bar px-4 py-2 text-center text-body text-ink-2"
             style={{ top: 'calc(var(--chrome-top, 56px) + 8px)' }}
           >
             <span>
@@ -1308,6 +1273,7 @@ export function Stage({
           onZoomTo={(zoom) => ref.current && zoomCentered(ref.current, zoom)}
           onFit={fit}
           onFitSelection={fitSelection}
+          slot={zoomSlot}
         />
 
         {canvas && (

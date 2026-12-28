@@ -11,6 +11,8 @@ import { fixtureUrl, pagePerTest } from './browser'
 
 const PAPER = { light: 'rgb(255, 255, 255)', dark: 'rgb(26, 26, 28)' }
 const PAGES = ['/settings', '/libraries', '/l/x', '/automations', '/integrations', '/community', '/w/x', '/admin']
+/** Home has no title: its composer lies on the page, its bar and its list on a ground of their own */
+const HOME = ['[data-slot=home-hero]', '[data-slot=dash-header]', '[data-slot=dash-main] > section h2']
 /** what stands in the place of a page that is not there, or not for this account */
 const STATES = ['/l/x', '/w/x', '/admin', '/c/x']
 
@@ -69,9 +71,14 @@ async function paintedBehind(page: Page, path: string, title: string): Promise<s
     title,
   )
   const shown = `${title}:not([data-read])`
-  await page.waitForSelector(shown)
-  return page.$eval(shown, (heading) => {
-    for (let el: Element | null = heading; el; el = el.parentElement) {
+  return groundBehind(page, shown)
+}
+
+/** The first opaque colour behind what `selector` finds, once it is there. */
+async function groundBehind(page: Page, selector: string): Promise<string> {
+  await page.waitForSelector(selector)
+  return page.$eval(selector, (found) => {
+    for (let el: Element | null = found; el; el = el.parentElement) {
       const colour = getComputedStyle(el).backgroundColor
       if (colour !== 'rgba(0, 0, 0, 0)') return colour
     }
@@ -92,6 +99,13 @@ describe.skipIf(!findBrowserPath())('the background of a page', { timeout: 60_00
     const painted: Record<string, string> = {}
     for (const path of PAGES) painted[path] = await paintedBehind(page, path, '[data-slot=page-title]')
     expect(painted).toEqual(Object.fromEntries(PAGES.map((path) => [path, PAPER[theme]])))
+  })
+
+  it.each(['light', 'dark'] as const)('is Paper on Home, in the %s theme', async (theme) => {
+    await openApp(page, theme, 'refuses')
+    const painted: Record<string, string> = {}
+    for (const part of HOME) painted[part] = await groundBehind(page, part)
+    expect(painted).toEqual(Object.fromEntries(HOME.map((part) => [part, PAPER[theme]])))
   })
 
   it.each(['light', 'dark'] as const)('is Paper on every state page, in the %s theme', async (theme) => {

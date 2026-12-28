@@ -8,6 +8,8 @@ declare global {
     setSignUpResponse: (status: number, body: unknown) => void
     /** every unhandled rejection the page produced, the shape PostHog reports */
     rejections: string[]
+    /** the body of every sign-up POST the page made */
+    signUps: { name: string }[]
     /** every SSO start the page made (the body of POST /api/auth/sign-in/oauth2) */
     oauthStarts: { providerId: string }[]
   }
@@ -102,6 +104,51 @@ describe.skipIf(!findBrowserPath())('sign-up form error handling', { timeout: 30
     await signUp(400, { code: 'PASSWORD_TOO_SHORT', message: 'Password too short' })
     await noCrash()
     expect(await errorText()).toContain('Password too short')
+  })
+
+  it('asks for a name before it sends anything, from every field', async () => {
+    await page.goto(fixtureUrl('authForm.html'))
+    await clickButton('Create an account')
+    const asked = () =>
+      page.evaluate(() => ({
+        line: document.querySelector('[role="alert"]')?.textContent ?? '',
+        focus: document.activeElement?.getAttribute('autocomplete'),
+        sent: window.signUps.length,
+      }))
+    const refused = { line: 'Enter the name that people will see.', focus: 'name', sent: 0 }
+    const quiet = { ...refused, line: '' }
+    const clearName = async () => {
+      await type('input[autocomplete="name"]', 'N')
+      expect(await asked()).toEqual(quiet)
+      await page.keyboard.press('Backspace')
+      expect(await asked()).toEqual(quiet)
+    }
+
+    /* Enter with the three fields empty: the name is the first one asked for */
+    await page.locator('input[autocomplete="name"]').click()
+    await page.keyboard.press('Enter')
+    expect(await asked()).toEqual(refused)
+
+    await clearName()
+    await type('input[autocomplete="email"]', 'newcomer@example.test')
+    await page.keyboard.press('Enter')
+    expect(await asked()).toEqual(refused)
+
+    await clearName()
+    await type('input[autocomplete="new-password"]', 'password12345')
+    await page.keyboard.press('Enter')
+    expect(await asked()).toEqual(refused)
+
+    await clearName()
+    await page.keyboard.type('   ')
+    await page.locator('button[type="submit"]').click()
+    expect(await asked()).toEqual(refused)
+
+    await page.keyboard.type('New Person')
+    expect(await asked()).toEqual(quiet)
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => window.signUps.length > 0)
+    expect(await page.evaluate(() => window.signUps.map((s) => s.name))).toEqual(['New Person'])
   })
 })
 

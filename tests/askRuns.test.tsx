@@ -130,7 +130,7 @@ const show = () =>
   act(async () =>
     root.render(
       <TooltipProvider>
-        <AskRuns canvasId={canvasId} onClose={() => {}} onAsk={onAsk} />
+        <AskRuns canvasId={canvasId} onAsk={onAsk} />
       </TooltipProvider>,
     ),
   )
