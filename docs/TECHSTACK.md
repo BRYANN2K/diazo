@@ -608,11 +608,11 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   out once per change of the runs, `pendingFrames`, presences or streams, and a frame draws again
   only when its own note changes. The sketch of a frame being drawn sits in an
   element of its own over it (`FrameDraft`), its line and squares are those of who holds it (`HolderMarks`), and the placeholder of an agent with no frame yet
-  uses the same ones (`GhostFrames`). The sketch's jellyfish are the `sketch` variant of
+  has marks of its own (`GhostFrames`): a dashed line, no squares, still blocks. The sketch's jellyfish are the `sketch` variant of
   `AsciiJellyfish`: a field of 360 px or so scaled with its frame, whose bitmap follows the zoom by
   powers of two, and one of them moves at a time. Tests: `frameRuns.test.ts`,
   `frameRunLabelBrowser.test.ts` (the real server), `frameRunLabelZoomBrowser.test.ts` (every width,
-  and 300 frames), `frameDraftBrowser.test.ts` (the look, zoom by zoom).
+  and 300 frames), `frameDraftBrowser.test.ts` (the look, zoom by zoom), `ghostFrames.test.tsx` (the placeholder).
 - Asks (`shared/askContext.ts`, `server/askContext.ts`, `server/askImages.ts`,
   `server/designWork.ts`, `server/runSteps.ts`, migration 0090: `chat_messages.context` and
   `design`, `runs.thread_id` and `progress`): an ask carries what the person pointed at, and

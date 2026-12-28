@@ -46,8 +46,7 @@ export const editor: Catalog['editor'] = {
   reviewCount: { one: '{count} marca', other: '{count} marcas' },
   reviewDelete: 'Apagar a marca',
 
-  frameDrafting: 'rascunhando',
-  frameDraftingStep: 'rascunhando, {index} de {total}',
+  frameNext: 'Trabalha aqui em seguida',
 
   frameDrawingStep: '{name}, {index} de {total}',
   frameWaitingAnswer: 'espera sua resposta',

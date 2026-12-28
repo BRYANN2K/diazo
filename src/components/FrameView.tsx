@@ -163,7 +163,7 @@ const SELECTION_CHROME_Z = 1_000_000
 /** A dashed line of one screen pixel just outside its parent. It is drawn, not
  *  a border: a border comes out at a whole number of pixels, and its dashes
  *  would change with the zoom. `gap` and `radius` are screen pixels too. */
-function DashedLine({
+export function DashedLine({
   stroke,
   dash,
   gap = '0px',

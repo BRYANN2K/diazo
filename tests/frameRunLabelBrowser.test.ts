@@ -210,8 +210,8 @@ describe.skipIf(!findBrowserPath())('the label an agent’s run puts on a frame'
     await page.waitForSelector('[data-frame-title]')
     const card = await board.queueCard('Design a checkout')
     const placeholder = () =>
-      page.evaluate(() => document.querySelector('[data-ghost-frame] .sr-only')?.textContent ?? null)
-    await expect.poll(placeholder, { timeout: 15_000 }).toBe('drafting, 1 of 2')
+      page.evaluate(() => document.querySelector<HTMLElement>('[data-ghost-title]')?.innerText ?? null)
+    await expect.poll(placeholder, { timeout: 15_000 }).toBe('Diazo\nWorks here next')
     await shot('placeholder')
 
     read.open()

@@ -758,7 +758,7 @@
 /* On a page with a colour of its own, the title line of a frame and its shapes
    are black or white, whatever they mean elsewhere. Its tags and the counts of a
    review stand on their own colour. */
-[data-page-colour] [data-frame-title] {
+[data-page-colour] :is([data-frame-title], [data-ghost-title]) {
   --ink: var(--trace);
   --ink-2: var(--trace);
   --ink-3: var(--trace);

@@ -233,8 +233,6 @@ others in soft ink, and the status stays after them. A run that is done, failed 
 Someone who cannot edit reads "waits for an answer". On a small frame each label becomes a square of 10px,
 cyan or yellow, with its words under the pointer.
 
-An agent with no frame yet keeps "drafting · 3/5" on its placeholder (`GhostFrames.tsx`).
-
 A frame being drawn also has a thin line and four cyan squares (`HolderMarks.tsx`), the same at every
 zoom, and its agent stands beside it, a cyan arrow with its name (`Cursors.tsx`). An agent has no
 pointer: the client places it from the frame it draws. All of it goes when the drawing ends. The
@@ -247,8 +245,10 @@ starts on it. An agent that works without a run says nothing between creating a 
 into it, so the sketch waits for the stream.
 
 An agent that has taken a card and touched no frame yet gets a placeholder where the server would
-put its first frame, right of the last one (`GhostFrames`). It has the same sketch and ring,
-under the agent's name and "drafting" with the step. It goes when the agent touches a real frame.
+put its first frame, right of the last one (`GhostFrames`). It says that the agent has not started: a
+dashed line without squares, plain grey blocks that hold still, and over it the agent's name on cyan, then
+"Works here next". When there is no room the words leave first, and the name is cut last. It goes when the
+agent touches a real frame, and when the run stops or fails before that.
 
 One sketch at most moves at a time, the first on screen. The others hold still, and all of them do
 under reduced motion.
