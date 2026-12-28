@@ -398,6 +398,14 @@ describe.skipIf(!findBrowserPath())('Ask, in the editor', { timeout: 60_000 }, (
       await page.waitForSelector('[data-ask-plan] [data-ask-state="stopped"]')
       await gone()
       expect((await board.run(card.id)).run.state).toBe('stopped')
+
+      /* what was saved in the edit is still on the plan after a reload */
+      await page.reload()
+      await page.waitForSelector('[data-editor-bar]')
+      if (!(await page.$('[data-ask-plan]'))) await page.locator('[data-ask]').click()
+      await page.waitForFunction(() =>
+        document.querySelector<HTMLElement>('[data-ask-plan]')?.innerText.includes('Yearly first.'),
+      )
     },
   )
 
