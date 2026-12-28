@@ -16,6 +16,9 @@ export interface MovePlace {
   side: 'over' | 'under'
   elementId?: string
   selector?: string
+  /** what it was that day, so that its path is not followed to something else */
+  tag?: string
+  text?: string
   bbox: InkBox
 }
 

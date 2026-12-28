@@ -34,6 +34,12 @@ export const FRAME_THINGS_RUNTIME = `
     return (value || '').replace(/\\s+/g, ' ').trim().slice(0, 80)
   }
 
+  /* the words of an element: innerText is what one reads */
+  function saidBy(el) {
+    var says = typeof el.innerText === 'string' ? el.innerText : el.textContent
+    return shortWords(says || el.getAttribute('alt') || el.getAttribute('aria-label'))
+  }
+
   /* reads many elements, each value once */
   function thingReader() {
     var sx = window.scrollX || 0
@@ -146,15 +152,14 @@ export const FRAME_THINGS_RUNTIME = `
       var cs = styleOf(el)
       var tag = el.tagName.toLowerCase()
       var isPage = el === document.body
-      /* innerText is what one reads, and for the page it would be all of it */
-      var says = isPage ? '' : typeof el.innerText === 'string' ? el.innerText : el.textContent
       var hasPicture = cs.backgroundImage.indexOf('url(') !== -1 && !el.firstElementChild && !/\\S/.test(el.textContent)
       return {
         parent: parent,
         elementId: el.getAttribute('data-doop-id') || undefined,
         selector: cssPath(el),
         tag: tag,
-        text: shortWords(says || el.getAttribute('alt') || el.getAttribute('aria-label')),
+        /* for the page it would be all of it */
+        text: isPage ? '' : saidBy(el),
         box: boxOf(el),
         ground: groundOf(el),
         backdrop: groundOf(el.parentElement),
