@@ -1,16 +1,26 @@
 import type { SlidersToPull } from '../../hooks/use-sliders-to-pull'
-import { useT } from '../../lib/i18n'
+import { useT, type Translate } from '../../lib/i18n'
 import { MOD_KEY } from '../../lib/keys'
+import type { HeldSlider } from '../../lib/sliderHand'
 import { LINE } from './ToolLine'
 
 /** What the line says: of the slider in the hand, or of those one could pull. */
-export type TuneWords = { name: string } | SlidersToPull
+export type TuneWords = Pick<HeldSlider, 'name' | 'among'> | SlidersToPull
 
 function useWords(words: TuneWords): { what: string; how: string } {
   const t = useT()
-  if ('name' in words) return { what: words.name, how: t('tune.letGo', { mod: MOD_KEY }) }
+  if ('name' in words) return { what: words.name, how: howItGoes(t, words.among) }
   const { count, hasGrips } = words
   return { what: t('tune.count', { count }), how: t(hasGrips ? 'tune.pullThing' : 'tune.pullRow', { count }) }
+}
+
+/** What a pull does: to one frame, or to all that share the slider. */
+function howItGoes(t: Translate, among: HeldSlider['among']): string {
+  if (!among) return t('tune.letGo', { mod: MOD_KEY })
+  const { count, approved } = among
+  return [t('tune.framesFollow', { count }), ...(approved ? [t('tune.approvedToo', { count: approved })] : [])].join(
+    ' ',
+  )
 }
 
 /** The sliders of a frame, in the place and the look of a tool's line. */

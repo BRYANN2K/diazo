@@ -234,7 +234,8 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   `ToolLineSaid` says it to a screen reader once, when the tool changes.
 - `TuneLine` is in the same place and has the same look. While one pulls a slider: its name in 500, then "Let go, it is
   kept. ⌘Z goes back.". On a picked frame that has sliders: "4 sliders", then what one can pull, until one has changed
-  a slider in this browser, of any kind and in any way. `TuneLineSaid` says each to a screen reader once, and never the value. Two lines never stand
+  a slider in this browser, of any kind and in any way. For several frames it says how many follow, and how many are
+  approved. `TuneLineSaid` says each to a screen reader once, and never the value. Two lines never stand
   there at once: `barLine()` (`src/lib/barLine.ts`) says which goes first.
 - `AccessNote` says what one may do here, at the foot of the left column under the open tab, with no cross: a guest
   has Sign up in black and Sign in, somebody who can only look has two sentences. With the column closed a guest has
@@ -343,8 +344,9 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   the column folded. None while Mark is on. Out of sight they keep their count.
 - The tab Settings shows one thing at a time, and `useRightView` (`src/lib/rightView.ts`) is the only place that says which: the
   settings of the frame that is picked (`Inspector`), those of the element (`ElementPanel`), how many frames when
-  several are picked, or the open page when nothing is (`PagePanel`: its name, how many frames it has, its
-  background). It has no cross: Esc or a click on the empty canvas lets go, and the page is back.
+  several are picked, with the sliders they share, or the open page when nothing is (`PagePanel`: its name, how many
+  frames it has, its background, the sliders they share). It has no cross: Esc or a click on the empty canvas lets go,
+  and the page is back.
 - **"Getting started"** is over the start of a conversation, under Runs, for an editor who has not
   put it away (`GettingStartedSection`). It goes as soon as a conversation is open. Its two steps tick themselves: `watchGettingStarted()`
   (`src/lib/gettingStarted.ts`) follows the canvas for as long as it is open, also while the card is out of view. Put
@@ -445,6 +447,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - **Until somebody has opened it in this browser**, `AskHint` stands at the place of a tool's line as soon as something is
   picked with Select: the name, `/` on yellow, "to ask for a change, right beside it." The name alone may end in "…"; our
   words take a second line. It stays while one drags or has the film open, and is away while one types.
+  It comes after the line of a tool and after what `TuneLine` has to say.
 - It says "Sending…" and closes once the server has the request. When it cannot be sent, one line in danger says why and
   Send is "Try again". Left meanwhile, a notice says it. The camera never moves.
 - **What one asks there shows in Agent** as soon as the server has it: its words, then the agent at work
@@ -718,6 +721,11 @@ Each has a story.
   a word a field of 132 by 28px on `--fill`, with 1px of ink while one types. The options of a colour or a choice go under
   a name that leaves them no room, as wide as the group: four are two by two when they do not fit on one line, three are
   two and one, and a word longer than half the group ends in "…". CSS alone decides (`SliderRow`, a container).
+- `SharedTune` (`src/components/tune/`) - the same rows for several frames: "Tune" under how many are picked, "Tune the
+  whole app" after the background of the page. When they do not agree, a number says "12 to 20px" with its square on the
+  highest, in the colour of who set that one. A colour and a choice have nothing chosen, a switch is off and a word is
+  empty, each with "mixed" in soft ink. A square and a tick to go back stand there only when all of them agree, or when
+  the agent had left them all at one value. The group comes once, whole, and never row by row. Its lines have no red.
 - `Card` (`tone` default/flat/raised/dashed, `shape` hero for the 18px empty-state corner),
   `SettingsCard` - one section of a settings pane (Settings, Workspace, Admin): no box, a 16px
   title and a line of description, its rows on hairlines, separated from the next section by

@@ -34,6 +34,8 @@ interface SliderMove {
   after: SliderValue
   /** the last value of this step that was saved */
   saved?: SliderValue
+  /** the name of the frame, when several were pulled together */
+  frameName?: string
 }
 
 type Entry =
@@ -286,11 +288,12 @@ async function applySliders(e: SliderEntry, direction: 'undo' | 'redo'): Promise
   e.at = 0
   const moves = [...e.moves]
   const { settled, ends } = saveSliders(
-    moves.map(({ frameId, variable, name, by, before, after }) => ({
+    moves.map(({ frameId, variable, name, by, before, after, frameName }) => ({
       frameId,
       variable,
       name,
       by,
+      ...(frameName !== undefined && { frameName }),
       ...(direction === 'undo' ? { value: before, back: true } : { value: after }),
     })),
   )
