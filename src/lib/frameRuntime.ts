@@ -974,11 +974,27 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     return null
   }
 
-  /* Review Ink: the elements a mark's ink may be about, measured in design
+  /* the elements that ink may be about, measured in design
      px. Every visible element whose box meets the ink's area, in document
      order, each with the index of its nearest listed ancestor; the parent
      hit-tests them (shared/reviewInk.ts). Reads only: ink never writes the
      document. */
+  /* what tells an element from another, as hitInfo's snippet does: all of one that
+     holds no other, and the start tag of one that does ('...' says it is cut) */
+  function inkSnippet(el) {
+    var html
+    if (!el.firstElementChild) html = el.outerHTML || ''
+    else {
+      html = '<' + el.tagName.toLowerCase()
+      for (var a = 0; a < el.attributes.length; a++) {
+        var at = el.attributes[a]
+        html += ' ' + at.name + '="' + at.value.replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '"'
+      }
+      html += '>...'
+    }
+    return html.length > 400 ? html.slice(0, 397) + '...' : html
+  }
+
   function inkElements(box) {
     var out = []
     var index = new Map()
@@ -1003,9 +1019,11 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       }
       index.set(el, out.length)
       var words = typeof el.innerText === 'string' ? el.innerText : el.textContent
+      var named = el.getAttribute('data-doop-id')
       out.push({
         parent: parentIndex,
-        elementId: el.getAttribute('data-doop-id') || undefined,
+        elementId: named || undefined,
+        snippet: named ? undefined : inkSnippet(el),
         selector: cssPath(el),
         tag: el.tagName.toLowerCase(),
         text: (words || el.getAttribute('alt') || el.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().slice(0, 80),

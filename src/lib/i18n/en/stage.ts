@@ -9,6 +9,7 @@ export const stage = {
   modePrototype: 'Prototype mode: wire up interactions',
   modeComment: 'Comment mode (C)',
   /* the line of a tool above the bar (src/components/editor/ToolLine.tsx) */
+  howMark: 'Draw on the page. It is saved as a comment.',
   howFrame: 'Click for 640 × 480, or drag for your own size.',
   howRectangle: 'Drag to draw, Shift for a square. A click leaves 120 × 120, in the frame or on the empty canvas.',
   howCircle: 'Drag to draw, it stays round. A click leaves 120 × 120, Esc stops.',

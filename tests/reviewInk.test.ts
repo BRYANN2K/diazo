@@ -18,6 +18,9 @@ import {
   strokesOnFrame,
   type InkElement,
   type InkPoint,
+  MAX_STROKES,
+  commentFrameId,
+  isReviewMark,
   type MarkComment,
   type Review,
 } from '../shared/reviewInk.ts'
@@ -104,24 +107,30 @@ describe('simplifyStroke', () => {
   })
 })
 
-describe('grouping strokes into marks', () => {
-  const open = { color: 'red' as const, bbox: { x: 100, y: 100, width: 50, height: 50 }, endedAt: 1_000 }
+describe('grouping strokes into comments', () => {
+  const open = { strokes: 1, bbox: { x: 100, y: 100, width: 50, height: 50 }, endedAt: 1_000 }
 
   it('joins a stroke drawn soon after and close by', () => {
-    const next = { color: 'red' as const, bbox: { x: 160, y: 100, width: 40, height: 10 }, startedAt: 1_500 }
+    const next = { bbox: { x: 160, y: 100, width: 40, height: 10 }, startedAt: 1_500 }
     expect(joinsMark(open, next, 1)).toBe(true)
   })
 
-  it('starts a new mark after a pause, far away, in another colour or with none open', () => {
-    const near = { color: 'red' as const, bbox: { x: 160, y: 100, width: 40, height: 10 }, startedAt: 1_500 }
+  it('starts a new comment after a pause, far away or with none open', () => {
+    const near = { bbox: { x: 160, y: 100, width: 40, height: 10 }, startedAt: 1_500 }
     expect(joinsMark(open, { ...near, startedAt: 1_000 + GROUP_WINDOW_MS + 1 }, 1)).toBe(false)
     expect(joinsMark(open, { ...near, bbox: { ...near.bbox, x: 150 + GROUP_GAP_PX + 5 } }, 1)).toBe(false)
-    expect(joinsMark(open, { ...near, color: 'green' }, 1)).toBe(false)
     expect(joinsMark(null, near, 1)).toBe(false)
   })
 
+  it('takes forty strokes in a row, and starts another comment with the next one', () => {
+    const near = { bbox: { x: 160, y: 100, width: 40, height: 10 }, startedAt: 1_500 }
+    expect(MAX_STROKES).toBe(40)
+    expect(joinsMark({ ...open, strokes: MAX_STROKES - 1 }, near, 1)).toBe(true)
+    expect(joinsMark({ ...open, strokes: MAX_STROKES }, near, 1)).toBe(false)
+  })
+
   it('measures the gap on screen, so zooming out brings strokes together', () => {
-    const next = { color: 'red' as const, bbox: { x: 150 + 150, y: 100, width: 10, height: 10 }, startedAt: 1_200 }
+    const next = { bbox: { x: 150 + 150, y: 100, width: 10, height: 10 }, startedAt: 1_200 }
     expect(joinsMark(open, next, 1)).toBe(false)
     expect(joinsMark(open, next, 0.5)).toBe(true)
   })
@@ -309,6 +318,29 @@ function mark(id: string, at: number, overrides: Partial<ElementComment> = {}): 
     ...overrides,
   }
 }
+
+describe('what is drawn, with a review or without', () => {
+  const { reviewId: _reviewId, intent: _intent, ...plain } = mark('drawn', 40)
+  const drawn: ElementComment = { ...plain, ink: { ...plain.ink!, color: undefined } }
+
+  it('tells a drawing from the mark of a review, and from an answer', () => {
+    expect([isMark(drawn), isReviewMark(drawn)]).toEqual([true, false])
+    expect([isMark(mark('m', 1)), isReviewMark(mark('m', 1))]).toEqual([true, true])
+    expect(isMark({ ...drawn, parentId: 'm' })).toBe(false)
+  })
+
+  it('gives a drawing no number, no colour and no intent', () => {
+    expect([...markNumbers([drawn, mark('a', 10)])]).toEqual([['a', 1]])
+    const summary = inkSummary(drawn as MarkComment, undefined)
+    expect(summary).toMatchObject({ frame: 'f1', strokes: ['pen'] })
+    for (const key of ['n', 'color', 'intent']) expect(summary).not.toHaveProperty(key)
+  })
+
+  it('knows the frame of a thread, clicked or drawn', () => {
+    expect(commentFrameId(drawn)).toBe('f1')
+    expect(commentFrameId({ ...drawn, ink: undefined, frameId: 'f2' })).toBe('f2')
+  })
+})
 
 describe('numbering and the brief', () => {
   const review: Review = {

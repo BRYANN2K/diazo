@@ -318,15 +318,16 @@ describe.skipIf(!findBrowserPath())('the bar of the tools', { timeout: 60_000 },
     await isWhole('Comment', 'after the two columns')
   })
 
-  it('comes back from Mark where it was, scrolled as it was', async () => {
+  it('stays with Mark on, and is scrolled as it was after it', async () => {
     await open('edit', { width: 901 })
     await press('t')
     await isWhole('Text')
     const was = [await strip(), await boxOf(page, BAR)]
     await press('m')
-    await page.waitForSelector(`${BAR}`, { hidden: true })
+    await isWhole('Mark')
+    expect(await boxOf(page, BAR)).toEqual(was[1])
     await head.set({ tool: 'text' })
-    await page.waitForSelector(STRIP)
+    await isWhole('Text')
     await nextFrames(page)
     expect([await strip(), await boxOf(page, BAR)]).toEqual(was)
   })

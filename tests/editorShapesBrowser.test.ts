@@ -83,12 +83,12 @@ describe.skipIf(!findBrowserPath())('the new shapes in the app', { timeout: 60_0
     const held = await shapes(page, '[data-editor-bar] button')
     expect(held.length).toBeGreaterThan(5)
     expect([...new Set(held)]).toEqual(['36/8'])
-    /* and the same for the bar of a review */
+    /* and the same bar while one draws */
     await page.keyboard.press('m')
-    await page.waitForSelector('[data-send-review]')
+    await page.waitForSelector('[data-tool="mark"][aria-pressed="true"]')
     await still(page)
-    expect(await shapes(page, '[data-review-panel] [role="toolbar"]')).toEqual(['44/12'])
-    expect(await shapes(page, '[data-send-review]')).toEqual(['36/8'])
+    expect(await shapes(page, '[data-editor-bar]')).toEqual(['44/12'])
+    expect(await shapes(page, '[data-editor-bar] button')).toEqual(held)
   })
 
   it('draws the focus line of every tool of the bar whole', async () => {

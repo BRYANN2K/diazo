@@ -499,9 +499,9 @@ Status: current, updated 2026-12-27
     its line, `GripWish.tsx` on the canvas. A step of ⌘Z holds `rest` beside the value: what the agent left and asked.
     `NumberRow` gets the cyan square as `wish`, which `SharedTune` never gives. The two buttons read `useOtherHand`.
   - Tests: `sliderGuard.test.ts`, `sliderQuestionBrowser.test.ts` (two accounts and an agent), and a part of
-    `tuneGroup`, `sliderHistory` and `cutWordsBrowser`.
+    `tuneGroup`, `sliderHistory` and `cutWordsRightBrowser`.
 - The black line above the bar is one at a time: `barLine()` (`src/lib/barLine.ts`) alone says which goes first. The tool
-  in hand, the pull, the slider one asks for, the sliders one could pull, then what a commenter may do. A new line takes its place there, and in
+  in hand, Mark too, the pull, the slider one asks for, the sliders one could pull, then what a commenter may do. A new line takes its place there, and in
   `STANDS_ABOVE` of `use-notice-lift.ts`.
 - Sliders and components (`server/componentSliders.ts`): the stylesheet of a component made beside a slider holds the
   slider's value in a rule of its own, `:where(:root [data-doop-instance="…"])`, one for each variable.
@@ -883,7 +883,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
 - What stands above the bar on a computer is in the bar's dock (`data-bar-dock`, `CanvasPage`): the place of the
   line that asks while it stands on the bar (`data-beside-place`), a note, the line of
   a drawing tool (`ToolLine`, which the Stage draws in a slot of the dock, since it owns the path in hand) or of a
-  commenter (`CommentLine`) or of a slider (`TuneLine`), the chip of a review and the run cards. `ToastStack` and `UpdateCard` are mounted
+  commenter (`CommentLine`) or of a slider (`TuneLine`) and the run cards. `ToastStack` and `UpdateCard` are mounted
   outside the page and stand on `--float-bottom` and `--float-right`. `useNoticeLift`
   (`src/hooks/use-notice-lift.ts`) writes the first: the corner, or the lowest place where neither lies on
   something of the dock. In a window too low for that they stay in the corner. The variable stays between two
@@ -1291,7 +1291,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   had the same two tools all along. Tests: `residentComments.test.ts`, `agentToolParity.test.ts`.
 - People are @mentioned the same way (`shared/personMentions.ts`): `@` and the person's name as
   their account spells it, matched without case, longest name first. Typing `@` in a comment, a
-  reply, the Comments panel or a Review Ink note opens a picker (`src/components/MentionPicker.tsx`,
+  reply, the Comments panel or the note of a drawing opens a picker (`src/components/MentionPicker.tsx`,
   ↑/↓, ↩ or Tab, Esc) listing the people the canvas is shared with (`GET
 /api/canvases/:id/people`, `server/canvasPeople.ts`: owner, members, workspace members, banned
   accounts left out, names only) and, for those who may edit, the agents. The text is the whole
@@ -1300,15 +1300,36 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   blanked before the agent matcher reads the text (`roleText`), so `@Doop Fan` never routes to
   the Diazo Agent; agents' own replies keep people's mentions (`withoutAgentMentions`). The
   server resolves mentions on every comment route, `reply_to_comment` (MCP and resident) and
-  `sendReview` (per mark), emits them on `comment.created` / `comment.replied`, and
+  the words of a drawing, emits them on `comment.created` / `comment.replied`, and
   `server/commentNotifications.ts` emails each mentioned person at once (`mentionEmail`) and
   leaves them out of the two-minute digest. A thread's pin, its Comments panel row, its popover
-  and a mark's note and review row copy a link to it (`src/lib/commentLink.ts`, the same
+  and the note of a drawing copy a link to it (`src/lib/commentLink.ts`, the same
   `?frame=…&comment=` / `?page=…&comment=` shape as the email's): the canvas opens on the thread,
   on the frame the root is pinned to now, or on the mark with its note open. Tests:
   `personMentions.test.ts`, `commentLink.test.ts`, `commentsPanel.test.tsx`,
   `commentNotifications.test.ts`, `canvasCommentsRoute.test.ts`, `mcp-comments-write.test.ts`,
   `residentComments.test.ts`, `reviewTools.test.ts`.
+- A drawing is a comment at once (`shared/reviewInk.ts`, `isMark`: a root comment with ink). In the browser
+  `CanvasInk.tsx` holds the pen and the strokes that may still be joined (`joinsMark`), and
+  `src/lib/drawings.ts` saves them: the page, its frames and what is under the ink are read when the pen
+  is lifted, so another page, another canvas, Home or a closed tab loses nothing. The browser chooses the
+  id, so a save made twice is one comment; one that fails is made again and its person is told. On the
+  server `parseMarkInput` (`server/reviewInput.ts`) reads the post, and `actions.addDrawnComment` gives
+  the first thing under the ink its id (`ensureElementId`), then goes through `postComment` like a click. The
+  id is a new version of the frame and no change of its design: `carryDrawings` brings `ink.frameVersion` of
+  the open drawings along, in memory and, once the frame is written, in their rows
+  (`persist.moveDrawnVersion`). `rewordDrawing` and `deleteDrawing` are behind `drawingLock`
+  (`shared/comments.ts`): the author alone, until an answer or an agent. Two events stay inside the server
+  (`isInternalEvent`): `comment.mentioned`, a name written after the stroke, told at once, and
+  `comment.deleted`, which takes the drawing out of the mail that waits. `settleCommentedFrame` moves a frame
+  in Changes requested to Ready for review with its last open comment. Tests: `reviewInk.test.ts`,
+  `reviewTools.test.ts`, `reviewLoop.test.ts`, `drawingHttp.test.ts`, `drawBrowser.test.ts`,
+  `reviewNotesBrowser.test.ts`.
+- Reviews are from before. `sendReview`, `reviewMarks`, `claimMarks` and `settleReview` stay
+  (`server/actions.ts`), for the ones already sent and for DIA-74; no route sends one, so `review.sent` does
+  not leave today. `POST …/reviews/:reviewId/send` tells a tab opened before the change to reload. The marks
+  of a draft are read as open comments, and nothing is written for them when the server starts. Tests:
+  `oldReviews.test.ts`.
 - Comment pins move by drag (`src/lib/commentMove.ts`, gesture in `CommentPin`): anyone who may
   comment drags a thread's root pin; a ghost rides the pointer in the world layer
   (`CanvasComments`), above every frame, since the pin itself sits inside a clipped frame surface.
@@ -1814,7 +1835,7 @@ Diazo's own systems. Migration `0085_agent_quality` adds `canvases.thumbnail_fra
   (`canvas_id`, `created_by_agent`), three per canvas, for an account with durable access (not a
   share link); the owner is emailed. Delivery reuses the signing, address screening and retries;
   `frame.updated` is debounced per frame (`FRAME_UPDATE_QUIET_MS`) and re-reads the frame, and
-  `review.sent` carries the review and its marks. Tests: `mcpWebhooks.test.ts`,
+  `review.sent` carries the review and its marks (nothing sends one today). Tests: `mcpWebhooks.test.ts`,
   `webhooks.test.ts`, `frameUpdatedEvents.test.ts`, `reviewTools.test.ts`.
 - Canvas thumbnail: `PUT /api/canvases/:id/thumbnail`, the frame menu's "Set as thumbnail" and
   `set_canvas_thumbnail` (MCP and resident) store `thumbnailFrameId`; `store.previewFrameOf` serves

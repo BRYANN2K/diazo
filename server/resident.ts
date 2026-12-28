@@ -577,7 +577,7 @@ export function describeCommentAnchor(c: ElementComment, canvas: Canvas | undefi
   return `on the canvas at (${Math.round(c.x)}, ${Math.round(c.y)}) on page "${pageName ?? c.pageId}" — not pinned to any element${nearText}`
 }
 
-/** A Review Ink mark, for the kickoff: what the ink is over, by element. */
+/** A drawing, or the mark of a review, for the kickoff: what the ink is over, by element. */
 function describeMark(m: MarkComment): string {
   const frame = m.ink.frameId ? store.getFrame(m.ink.frameId) : undefined
   const where = frame ? `on frame ${frame.id} "${frame.name}"` : 'on the canvas, over no frame'
@@ -589,13 +589,15 @@ function describeMark(m: MarkComment): string {
   )
   const refs = (m.refs ?? []).map((r) => `  - a stroke reaches frame ${r.frameId} (reference)`)
   const b = m.ink.localBbox ?? m.ink.bbox
-  const intent = {
-    fix: 'fix (red ink)',
-    keep: 'keep, do not regress (green ink)',
-    idea: 'idea or question (blue ink): reply before changing',
-  }[m.intent]
+  const intent =
+    m.intent &&
+    {
+      fix: 'fix (red ink)',
+      keep: 'keep, do not regress (green ink)',
+      idea: 'idea or question (blue ink): reply before changing',
+    }[m.intent]
   return [
-    `a review mark ${where}${changed ? ' (the frame changed since)' : ''}, intent ${intent}, ${m.ink.strokes.map((s) => s.kind).join(' + ')} strokes`,
+    `${intent ? 'a review mark' : 'a drawing'} ${where}${changed ? ' (the frame changed since)' : ''}, ${intent ? `intent ${intent}, ` : ''}${m.ink.strokes.map((s) => s.kind).join(' + ')} strokes`,
     ...targets,
     ...refs,
     `  the ink spans (${Math.round(b.x)}, ${Math.round(b.y)}) ${Math.round(b.width)}×${Math.round(b.height)} ${frame ? 'in the frame' : 'on the canvas'}`,

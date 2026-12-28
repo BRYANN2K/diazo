@@ -134,7 +134,7 @@ describe('wherever the thing is', () => {
 })
 
 describe('over what stands above the bar', () => {
-  /* a card and the chip of a review, on the middle of the bar */
+  /* a card and the line of a tool, on the middle of the bar */
   const stack = [box(560, 730, 290, 48), box(640, 790, 130, 32)]
   const withStack = { ...room, stack }
 

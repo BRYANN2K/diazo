@@ -24,8 +24,10 @@ import type { ActorKind, Canvas, ElementComment } from '../shared/types.ts'
  * message. Held mail is in memory only — a restart during the window drops
  * it, which is acceptable for a courtesy email and keeps this state-free.
  *
- * Someone a comment (or a sent Review Ink mark's note) @mentions is told at
- * once instead (tellMentioned), in the same email channel.
+ * Someone a comment @mentions is told at once instead (tellMentioned), in the
+ * same email channel. A drawing is saved before its words are written: the held
+ * mail carries the words it has when it leaves, a name written meanwhile is told
+ * at once, and a drawing deleted meanwhile is in no mail.
  *
  * Requires SMTP (server/mailer.ts). Without it nothing is queued: an email
  * nobody receives is not worth logging on every comment.
@@ -63,10 +65,18 @@ export function recipientsFor(canvas: Canvas, comment: ElementComment, actorKind
 }
 
 export function onCanvasEvent(canvasId: string, event: CanvasEvent): void {
-  if (event.type !== 'comment.created' && event.type !== 'comment.replied') return
+  if (event.type === 'comment.deleted') return dropFromMail(event.comment.id)
+  if (event.type !== 'comment.created' && event.type !== 'comment.replied' && event.type !== 'comment.mentioned') return
   if (!mailerConfigured) return
   const canvas = store.getCanvas(canvasId)
   if (!canvas) return
+  if (event.type === 'comment.mentioned') {
+    const named = event.mentions.filter((id) => id !== event.comment.fromUserId)
+    for (const userId of named) dropFromMail(event.comment.id, `${userId}\n${canvasId}`)
+    const item = { comment: event.comment, frameName: event.frame?.name, actorKind: 'user' as const }
+    if (named.length) void tellMentioned(canvasId, item, named)
+    return
+  }
   const item: PendingComment = {
     comment: event.comment,
     ...(event.frame ? { frameName: event.frame.name } : {}),
@@ -90,7 +100,7 @@ async function tellMentioned(canvasId: string, item: PendingComment, ids: string
     const people = await mailableForComments(ids)
     /* access is read after the lookup: it may have changed meanwhile */
     const canvas = store.getCanvas(canvasId)
-    if (!canvas) return
+    if (!canvas || (item.comment.ink && !actions.findComment(item.comment.id))) return
     await Promise.all(
       people
         .filter((person) => canAccessCanvas(person.id, canvas))
@@ -120,6 +130,17 @@ export function mentionEmail(
   }
 }
 
+/** Take a comment out of the mail that waits, one person's or everybody's. */
+function dropFromMail(commentId: string, only?: string) {
+  for (const [key, batch] of batches) {
+    if (only !== undefined && key !== only) continue
+    batch.items = batch.items.filter((item) => item.comment.id !== commentId)
+    if (batch.items.length) continue
+    clearTimeout(batch.timer)
+    batches.delete(key)
+  }
+}
+
 function queue(userId: string, canvasId: string, item: PendingComment) {
   const key = `${userId}\n${canvasId}`
   let batch = batches.get(key)
@@ -146,8 +167,10 @@ async function flush(key: string) {
     const canvas = store.getCanvas(batch.canvasId)
     if (!canvas || !canAccessCanvas(batch.userId, canvas)) return
     const [person] = await mailableForComments([batch.userId])
-    if (!person) return
-    await sendMail(digest(person, canvas, batch.items))
+    /* a drawing may be deleted while the person is read */
+    const items = batch.items.filter((item) => !item.comment.ink || actions.findComment(item.comment.id))
+    if (!person || !items.length) return
+    await sendMail(digest(person, canvas, items))
   } catch (err) {
     console.error(`[comments] notification email to ${batch.userId} failed`, err)
   }
@@ -166,16 +189,17 @@ export function digest(
   const first = items[0]
   const subject =
     n === 1 && first
-      ? `${first.comment.from} ${first.comment.parentId ? 'replied' : 'commented'} on ${quote(canvas.name)}`
+      ? `${first.comment.from} ${first.comment.parentId ? 'replied' : first.comment.ink ? 'drew' : 'commented'} on ${quote(canvas.name)}`
       : authors.length === 1
         ? `${authors[0]} left ${n} comments on ${quote(canvas.name)}`
         : `${n} new comments on ${quote(canvas.name)}`
   const body = items
     .map(({ comment, frameName }) => {
-      const verb = comment.parentId ? 'replied in' : 'commented on'
+      const verb = comment.parentId ? 'replied in' : comment.ink ? 'drew on' : 'commented on'
       const where = frameName ? quote(frameName) : 'the canvas'
       const text = comment.text.length > 600 ? `${comment.text.slice(0, 597)}…` : comment.text
-      return `${comment.from} ${verb} ${where}:\n\n  ${quote(text.replace(/\n/g, '\n  '))}\n  ${commentLink(comment)}`
+      const said = text ? `:\n\n  ${quote(text.replace(/\n/g, '\n  '))}` : ''
+      return `${comment.from} ${verb} ${where}${said}\n  ${commentLink(comment)}`
     })
     .join('\n\n')
   const text = `Hi ${person.name || 'there'},\n\n${body}\n\n—\nYou get this because you collaborate on ${quote(canvas.name)}. Turn comment emails off under Settings → Your account: ${settingsLink('account')}\n`

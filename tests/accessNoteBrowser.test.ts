@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot'
-import { nextFrames, pagePerTest } from './browser'
+import { entered, nextFrames, pagePerTest } from './browser'
 import { BAR, COMMENT_LINE, boxesOf, still } from './barStackRig'
 import { cutWords } from './cutWords'
 import { canvasFrame } from './canvasPageFixture'
@@ -250,15 +250,13 @@ describe.skipIf(!findBrowserPath())('what one may do here', { timeout: 30_000 },
     await page.keyboard.press('v')
     await nextFrames(page)
     expect(await comments()).toBe(COMMENTER)
-    /* Mark says how it works over its own bar, in the same place */
+    /* Mark is a commenter's, and says how it works in the same place */
     await page.keyboard.press('m')
     await nextFrames(page)
     expect(await comments()).toBeNull()
-    const [hint, bar] = [
-      await boxOf(page, '[data-review-hint]'),
-      await boxOf(page, '[data-review-panel] [role="toolbar"]'),
-    ]
-    expect(bar.top - hint.bottom).toBe(12)
+    await entered(page, '[data-tool-line="mark"]')
+    const [line, bar] = [await boxOf(page, '[data-tool-line="mark"]'), await boxOf(page, '[data-editor-bar]')]
+    expect(bar.top - line.bottom).toBe(12)
     await page.keyboard.press('Escape')
     await nextFrames(page)
     expect(await comments()).toBe(COMMENTER)
