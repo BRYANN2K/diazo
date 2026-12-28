@@ -19,6 +19,7 @@ import {
   RULE_TEXT,
   SETTINGS,
   SLIDERS,
+  WEATHERS,
   WIDE,
   describeWords,
   type Screen,
@@ -36,10 +37,17 @@ import { RunBoard } from './runRig.ts'
  *  a small window. */
 const COLUMN = [WIDE, ...NARROW]
 
-/* the longest values with their units */
+/* four options of a frame that is really made, and the longest values with their units */
+const SEASONS = ['Late summer', 'Early spring', 'First snow', 'Golden autumn']
 const TUNED = `<!doctype html><html><head>
 <style data-doop-slider="${SLIDERS[0]}" data-min="0" data-max="100000000" data-step="0.5" data-unit=" millimetres" data-left="16" data-set-by="nobody" data-by="${PERSON}">:root{--water:98765432.5}</style>
 <style data-doop-slider="${SLIDERS[1]}" data-min="0" data-max="24" data-step="0.25" data-unit="time">:root{--time:18.75}</style>
+<style data-doop-slider="${SLIDERS[2]}" data-kind="colour" data-options="#1F5C43,#ffffff,#000000,#1F5C44,#E8C46A,#8A3324" data-set-by="nobody" data-left="#000000">:root{--paint:#1F5C43}</style>
+<style data-doop-slider="Colour" data-kind="colour" data-options="#1F5C43,#ffffff,#000000,#1F5C44,#E8C46A,#8A3324">:root{--ink:#1F5C43}</style>
+<style data-doop-slider="Season" data-kind="choice" data-options="${SEASONS}">:root{--season:late-summer}</style>
+<style data-doop-slider="Weather" data-kind="choice" data-options="${WEATHERS}">:root{--weather:clear-sky}</style>
+<style data-doop-slider="${PERSON}" data-kind="switch" data-set-by="nobody" data-left="off">:root{--birds:on}</style>
+<style data-doop-slider="${SLIDERS[3]}" data-kind="word">:root{--sign:"${PERSON} and daughters"}</style>
 </head><body><p>Boats</p></body></html>`
 /** The frame with the sliders: made before the first screen. */
 let tunedId: string
@@ -304,6 +312,11 @@ const SCREENS: Record<string, Screen> = {
       await openSettings(page)
       await page.waitForSelector('[data-tune]')
       expect(await numbersOf(page)).toEqual(['98765432.5 millimetres', '18:45'])
+      /* of the options, the one that is longer than half the group gives way, and no other */
+      const cut = await page.$$eval('[data-tune] [role="radio"]', (all) =>
+        all.flatMap((el) => (el.scrollWidth > el.clientWidth ? [el.textContent] : [])),
+      )
+      expect(cut).toEqual([WEATHERS[0]])
       return page
     },
   },

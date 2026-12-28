@@ -7,6 +7,7 @@ import { nextFrames } from './browser.ts'
 import { openSettings } from './doors.ts'
 import { EditorRig, type EditorPerson } from './editorRig.ts'
 import { RunBoard } from './runRig.ts'
+import { screenPixels } from './screenPixels.ts'
 
 /* "Tune", the sliders of a frame at the top of its settings: pulled with a real pointer and real
    keys, on the real server, by two people and an agent. The keys, the typed values and the words
@@ -21,6 +22,24 @@ const lake = (time = 16, mist = 31, more = '') =>
   `<!doctype html><html><head><title>Lake</title>${number('Time', time, TIME_ENDS)}${number('Mist', mist)}<style>
 body{margin:0;height:100vh;background:#f3ead8}
 .sun{position:absolute;left:0;top:0;width:calc(var(--time)*10px);height:40px;background:#e0a030}
+</style></head><body><div class="sun"></div>${more}</body></html>`
+
+/** The five kinds in one frame, with options that fit beside the name and options that do not. */
+const OF_CLAUDE = 'data-by="Claude Code"'
+const other = (name: string, kind: string, value: string, options = '') =>
+  `<style data-doop-slider="${name}" data-kind="${kind}" ${options && `data-options="${options}"`} ${OF_CLAUDE}>:root{--${name.toLowerCase()}:${value}}</style>`
+const COLOURS = '#1F5C43,#ffffff,#000000,#1F5C44,#E8C46A,#8A3324'
+const kinds = (birds = 'off', more = '') =>
+  `<!doctype html><html><head><title>Lake</title>${[
+    other('Paint', 'colour', '#1f5c43', COLOURS),
+    number('Water', 40),
+    other('Light', 'choice', 'day', 'Day,Night'),
+    other('Season', 'choice', 'late-summer', 'Late summer,Winter,Early spring,Dawn'),
+    other('Weather', 'choice', 'clear-sky', 'Clear sky,Snow on the mountain top,Fog'),
+    other('Birds', 'switch', birds),
+    other('Sign', 'word', '"Brightside"'),
+  ].join('')}<style>
+body{margin:0;height:100vh;background:#f3ead8}.sun{width:40px;height:40px;background:var(--paint)}
 </style></head><body><div class="sun"></div>${more}</body></html>`
 
 describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', { timeout: 60_000 }, () => {
@@ -68,7 +87,7 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
     page.setDefaultTimeout(15_000)
     await page.waitForSelector('iframe[title="Lake"]')
     if (width > 900) await openSettings(page)
-    if (picked === frame.id && width > 900) await page.waitForSelector(row())
+    if (picked === frame.id && width > 900) await page.waitForSelector('[data-tune-row]')
     return page
   }
   const row = (variable = TIME) => `[data-tune-row="${variable}"]`
@@ -127,6 +146,14 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
     })
     const { result } = (await res.json()) as { result: { isError?: boolean } }
     expect(result.isError ?? false).toBe(false)
+  }
+
+  /** An agent begins to draw, and is not done before one says so: the server plays back a frame that comes whole
+   *  in five seconds at most, which a slow machine can miss. The first piece has no slider in it yet. */
+  async function beginDrawing(html: string) {
+    const at = html.indexOf('<style')
+    await agent('append_frame_html', { html_chunk: html.slice(0, at), start: true })
+    return () => agent('append_frame_html', { html_chunk: html.slice(at), done: true })
   }
 
   /** Press at `from` of the row (0 to 1), go `by` pixels sideways. The hand is still down. */
@@ -347,14 +374,10 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
 
   it('turn cyan when an agent moves them, and are off while it draws', async () => {
     const page = await open(maya)
-    /* long enough to come in pieces, and one element: a row of Layers for each line would hold the page up */
-    const words = 'The new lake, drawn by an agent. '.repeat(1_500)
     /* the hand is on the row already, and has just pressed it */
     await press(page, 0)
     await page.mouse.up()
     const saves = savesOf(page)
-    await agent('set_frame_html', { html: lake(19, 31, `<p>${words}</p>`) })
-    await page.waitForSelector(`${squareOf()}[aria-disabled="true"]`)
     /* the rows stay there all along, and a hand does not stop the agent */
     await page.evaluate((selector) => {
       const gone = ((window as unknown as { gone: number[] }).gone = [] as number[])
@@ -363,11 +386,15 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
         subtree: true,
       })
     }, '[data-tune-row]')
+    const finish = await beginDrawing(lake(19, 31, '<p>The new lake, drawn by an agent</p>'))
+    await page.waitForSelector(`${squareOf()}[aria-disabled="true"]`)
     const box = await boxOf(page, row())
     await page.mouse.move(box.middle + 8, box.y + 21)
     await expect.poll(() => said(page), SOON).toEqual(['Claude Code is drawing this frame'])
     await press(page, -60)
     await page.mouse.up()
+    expect(await value(page)).toBe('16')
+    await finish()
     await page.waitForSelector(`${squareOf()}:not([aria-disabled])`)
     expect(new Set(await page.evaluate(() => (window as unknown as { gone: number[] }).gone))).toEqual(new Set([2]))
     expect(saves).toEqual([])
@@ -449,5 +476,320 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
     await press(page, -60)
     await page.mouse.up()
     expect(await value(page)).toBe('16')
+  })
+
+  /* ---- a colour, a choice, a switch and a word ---- */
+
+  const option = (variable: string, at: number) => `${row(variable)} [role="radio"][aria-posinset="${at}"]`
+  const SWITCH = `${row('--birds')} [role="switch"]`
+  const FIELD = `${row('--sign')} input`
+  const setter = (variable: string) => `${row(variable)} [data-tune-setter]`
+  const chosen = (page: Page, variable: string) =>
+    page.$eval(`${row(variable)} [aria-checked="true"]`, (el) => el.textContent || el.getAttribute('aria-label'))
+  const isOn = (page: Page) => page.$eval(SWITCH, (el) => el.getAttribute('aria-checked') === 'true')
+  /** The colour one sees in the middle of the square beside a name, or null when there is none. */
+  const seen = async (page: Page, variable: string) =>
+    (await page.$(setter(variable))) &&
+    page.$eval(`${setter(variable)} [data-slot="row-mark"]`, (el) => getComputedStyle(el).backgroundColor)
+  const [YOU, OTHERS, AGENT] = ['rgb(255, 255, 45)', 'rgb(243, 196, 212)', 'rgb(16, 203, 255)']
+  const putKinds = () => maya.client.patch(`/api/frames/${frame.id}`, { html: kinds() })
+
+  it('of the four other kinds are chosen with the pointer, for everybody, and go back from their square', async () => {
+    await putKinds()
+    const [page, theirs] = await Promise.all([open(maya), open(rui)])
+    const saves = savesOf(page)
+    const nameAt = () => boxOf(page, `${row('--birds')} [title="Birds"]`)
+    const before = await nameAt()
+    const CHOICES: [string, string, string, string][] = [
+      ['--paint', option('--paint', 3), '#000000', 'Back to #1F5C43, as Claude Code left it'],
+      ['--light', option('--light', 2), 'night', 'Back to Day, as Claude Code left it'],
+      ['--season', option('--season', 4), 'dawn', 'Back to Late summer, as Claude Code left it'],
+      ['--birds', SWITCH, 'on', 'Back to off, as Claude Code left it'],
+    ]
+    for (const [at, [variable, selector, text]] of CHOICES.entries()) {
+      expect(await seen(page, variable)).toBeNull()
+      await page.click(selector)
+      await expect.poll(async () => (await saved(variable)).text, SOON).toBe(text)
+      await nextFrames(page)
+      expect([await saved(variable), saves.length]).toMatchObject([{ setBy: mayaId }, at + 1])
+      /* the one of now, once more */
+      if (variable !== '--birds') await page.click(selector)
+    }
+    await page.click(FIELD, { count: 3 })
+    await page.keyboard.type('Lakeside')
+    await page.click(`${row('--sign')} [title="Sign"]`)
+    await expect.poll(async () => (await saved('--sign')).text, SOON).toBe('"Lakeside"')
+    await nextFrames(page)
+    expect(saves).toHaveLength(5)
+    expect(await nameAt()).toEqual(before)
+
+    const all = ['--paint', '--light', '--season', '--birds', '--sign']
+    await expect.poll(() => Promise.all(all.map((one) => seen(theirs, one))), SOON).toEqual(all.map(() => OTHERS))
+    expect(await Promise.all(all.map((one) => seen(page, one)))).toEqual(all.map(() => YOU))
+    expect([await chosen(theirs, '--paint'), await chosen(theirs, '--season'), await isOn(theirs)]).toEqual([
+      '#000000',
+      'Dawn',
+      true,
+    ])
+
+    /* the way back, from 3px outside the square, with the words of a tick */
+    for (const [variable, , , words] of [
+      ...CHOICES,
+      ['--sign', FIELD, '', 'Back to Brightside, as Claude Code left it'] as const,
+    ]) {
+      const { x, y, width } = await boxOf(page, `${setter(variable)} [data-slot="row-mark"]`)
+      expect(width).toBe(10)
+      const { left } = await saved(variable)
+      await page.mouse.move(x - 3, y + 5)
+      await expect.poll(() => said(page), SOON).toEqual([words])
+      await page.mouse.click(x - 3, y + 5)
+      await expect.poll(() => saved(variable), SOON).toEqual({ text: left, left, setBy: null })
+      expect(await seen(page, variable)).toBeNull()
+    }
+    await nextFrames(page)
+    expect(saves).toHaveLength(10)
+  })
+
+  it('of the four other kinds are chosen with the keyboard, and no key reaches the canvas', async () => {
+    await putKinds()
+    const page = await open(maya)
+    const saves = savesOf(page)
+    const place = () => boxOf(page, 'iframe[title="Lake"]')
+    const before = await place()
+    const focused = () =>
+      page.evaluate(() => {
+        const el = document.activeElement!
+        const row = el.closest<HTMLElement>('[data-tune-row]')
+        return `${row?.dataset.tuneRow} ${el.getAttribute('role') ?? el.localName}`
+      })
+
+    /* one stop of Tab for each, from the one before */
+    await page.focus(option('--paint', 1))
+    const stops = [await focused()]
+    for (let at = 0; at < 6; at++) {
+      await page.keyboard.press('Tab')
+      stops.push(await focused())
+    }
+    expect(stops).toEqual([
+      '--paint radio',
+      '--water slider',
+      '--light radio',
+      '--season radio',
+      '--weather radio',
+      '--birds switch',
+      '--sign input',
+    ])
+
+    /* six colours with the arrows: the frame shows each one, and the last is saved, once */
+    await page.focus(option('--paint', 1))
+    for (let at = 0; at < 5; at++) await page.keyboard.press('ArrowRight')
+    expect(await chosen(page, '--paint')).toBe('#8A3324')
+    expect(await hasFocus(page, option('--paint', 6))).toBe(true)
+    await expect.poll(async () => (await saved('--paint')).text, SOON).toBe('#8A3324')
+    await nextFrames(page)
+    expect(saves).toHaveLength(1)
+    await chord(page, 'z')
+    await expect.poll(() => chosen(page, '--paint'), SOON).toBe('#1F5C43')
+
+    await page.focus(option('--season', 1))
+    await page.keyboard.press('End')
+    expect(await chosen(page, '--season')).toBe('Dawn')
+    await page.keyboard.press('Home')
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.press('ArrowUp')
+    await expect.poll(async () => (await saved('--season')).text, SOON).toBe('early-spring')
+
+    /* the space bar turns a switch, also one that was just clicked, and is never the hand */
+    const cursor = () => page.evaluate(() => getComputedStyle(document.elementFromPoint(500, 860) as Element).cursor)
+    const still = await cursor()
+    await page.focus(SWITCH)
+    for (const by of ['keyboard', 'pointer'] as const) {
+      if (by === 'pointer') await page.click(SWITCH)
+      const was = await isOn(page)
+      await page.keyboard.down('Space')
+      expect(await cursor()).toBe(still)
+      await page.keyboard.up('Space')
+      expect(await isOn(page)).toBe(!was)
+    }
+    await expect.poll(async () => (await saved('--birds')).text, SOON).toBe('on')
+
+    /* Tab reaches the square, and Enter goes back */
+    await page.keyboard.down('Shift')
+    await page.keyboard.press('Tab')
+    await page.keyboard.up('Shift')
+    expect(await hasFocus(page, setter('--birds'))).toBe(true)
+    await page.keyboard.press('Enter')
+    await expect.poll(() => saved('--birds'), SOON).toEqual({ text: 'off', left: 'off', setBy: null })
+    expect(await hasFocus(page, SWITCH)).toBe(true)
+
+    /* a word: the 81st letter is not there, Esc and Enter */
+    await page.focus(FIELD)
+    await page.keyboard.type('x'.repeat(85))
+    expect(await page.$eval(FIELD, (el) => (el as HTMLInputElement).value.length)).toBe(80)
+    await page.keyboard.press('Escape')
+    expect(await page.$eval(FIELD, (el) => (el as HTMLInputElement).value)).toBe('Brightside')
+    expect(await hasFocus(page, row('--sign'))).toBe(true)
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('Lake "</style>" 🚤')
+    await page.keyboard.press('Enter')
+    await expect.poll(async () => (await saved('--sign')).text, SOON).toBe('"Lake \\"<\\/style>\\" 🚤"')
+    await page.keyboard.press('Backspace')
+    expect(await page.$(row('--sign'))).not.toBeNull()
+    /* two lines, copied and pasted for real: a field has one */
+    await page.evaluate(() => {
+      const lines = document.body.appendChild(document.createElement('textarea'))
+      lines.value = 'Lake\nside'
+      lines.select()
+    })
+    await page.keyboard.press('c', { commands: ['Copy'] })
+    await page.evaluate(() => document.querySelector('body > textarea')!.remove())
+    await page.focus(FIELD)
+    await page.keyboard.press('a', { commands: ['SelectAll'] })
+    await page.keyboard.press('v', { commands: ['Paste'] })
+    await page.keyboard.press('Enter')
+    await expect.poll(async () => (await saved('--sign')).text, SOON).toBe('"Lake side"')
+    await chord(page, 'z')
+    await chord(page, 'z')
+    await expect.poll(() => page.$eval(FIELD, (el) => (el as HTMLInputElement).value), SOON).toBe('Brightside')
+    expect(await place()).toEqual(before)
+  })
+
+  it('put their options where they fit, on the first image as on the last', async () => {
+    await putKinds()
+    const page = await open(maya)
+    /* every height a row had since the page began */
+    await page.evaluateOnNewDocument(() => {
+      const heights = ((window as unknown as { heights: Record<string, number[]> }).heights = {})
+      const look = () => {
+        for (const el of document.querySelectorAll<HTMLElement>('[data-tune-row]')) {
+          /* behind Agent the row is in the page, and nobody sees it */
+          if (!el.offsetHeight) continue
+          const seen = ((heights as Record<string, number[]>)[el.dataset.tuneRow!] ??= [])
+          if (!seen.includes(el.offsetHeight)) seen.push(el.offsetHeight)
+        }
+        requestAnimationFrame(look)
+      }
+      look()
+    })
+    await page.reload()
+    await openSettings(page)
+    await page.waitForSelector(row('--sign'))
+    await page.evaluate(() => document.fonts.ready.then(() => undefined))
+    await nextFrames(page)
+
+    /** Each option's line, and how much of the row the options take. */
+    const layout = (variable: string) =>
+      page.$eval(row(variable), (el) => {
+        const options = [...el.querySelectorAll<HTMLElement>('[role="radio"]')].map((one) =>
+          one.getBoundingClientRect(),
+        )
+        const name = el.firstElementChild!.getBoundingClientRect()
+        const lines = [...new Set(options.map((one) => one.top))]
+        const group = el.querySelector('[role="radiogroup"]')!.getBoundingClientRect()
+        return {
+          under: group.top >= name.bottom,
+          lines: lines.map((top) => options.filter((one) => one.top === top).length),
+          full: Math.abs(group.width - el.getBoundingClientRect().width) < 1,
+        }
+      })
+    const twoByTwo = { under: true, lines: [2, 2], full: true }
+    const beside = { under: false, lines: [2], full: false }
+    expect(await layout('--light')).toEqual(beside)
+    expect(await layout('--season')).toEqual(twoByTwo)
+    expect(await layout('--weather')).toEqual({ under: true, lines: [2, 1], full: true })
+    expect(await layout('--paint')).toMatchObject({ under: false, lines: [6] })
+    const heights = await page.evaluate(() => (window as unknown as { heights: object }).heights)
+    expect(heights).toEqual({
+      '--paint': [36],
+      '--water': [42],
+      '--light': [36],
+      '--season': [88],
+      '--weather': [88],
+      '--birds': [36],
+      '--sign': [36],
+    })
+
+    /* 409: swatches of 16 every 24, a ring round the chosen one, a switch, a field of 28 */
+    const swatch = (at: number) => `${option('--paint', at)} span`
+    const [first, second, last] = [
+      await boxOf(page, swatch(1)),
+      await boxOf(page, swatch(2)),
+      await boxOf(page, swatch(6)),
+    ]
+    const whole = await boxOf(page, row('--paint'))
+    expect([first.width, first.height, second.x - first.x]).toEqual([16, 16, 24])
+    expect(last.x + last.width).toBeCloseTo(whole.x + whole.width, 1)
+    expect(await boxOf(page, SWITCH)).toMatchObject({ width: 36, height: 22 })
+    expect(await boxOf(page, FIELD)).toMatchObject({ width: 132, height: 28 })
+    /* a word longer than half the group is cut with "…", and whole under the pointer */
+    const long = await page.$eval(option('--weather', 2), (el) => {
+      const { textOverflow } = getComputedStyle(el)
+      return [el.scrollWidth > el.clientWidth, textOverflow, el.getAttribute('title')]
+    })
+    expect(long).toEqual([true, 'ellipsis', 'Snow on the mountain top'])
+
+    /* the ring is ink on paper round a white swatch and a black one, in both themes */
+    for (const theme of ['light', 'dark'])
+      for (const at of [2, 3]) {
+        await page.evaluate((isDark) => document.documentElement.classList.toggle('dark', isDark), theme === 'dark')
+        await page.click(option('--paint', at))
+        await page.mouse.move(500, 500)
+        await page.evaluate(() => (document.activeElement as HTMLElement).blur())
+        await nextFrames(page)
+        const { x, y } = await boxOf(page, swatch(at))
+        /* from the middle of the left edge outwards: the swatch, the gap, the ring, paper again */
+        const [line] = await screenPixels(page, { x: x - 6, y: y + 8, width: 10, height: 1 })
+        const [paper, ink] = theme === 'dark' ? ['#1a1a1c', '#f4f4f5'] : ['#ffffff', '#0b0b0c']
+        expect([line![0], line![3], line![5], line![9]], `${theme} ${at}`).toEqual([
+          paper,
+          ink,
+          paper,
+          at === 2 ? '#ffffff' : '#000000',
+        ])
+      }
+
+    /* the sheet of the segments lies under the chosen one, on its own line */
+    await page.click(option('--season', 4))
+    const sheet = `${row('--season')} [data-slot="glide-indicator"]`
+    await expect
+      .poll(async () => {
+        const [a, b] = [await boxOf(page, sheet), await boxOf(page, option('--season', 4))]
+        /* a half pixel of a column of 319 is rounded */
+        return [a.x - b.x, a.y - b.y, a.width - b.width, a.height - b.height].every((off) => Math.abs(off) <= 0.5)
+      }, SOON)
+      .toBe(true)
+  })
+
+  it('of the four other kinds are off while an agent draws, then cyan where it has changed one', async () => {
+    await putKinds()
+    const page = await open(maya)
+    const saves = savesOf(page)
+    await page.hover(row('--birds'))
+    const finish = await beginDrawing(kinds('on', '<p>The new lake, drawn by an agent</p>'))
+    await page.waitForSelector(`${SWITCH}[aria-disabled="true"]`)
+    const { x, y, middle } = await boxOf(page, SWITCH)
+    await page.mouse.move(x - 40, y + 11)
+    await expect.poll(() => said(page), SOON).toEqual(['Claude Code is drawing this frame'])
+    await page.mouse.click(middle, y + 11)
+    await nextFrames(page)
+    expect(await isOn(page)).toBe(false)
+    await finish()
+    await page.waitForSelector(`${SWITCH}:not([aria-disabled])`)
+    expect([await isOn(page), await saved('--birds'), saves]).toMatchObject([true, { text: 'on', setBy: null }, []])
+    expect([await seen(page, '--birds'), await seen(page, '--paint')]).toEqual([AGENT, null])
+    await page.hover(setter('--birds'))
+    await expect.poll(() => said(page), SOON).toEqual(['Claude Code has just moved it'])
+    await page.click(setter('--birds'))
+    await nextFrames(page)
+    expect([await isOn(page), saves]).toEqual([true, []])
+
+    await maya.client.patch(`/api/frames/${frame.id}`, { locked: true })
+    await page.waitForSelector(`${SWITCH}[aria-disabled="true"]`)
+    await page.mouse.move(500, 500)
+    await page.mouse.move(x - 40, y + 11)
+    await expect.poll(() => said(page), SOON).toEqual(['This frame is locked'])
+    await page.mouse.click(middle, y + 11)
+    await nextFrames(page)
+    expect([await isOn(page), saves]).toEqual([true, []])
   })
 })

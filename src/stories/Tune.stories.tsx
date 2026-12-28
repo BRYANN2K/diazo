@@ -1,7 +1,12 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { isSameValue, type NumberSlider } from '../../shared/sliders'
+import { isSameValue, type NumberSlider, type OptionSlider, type PlainSlider } from '../../shared/sliders'
+import { ChoiceRow } from '../components/tune/ChoiceRow'
+import { ColourRow } from '../components/tune/ColourRow'
 import { NumberRow, type NumberRowProps } from '../components/tune/NumberRow'
+import { SwitchRow } from '../components/tune/SwitchRow'
+import { WordRow } from '../components/tune/WordRow'
+import { ControlScale } from '../components/ui/control-scale'
 
 const TIME: NumberSlider = {
   kind: 'number',
@@ -55,3 +60,73 @@ export const JustMovedByAnAgent: Story = {
   args: { who: 'agent', says: 'Claude Code has just moved it', tick: null },
 }
 export const Off: Story = { args: { off: 'This frame is locked' } }
+
+const LEFT = { by: 'Claude Code', setBy: null }
+const PAINT: OptionSlider = {
+  ...LEFT,
+  kind: 'colour',
+  name: 'Colour',
+  variable: '--paint',
+  text: '#1F5C43',
+  left: '#1F5C43',
+  options: ['#1F5C43', '#ffffff', '#000000', '#E8C46A'],
+}
+const SEASON: OptionSlider = {
+  ...LEFT,
+  kind: 'choice',
+  name: 'Season',
+  variable: '--season',
+  text: 'summer',
+  left: 'summer',
+  options: ['Summer', 'Winter'],
+}
+const FOUR: OptionSlider = {
+  ...SEASON,
+  variable: '--four',
+  text: 'late-summer',
+  left: 'late-summer',
+  options: ['Late summer', 'Golden autumn', 'First snow', 'Early spring'],
+}
+const BIRDS: PlainSlider = { ...LEFT, kind: 'switch', name: 'Birds', variable: '--birds', text: 'on', left: 'on' }
+const SIGN: PlainSlider = {
+  ...LEFT,
+  kind: 'word',
+  name: 'Sign',
+  variable: '--sign',
+  text: '"Brightside"',
+  left: '"Brightside"',
+}
+
+function useRow(slider: OptionSlider | PlainSlider, off: string | null) {
+  const [text, setText] = useState(slider.text)
+  const isLeft = isSameValue(slider, text, slider.left!)
+  return {
+    text,
+    who: isLeft ? null : ('you' as const),
+    says: isLeft ? 'As Claude Code left it' : 'Set by you',
+    tick: isLeft ? null : { text: slider.left!, says: 'Back to what Claude Code left' },
+    off,
+    onKeep: setText,
+    onKeepSoon: setText,
+    onLeave: () => {},
+    onGiveBack: () => setText(slider.text),
+  }
+}
+
+/** The four kinds that are no number, as wide as in the right column. */
+function OtherRows({ off = null, width = 288 }: { off?: string | null; width?: number }) {
+  return (
+    <ControlScale scale="editor">
+      <div style={{ width }}>
+        <ColourRow slider={PAINT} {...useRow(PAINT, off)} />
+        <ChoiceRow slider={SEASON} {...useRow(SEASON, off)} />
+        <ChoiceRow slider={FOUR} {...useRow(FOUR, off)} />
+        <SwitchRow slider={BIRDS} {...useRow(BIRDS, off)} />
+        <WordRow slider={SIGN} {...useRow(SIGN, off)} />
+      </div>
+    </ControlScale>
+  )
+}
+export const TheOtherKinds: StoryObj<typeof OtherRows> = { render: () => <OtherRows /> }
+export const TheOtherKindsNarrow: StoryObj<typeof OtherRows> = { render: () => <OtherRows width={236} /> }
+export const TheOtherKindsOff: StoryObj<typeof OtherRows> = { render: () => <OtherRows off="This frame is locked" /> }

@@ -80,10 +80,17 @@ const LONGEST = `<!doctype html><html><head></head><body style="margin:0;display
 /* the sentence of a tool's line, the one text of ours that ends in "…" when the room is
    short: its own words alone are let be, so the name, the key and the buttons are not */
 const TOOL_SENTENCES = [en.stage.howPathDrawn, ptBR.stage.howPathDrawn]
-/* what an agent may call its sliders */
-export const SLIDERS = ['Height of the water at the foot of the mountain', 'Zeit']
+/* what an agent may call its sliders, and an option as long as one may be */
+export const SLIDERS = [
+  'Height of the water at the foot of the mountain',
+  'Zeit',
+  'Colour of the water in the evening',
+  'Name on the sign over the door',
+]
+export const WEATHERS = ['Snow on the mountain top', 'Clear sky']
 const TYPED = [
   ...SLIDERS,
+  ...WEATHERS,
   ...TOOL_SENTENCES,
   SETTINGS,
   WRAPPER,

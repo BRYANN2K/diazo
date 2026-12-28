@@ -691,6 +691,14 @@ Each has a story.
   and is caught from 6px on each side. The square lies over a tick that is closer than its own width: a press on the
   square is the square's, one beside it goes back, and Tab still reaches the tick. The square says who set the value
   in words, never by its colour alone. A name gives way before a value.
+- `ColourRow`, `ChoiceRow`, `SwitchRow`, `WordRow` (`src/components/tune/`) - the four other kinds, 36px each, among the
+  numbers. They have no line and no tick: a `RowMark` beside the name says who set the value, once it is not the agent's.
+  It is caught from 22 by 28px, goes back to what the agent had left and says so under the pointer; in cyan it only says
+  who. Its place is kept, so the name never moves. A swatch is 16px with corners of 4 and an edge of 1px, ink at 25%, one every 24px;
+  the chosen one has a ring of 1.5px of ink, 2px away, and the focus is one more ring outside it. A choice is `Segmented`,
+  a word a field of 132 by 28px on `--fill`, with 1px of ink while one types. The options of a colour or a choice go under
+  a name that leaves them no room, as wide as the group: four are two by two when they do not fit on one line, three are
+  two and one, and a word longer than half the group ends in "…". CSS alone decides (`SliderRow`, a container).
 - `Card` (`tone` default/flat/raised/dashed, `shape` hero for the 18px empty-state corner),
   `SettingsCard` - one section of a settings pane (Settings, Workspace, Admin): no box, a 16px
   title and a line of description, its rows on hairlines, separated from the next section by
