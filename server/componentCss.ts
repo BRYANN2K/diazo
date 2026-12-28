@@ -58,8 +58,11 @@ function blockEnd(css: string, open: number): number {
   return css.length
 }
 
+/* a comment, or the string it could start in, which stays */
+const COMMENT_OR_STRING = /("(?:[^"\\\n]|\\[^])*"|'(?:[^'\\\n]|\\[^])*')|\/\*[^]*?\*\//g
+
 function parseCss(source: string): CssNode[] {
-  const css = source.replace(/\/\*[\s\S]*?\*\//g, '')
+  const css = source.replace(COMMENT_OR_STRING, '$1')
   const nodes: CssNode[] = []
   let at = 0
   while (at < css.length) {
@@ -115,7 +118,8 @@ export function splitTopLevel(text: string, separator: string): string[] {
   for (let i = 0; i < text.length; i++) {
     const char = text[i]
     if (quote) {
-      if (char === quote && text[i - 1] !== '\\') quote = ''
+      if (char === '\\') i++
+      else if (char === quote) quote = ''
     } else if (char === '\\') i++
     else if (char === '"' || char === "'") quote = char
     else if (char === '(' || char === '[') depth++

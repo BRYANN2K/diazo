@@ -2,6 +2,7 @@ import { env, windowsBrowserDirectories } from './env.ts'
 import fs from 'node:fs'
 import path from 'node:path'
 import puppeteer, { type Browser, type Page } from 'puppeteer-core'
+import { withoutSliderMarks } from '../shared/sliders.ts'
 import type { Frame } from '../shared/types.ts'
 import { servedAssetResponse } from './assets.ts'
 import { guardPublicPageRequests, type fetchPinnedPublicUrl } from './publicUrl.ts'
@@ -504,7 +505,8 @@ async function layerRect(page: Page, selector: string): Promise<LayerRect> {
 }
 
 /** A layer of a frame as an SVG file (server/layerExport.ts): the document
- *  as it rendered, scripts left out, cropped to the layer's box. */
+ *  as it rendered, scripts left out, cropped to the layer's box. Anybody can
+ *  open its address, so the marks of the sliders go, once the page has drawn. */
 export function renderLayerSvg(frame: Frame, selector: string, opts: PageOptions = {}): Promise<Buffer> {
   return renderer.withPage(
     'rendering the layer',
@@ -520,7 +522,7 @@ export function renderLayerSvg(frame: Frame, selector: string, opts: PageOptions
         for (const script of root.querySelectorAll('script')) script.remove()
         return new XMLSerializer().serializeToString(root)
       })
-      return Buffer.from(layerSvg(xhtml, frame, clip))
+      return Buffer.from(layerSvg(withoutSliderMarks(xhtml), frame, clip))
     },
     { priority: opts.priority },
   )

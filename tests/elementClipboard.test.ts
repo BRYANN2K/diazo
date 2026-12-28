@@ -3,7 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Frame } from '../shared/types'
 import { copyLayer, copyLayers, copyPicked, hasElementClip, pasteLayer } from '../src/lib/elementClipboard'
 import { copyFrames, hasFrameClip } from '../src/lib/frameClipboard'
-import { insertElement } from '../src/lib/layers'
+import {
+  insertElement,
+  removeElements,
+  setElementLocked,
+  setElementName,
+  setElementsHidden,
+  shiftElement,
+} from '../src/lib/layers'
 import { useStore } from '../src/lib/store'
 import { deleteLayer, duplicateLayers, standaloneSelector } from '../src/lib/layerEdits'
 import { clearHistory, redo, undo } from '../src/lib/history'
@@ -215,5 +222,67 @@ describe('element clipboard', () => {
     expect(insertElement('<p id="target"></p>', '#target', '<tr><td>cell</td></tr>')).toBeNull()
     expect(insertElement('<p id="target"></p>', '#target', '<div>A</div><div>B</div>')).toBeNull()
     expect(insertElement('<p id="target"></p>', '#target', 'lost text<div>A</div>')).toBeNull()
+  })
+})
+
+describe('an element and the sliders of its frame', () => {
+  const water = (value: number) =>
+    `<style data-doop-slider="Water" data-min="0" data-max="100" data-step="1">:root{--water:${value}}</style>`
+  const lake = (head: string, body = '') =>
+    `<!doctype html><html><head>${head}<style>.lake{height:calc(var(--water) * 1px)}</style></head><body><div class="lake" data-doop-grip="--water">${body}</div></body></html>`
+  const pasteInto = (source: string, dest: string) => {
+    const from = { ...frame, html: source }
+    const to = { ...frame, id: 'to', html: dest }
+    useStore.getState().setCanvas({ id: 'c', name: 'Canvas', frames: [from, to], createdAt: 0, updatedAt: 0 })
+    expect(copyLayer(from, '.lake')).toBe(true)
+    expect(pasteLayer(to, null)).toBe(true)
+    return useStore.getState().canvas!.frames.find((f) => f.id === 'to')!.html
+  }
+
+  it('follows the slider of the frame it lands in', () => {
+    const html = pasteInto(lake(water(20)), lake(water(70)))
+    expect(html.match(/--water:\s*\d+/g)).toEqual(['--water:70'])
+  })
+
+  it('keeps the look it had in a frame without this slider, and brings no slider', () => {
+    const html = pasteInto(lake(water(20)), '<!doctype html><html><head></head><body></body></html>')
+    expect(html).toMatch(/\[data-doop-carried-scope="[^"]+"\] \{\n {2}--water: 20;\n\}/)
+    expect(html).not.toContain('data-doop-slider')
+    /* only what leaves Diazo loses its grip */
+    expect(html).toContain('<div class="lake" data-doop-grip="--water"')
+  })
+
+  it('leaves a slider that was written inside it, and takes only its value', () => {
+    const inside = lake('', water(20))
+    expect(pasteInto(inside, '<html><head></head><body></body></html>')).toMatch(/--water: 20;/)
+    const beside = pasteInto(inside, lake(water(70)))
+    expect(beside.match(/--water:\s*\d+/g)).toEqual(['--water:70'])
+  })
+
+  it('stays as it was written when a layer is named, locked, hidden, moved or deleted', () => {
+    const slider =
+      '<style data-doop-slider="Sign" data-kind="word" data-left="&quot;a&quot;">:root{--sign:"b \\\\ } <\\/style> é"}</style>'
+    const html = `<!doctype html><html><head>${slider}</head><body><p data-doop-grip="--sign">One</p><b>Two</b></body></html>`
+    for (const next of [
+      setElementName(html, 'p', 'Title'),
+      setElementLocked(html, 'p', true),
+      setElementsHidden(html, ['p'], true),
+      shiftElement(html, 'p', 1)?.html,
+      removeElements(html, ['b']),
+    ]) {
+      expect(next).not.toBe(html)
+      expect(next).toContain(slider)
+      expect(next).toContain('data-doop-grip="--sign"')
+    }
+  })
+
+  it('duplicates in its frame without a second slider', () => {
+    const html = lake('', water(20))
+    const own = { ...frame, html }
+    useStore.getState().setCanvas({ id: 'c', name: 'Canvas', frames: [own], createdAt: 0, updatedAt: 0 })
+    duplicateLayers(own, ['.lake'])
+    const next = useStore.getState().canvas!.frames[0]!.html
+    expect(next.match(/class="lake"/g)).toHaveLength(2)
+    expect(next.match(/data-doop-slider/g)).toHaveLength(1)
   })
 })

@@ -9,6 +9,10 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- A frame can carry its own sliders: a few values that an agent leaves open in its HTML, for a hand to change later.
+  They come through edits by hand, new tokens and fonts, copies and older versions. "Export HTML", "Copy HTML"
+  and the SVG export, of a frame or of an element, give it as it looks, without them. No screen shows them yet. How to
+  write one: `docs/sliders.md`.
 - Diazo has a new logo, a ring of six shapes, everywhere the old one showed: the app, the browser tab, the README, the
   extension and the plugins. The icon of the desktop app changes with its next version.
 - A notice never passes in front of the buttons of the timeline, on its way in or when the timeline opens under it.

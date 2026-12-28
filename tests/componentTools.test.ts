@@ -123,6 +123,18 @@ describe('an agent working with components', () => {
     expect(html).toContain(/data-doop-id="[a-z0-9]{6}"/.exec(full)![0])
   })
 
+  it('edits beside a slider, and gives back the slider as it was written', async () => {
+    const slider =
+      '<style data-doop-slider="Sign" data-kind="word" data-left="&quot;a&quot;">:root{--sign:"b \\\\ } <\\/style> é"}</style>'
+    const html = `<!doctype html>\r\n<html><head>\t${slider}</head><body><p>One</p></body></html>`
+    const { data } = await call('create_frame', { canvas_id: newCanvas().id, name: 'Sign', html })
+    const id = (data.frame ?? data).id as string
+    const edit = await call('edit_frame_html', { frame_id: id, old_str: 'One', new_str: 'Two' })
+    expect(edit.isError).toBe(false)
+    expect(store.getFrame(id)!.html).toBe(html.replace('One', 'Two'))
+    expect((await call('get_frame', { frame_id: id })).data.html).toContain(slider)
+  })
+
   it('hears about mistakes in the result, with what would have worked', async () => {
     const canvas = newCanvas()
     await button(canvas.id)
