@@ -9,6 +9,10 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- An open comment stays until somebody solves it, with all its answers, however many came after it. Before, a canvas
+  showed its newest hundred comments, and an older one went even when it was open. An old one that is still open
+  comes back when the server starts. If it had asked an agent and none took it, it reads as stopped, with Retry:
+  nothing starts by itself.
 - The place where an agent will draw next has a dashed line and still grey blocks, under the agent's name and
   "Works here next". It no longer looks as if the agent were drawing there already.
 - In Ask, a Stop, a Go design, a Retry or a change to a plan that does not go through says so beside its button,
