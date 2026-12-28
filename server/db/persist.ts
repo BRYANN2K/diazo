@@ -27,6 +27,7 @@ import { parseRunnerPick } from '../../shared/agentRunner.ts'
 import { readCardRoute } from '../../shared/cardRoute.ts'
 import type { CurationJob } from '../../shared/libraryCuration.ts'
 import { cleanPlanReferences } from '../../shared/chat.ts'
+import { COMMENT_WINDOW, UNTAKEN_REASON, countedComments, keptComments } from '../../shared/comments.ts'
 import { byStack } from '../../shared/frameStack.ts'
 import { isMarkIntent, isReviewStatus, type Review } from '../../shared/reviewInk.ts'
 import { unloadHtml } from '../frameHtml.ts'
@@ -1340,6 +1341,9 @@ export function saveCommentNow(c: ElementComment): Promise<void> {
 }
 
 async function writeComment(c: ElementComment): Promise<void> {
+  /* hydrate says this one in memory only: whatever else changes on the
+     comment, its row stays a request nobody took */
+  const untaken = c.failureReason === UNTAKEN_REASON
   const row = {
     id: c.id,
     canvasId: c.canvasId,
@@ -1360,8 +1364,8 @@ async function writeComment(c: ElementComment): Promise<void> {
     targetAgent: c.targetAgent ?? null,
     claimedBy: c.claimedBy ?? null,
     claimedAt: c.claimedAt ?? null,
-    failedAt: c.failedAt ?? null,
-    failureReason: c.failureReason ?? null,
+    failedAt: untaken ? null : (c.failedAt ?? null),
+    failureReason: untaken ? null : (c.failureReason ?? null),
     resolvedBy: c.resolvedBy ?? null,
     timeStart: c.timeStart ?? null,
     timeEnd: c.timeEnd ?? null,
@@ -1833,8 +1837,6 @@ export async function hydrate(): Promise<Hydrated> {
     })
     reviews.set(row.canvasId, list)
   }
-  /* the comment window keeps the newest LOG_CAP, plus every comment of a
-     review still in progress, so an open review never loses a mark */
   const liveReviews = new Set(
     [...reviews.values()]
       .flat()
@@ -1842,17 +1844,35 @@ export async function hydrate(): Promise<Hydrated> {
       .map((r) => r.id),
   )
 
+  const inLiveReview = (row: { reviewId: string | null }) => row.reviewId != null && liveReviews.has(row.reviewId)
+  const rowsByCanvas = new Map<string, typeof commentRows>()
+  for (const row of commentRows) {
+    const rows = rowsByCanvas.get(row.canvasId)
+    if (rows) rows.push(row)
+    else rowsByCanvas.set(row.canvasId, [row])
+  }
+  /* every row past the newest that no live review holds: a thread that is
+     still open brings them back, and starts nobody */
+  const pastWindow = new Set(
+    [...rowsByCanvas.values()].flatMap((rows) =>
+      countedComments(rows)
+        .slice(COMMENT_WINDOW)
+        .flatMap((row) => (inLiveReview(row) ? [] : [row.id])),
+    ),
+  )
+
   const comments = new Map<string, ElementComment[]>()
   const legacyCommentSelectors = new Map<string, string>()
-  for (const row of commentRows) {
+  for (const row of [...rowsByCanvas.values()].flatMap((rows) => keptComments(rows, inLiveReview))) {
     const list = comments.get(row.canvasId) ?? []
-    if (list.length >= LOG_CAP && !(row.reviewId != null && liveReviews.has(row.reviewId))) continue
     if (row.elementId == null && row.frameId != null && row.selector && row.selector !== 'body') {
       legacyCommentSelectors.set(row.id, row.selector)
     }
-    const interrupted = row.claimedBy != null && row.resolvedAt == null && row.failedAt == null
-    const failedAt = row.failedAt ?? (interrupted ? now : undefined)
-    const failureReason = row.failureReason ?? (interrupted ? interruptedReason : undefined)
+    const unfinished = row.resolvedAt == null && row.failedAt == null
+    const interrupted = unfinished && row.claimedBy != null
+    const untaken = unfinished && row.forAgent && row.claimedBy == null && pastWindow.has(row.id)
+    const failedAt = row.failedAt ?? (interrupted || untaken ? now : undefined)
+    const failureReason = row.failureReason ?? (interrupted ? interruptedReason : untaken ? UNTAKEN_REASON : undefined)
     if (interrupted) swallow(db.update(t.comments).set({ failedAt, failureReason }).where(eq(t.comments.id, row.id)))
     list.push({
       id: row.id,

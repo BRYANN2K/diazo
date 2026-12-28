@@ -1,5 +1,44 @@
 import type { ElementComment } from './types.ts'
 
+/** A canvas keeps this many of its newest comments, answers included. */
+export const COMMENT_WINDOW = 100
+
+/** What tells where a comment stands in its thread, in memory or in a row. */
+interface Threaded {
+  id: string
+  parentId?: string | null
+  resolvedAt?: number | null
+}
+
+/** The comments that count, of a list: every root, and every answer whose root
+ *  is in the list. The newest hundred is counted among these alone. */
+export function countedComments<T extends Threaded>(list: readonly T[]): T[] {
+  const roots = new Set<string>()
+  for (const c of list) if (!c.parentId) roots.add(c.id)
+  return list.filter((c) => !c.parentId || roots.has(c.parentId))
+}
+
+/** The comments a canvas keeps, of a list newest first: every thread that is
+ *  open or has a message among the newest, and those with a comment `inReview`
+ *  holds. A thread stays or goes whole, and an answer whose root is not in the
+ *  list goes. The server, its start and the browser all cut here. */
+export function keptComments<T extends Threaded>(newestFirst: readonly T[], inReview: (comment: T) => boolean): T[] {
+  const counted = countedComments(newestFirst)
+  const rootId = (c: T) => c.parentId || c.id
+  const kept = new Set<string>()
+  counted.forEach((c, place) => {
+    const openRoot = !c.parentId && !c.resolvedAt
+    if (place < COMMENT_WINDOW || openRoot || inReview(c)) kept.add(rootId(c))
+  })
+  return counted.filter((c) => kept.has(rootId(c)))
+}
+
+/** Why a request to an agent reads as stopped when it was past the newest
+ *  comments at a start of the server and nobody had taken it: starting it weeks
+ *  later would surprise everybody. Never written to the database
+ *  (server/db/persist.ts); Retry makes it an ordinary request again. */
+export const UNTAKEN_REASON = 'No agent took this request. Retry if you still want it.'
+
 /** A comment pinned to a point on the canvas rather than to an element. */
 export type CanvasComment = ElementComment & { frameId?: undefined; pageId: string; x: number; y: number }
 

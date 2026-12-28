@@ -192,6 +192,7 @@ export const stage = {
   agentStopped: '{name} stopped',
   waitingFor: 'waiting for {name}',
   agentDidNotFinish: 'The agent did not finish.',
+  nobodyTookIt: 'No agent took this request. Retry if you still want it.',
   retry: 'Retry',
   replyAskAgent: 'Reply… (@diazo to ask the agent)',
   replyEllipsis: 'Reply…',

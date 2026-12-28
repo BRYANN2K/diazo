@@ -59,6 +59,8 @@ interface AgentComment {
   forAgent?: boolean
   review_id?: string
   resolvedAt?: number
+  claimedBy?: string
+  failedAt?: number
 }
 
 type Found =
@@ -110,8 +112,11 @@ export async function wait(session: Session): Promise<number> {
   /** The newest review sent, whether it still has open marks or not. */
   const newestReview = (read: ReviewRead): ReviewHead | null =>
     read.review ?? read.reviews?.slice().sort((a, b) => sentAt(b) - sentAt(a))[0] ?? null
+  /* stopped before anybody took it: an old request that came back when the
+     server started (UNTAKEN_REASON in shared/comments.ts), which starts nobody */
+  const cameBack = (c: AgentComment) => !!c.failedAt && !c.claimedBy
   const forAgents = (comments: AgentComment[]) =>
-    comments.filter((c) => c.forAgent && !c.review_id && !c.resolvedAt && c.from !== AGENT_NAME)
+    comments.filter((c) => c.forAgent && !c.review_id && !c.resolvedAt && c.from !== AGENT_NAME && !cameBack(c))
 
   let since = project?.data.seenAt ?? -1
   if (since < 0) {

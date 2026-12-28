@@ -47,7 +47,7 @@ import {
   type CompositionOp,
 } from '../shared/motion.ts'
 import { dropRenderJobs } from './motionJobs.ts'
-import { FRAME_COMMENT_SELECTOR, isCanvasComment, type CommentAnchorInput } from '../shared/comments.ts'
+import { FRAME_COMMENT_SELECTOR, isCanvasComment, keptComments, type CommentAnchorInput } from '../shared/comments.ts'
 import {
   INTENT_OF_COLOR,
   isMark,
@@ -1245,9 +1245,7 @@ function postComment(
     ...(parentId ? { parentId } : {}),
     ...(reviewId ? { reviewId } : {}),
   }
-  list.unshift(comment)
-  trimCommentLog(list)
-  commentLog.set(canvasId, list)
+  commentLog.set(canvasId, trimCommentLog([comment, ...list]))
   persist.saveComment(comment)
   broadcast(canvasId, { type: 'comment', comment })
   const excerpt = clean.length > 80 ? clean.slice(0, 77) + '…' : clean
@@ -1429,15 +1427,10 @@ export function resolveComment(commentId: string, by: string, statusBy?: StatusB
 
 const reviewLog = new Map<string, Review[]>() // canvasId -> reviews (newest first)
 
-/** The newest comments stay in memory, plus every comment of a review not
- *  yet done: a long conversation must never push an open mark out. */
-const COMMENT_WINDOW = 100
-
-function trimCommentLog(list: ElementComment[]) {
-  if (list.length <= COMMENT_WINDOW) return
-  const kept = list.filter((c, i) => i < COMMENT_WINDOW || (c.reviewId && findReview(c.reviewId)?.status !== 'done'))
-  list.splice(0, list.length, ...kept)
-}
+/** What stays in memory (shared/comments.ts), with every comment of a review
+ *  not yet done: a long conversation must never push an open mark out. */
+const trimCommentLog = (list: readonly ElementComment[]) =>
+  keptComments(list, (c) => !!c.reviewId && findReview(c.reviewId)?.status !== 'done')
 
 export function getReviews(canvasId: string): Review[] {
   return reviewLog.get(canvasId) ?? []
@@ -1527,9 +1520,7 @@ export function addMark(
     refs: input.refs ?? [],
     reviewId: review.id,
   }
-  list.unshift(mark)
-  trimCommentLog(list)
-  commentLog.set(canvasId, list)
+  commentLog.set(canvasId, trimCommentLog([mark, ...list]))
   persist.saveComment(mark)
   broadcast(canvasId, { type: 'comment', comment: mark })
   return mark

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { openThreadCount, pageThreads, threadState } from '../src/lib/comments'
 import { isComposingEnter } from '../src/lib/keys'
+import { useStore } from '../src/lib/store'
+import { COMMENT_WINDOW, keptComments } from '../shared/comments'
 import type { Canvas, ElementComment } from '../shared/types'
 
 /**
@@ -116,5 +118,81 @@ describe('comments pinned to the canvas', () => {
     expect(openThreadCount(mixed, canvas, 'p1')).toBe(2)
     expect(openThreadCount(mixed, canvas, 'p2')).toBe(2)
     expect(openThreadCount([canvasComment('done', 'p1', 1, { resolvedAt: 2 })], canvas, 'p1')).toBe(0)
+  })
+})
+
+/* a hundred and twenty comments after the ones a test is about, all solved: an open one stays */
+const LATER = Array.from({ length: 120 }, (_, i) => canvasComment(`later-${i}`, 'p1', 1000 + i, { resolvedAt: 9000 }))
+const old = (extra: Partial<ElementComment> = {}) => [
+  canvasComment('old', 'p2', 1, extra),
+  canvasComment('old-first', 'p2', 2, { ...extra, parentId: 'old' }),
+  canvasComment('old-second', 'p2', 3, { ...extra, parentId: 'old' }),
+]
+const OLD_IDS = ['old-second', 'old-first', 'old']
+
+describe('what the browser keeps', () => {
+  /** The store of a tab that saw these arrive, oldest first, by id, newest first. */
+  function arrived(...arriving: ElementComment[]): string[] {
+    useStore.setState({ comments: [] })
+    for (const c of arriving) useStore.getState().upsertComment(c)
+    return useStore.getState().comments.map((c) => c.id)
+  }
+  const newest = LATER.slice(-COMMENT_WINDOW)
+    .map((c) => c.id)
+    .reverse()
+
+  it('keeps an open comment and its two answers, a hundred and twenty comments later', () => {
+    expect(arrived(...old(), ...LATER)).toEqual([...newest, ...OLD_IDS])
+    const { comments: kept } = useStore.getState()
+    expect(openThreadCount(kept, canvas, 'p2')).toBe(1)
+    expect(pageThreads(kept, canvas, 'p2')[0]?.replies.map((r) => r.id)).toEqual(['old-first', 'old-second'])
+  })
+
+  it('lets a solved one go whole', () => {
+    expect(arrived(...old({ resolvedAt: 9 }), ...LATER)).toEqual(newest)
+  })
+
+  it('lets one go once it is solved, at the next comment', () => {
+    arrived(...old(), ...LATER)
+    for (const c of old({ resolvedAt: 9 })) useStore.getState().upsertComment(c)
+    expect(useStore.getState().comments).toHaveLength(COMMENT_WINDOW + 3)
+    useStore.getState().upsertComment(canvasComment('next', 'p1', 5000, { resolvedAt: 9000 }))
+    expect(useStore.getState().comments.map((c) => c.id)).toEqual(['next', ...newest.slice(0, -1)])
+  })
+
+  it('keeps every comment of a review, done or not', () => {
+    const mark = canvasComment('mark', 'p1', 1, { reviewId: 'r1', resolvedAt: 9 })
+    expect(arrived(mark, ...LATER)).toEqual([...newest, 'mark'])
+  })
+})
+
+describe('keptComments', () => {
+  const ids = (list: ElementComment[], inReview: (c: ElementComment) => boolean = () => false) =>
+    keptComments([...list].reverse(), inReview).map((c) => c.id)
+
+  it('keeps the whole of a solved thread while one of its messages is among the newest', () => {
+    const [root, first, second] = old({ resolvedAt: 9 })
+    const late = { ...second!, at: 1050 }
+    const list = [root!, first!, ...LATER.slice(0, 50), late, ...LATER.slice(50)]
+    expect(ids(list).slice(-2)).toEqual(['old-first', 'old'])
+    expect(ids(list)).toContain('old-second')
+  })
+
+  it('leaves the thread open when an answer alone is solved', () => {
+    const [root, first, second] = old()
+    expect(ids([root!, { ...first!, resolvedAt: 9 }, second!, ...LATER]).slice(-3)).toEqual(OLD_IDS)
+  })
+
+  it('drops an answer without its comment, and gives its place to another', () => {
+    const orphan = canvasComment('orphan', 'p1', 9000, { parentId: 'gone' })
+    const kept = ids([...LATER, orphan])
+    expect(kept).toHaveLength(COMMENT_WINDOW)
+    expect(kept).not.toContain('orphan')
+    expect(ids([orphan])).toEqual([])
+  })
+
+  it('changes nothing for a hundred comments or fewer', () => {
+    const list = [...old({ resolvedAt: 9 }), ...LATER.slice(0, 97)]
+    expect(ids(list)).toEqual(list.map((c) => c.id).reverse())
   })
 })
