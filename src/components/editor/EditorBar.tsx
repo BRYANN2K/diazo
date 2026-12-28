@@ -2,7 +2,6 @@ import { useLayoutEffect, useRef, useState, type ReactNode, type Ref, type RefOb
 import { canEditOpenCanvas, roleOf, toolAllowed, useStore, type AskView } from '../../lib/store'
 import { useOpenThreadCount } from '../../lib/comments'
 import { TOOLS, type Tool } from '../../lib/tools'
-import { chordHint, firstChord } from '../../lib/actions/chords'
 import { ACTIONS } from '../../lib/actions/registry'
 import { useAgentAsksYes } from '../../lib/asksYes'
 import { togglePrototypeMode, toggleTool } from '../../lib/modes'
@@ -15,7 +14,6 @@ import { ActionRow, MenuGlyph, MenuKeys, MenuRow } from '../MainMenu'
 import { Button } from '../ui/button'
 import { Kbd } from '../ui/kbd'
 import { Toolbar, ToolbarButton, ToolbarHighlight } from '../ui/toolbar'
-import { Tag } from '../ui/tag'
 import { Tooltip } from '../ui/tooltip'
 import {
   DropdownMenu,
@@ -60,6 +58,7 @@ import {
   VectorPathIcon,
   ZoomInIcon,
 } from '../ui/icons'
+import { AskWords, askKey } from './AskWords'
 import { ReviewBar } from './ReviewBar'
 import { ToolStrip } from './ToolStrip'
 import { BarSeparator, askPill, barButton, barSurface, toolsSurface } from './barParts'
@@ -246,8 +245,7 @@ function AskButton({
 }) {
   const t = useT()
   const outlined = useAgentAsksYes()
-  const chord = firstChord(action('ask-beside').keys)
-  const keys = chord ? chordHint(chord) : undefined
+  const keys = askKey()
   return (
     <Tooltip label={<ShortcutLabel label={t('actions.askBeside')} keys={keys} />} side="top">
       <Button
@@ -259,12 +257,7 @@ function AskButton({
         className="gap-2 md:h-9 md:rounded-control md:pr-2.5 md:pl-3"
         onClick={onClick}
       >
-        {t('editor.ask')}
-        {keys && (
-          <Tag tone="you" aria-hidden>
-            {keys}
-          </Tag>
-        )}
+        <AskWords />
       </Button>
     </Tooltip>
   )

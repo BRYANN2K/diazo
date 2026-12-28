@@ -56,7 +56,7 @@ black everywhere, and a colour means that somebody is there.
   [Marks over the frames](#marks-over-the-frames). The name of what is under the pointer and the size of what is
   picked are on `--tag`, black in both themes.
 - `--overlay` `#2563eb` / `#4c82ff`, with `--overlay-tag` and `--on-overlay` for its labels - the points of a
-  path and the links of a prototype, and nothing else. It keeps the blue from before until lots 3 and 8 draw
+  path and the links of a prototype that are not those of what is picked, and nothing else. It keeps the blue from before until lots 3 and 8 draw
   them again.
 - The status of a frame has no colour of its own: its shape says it, in ink, soft ink for a draft and `--fix`
   for changes requested. See [The line over a frame](#the-line-over-a-frame).
@@ -449,14 +449,27 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 
 ## The small bar of an element
 
-- It is over the top left corner of the element that is picked, 8px from it, or 30px when the element has its grips. It
-  has the tag, Comment, Ask AI, Code, Copy link and, for a text one can edit, Edit text (`ElementBar.tsx`).
+- It is over the top left corner of the element that is picked, 8px from it, or 30px when the element has its grips
+  (`ElementBar.tsx`). It is `glass-strong`, 36px tall with corners of 10, and its buttons are 28px with glyphs of 16px
+  (`SmallBar.tsx`).
+- What it holds (`ElementTools.tsx`): `Ask` with its key on yellow, then Comment, Edit text, Code and Copy link to element,
+  then "…", with a thin line after Ask and one before "…". Each glyph has its name in a tip and for a screen reader, and
+  Comment its key. It does not name the element. Code has fill 2 while its panel is open, and "…" while its menu is.
+- Edit text is there only for a text that one can edit, and that is not locked. Somebody who can only comment has Comment,
+  Code and Copy link; somebody who can only look, a guest too, has Code and Copy link.
+- Ask opens the line beside the element, as `/` does, and on a phone the conversation. It leaves no comment.
+- "…" opens the menu of a right click on the same element, under itself. The rows are written once
+  (`ElementMenuItems`), and `RowsFromButton` gives them the pieces of a dropdown. As every dropdown, it scrolls when it is
+  taller than the room. Esc gives the keyboard back to "…" and keeps the pick; after a row pressed with the pointer the
+  canvas has the keyboard.
+- **One bar at a time.** While one writes, the bar of the text (`TextFormatToolbar.tsx`) takes its place, 8px over the
+  text and with the same look: bold, italic, underline, strikethrough, a line, then the two lists. A press on it leaves the
+  caret in the text.
 - From 901px up it stays between the two columns (`src/lib/elementBarPlace.ts`). Where it fits it does not move. Pushed by
-  a column, it takes 8px of air from it. Under a head or the top of the window it goes below the element, and when the
+  a column, it takes 8px of air from it. On a frame that is turned, a push towards the element goes along its side, or
+  the bar goes to its other side, so that it does not cover it. Under a head or the top of the window it goes below the element, and when the
   element fills the view it stays at the top of the view.
-- Where the room is narrower than the bar with its words, the words go and the glyphs stay, each with its name in a tip
-  and for a screen reader. The room is measured, in both languages: there is no list of widths.
-- The row of the text's format, the code and the box of a comment on an element stand at the same place, by the same rule.
+- The bar of the text, the code and the box of a comment on an element stand at the same place, by the same rule.
 - When the element is out of the view, all of it goes with it.
 - The Comment tool opens its box with one click, also on a frame that is a picture of itself because it is tiny on the
   screen. The click waits for the document of the frame, then asks it what is there. Another tool, Esc or another frame
@@ -478,6 +491,11 @@ The rules are in [interface.md, What is picked](design/interface.md#what-is-pick
   the colour for the page: that is where its line falls.
 - A line that crosses several frames (a guide, the box one drags, the magnets of a frame) takes the colour for
   the page. The magnets of an element take the colour for that element, until a copy of it leaves its frame.
+
+- In Prototype mode what is picked has a yellow square of 9px in the middle of its right side, its 1px black edge
+  included, and one can grab 14px there. The line one pulls from it is yellow, 3px, with a 1px black edge on each side and
+  the same square at its end. The frame under the pointer has `trace-line`. The link of what is picked keeps that look, with
+  no head of an arrow (`PrototypeOverlay.tsx`). The black is `--on-mark`, on every page.
 
 ## Who is there
 

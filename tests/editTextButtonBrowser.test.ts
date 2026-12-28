@@ -32,7 +32,7 @@ describe.skipIf(!findBrowserPath())('"Edit text" over what is picked', { timeout
     })
   })
 
-  const EDIT = '::-p-xpath(//*[@data-comment-ui]//button[normalize-space(.)="Edit text"])'
+  const EDIT = '[data-comment-ui] button[aria-label="Edit text"]'
   async function open(patch: object = {}) {
     await head.open({
       frames: [{ ...canvasFrame({ id: 'a', name: 'A', x: 0, y: 0, width: 800, height: 400 }), html: HTML, ...patch }],
@@ -123,7 +123,7 @@ describe.skipIf(!findBrowserPath())('"Edit text" over what is picked', { timeout
   })
 
   it('is not there for a text that is locked, in a locked frame or while an agent draws it', async () => {
-    const bar = '::-p-xpath(//*[@data-comment-ui]//button[normalize-space(.)="Copy link"])'
+    const bar = '[data-comment-ui] button[aria-label="Copy link to element"]'
     await open()
     await pick('one')
     await head.set({ streams: { a: { agentName: 'Claude Code' } } } as never)
