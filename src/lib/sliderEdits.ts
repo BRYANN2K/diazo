@@ -1,7 +1,17 @@
 import { isSameValue } from '../../shared/sliders'
 import { api } from './api'
 import { closeSliderStep, recordSliders, sliderMoveEnded, trackSave } from './history'
-import { holdSlider, pendingValue, saveSliders, showValue, sliderIn, sliderKey, type SliderValue } from './sliderSaves'
+import {
+  canLeave,
+  holdSlider,
+  pendingValue,
+  saveSliders,
+  sendLeavingSliders,
+  showValue,
+  sliderIn,
+  sliderKey,
+  type SliderValue,
+} from './sliderSaves'
 import { useStore } from './store'
 
 export { useShownSliders } from './sliderSaves'
@@ -21,6 +31,8 @@ export interface SliderTarget {
 export interface SliderPull extends SliderTarget {
   /** the text of the variable: from `textFor`, or an old one such as `data-left` as it is written */
   text: string
+  /** the slider's name, for the notice when it has left the frame meanwhile */
+  name?: string
 }
 
 /** The value each slider had before the hand took it, for ⌘Z. */
@@ -52,8 +64,55 @@ export function showSliders(pulls: readonly SliderPull[]) {
   }
 }
 
+/* ---- a value that is kept a moment later ---- */
+
+/** How long after the last key the value of a held arrow is kept. */
+const KEEP_AFTER_MS = 500
+
+let waiting: { pulls: readonly SliderPull[]; by: string; timer: ReturnType<typeof setTimeout> } | null = null
+
+function takeWaiting() {
+  const taken = waiting
+  if (taken) clearTimeout(taken.timer)
+  waiting = null
+  return taken
+}
+
+/** Show these values, and keep the last of them once: half a second after the last call, or
+ *  before that with `keepSlidersNow`. For the arrows of a keyboard. */
+export function keepSlidersSoon(pulls: readonly SliderPull[], by: string) {
+  if (waiting && gestureOf(waiting.pulls) !== gestureOf(pulls)) keepSlidersNow()
+  takeWaiting()
+  showSliders(pulls)
+  waiting = { pulls, by, timer: setTimeout(keepSlidersNow, KEEP_AFTER_MS) }
+}
+
+/** Keep what waits, if anything does: its row is left or goes away, or ⌘Z is pressed. */
+export function keepSlidersNow() {
+  const taken = takeWaiting()
+  if (taken) void keepSliders(taken.pulls, taken.by)
+}
+
+/** The page closes on a value that waits: there is no time to ask the frame and the server first, so
+ *  it leaves in one request that outlives the page. */
+export function sendWaitingSliders() {
+  const taken = takeWaiting()
+  if (!taken) return
+  sendLeavingSliders(taken.pulls, taken.by)
+  giveSlidersBack(taken.pulls)
+}
+
+/** A browser refuses such a request over 64 KB. Then the value is saved as always, and the browser
+ *  asks before it closes the page. */
+export function holdPageForSliders(event: BeforeUnloadEvent) {
+  if (!waiting || waiting.pulls.every(({ frameId }) => canLeave(frameId))) return
+  keepSlidersNow()
+  event.preventDefault()
+}
+
 /** Let go of them: each frame shows what is saved, or what is on its way there. */
 export function giveSlidersBack(targets: readonly SliderTarget[]) {
+  if (waiting && gestureOf(waiting.pulls) === gestureOf(targets)) takeWaiting()
   for (const { frameId, variable } of targets) {
     pulled.delete(sliderKey(frameId, variable))
     holdSlider(frameId, variable, false)
@@ -78,7 +137,7 @@ export async function keepSliders(pulls: readonly SliderPull[], by: string): Pro
     }
     pulled.delete(sliderKey(pull.frameId, pull.variable))
     holdSlider(pull.frameId, pull.variable, false)
-    const { name, ...value } = before ?? { name: pull.variable, text: pull.text, setBy: null }
+    const { name, ...value } = before ?? { name: pull.name ?? pull.variable, text: pull.text, setBy: null }
     return [
       {
         frameId: pull.frameId,

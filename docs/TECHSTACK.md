@@ -372,7 +372,7 @@ Status: current, updated 2026-12-27
   document inside an SVG (`frameSvg`, `renderLayerSvg`). `withTokenBlock` leaves out a token that has the
   variable of a slider, and a renamed token leaves that frame alone. An element that is copied or moved
   (`src/lib/styleCarry.ts`) takes the value, never the slider, and not even the value where the destination has this
-  slider. No screen shows them yet; how one is pulled is the next entry. Tests: `sliders.test.ts`, and a part of
+  slider. How one is pulled, and the rows that do it, are the next two entries. Tests: `sliders.test.ts`, and a part of
   `designTokens`, `designTokenWrites`, `elementClipboard`, `styleCarry`, `frameClipboard`, `frameExport`, `frameRaster`,
   `layerExport`, `elementContextMenu`, `frameVersions`, `components`, `componentTools`, `findText`, `reuseNotes` and
   `elementPanelBrowser`.
@@ -393,6 +393,19 @@ Status: current, updated 2026-12-27
   - A step of ⌘Z (`history.ts`, type `slider`) holds a value and who had set it for each frame, never an HTML.
   - Tests: `sliderHistory.test.ts`, `sliderLiveBrowser.test.ts` (over `fixtures/sliderApp.html`, the whole app with the
     door on `window`).
+- "Tune", the rows of the sliders (`src/components/tune/`), the first group of `Inspector` outside a phone's sheet:
+  - `TuneGroup` reads the numbers of the frame. A row is keyed by its variable and subscribes to its own shown value, so
+    one that is pulled is the only one to draw. `NumberRow` takes what it shows, never the frame. The line, the
+    square and the tick are apart in `SliderLine.tsx`.
+  - `use-number-pull.ts` is beside `useValueSlide`: the steps are the slider's, the row is the whole range, and a pull may
+    start on the number or on the tick. `movedTo` and `typedText` (`shared/sliders.ts`) turn a hand and typed words into a text.
+  - A held arrow goes through `keepSlidersSoon`, kept once 500ms after the last key. `keepSlidersNow` keeps it at once: on
+    blur, when the row goes, before ⌘Z. A page that closes sends it with `keepalive` (`sendWaitingSliders`); a frame over
+    60 KB is too long for that, so the browser asks first (`holdPageForSliders`).
+  - `src/lib/agentMoves.ts` notes, in this tab only, what an agent has just moved or added, from the `actor` of
+    `frame:updated`. A drawing in pieces is compared once it is over with the frame from before it, and the rows stay
+    those of before meanwhile. A note goes when the frame was picked alone and let go, or when the value changes.
+  - Tests: `tuneGroup.test.tsx`, `tuneBrowser.test.ts` (two accounts and an agent), and a screen of `cutWordsBrowser`.
 - Hosted fonts (`shared/webFonts.ts`): the Design panel's font menu offers the "Fonts" group, a
   curated roster of open families on Google Fonts (`WEB_FONTS`, each with its css2 axes), plus
   two "Device fonts" (system UI, system monospace) labelled as varying by viewer; the OS stacks
