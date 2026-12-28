@@ -15,6 +15,8 @@ export interface HeldSlider {
 }
 interface SliderHand {
   held: HeldSlider | null
+  /** the pointer is on a square of the canvas, or pulls it */
+  isOver: boolean
   /** whether somebody ever changed a slider in this browser, of any kind and in any way */
   hasChanged: boolean
   /** the frame whose things are followed, and whether one of them has had its square */
@@ -32,7 +34,12 @@ function readChanged(): boolean {
   }
 }
 
-export const useSliderHand = create<SliderHand>(() => ({ held: null, hasChanged: readChanged(), followed: null }))
+export const useSliderHand = create<SliderHand>(() => ({
+  held: null,
+  isOver: false,
+  hasChanged: readChanged(),
+  followed: null,
+}))
 
 /** The hand has moved this slider. A press that goes nowhere never comes here. */
 export function holdInHand(held: HeldSlider) {
@@ -62,5 +69,8 @@ export function sliderChanged() {
 export function handIsFree() {
   if (useSliderHand.getState().held) useSliderHand.setState({ held: null })
 }
+
+/** What is under a square says nothing while the pointer is on it. */
+export const setOverGrip = (isOver: boolean) => useSliderHand.setState({ isOver })
 
 export const setFollowed = (followed: SliderHand['followed']) => useSliderHand.setState({ followed })

@@ -12,11 +12,14 @@ import { pullGrip, type PullMarks } from '../../lib/gripPull'
 import { useMyself, WHO_COLOR } from '../../lib/presence'
 import { useIsPlaying } from '../../lib/playing'
 import { giveSlidersBack, keepSliders, keepSlidersNow, showSliders, useShownSliders } from '../../lib/sliderEdits'
-import { handIsFree, holdInHand, setFollowed, useSliderHand } from '../../lib/sliderHand'
+import { closeThread } from '../../lib/openThread'
+import { handIsFree, holdInHand, setFollowed, setOverGrip, useSliderHand } from '../../lib/sliderHand'
 import { useStore } from '../../lib/store'
 import { useSetter } from '../tune/TuneGroup'
 import { movingName, useOtherHand, useOtherTexts } from '../tune/use-other-hand'
 import { useTuneSliders } from '../tune/use-tune-sliders'
+import { OverPins } from '../OverPins'
+import { IN_PIN_LAYER } from '../PinLayer'
 import { GripLabel } from './GripLabel'
 import { GripWish } from './GripWish'
 
@@ -128,6 +131,9 @@ function PulledThings({ frame, onOver, by }: FrameGripsProps & { by: string }) {
       const slider = latest.current.sliders.find((one) => one.variable === variable)
       if (!slider) return
       e.stopPropagation()
+      /* on a pin, the press is not the pin's: its thread stays shut, another one closes, and it takes no focus */
+      closeThread()
+      stage.addEventListener('mousedown', keepFocusOff, { capture: true, once: true })
       keepSlidersNow()
       const target = { frameId: latest.current.frame.id, variable: slider.variable, name: slider.name }
       setOver(slider.variable)
@@ -184,12 +190,14 @@ function PulledThings({ frame, onOver, by }: FrameGripsProps & { by: string }) {
   useLayoutEffect(() => {
     if (!isOver) return
     latest.current.onOver(true)
+    setOverGrip(true)
     const cursor = document.createElement('style')
     cursor.textContent = '.stage, .stage * { cursor: default !important; }'
     document.head.append(cursor)
     return () => {
       cursor.remove()
       latest.current.onOver(false)
+      setOverGrip(false)
     }
   }, [isOver])
 
@@ -217,18 +225,20 @@ function PulledThings({ frame, onOver, by }: FrameGripsProps & { by: string }) {
             />
           ),
       )}
-      {shown.map((one) => (
-        <Grip
-          key={one.slider.variable}
-          frameId={frame.id}
-          slider={one.slider}
-          text={texts[one.slider.variable] ?? one.slider.text}
-          isOwn={own?.[one.slider.variable] !== undefined}
-          at={one.grip.at}
-          backdrop={tone(one)}
-          hasRing={one === named || held === one.slider.variable}
-        />
-      ))}
+      <OverPins frame={frame} rank={IN_PIN_LAYER.grips} aria-hidden data-grip-squares="">
+        {shown.map((one) => (
+          <Grip
+            key={one.slider.variable}
+            frameId={frame.id}
+            slider={one.slider}
+            text={texts[one.slider.variable] ?? one.slider.text}
+            isOwn={own?.[one.slider.variable] !== undefined}
+            at={one.grip.at}
+            backdrop={tone(one)}
+            hasRing={one === named || held === one.slider.variable}
+          />
+        ))}
+      </OverPins>
       {named && (
         <GripLabel
           frame={frame}
@@ -239,6 +249,12 @@ function PulledThings({ frame, onOver, by }: FrameGripsProps & { by: string }) {
       )}
     </div>
   )
+}
+
+/** The keyboard is the canvas's after a press on a square, whatever is under it. */
+function keepFocusOff(e: Event) {
+  e.preventDefault()
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
 }
 
 /** One square, 11px at every zoom, in the colour that it has in its row. */

@@ -10,6 +10,7 @@
  * Everything here is pure: the browser (drawing, grouping, hit-test) and the
  * server (brief, images, summaries) share it, and the tests run it as is.
  */
+import { frameDesignPoint, type TurnedRect } from './frameRotation.ts'
 import type { ElementComment } from './types.ts'
 
 /* ---- colours and intents ---- */
@@ -90,10 +91,15 @@ export interface MarkInk {
   /** the `updatedAt` of the frame as it was drawn on; the id given to the
    *  element under the ink is not a change, and moves it along */
   frameVersion?: number
-  /** the strokes in that frame's px, from its top-left (an arrow may run past its edge) */
+  /** the strokes in that frame's px, from its top-left and in its own axes when it
+   *  is turned (an arrow may run past its edge). The ink follows its frame through
+   *  them (shared/commentPlace.ts) */
   local?: InkPoint[][]
   /** `local`'s bounds */
   localBbox?: InkBox
+  /** how far the frame was turned when `local` was worked out, 0 included. Absent on
+   *  a drawing from before December 2026, whose `local` left the turn out */
+  turn?: number
 }
 
 export type TargetRelation = 'encloses' | 'crosses' | 'points'
@@ -161,7 +167,7 @@ export function isReviewMark(comment: ElementComment): comment is ReviewMark {
 }
 
 /** The frame a thread is about: the one it was clicked on, or drawn over. */
-export function commentFrameId(comment: ElementComment): string | undefined {
+export function commentFrameId(comment: Pick<ElementComment, 'frameId' | 'ink'>): string | undefined {
   return comment.frameId ?? comment.ink?.frameId
 }
 
@@ -551,28 +557,33 @@ export function refRegion(end: InkPoint, size: { width: number; height: number }
 
 /* ---- frames under the ink ---- */
 
-export interface InkFrame {
+export interface InkFrame extends TurnedRect {
   id: string
-  x: number
-  y: number
-  width: number
-  height: number
   hidden?: boolean
   /** a pasted image (a standalone image element) rather than an HTML design */
   image?: boolean
+}
+
+/** Whether a world point is on a frame, as it is drawn: a turned one is hit in its own axes. */
+function isOnFrame(p: InkPoint, frame: TurnedRect): boolean {
+  return inBox(frameDesignPoint(p, frame), { x: 0, y: 0, width: frame.width, height: frame.height })
 }
 
 /** The top-most visible frame under a world point; `frames` are back to front. */
 export function frameAt<F extends InkFrame>(p: InkPoint, frames: readonly F[]): F | undefined {
   for (let i = frames.length - 1; i >= 0; i--) {
     const f = frames[i]!
-    if (!f.hidden && inBox(p, f)) return f
+    if (!f.hidden && isOnFrame(p, f)) return f
   }
   return undefined
 }
 
-export function toLocal(points: readonly InkPoint[], frame: { x: number; y: number }): InkPoint[] {
-  return points.map((p) => ({ x: round2(p.x - frame.x), y: round2(p.y - frame.y) }))
+/** World points in a frame's own px, its turn taken out. */
+export function toLocal(points: readonly InkPoint[], frame: TurnedRect): InkPoint[] {
+  return points.map((p) => {
+    const { x, y } = frameDesignPoint(p, frame)
+    return { x: round2(x), y: round2(y) }
+  })
 }
 
 /** The refs of a mark: each stroke that starts on one frame and ends on another names the second. */
@@ -587,7 +598,7 @@ export function strokeRefs(strokes: readonly InkStroke[], frames: readonly InkFr
     if (!from || !to || from.id === to.id || refs.some((r) => r.frameId === to.id)) continue
     refs.push({
       frameId: to.id,
-      region: refRegion({ x: end.x - to.x, y: end.y - to.y }, to),
+      region: refRegion(frameDesignPoint(end, to), to),
       ...(to.image ? { image: true } : {}),
     })
   }

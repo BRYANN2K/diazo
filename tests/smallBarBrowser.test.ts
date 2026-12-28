@@ -90,6 +90,27 @@ describe.skipIf(!findBrowserPath())('the small bar over what is picked', { timeo
     await nextFrames(page)
   }
 
+  it('stands over the pin of a comment', async () => {
+    await head.open({ frames: FRAMES })
+    await camera(1)
+    await pick(id('text'))
+    const { left, right, top, bottom } = await boxOf(page, `${BAR} button`)
+    const at = { x: (left + right) / 2, y: (top + bottom) / 2 }
+    /* the pin of a click is on its point, and the frame is at 320, 200 */
+    const under = { id: 'under', frameId: 'a', x: at.x - 320, y: at.y - 200, text: 'Under the bar', from: 'Ann', at: 1 }
+    await head.set({ comments: [under] })
+    await page.waitForSelector('[data-comment-pin="under"]')
+    await nextFrames(page)
+    const there = await page.evaluate(
+      ({ x, y }) => ({
+        isPinThere: document.elementsFromPoint(x, y).some((el) => !!el.closest('[data-comment-pin]')),
+        isBarOnTop: !!document.elementFromPoint(x, y)?.closest('[data-element-bar]'),
+      }),
+      at,
+    )
+    expect(there).toEqual({ isPinThere: true, isBarOnTop: true })
+  })
+
   it('holds what each person may do, in one order, and keeps its width at every zoom', async () => {
     await head.open({ frames: FRAMES })
     for (const zoom of [0.25, 1, 4]) {

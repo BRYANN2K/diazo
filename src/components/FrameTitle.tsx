@@ -7,7 +7,6 @@ import type { Holder } from '../lib/frameHolders'
 import { frameNote } from '../lib/frameRuns'
 import { isGithubFrame, isGithubPlaceholder } from '../lib/github'
 import { getLocale, useT } from '../lib/i18n'
-import { useNoteCounts } from '../lib/noteCounts'
 import { asksWords, useAsksMe } from '../lib/sliderQuestions'
 import { canEditOpenCanvas, useStore } from '../lib/store'
 import { isSyncedFrame } from '../lib/sync'
@@ -15,7 +14,6 @@ import { hasTitleLine, ROW_MARK, TITLE_LEVEL } from '../lib/titleFit'
 import { cn } from '@/lib/utils'
 import { FrameStatusMark } from './FrameApproval'
 import { checksWords, FrameChecksBadge } from './FrameChecksBadge'
-import { NoteCountList } from './FrameNoteCounts'
 import { noteWords, RunLabel } from './FrameRunLabel'
 import { LiveFrameBadge } from './LiveFrameBadge'
 import { BrandMark } from './ui/brand-mark'
@@ -45,7 +43,6 @@ export function FrameTitle({
   const canAnswer = useStore(canEditOpenCanvas)
   const reviewing = useStore((s) => s.tool === 'mark')
   const note = useStore((s) => frameNote(s, frame.id))
-  const counts = useNoteCounts(frame.id)
   const { html, locked } = frame
   const synced = isSyncedFrame(html)
   const github = isGithubFrame(html)
@@ -64,7 +61,6 @@ export function FrameTitle({
     github,
     live && liveFrameUrl(html),
     note && noteWords(t, note, canAnswer),
-    counts,
     named.map((holder) => holder.name),
     reopened,
     checks,
@@ -154,7 +150,6 @@ export function FrameTitle({
         )}
         {live && <LiveFrameBadge frame={frame} folded={folded} />}
         {note && !drawing && <RunLabel note={note} folded={folded} />}
-        {counts && <NoteCountList counts={counts} level={level} />}
         {named.length > 0 && (
           <span data-frame-holders="" className="flex h-4.5 flex-none items-center gap-1">
             {named.map(({ key, who, name }) => (

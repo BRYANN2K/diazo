@@ -4,7 +4,8 @@ import type { drizzle as pgliteDrizzle } from 'drizzle-orm/pglite'
 import { db } from '../server/db/index.ts'
 import * as t from '../server/db/schema.ts'
 import { drawingLock } from '../shared/comments.ts'
-import type { MarkColor, MarkIntent } from '../shared/reviewInk.ts'
+import { inkNow } from '../shared/commentPlace.ts'
+import type { MarkColor, MarkInk, MarkIntent } from '../shared/reviewInk.ts'
 
 /* A database from before a drawing was a comment, opened by the server as it is
    now. It holds a draft of two marks, a review that was sent (one mark solved,
@@ -149,4 +150,46 @@ it('lets an agent finish the sent review, and asks for nothing from the draft', 
   actions.resolveComment('draft-fix', 'Ann')
   actions.deleteDrawing(actions.findComment('draft-idea')!)
   expect(status()).toBe('Changes requested')
+})
+
+it('lets an old mark follow its frame: the turn is found at the start, and written before it changes', async () => {
+  const box = { x: 100, y: 50, width: 400, height: 200, createdAt: 1, updatedAt: 1, updatedBy: 'Ann' }
+  await db
+    .insert(t.frames)
+    .values({ id: 'turned', canvasId: CANVAS, pageId: PAGE, name: 'Turned', html: '<p>Hi</p>', rotation: 90, ...box })
+  const points = [
+    { x: 180, y: 90 },
+    { x: 260, y: 130 },
+  ]
+  const old = mark('turned-fix', 'draft', 'red')
+  await db.insert(t.comments).values({
+    ...old,
+    ink: {
+      ...old.ink!,
+      strokes: [{ kind: 'arrow', points }],
+      frameId: 'turned',
+      local: [points.map((p) => ({ x: p.x - box.x, y: p.y - box.y }))],
+    },
+  })
+  const row = async () => (await rows())[0]!.find((c) => 'ink' in c && c.id === 'turned-fix') as { ink: MarkInk }
+  const before = await row()
+  await start()
+  /* until then a start finds the same again, so nothing is written */
+  expect(await row()).toEqual(before)
+  const seen = () => {
+    const strokes = inkNow(actions.findComment('turned-fix')!.ink!, store.getFrame('turned'))
+    return strokes[0]!.points.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }))
+  }
+  expect(seen()).toEqual(points)
+  await store.load(CANVAS)
+  actions.updateFrame('turned', { rotation: 180 }, { name: 'Ann', kind: 'user', color: '#000' })
+  /* a quarter turn more round the middle of the frame, (300, 150) */
+  const turned = points.map((p) => ({ x: 300 - (p.y - 150), y: 150 + (p.x - 300) }))
+  expect(seen()).toEqual(turned)
+  await expect.poll(async () => (await row()).ink.turn).toBe(90)
+  /* the frame is written a moment later */
+  const turnOfRow = async () => (await db.select().from(t.frames)).find((f) => f.id === 'turned')!.rotation
+  await expect.poll(turnOfRow, { timeout: 5_000 }).toBe(180)
+  await start()
+  expect(seen()).toEqual(turned)
 })

@@ -1,15 +1,15 @@
 import { useContext, useMemo, useRef, useState } from 'react'
 import { useKept } from '../hooks/use-kept'
 import type { ElementComment } from '../../shared/types'
-import { markNumbers, targetLabel } from '../../shared/reviewInk'
-import { MARK_FILL } from '../lib/inkColors'
+import { saidByColour, wordsOf } from '../lib/aboutComment'
+import { placeOf } from '../lib/pinPlaces'
+import { pointing } from '../lib/pointedComment'
 import { useWhoWrote } from '../lib/presence'
 import { canCommentOpenCanvas, useStore } from '../lib/store'
 import { api } from '../lib/api'
 import { posthog } from '../lib/posthog'
 import { timeAgo } from '../lib/time'
 import { isComposingEnter, keepEscape } from '../lib/keys'
-import { isCanvasComment } from '../../shared/comments'
 import { pageThreads, threadState, type CommentThreadGroup, type ThreadState } from '../lib/comments'
 import { cn } from '@/lib/utils'
 import { Avatar } from './ui/avatar'
@@ -117,17 +117,17 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
 
   /* fly to the pin (its frame, or its point on the canvas) and pop it — the
      pin shows the whole conversation, this row is the index entry */
-  const goToThread = () => {
+  const goToThread = (from: HTMLElement, byKeyboard: boolean) => {
     const s = useStore.getState()
-    if (frame) {
-      s.select(frame.id)
-      s.requestFlyTo(frame.id)
-    } else if (isCanvasComment(root)) {
+    const place = s.canvas && placeOf(s.canvas, root)
+    if (root.frameId) {
+      s.select(root.frameId)
+      s.requestFlyTo(root.frameId)
+    } else if (place) {
       s.select(null)
-      s.setActivePage(root.pageId)
-      s.requestFlyToPoint(root.x, root.y)
+      s.requestFlyToPoint(place.point.x, place.point.y)
     }
-    if (!resolved) s.requestOpenThread(root.id)
+    if (!resolved) s.requestOpenThread(root.id, { from, byKeyboard })
   }
 
   async function reply() {
@@ -165,12 +165,13 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
             role="button"
             tabIndex={0}
             title={frame ? t('stage.goToFrame', { name: frame.name }) : t('stage.goToPin')}
-            onClick={goToThread}
+            onClick={(e) => goToThread(e.currentTarget, false)}
+            {...pointing(root.id)}
             onKeyDown={(e) => {
               if (e.target !== e.currentTarget) return
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault()
-                goToThread()
+                goToThread(e.currentTarget, true)
               }
             }}
             className="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-[2px] rounded-control px-1.5 py-2 text-label hover:bg-sub focus-visible:bg-sub focus-visible:outline-none"
@@ -185,7 +186,7 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
             {/* open threads clamp (the pin shows the whole conversation); a
             resolved one has no pin to open, so it reads in full here */}
             <span className={cn('col-span-2 min-w-0 break-words pl-[22px] text-ink-soft', !resolved && 'line-clamp-3')}>
-              {root.ink ? <MarkTitle root={root} /> : <MentionText text={root.text} />}
+              <RowWords root={root} />
             </span>
             {(frame || resolved) && (
               <span className="col-span-2 flex min-w-0 items-center gap-[7px] pl-[22px] text-caption text-ink-faint in-data-right-column:flex-wrap in-data-right-column:gap-y-0">
@@ -278,30 +279,15 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
   )
 }
 
-/** A drawing's line in the list: its words, else the thing under its ink. The mark
- *  of a review leads with its number and colour. */
-function MarkTitle({ root }: { root: ElementComment }) {
+/** What a row says: its words, else what it is about. */
+function RowWords({ root }: { root: ElementComment }) {
   const t = useT()
-  const comments = useStore((s) => s.comments)
-  const n = markNumbers(comments).get(root.id)
-  const under = root.targets?.[0]
+  const words = useStore((s) => wordsOf(s.canvas, root, t))
+  const said = saidByColour(root, t)
   return (
     <>
-      {n !== undefined && root.ink?.color && (
-        <span
-          className="mr-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-tick px-1 text-micro font-medium text-on-review"
-          style={{ backgroundColor: MARK_FILL[root.ink.color] }}
-        >
-          {n}
-        </span>
-      )}
-      {root.text ? (
-        <MentionText text={root.text} />
-      ) : under ? (
-        targetLabel(under, t('ink.imageRegion'))
-      ) : (
-        t('ink.drawing')
-      )}
+      {said && <span className="font-medium text-ink">{said} </span>}
+      <MentionText text={words} />
     </>
   )
 }

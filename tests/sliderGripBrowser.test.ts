@@ -5,7 +5,7 @@ import { readSliders } from '../shared/sliders.ts'
 import type { Frame } from '../shared/types.ts'
 import { nextFrames } from './browser.ts'
 import { openSettings } from './doors.ts'
-import { EditorRig, type EditorPerson } from './editorRig.ts'
+import { clickTitle, EditorRig, showTitle, type EditorPerson } from './editorRig.ts'
 import { fourThings, HEIGHT, PickedFrame, PLACE, WIDTH, type Point, type Thing } from './gripRig.ts'
 import { RunBoard } from './runRig.ts'
 
@@ -376,7 +376,12 @@ describe.skipIf(!findBrowserPath())('the things that sliders move', { timeout: 6
       await expect.poll(() => squares(page), SOON).toEqual(all)
     }
     /* for the pointer alone */
-    expect(await page.$$eval('[data-frame-grips] :is(button, a, [tabindex], [role])', (found) => found.length)).toBe(0)
+    expect(
+      await page.$$eval(
+        ':is([data-frame-grips], [data-grip-squares]) :is(button, a, [tabindex], [role])',
+        (found) => found.length,
+      ),
+    ).toBe(0)
     expect(await page.$eval('[data-frame-grips]', (el) => el.getAttribute('aria-hidden'))).toBe('true')
   })
 
@@ -391,13 +396,14 @@ describe.skipIf(!findBrowserPath())('the things that sliders move', { timeout: 6
       await page.keyboard.press('v')
       await some()
     }
+    const second = await showTitle(page, 1)
     await page.keyboard.down('Shift')
-    await (await page.$$('[data-frame-title]'))[1]!.click()
+    await page.mouse.click(second.x, second.y)
     await page.keyboard.up('Shift')
     await none()
     await page.keyboard.press('Escape')
     await page.waitForSelector('[data-frame-selection]', { hidden: true })
-    await (await page.$$('[data-frame-title]'))[0]!.click()
+    await clickTitle(page, 0)
     await some()
     /* an agent draws it */
     /* long enough to come in pieces, and one element: a row of Layers for each line would hold the page up */
@@ -498,12 +504,12 @@ describe.skipIf(!findBrowserPath())('the things that sliders move', { timeout: 6
     await page.mouse.move(space.x + 9, space.y)
     await page.waitForSelector(LABEL, { hidden: true })
     await page.mouse.click(space.x + 9, space.y)
-    await page.waitForSelector(`${pin}[data-comment-pin="open"]`)
+    await page.waitForSelector(`${pin}[aria-expanded="true"]`)
     await page.mouse.move(space.x, space.y)
     await nextFrames(page)
     expect(await page.$(LABEL)).toBeNull()
     await page.mouse.click(space.x + 9, space.y)
-    await page.waitForSelector(`${pin}[data-comment-pin="closed"]`)
+    await page.waitForSelector(`${pin}[aria-expanded="false"]`)
     await page.waitForSelector('[data-grip="--space"]')
 
     await things.look(1, { x: 200, y: 400 })

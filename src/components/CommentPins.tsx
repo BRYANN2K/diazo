@@ -1,0 +1,354 @@
+import {
+  memo,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+  type Ref,
+} from 'react'
+import { canvasPages } from '../../shared/pages'
+import type { ElementComment } from '../../shared/types'
+import { saidByColour, wordsOf } from '../lib/aboutComment'
+import { authClient } from '../lib/auth'
+import { copyCommentLink } from '../lib/commentLink'
+import { DRAG_THRESHOLD_PX, clientToWorld, dropComment, type Point } from '../lib/commentMove'
+import { pageThreads } from '../lib/comments'
+import { getIdentity } from '../lib/identity'
+import { useT } from '../lib/i18n'
+import { inkOf, placeOfKept, useKept } from '../lib/keptComments'
+import { keepEscape } from '../lib/keys'
+import { closeThread, isOnOpenPage, openThread, useOpenThread } from '../lib/openThread'
+import { PIN } from '../lib/pinBox'
+import { placeOf, useThings } from '../lib/pinPlaces'
+import { pointing, stopPointing } from '../lib/pointedComment'
+import { WHO_COLOR, useWhoWrote, type Who } from '../lib/presence'
+import { useSliderHand } from '../lib/sliderHand'
+import { stageRoom } from '../lib/stageRoom'
+import { canCommentOpenCanvas, useStore } from '../lib/store'
+import { resolvePointerAction } from '../lib/tools'
+import { cn } from '../lib/utils'
+import { ContextMenuRow } from './ContextMenuRow'
+import { IN_PIN_LAYER } from './PinLayer'
+import { PinTip } from './PinTip'
+import { faceLetters } from './ui/avatar'
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
+import { LinkIcon } from './ui/icons'
+import { Pressable } from './ui/pressable'
+import { Tooltip } from './ui/tooltip'
+
+/**
+ * The pins of the page: one for each open comment, clicked or drawn. They are one
+ * layer over the frames, so that no edge of a frame cuts one and no frame covers it.
+ * It comes before the frames in the page, for the keyboard, in the order of the list;
+ * the newest is painted over the others. Each keeps its size through `--zoom`, so the
+ * view moves without drawing one of them again.
+ */
+
+/** The place of a `pin-point`, a point of the canvas. */
+const pointAt = ({ x, y }: Point) => ({ '--pin-x': x, '--pin-y': y }) as CSSProperties
+const FACE = 'grid size-6 place-items-center pin-shape border border-on-mark text-micro font-medium text-on-mark'
+/* a click has its pin on its point; a drawing has its own off the corner of its ink */
+const ON_POINT = 'absolute -left-3 -top-3'
+const OFF_CORNER = 'absolute bottom-0 left-0'
+/* under the pointer or with the focus, over the others */
+const LIFTED = { '--lifted': IN_PIN_LAYER.lifted } as CSSProperties
+
+/** What an agent does with a thread, as far as its pin says it. */
+type AgentState = 'working' | 'failed' | undefined
+
+function agentState(thread: readonly ElementComment[]): AgentState {
+  const asked = [...thread].reverse().find((c) => c.forAgent && !c.resolvedAt)
+  if (asked?.failedAt) return 'failed'
+  return asked?.claimedBy ? 'working' : undefined
+}
+
+const letter = (name: string, who: Who) => faceLetters(name, who).slice(0, 1)
+
+export function CommentPins({ layer }: { layer?: Ref<HTMLDivElement> }) {
+  const canvas = useStore((s) => s.canvas)
+  const comments = useStore((s) => s.comments)
+  const activePageId = useStore((s) => s.activePageId)
+  /* ⇧C hides them; the tools that leave a comment show them */
+  const isShown = useStore((s) => s.viewOptions.comments || s.tool === 'comment' || s.tool === 'mark')
+  const openId = useOpenThread((s) => s.id)
+  const draggedId = useStore((s) => s.commentDrag?.id)
+  const byFrame = useThings((s) => s.byFrame)
+  const whoOf = useWhoWrote()
+  const pageId = canvas && (activePageId ?? canvasPages(canvas)[0]!.id)
+  const pins = useMemo(() => {
+    if (!canvas) return []
+    return pageThreads(comments, canvas, pageId).flatMap(({ root, replies }) => {
+      if (root.resolvedAt && root.id !== openId) return []
+      const place = placeOf(canvas, root, byFrame)
+      return place && !place.hidden ? [{ root, replies, at: place.point }] : []
+    })
+  }, [canvas, comments, pageId, byFrame, openId])
+  useRequestedThread()
+
+  return (
+    /* `data-comment-ui`: the tools leave it its own cursors, and do not draw in it */
+    <div
+      ref={layer}
+      data-comment-ui=""
+      data-comment-pins=""
+      className="pointer-events-none absolute left-0 top-0 z-[22]"
+    >
+      {pins.map(
+        ({ root, replies, at }, i) =>
+          /* the pin being dragged stays: the drag is its own */
+          (isShown || root.id === openId || root.id === draggedId) && (
+            <Pin
+              /* one that was put elsewhere lands there */
+              key={root.ink ? root.id : keyAt(root.id, root)}
+              root={root}
+              answers={replies.length}
+              agent={agentState([root, ...replies])}
+              who={whoOf(root)}
+              x={at.x}
+              y={at.y}
+              rank={pins.length - i}
+              isOpen={root.id === openId}
+            />
+          ),
+      )}
+      <UnsavedPins pageId={pageId} />
+      <DraggedPin />
+    </div>
+  )
+}
+
+const keyAt = (id: string, { x, y }: { x?: number; y?: number }) => `${id}@${x},${y}`
+
+/** A link, or a row of the list, asks for a thread. It opens once its page shows. */
+function useRequestedThread() {
+  const requested = useStore((s) => s.threadRequest)
+  const isHere = useStore((s) => !!s.threadRequest && isOnOpenPage(s.threadRequest.id))
+  useEffect(() => {
+    if (!requested || !isHere) return
+    const s = useStore.getState()
+    s.clearThreadRequest()
+    if (s.comments.some((c) => c.id === requested.id && !c.resolvedAt))
+      openThread(requested.id, requested.from ? { from: requested.from, byKeyboard: requested.byKeyboard } : {})
+  }, [requested, isHere])
+}
+
+interface PinProps {
+  root: ElementComment
+  answers: number
+  agent: AgentState
+  who: Who
+  x: number
+  y: number
+  rank: number
+  isOpen: boolean
+}
+
+const Pin = memo(function Pin({ root, answers, agent, who, x, y, rank, isOpen }: PinProps) {
+  const t = useT()
+  const isDragged = useStore((s) => s.commentDrag?.id === root.id)
+  /* the square of a slider on it has the pointer, and says its own name */
+  const isUnderGrip = useSliderHand((s) => s.isOver)
+  const press = usePinPress(root, isOpen)
+  useEffect(() => () => stopPointing(root.id), [root.id])
+  const pointed = pointing(root.id)
+  const said = saidByColour(root, t)
+  const words = useStore((s) => wordsOf(s.canvas, root, t))
+  const label = [`${root.from}: ${said ? `${said}: ` : ''}${words}`, answers && t('stage.replies', { count: answers })]
+
+  return (
+    <div
+      className={cn('pin-point', !isOpen && 'hover:z-(--lifted)! focus-within:z-(--lifted)!')}
+      style={{ ...pointAt({ x, y }), zIndex: isOpen ? IN_PIN_LAYER.open : rank, ...LIFTED }}
+    >
+      <ContextMenu onOpenChange={(open) => open && press.abandon()}>
+        <Tooltip tip={<PinTip root={root} who={who} answers={answers} />} disabled={isOpen || isDragged || isUnderGrip}>
+          {/* its name says it all, so a reader does not hear the tip after it */}
+          <ContextMenuTrigger asChild aria-describedby={undefined}>
+            <Pressable
+              data-comment-pin={root.id}
+              data-who={who}
+              data-agent={agent}
+              layout="inline"
+              focus="ring"
+              aria-label={label.filter(Boolean).join('. ')}
+              aria-haspopup="dialog"
+              aria-expanded={isOpen}
+              className={cn(
+                FACE,
+                root.ink ? OFF_CORNER : ON_POINT,
+                'pointer-events-auto touch-none animate-[pin-pop_450ms_var(--spring-pop)_both]',
+                isDragged && 'opacity-0',
+                agent === 'failed' && 'text-body text-on-ink',
+                agent === 'working' &&
+                  "after:absolute after:-inset-1 after:rounded-sheet after:rounded-bl-tag after:border-2 after:border-life after:content-[''] after:[animation:stream-pulse_1.1s_ease-in-out_infinite]",
+              )}
+              style={{ background: agent === 'failed' ? 'var(--danger)' : WHO_COLOR[who] }}
+              {...pointed}
+              onFocus={(e) => {
+                pointed.onFocus(e)
+                if (e.currentTarget.matches(':focus-visible')) bringToView({ x, y })
+              }}
+              onPointerDown={press.onPointerDown}
+              /* its own menu, and not the one of the canvas behind it */
+              onContextMenu={(e) => e.stopPropagation()}
+              /* the pointer is read above; this is a key, or a reader */
+              onClick={(e) => e.detail === 0 && toggle(root.id, isOpen, true)}
+            >
+              {agent === 'failed' ? '!' : letter(root.from, who)}
+            </Pressable>
+          </ContextMenuTrigger>
+        </Tooltip>
+        <ContextMenuContent onEscapeKeyDown={keepEscape}>
+          <ContextMenuRow
+            icon={<LinkIcon />}
+            label={t('stage.copyCommentLink')}
+            onSelect={() => void copyCommentLink(root)}
+          />
+        </ContextMenuContent>
+      </ContextMenu>
+    </div>
+  )
+})
+
+function toggle(id: string, isOpen: boolean, byKeyboard = false) {
+  if (isOpen) closeThread()
+  else openThread(id, { byKeyboard })
+}
+
+/** The keyboard reached a pin out of sight: the view goes to it. */
+function bringToView({ x, y }: Point) {
+  const { viewport, requestFlyToPoint } = useStore.getState()
+  const room = stageRoom()
+  const at = { x: x * viewport.zoom + viewport.x, y: y * viewport.zoom + viewport.y }
+  const isSeen =
+    at.x - PIN >= room.left &&
+    at.y - PIN >= room.top &&
+    at.x + PIN <= room.left + room.width &&
+    at.y + PIN <= room.top + room.height
+  if (!isSeen) requestFlyToPoint(x, y)
+}
+
+/** A press on a pin: a click opens or closes its thread, a drag takes a clicked one
+ *  somewhere else, and with the hand the view moves from under it. The drag hides the
+ *  pin, whose ghost rides the pointer; on release the thread is on whatever is under
+ *  it (src/lib/commentMove.ts), and Esc puts it back. */
+function usePinPress(root: ElementComment, isOpen: boolean) {
+  const canMove = useStore(canCommentOpenCanvas) && !root.ink
+  /* a press under way, dropped when its pin goes: solved by somebody, hidden with ⇧C */
+  const underWay = useRef<(() => void) | null>(null)
+  const abandon = () => underWay.current?.()
+  useEffect(() => () => underWay.current?.(), [])
+
+  function onPointerDown(e: ReactPointerEvent<HTMLButtonElement>) {
+    const { tool, panMode } = useStore.getState()
+    const isPan =
+      resolvePointerAction({
+        tool,
+        target: 'frame',
+        button: e.button,
+        pointerType: e.pointerType,
+        spaceHeld: panMode,
+      }) === 'pan'
+    /* the Stage moves the view; with the Hand, a press that stays still is a click */
+    if (!isPan) e.stopPropagation()
+    if (e.button !== 0 || panMode) return
+    abandon()
+    const from = { x: e.clientX, y: e.clientY }
+    const { pointerId } = e
+    let isMoving = false
+    if (!isPan) e.currentTarget.setPointerCapture(pointerId)
+
+    const stop = () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', cancel)
+      window.removeEventListener('keydown', onKey, true)
+      document.body.style.cursor = ''
+      underWay.current = null
+    }
+    function cancel() {
+      stop()
+      if (isMoving) useStore.getState().setCommentDrag(null)
+    }
+    function onMove(ev: PointerEvent) {
+      if (ev.pointerId !== pointerId) return
+      if (!isMoving) {
+        if (Math.abs(ev.clientX - from.x) + Math.abs(ev.clientY - from.y) <= DRAG_THRESHOLD_PX) return
+        /* it is not a click any more */
+        if (isPan || !canMove) return stop()
+        isMoving = true
+        document.body.style.cursor = 'grabbing'
+      }
+      useStore.getState().setCommentDrag({ id: root.id, ...clientToWorld(ev.clientX, ev.clientY) })
+    }
+    function onUp(ev: PointerEvent) {
+      if (ev.pointerId !== pointerId) return
+      stop()
+      if (!isMoving) return toggle(root.id, isOpen)
+      /* the ghost stays until the move has landed, or was refused, so the pin never
+         flashes back to its old place first */
+      void dropComment(root, clientToWorld(ev.clientX, ev.clientY)).finally(() =>
+        useStore.getState().setCommentDrag(null),
+      )
+    }
+    function onKey(ev: KeyboardEvent) {
+      if (ev.key !== 'Escape' || !isMoving) return
+      ev.stopPropagation()
+      cancel()
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', cancel)
+    window.addEventListener('keydown', onKey, true)
+    underWay.current = cancel
+  }
+  return { onPointerDown, abandon }
+}
+
+/** The pin of a comment that the server does not have yet, in its place. */
+function UnsavedPins({ pageId }: { pageId: string | null }) {
+  const canvas = useStore((s) => s.canvas)
+  const comments = useStore((s) => s.comments)
+  const byFrame = useThings((s) => s.byFrame)
+  const kept = useKept((s) => s.list)
+  const { data: session } = authClient.useSession()
+  const [me] = useState(getIdentity)
+  if (!canvas) return null
+  return kept.map(({ id, exists, gone, kept: one }) => {
+    if (exists || gone || one.comment || comments.some((c) => c.id === id)) return null
+    const place = placeOfKept(one, byFrame)
+    if (!place || place.hidden || place.pageId !== pageId) return null
+    const isDrawn = !!inkOf(one)
+    return (
+      <div
+        key={isDrawn ? id : keyAt(id, one.place ?? {})}
+        aria-hidden
+        {...(isDrawn ? { 'data-drawn-pin': '' } : { 'data-click-pin': '' })}
+        className="pin-point"
+        style={{ ...pointAt(place.point), zIndex: IN_PIN_LAYER.unsaved }}
+      >
+        <span className={cn(FACE, isDrawn ? OFF_CORNER : ON_POINT)} style={{ background: WHO_COLOR.you }}>
+          {letter(session?.user.name || me.name, 'you')}
+        </span>
+      </div>
+    )
+  })
+}
+
+/** The pin that is being dragged, under the pointer. */
+function DraggedPin() {
+  const drag = useStore((s) => s.commentDrag)
+  const root = useStore((s) => s.comments.find((c) => c.id === s.commentDrag?.id))
+  const whoOf = useWhoWrote()
+  if (!drag || !root) return null
+  const who = whoOf(root)
+  return (
+    <div data-comment-drag="" className="pin-point" style={{ ...pointAt(drag), zIndex: IN_PIN_LAYER.open }}>
+      <span className={cn(FACE, ON_POINT, 'shadow-pop')} style={{ background: WHO_COLOR[who] }}>
+        {letter(root.from, who)}
+      </span>
+    </div>
+  )
+}

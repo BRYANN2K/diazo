@@ -47,6 +47,7 @@ import { inspectElement } from './frameBridge'
 import { t } from './i18n'
 import { elementHtml, elementIdAt } from './layers'
 import { closeWindow, mayWrite, useMarkWindow } from './markWindow'
+import { closeThread, useOpenThread } from './openThread'
 import { wordsOwner } from './parkedWords'
 import { posthog } from './posthog'
 import { canEditOpenCanvas, useStore } from './store'
@@ -170,8 +171,8 @@ function pickRoom(thing: AskThing): PickRoom {
 /* ---- open and close ---- */
 
 /** Opens the line on what is picked, or puts the cursor back in the one that is open. The
- *  window for two words stands at the same place, so it closes. Words that are not saved
- *  keep their window, and then nothing else opens. */
+ *  window for two words and the thread stand at the same place, so they close. Words that
+ *  are not saved keep their window, and then nothing else opens. */
 export function openBeside(): void {
   const s = useStore.getState()
   if (phoneLayout() || !canEditOpenCanvas(s)) return
@@ -183,6 +184,7 @@ export function openBeside(): void {
     mayWrite()
     return
   }
+  closeThread()
   setKnown()
   const canvasId = s.canvas.id
   const words = takeKept(canvasId, thing) ?? { ...BLANK, owner: wordsOwner(), canvasId, thing }
@@ -206,7 +208,10 @@ export function openBeside(): void {
 /** Puts the cursor in the line that is open. */
 export const focusBeside = () => patch({ focusAt: Date.now() })
 
-/* the window for two words takes the place of the line */
+/* a thread or the window for two words takes the place of the line */
+useOpenThread.subscribe(({ id }) => {
+  if (id !== null) closeBeside()
+})
 useMarkWindow.subscribe(({ open }) => {
   if (open) closeBeside()
 })

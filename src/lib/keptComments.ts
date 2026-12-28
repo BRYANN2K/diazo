@@ -1,8 +1,8 @@
 import { nanoid } from 'nanoid'
 import { create } from 'zustand'
 import type { ElementComment } from '../../shared/types'
-import type { InkBox, InkStroke } from '../../shared/reviewInk'
-import { isMark } from '../../shared/reviewInk'
+import type { CommentPlace } from '../../shared/commentPlace'
+import { isMark, type MarkInk } from '../../shared/reviewInk'
 import type { Point } from './commentMove'
 import { ApiError, api } from './api'
 import {
@@ -16,10 +16,11 @@ import {
   type Words,
 } from './commentQueue'
 import { hasWords } from './commentWords'
-import { drawingBody, type Drawing } from './drawings'
+import { drawingBody, drawingInk, type Drawing } from './drawings'
 import { t, type PlainMessageKey } from './i18n'
 import { leavingComments } from './leavingComments'
 import { lastKnownPeople } from '../hooks/use-mention-people'
+import { placeOf } from './pinPlaces'
 import { posthog } from './posthog'
 import { useStore } from './store'
 
@@ -246,8 +247,21 @@ export function keepComment(comment: ElementComment, pageId: string, at?: Point)
 }
 
 /** The ink of a comment, wherever it is known from. */
-export const inkOf = ({ drawing, comment }: Kept): { bbox: InkBox; strokes: readonly InkStroke[] } | undefined =>
-  drawing ?? comment?.ink
+export const inkOf = ({ drawing, comment }: Kept): MarkInk | undefined => (drawing ? drawingInk(drawing) : comment?.ink)
+
+/** Where a comment one writes is now, whether or not the server has it. */
+export function placeOfKept(kept: Kept, byFrame?: Parameters<typeof placeOf>[2]): CommentPlace | null {
+  const { canvas, comments } = useStore.getState()
+  if (canvas?.id !== kept.canvasId) return null
+  const { pageId, place, drawing } = kept
+  const saved = comments.find((c) => c.id === kept.queue.view().id) ?? kept.comment
+  /* a frame deleted meanwhile leaves the ink where it was drawn */
+  if (drawing) {
+    const ink = drawingInk(drawing)
+    return placeOf(canvas, { pageId, ink }, byFrame) ?? placeOf(canvas, { pageId, ink: { ...ink, frameId: undefined } })
+  }
+  return placeOf(canvas, saved ?? { pageId, ...place }, byFrame)
+}
 
 /** A click where nothing was said, and whatever is over, is forgotten. */
 export function forgetEmpty() {

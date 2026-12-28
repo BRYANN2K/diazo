@@ -6,7 +6,7 @@ import { liveFrameHtml } from '../shared/liveFrame'
 import { lintDocKey } from '../shared/lintDocument'
 import { SLOP_RULES_VERSION } from '../shared/slopRules'
 import type { Run } from '../shared/runs'
-import type { ElementComment, Frame, FrameApproval, Presence } from '../shared/types'
+import type { Frame, FrameApproval, Presence } from '../shared/types'
 import { entered, nextFrames, pagePerTest } from './browser'
 import { canvasFrame, prepareCanvasPage, showCanvasPage } from './canvasPageFixture'
 import { cutWords } from './cutWords'
@@ -145,9 +145,6 @@ describe.skipIf(!findBrowserPath())('the title line of a frame', { timeout: 60_0
         ['synced', '[data-title-synced]'],
         ['github', '[data-title-github]'],
         ['agent', '[data-frame-note]'],
-        ['fix', '[data-note-count=fix]'],
-        ['keep', '[data-note-count=keep]'],
-        ['idea', '[data-note-count=idea]'],
         ['who', '[data-frame-holders]'],
         ['status', '[data-status]'],
       ]
@@ -425,39 +422,6 @@ describe.skipIf(!findBrowserPath())('the title line of a frame', { timeout: 60_0
   })
 
   describe('while one zooms out', () => {
-    const mark = (id: string, intent: 'fix' | 'keep' | 'idea') =>
-      ({
-        id,
-        canvasId: 'c',
-        pageId: 'c:page1',
-        frameId: 'one',
-        snippet: '',
-        from: 'Tester',
-        fromUserId: 'u',
-        text: 'A note',
-        at: 1,
-        x: 10,
-        y: 10,
-        reviewId: 'r',
-        intent,
-        ink: {
-          color: 'red',
-          strokes: [
-            {
-              kind: 'rect',
-              points: [
-                { x: 10, y: 10 },
-                { x: 40, y: 40 },
-              ],
-            },
-          ],
-          bbox: { x: 10, y: 10, width: 30, height: 30 },
-          frameId: 'one',
-        },
-        targets: [],
-        refs: [],
-      }) as unknown as ElementComment
-
     /** Hold the zoom key of the wheel and turn it, as a person does, until the line itself goes. */
     async function zoomOut() {
       const seen: string[][] = []
@@ -477,22 +441,14 @@ describe.skipIf(!findBrowserPath())('the title line of a frame', { timeout: 60_0
 
     it('gives way in the order of the issue, and never cuts the shape', async () => {
       await open([frame('one', 0, { name: 'one', width: 700, locked: true, html: withMeta('doop-github-screen') })], {
-        tool: 'mark',
-        comments: [mark('a', 'fix'), mark('b', 'keep'), mark('c', 'idea')],
         presences: room({ ...INES, activeFrameId: 'one' }),
         runs: [run('r', { state: 'needs_input', frameIds: ['one'] })],
       })
       await nameLines()
       const seen = await zoomOut()
-      const all = ['name', 'lock', 'github', 'agent', 'fix', 'keep', 'idea', 'who', 'status']
+      const all = ['name', 'lock', 'github', 'agent', 'who', 'status']
       const without = (...gone: string[]) => all.filter((kind) => !gone.includes(kind))
-      expect(seen.slice(0, 5)).toEqual([
-        all,
-        without('github'),
-        without('github', 'lock'),
-        without('github', 'lock', 'keep'),
-        without('github', 'lock', 'keep', 'idea'),
-      ])
+      expect(seen.slice(0, 3)).toEqual([all, without('github'), without('github', 'lock')])
       for (const parts of seen) expect(parts.at(-1)).toBe('status')
       expect(seen.flat().filter((part) => part.includes('cut'))).toEqual([])
     })
