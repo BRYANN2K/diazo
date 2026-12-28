@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils'
 import { useT } from '@/lib/i18n'
 import { WHO_COLOR, useWhoIs } from '@/lib/presence'
 import { useStore } from '@/lib/store'
+import { usePlays } from '@/lib/playing'
 import { currentRunnerPick } from '@/lib/runnerPick'
 import { useReducedMotion } from '@/lib/motion'
 import {
@@ -71,6 +72,7 @@ export function MotionTimeline({
   /* the playhead for the player loop, which starts from wherever it rests */
   const timeRef = useRef(0)
   const [playing, setPlaying] = useState(false)
+  usePlays(playing)
   const [exporting, setExporting] = useState(false)
   const reduced = useReducedMotion()
   const setViewport = useStore((s) => s.setViewport)

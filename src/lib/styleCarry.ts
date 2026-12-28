@@ -10,6 +10,8 @@
  *  destination head, deduplicated by content. External stylesheets are not
  *  carried: nothing can say which of their rules the layer needs. */
 
+import { readSliders, SLIDER_ATTR } from '../../shared/sliders'
+
 export const CARRIED_ATTR = 'data-doop-carried'
 export const SCOPE_ATTR = 'data-doop-carried-scope'
 
@@ -522,6 +524,8 @@ type Uses = {
   fonts: Set<string>
   animations: Set<string>
   vars: Set<string>
+  /* those of them that a container query compares */
+  queried: Set<string>
   /* custom properties read where a font family or an animation name goes:
      their values name fonts and animations too, once resolved */
   fontVars: Set<string>
@@ -529,6 +533,10 @@ type Uses = {
 }
 
 const VAR = /var\(\s*(--[\w-]+)/g
+/* a custom property and its value; a `;` or a `}` in a string is part of it */
+const DEFINITION = /(--[\w-]+)\s*:\s*((?:"(?:[^"\\]|\\[^])*"|'(?:[^'\\]|\\[^])*'|[^;"'])+)/g
+/* the property a container query compares: `style(--season: winter)` */
+const STYLE_QUERY = /\bstyle\(\s*(--[\w-]+)/g
 
 /* fonts, animations and custom properties the declarations read, the
    shorthands included: `font: 16px/1.4 Inter, serif` names Inter after its
@@ -663,7 +671,12 @@ function keepRules(
         [...wrappers, head(text)],
         parent,
       )
-      if (inner.length) out.push(`${head(text)} {\n${inner.join('\n')}\n}`)
+      if (!inner.length) continue
+      out.push(`${head(text)} {\n${inner.join('\n')}\n}`)
+      for (const [, name] of head(text).matchAll(STYLE_QUERY)) {
+        uses.vars.add(name!)
+        uses.queried.add(name!)
+      }
     }
   }
   return out
@@ -674,6 +687,7 @@ function keepRules(
 export function scopeMarkup(outerHtml: string, scope: string): string {
   const tpl = document.createElement('template')
   tpl.innerHTML = outerHtml
+  withoutSliders(tpl.content)
   for (const el of tpl.content.children) el.setAttribute(SCOPE_ATTR, scope)
   return tpl.innerHTML
 }
@@ -721,6 +735,7 @@ export function carriedCss(sourceHtml: string, selector: string, scope: string):
     fonts: new Set(),
     animations: new Set(),
     vars: new Set(),
+    queried: new Set(),
     fontVars: new Set(),
     animationVars: new Set(),
   }
@@ -733,9 +748,9 @@ export function carriedCss(sourceHtml: string, selector: string, scope: string):
   const out: string[] = []
   /* every sheet of the frame, sheets carried in earlier included (they are
      scoped again for this subtree); one inside the subtree travels with the
-     markup already */
+     markup already, but for a slider, which stays (`withoutSliders`) */
   for (const style of doc.querySelectorAll('style')) {
-    if (root.contains(style)) continue
+    if (root.contains(style) && !style.hasAttribute(SLIDER_ATTR)) continue
     const sheet = new CSSStyleSheet()
     try {
       sheet.replaceSync(style.textContent ?? '')
@@ -752,7 +767,7 @@ export function carriedCss(sourceHtml: string, selector: string, scope: string):
   const sources = deferred.roots.map((root, order) => ({ ...root, order }))
   sources.sort((a, b) => b.rank - a.rank || a.order - b.order)
   for (const { body, wrappers } of sources)
-    for (const m of body.matchAll(/(--[\w-]+)\s*:\s*([^;]+)/g)) {
+    for (const m of body.matchAll(DEFINITION)) {
       const list = defined.get(m[1]!) ?? []
       list.push({ value: m[2]!.trim(), wrappers })
       defined.set(m[1]!, list)
@@ -777,16 +792,20 @@ export function carriedCss(sourceHtml: string, selector: string, scope: string):
       if (uses.animationVars.has(name)) for (const n of animationNames(value)) uses.animations.add(n)
     }
   }
-  const byGroup = new Map<string, { wrappers: string[]; lines: string[] }>()
+  const holder = `[${SCOPE_ATTR}="${scope}"]`
+  const byGroup = new Map<string, { selector: string; wrappers: string[]; lines: string[] }>()
   for (const [name, definitions] of vars)
-    for (const { value, wrappers } of definitions) {
-      const key = wrappers.join('|')
-      const group = byGroup.get(key) ?? { wrappers, lines: [] }
-      group.lines.push(`  ${name}: ${value};`)
-      byGroup.set(key, group)
-    }
-  const varBlocks = [...byGroup.values()].map(({ wrappers, lines }) =>
-    wrap(wrappers, `[${SCOPE_ATTR}="${scope}"] {\n${lines.join('\n')}\n}`),
+    /* a container query never matches the element that holds the value, so
+       for the moved root itself the element around it holds it too */
+    for (const selector of uses.queried.has(name) ? [holder, `:has(> ${holder})`] : [holder])
+      for (const { value, wrappers } of definitions) {
+        const key = [selector, ...wrappers].join('|')
+        const group = byGroup.get(key) ?? { selector, wrappers, lines: [] }
+        group.lines.push(`  ${name}: ${value};`)
+        byGroup.set(key, group)
+      }
+  const varBlocks = [...byGroup.values()].map(({ selector, wrappers, lines }) =>
+    wrap(wrappers, `${selector} {\n${lines.join('\n')}\n}`),
   )
   out.unshift(...varBlocks)
   for (const { rule, wrappers } of deferred.keyframes) {
@@ -889,15 +908,41 @@ function renameFamilies(text: string, renamed: Map<string, string>, fontVars: Se
   )
 }
 
+/** Takes the sliders out of markup that lands somewhere: a slider is its frame's,
+ *  and only its value travels, in the carried sheet. */
+export function withoutSliders(root: ParentNode) {
+  for (const style of root.querySelectorAll(`style[${SLIDER_ATTR}]`)) style.remove()
+}
+
+/* a block of custom properties as `carriedCss` writes it */
+const VALUE_BLOCK = /^(:has\(> )?\[data-doop-carried-scope="[^"]*"\]\)? \{\n((?: {2}--[^]*?;\n)+)\}\n?/gm
+
+/* `css` without a value for what the destination already decides: a variable of
+   its sliders, which the layer then follows, and around the layer any variable
+   its own sheets name */
+function followingDestination(css: string, destHtml: string, own: string): string {
+  const sliders = new Set(readSliders(destHtml).sliders.map(({ variable }) => variable))
+  const named = new Set(own.match(/--[\w-]+/g))
+  return css.replace(VALUE_BLOCK, (block, around: string | undefined, lines: string) => {
+    const kept = lines.replace(new RegExp(`^  ${DEFINITION.source};\\n`, 'gm'), (line, name: string) =>
+      sliders.has(name) || (around && named.has(name)) ? '' : line,
+    )
+    return kept ? block.replace(lines, () => kept) : ''
+  })
+}
+
 /** `destHtml` with `css` in its head as a carried sheet; unchanged when
  *  empty or when the same sheet is already there. A carried @keyframes or
  *  @font-face whose name the destination already defines is renamed, in
  *  the sheet and in the inline styles of the markup under `scopes`, so the
- *  destination's own animations and fonts keep their meaning. One sheet
- *  serves every scope given. */
-export function withCarriedCss(destHtml: string, css: string, scopes?: string | string[]): string {
-  if (!css.trim()) return destHtml
+ *  destination's own animations and fonts keep their meaning. A layer takes no
+ *  value along for a slider the destination has. One sheet serves every scope given. */
+export function withCarriedCss(destHtml: string, carried: string, scopes?: string | string[]): string {
+  if (!carried.trim()) return destHtml
   const doc = parse(destHtml)
+  const own = [...doc.querySelectorAll(`style:not([${CARRIED_ATTR}])`)].map((style) => style.textContent).join('\n')
+  const css = followingDestination(carried, destHtml, own)
+  if (!css.trim()) return destHtml
   for (const style of doc.querySelectorAll(`style[${CARRIED_ATTR}]`)) if (style.textContent === css) return destHtml
   const marks = scopes === undefined ? [] : Array.isArray(scopes) ? scopes : [scopes]
   const suffix = marks[0] ?? 'carried'

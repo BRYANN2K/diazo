@@ -92,8 +92,6 @@ export const home: Catalog['home'] = {
   dictate: 'Ditar',
   dictateStop: 'Parar o ditado',
   dictateDenied: 'O Diazo não conseguiu usar o microfone ({error}).',
-  connectDesigns: 'Conecte seus designs existentes',
-  connectDesignsHint: 'Figma, GitHub, Canva e Photoshop',
   suggest1: 'Página de preços com opção anual',
   suggest2: 'Cadastro em três etapas para um app',
   suggest3: 'Landing page para uma torrefação de café',

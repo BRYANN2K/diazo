@@ -6,35 +6,42 @@ import { isTypingTarget } from '../../lib/keys'
 import { useStore } from '../../lib/store'
 import { Tag } from '../ui/tag'
 
-/** Until somebody has opened the line that asks in this browser: what is picked, the key,
- *  and what it does, in the place of a tool's line. It lets the pointer through. The
- *  sentence takes a second line where the room is short. */
-export function AskHint({ on }: { on: boolean }) {
-  const t = useT()
+/** What the hint names: what is picked, until somebody has opened the line that asks in this
+ *  browser. Null while it has nothing to say, or while one types. */
+export function useAskHint(on: boolean): string | null {
   const known = useAskBeside((s) => s.known)
   const name = usePickedName(on && !known)
   const typing = useSyncExternalStore(onFocusChange, isTyping)
-  const shown = !!name && !typing
+  return typing ? null : name
+}
+
+/** What is picked, the key, and what it does, in the place of a tool's line. It lets the
+ *  pointer through. The sentence takes a second line where the room is short. */
+export function AskHint({ name }: { name: string }) {
+  const t = useT()
   return (
-    <>
-      {shown && (
-        <div
-          aria-hidden
-          data-ask-hint=""
-          className="on-black flex min-h-8 w-max max-w-(--line-room) flex-none animate-enter items-center gap-2 rounded-control px-3.5 py-1.5 text-body"
-        >
-          <span className="max-w-2/5 min-w-0 flex-none truncate font-medium text-ink">{name}</span>
-          <Tag tone="you" className="flex-none">
-            /
-          </Tag>
-          <span className="min-w-0 text-ink-2">{t('ask.hint')}</span>
-        </div>
-      )}
-      {/* always there, and without the name: said once, not with each thing one picks */}
-      <p role="status" className="sr-only">
-        {shown && t('ask.hintSaid')}
-      </p>
-    </>
+    <div
+      aria-hidden
+      data-ask-hint=""
+      className="on-black flex min-h-8 w-max max-w-(--line-room) flex-none animate-enter items-center gap-2 rounded-control px-3.5 py-1.5 text-body"
+    >
+      <span className="max-w-2/5 min-w-0 flex-none truncate font-medium text-ink">{name}</span>
+      <Tag tone="you" className="flex-none">
+        /
+      </Tag>
+      <span className="min-w-0 text-ink-2">{t('ask.hint')}</span>
+    </div>
+  )
+}
+
+/** The same for a screen reader, in a region that is always there, and without the name:
+ *  said once, not with each thing one picks. */
+export function AskHintSaid({ on }: { on: boolean }) {
+  const t = useT()
+  return (
+    <p role="status" className="sr-only">
+      {on && t('ask.hintSaid')}
+    </p>
   )
 }
 

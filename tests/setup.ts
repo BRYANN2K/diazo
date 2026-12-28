@@ -20,3 +20,10 @@ for (const name of ['localStorage', 'sessionStorage'] as const) {
     Object.defineProperty(globalThis, name, { value: memoryStorage(), configurable: true, writable: true })
   }
 }
+
+/* Server code that a test imports can open a browser in the test's own process
+   (a library being indexed does, in the background). Vitest ends that process
+   with SIGTERM, then SIGKILL half a second later. On SIGTERM puppeteer deletes
+   the browser's profile before it kills the browser, which can take longer:
+   the browser stays open. When the process exits, it kills the browser at once. */
+process.once('SIGTERM', () => process.exit())

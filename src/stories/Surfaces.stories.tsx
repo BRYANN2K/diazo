@@ -94,7 +94,7 @@ export const Notices: Story = {
       <div className="flex flex-col gap-2">
         <Callout>Your free tasks are used up.</Callout>
         <Callout tone="success">Connected — the agent runs on your subscription.</Callout>
-        <Callout tone="error">Couldn’t reach Figma. Check the token and try again.</Callout>
+        <Callout tone="error">Couldn’t reach GitHub. Check the token and try again.</Callout>
         <Callout action={<Button size="sm">Choose a plan</Button>}>
           <b>Studio has no plan yet.</b> Its canvases are read only until its owner picks one.
         </Callout>
@@ -121,7 +121,7 @@ export const Notices: Story = {
       <div className="flex flex-wrap items-center gap-2">
         <Badge shape="pill">kgoedecke/doop@main</Badge>
         <Badge shape="pill">doop.design</Badge>
-        <Badge shape="pill">A Figma file with a name long enough to truncate at the pill’s limit</Badge>
+        <Badge shape="pill">A website with a name long enough to truncate at the pill’s limit</Badge>
       </div>
       <div className="flex flex-wrap items-center gap-4">
         <StatusLabel tone="done">connected</StatusLabel>

@@ -173,6 +173,27 @@ describe.skipIf(!findBrowserPath())('prototype player', { timeout: 30_000 }, () 
     expect(await home.$('#go[data-v-proto-flash]')).not.toBeNull()
   })
 
+  it('gets the kept value of a slider without drawing its screen again', async () => {
+    const html = (time: number) =>
+      `<!doctype html><html><head><style data-doop-slider="Time" data-min="5" data-max="21" data-step="1">:root{--time:${time}}</style></head><body><button>Go</button><script>
+        var added = document.body.appendChild(document.createElement('i')), heard = []
+        document.addEventListener('doop:tune', function (e) { heard.push(e.detail.value) })
+      </script></body></html>`
+    const canvas = { ...CANVAS, frames: [{ ...CANVAS.frames[0]!, html: html(16) }] }
+    await page.evaluate((canvas) => (window as unknown as Fixture).seed(canvas), canvas)
+    await page.evaluate(() => (window as unknown as Fixture).play('home'))
+    const home = await screen('home')
+    await home.waitForSelector('i')
+    await page.evaluate((html) => (window as unknown as Fixture).editFrame('home', html), html(18))
+    const seen = () =>
+      home.evaluate(() => {
+        const { added, heard } = window as unknown as { added: Element; heard: string[] }
+        const time = getComputedStyle(document.documentElement).getPropertyValue('--time')
+        return { time, heard, isThere: added.isConnected }
+      })
+    await expect.poll(seen).toEqual({ time: '18', heard: ['18'], isThere: true })
+  })
+
   it('sits below the app inset and rescales from its scaling menu', async () => {
     await page.evaluate(() => document.documentElement.style.setProperty('--app-inset', '40px'))
     /* the scaling pick is kept in storage, which the file's pages share */
