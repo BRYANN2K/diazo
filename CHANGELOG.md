@@ -9,6 +9,7 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- With the keyboard inside the page of a frame, its title line says what the checks found, as it does under the pointer.
 - Signing up asks for the name that people will see.
 - When you answer the agent, or keep or revert its frames, your screen shows where the work stands. On a slow
   connection it could stay on "queued" while the agent worked, or bring back frames that somebody else had

@@ -3,6 +3,8 @@ import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot'
 import { DEFAULT_FRAME_STATUSES } from '../shared/frameStatuses'
 import { liveFrameHtml } from '../shared/liveFrame'
+import { lintDocKey } from '../shared/lintDocument'
+import { SLOP_RULES_VERSION } from '../shared/slopRules'
 import type { Run } from '../shared/runs'
 import type { ElementComment, Frame, FrameApproval, Presence } from '../shared/types'
 import { entered, nextFrames, pagePerTest } from './browser'
@@ -347,6 +349,79 @@ describe.skipIf(!findBrowserPath())('the title line of a frame', { timeout: 60_0
     expect(await words()).toBe('2 design problems, 1 on a phone')
     await set({ selectedId: 'one', selectedIds: ['one'] })
     expect(await words()).toBeNull()
+  })
+
+  it('says what the checks found while the keyboard is inside the page of a frame, and only then', async () => {
+    const html = HTML.replace('</h1>', '</h1><button>Buy</button>')
+    const live = liveFrameHtml('http://localhost:4321')
+    const names = ['one', 'two', 'live']
+    await open(
+      names.map((name, i) => {
+        const drawn = frame(name, i * 450, { ...CHECKED, html: name === 'live' ? live : html })
+        /* the verdict of this very document: the editor scores any other one
+           again after a second and a half, which the walk with Tab can pass */
+        return { ...drawn, lint: { ...CHECKED.lint!, version: SLOP_RULES_VERSION, doc: lintDocKey(drawn) } }
+      }),
+    )
+    await nameLines()
+    await page.mouse.move(...NOWHERE)
+    await page.waitForFunction(() => document.querySelectorAll('iframe[data-doop-frame]').length >= 2)
+    /** the frames whose line says it, and whether the focus is on the button of a page */
+    const read = async () => {
+      const shown = await page.$$eval('[data-frame-title]', (titles) =>
+        (titles as HTMLElement[])
+          .filter((title) => title.querySelector('[data-checks]')?.checkVisibility())
+          .map((title) => title.dataset.name),
+      )
+      const at = await page.evaluate(() => {
+        const on = document.activeElement
+        return on instanceof HTMLIFrameElement
+          ? on.title
+          : on?.closest('[data-frame-title]')
+            ? 'menu of live'
+            : 'editor'
+      })
+      return { at, shown }
+    }
+    /** press the real key until the focus is in `where` */
+    const tabTo = async (where: string, back = false) => {
+      for (let press = 0; press < 80; press++) {
+        if (back) await page.keyboard.down('Shift')
+        await page.keyboard.press('Tab')
+        if (back) await page.keyboard.up('Shift')
+        await nextFrames(page)
+        if ((await read()).at === where) return
+      }
+      throw new Error(`Tab never came to ${where}`)
+    }
+    const buttonHasFocus = async (name: string) => {
+      const box = await page.$(`iframe[title="${name}"]`)
+      const inside = await box!.contentFrame()
+      return inside!.evaluate(() => document.activeElement?.textContent)
+    }
+    expect((await read()).shown).toEqual([])
+    await tabTo('one')
+    expect(await buttonHasFocus('one')).toBe('Buy')
+    await expect.poll(read).toEqual({ at: 'one', shown: ['one'] })
+    expect(await page.$eval(`${line('one')} [data-checks]`, (el) => el.textContent)).toBe(
+      '2 design problems, 1 on a phone',
+    )
+    /* straight from one page to the next: the window of the editor hears nothing */
+    await tabTo('two')
+    expect(await buttonHasFocus('two')).toBe('Buy')
+    await expect.poll(read).toEqual({ at: 'two', shown: ['two'] })
+    await tabTo('menu of live')
+    await expect.poll(read).toEqual({ at: 'menu of live', shown: ['live'] })
+    await tabTo('two', true)
+    await expect.poll(read).toEqual({ at: 'two', shown: ['two'] })
+    /* a picked frame leaves the words to its settings, and has them back after */
+    await set({ selectedId: 'two', selectedIds: ['two'] })
+    expect(await page.$(`${line('two')} [data-checks]`)).toBeNull()
+    await set({ selectedId: null, selectedIds: [] })
+    await expect.poll(read).toEqual({ at: 'two', shown: ['two'] })
+    await tabTo('menu of live')
+    await tabTo('editor')
+    await expect.poll(read).toEqual({ at: 'editor', shown: [] })
   })
 
   describe('while one zooms out', () => {
