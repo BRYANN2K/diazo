@@ -180,6 +180,15 @@ describe('the home composer', () => {
     expect(actions.onPrompt).not.toHaveBeenCalled()
   })
 
+  it('still opens the integrations with the / command', async () => {
+    await render()
+    await focus()
+    await type('/integ')
+    await key('Enter')
+    expect(actions.onIntegrations).toHaveBeenCalledTimes(1)
+    expect(actions.onPrompt).not.toHaveBeenCalled()
+  })
+
   it('sends the brief with Enter', async () => {
     await render()
     await focus()
@@ -233,5 +242,7 @@ describe('the words of the app', () => {
     const listing = readFileSync('chatgpt-plugin/plugin.json', 'utf8')
     /* what it exports stays: "Export frames as PNG, JPG or PSD" */
     expect(listing.match(/import[^.•"]*(photoshop|psd)|(photoshop|psd)[^.•"]*import/gi)).toBeNull()
+    expect(listing).toContain('Import an existing webpage to redesign it')
+    expect(listing).toContain('Export frames as PNG, JPG or PSD, or send them to Canva')
   })
 })
