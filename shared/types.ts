@@ -798,6 +798,8 @@ export type ServerMessage =
       tasks: AgentTask[]
       feedback: TaskFeedback[]
       comments: ElementComment[]
+      /** the ids of those whose author is still writing */
+      unfinishedComments?: string[]
       /** Review Ink: the reviews of the canvas (drafts are their author's) */
       reviews?: Review[]
       chat: ChatMessage[]
@@ -829,6 +831,8 @@ export type ServerMessage =
   | { type: 'comment'; comment: ElementComment }
   /** a drawing was deleted by its author */
   | { type: 'comment:deleted'; id: string }
+  /** the comments of the canvas whose author is still writing: all of them, each time one begins or ends */
+  | { type: 'comments:unfinished'; ids: string[] }
   /** a review was started, sent or finished */
   | { type: 'review'; review: Review }
   /** the canvas's workspace changed its frame statuses */

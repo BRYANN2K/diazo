@@ -208,6 +208,7 @@ function handle(msg: ServerMessage) {
       s.setTasks(msg.tasks)
       s.setFeedback(msg.feedback)
       s.setComments(msg.comments)
+      s.setUnfinishedComments(msg.unfinishedComments ?? [])
       s.setReviews(msg.reviews ?? [])
       s.setChat(msg.chat)
       receiveRuns(msg.canvas.id, msg.runs ?? [])
@@ -252,6 +253,9 @@ function handle(msg: ServerMessage) {
       break
     case 'comment:deleted':
       s.removeComment(msg.id)
+      break
+    case 'comments:unfinished':
+      s.setUnfinishedComments(msg.ids)
       break
     case 'review':
       s.upsertReview(msg.review)

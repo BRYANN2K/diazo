@@ -1013,6 +1013,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
               {...(readOnly ? {} : { onConnect: openConnect })}
             />
           }
+          onConnect={openConnect}
         />
       )}
 

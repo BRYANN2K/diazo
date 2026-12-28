@@ -1538,7 +1538,7 @@ function tellNew(comment: ElementComment, { kind = 'user', mentions, unfinished 
   const { canvasId } = comment
   commentLog.set(canvasId, trimCommentLog([comment, ...allComments(canvasId)]))
   if (unfinished) {
-    lives.set(comment.id, untold(unfinished.picked))
+    stepLife(comment, untold(unfinished.picked))
     startRest(comment.id)
   }
   broadcast(canvasId, { type: 'comment', comment })
@@ -2014,6 +2014,18 @@ export function lifeOf(comment: ElementComment): CommentLife {
 /** Whether the words of a comment may still change, so that nobody was told them. */
 export const isUnfinished = (commentId: string): boolean => lives.get(commentId)?.waiting === true
 
+export const unfinishedComments = (canvasId: string): string[] =>
+  allComments(canvasId).flatMap((c) => (isUnfinished(c.id) ? [c.id] : []))
+
+/** The next step of a comment's life. The room hears when its author begins to write or has
+ *  finished: until then nobody can ask an agent to do it. */
+function stepLife(comment: ElementComment, life: CommentLife) {
+  const was = isUnfinished(comment.id)
+  lives.set(comment.id, life)
+  if (life.waiting === was) return
+  broadcast(comment.canvasId, { type: 'comments:unfinished', ids: unfinishedComments(comment.canvasId) })
+}
+
 /* when a role was asked in a comment left before that. In memory: after a
    restart the comment has the moment it was left again */
 const askedAt = new Map<string, number>()
@@ -2025,7 +2037,7 @@ export const agentMoment = (comment: ElementComment): number => askedAt.get(comm
 /** New words. Everybody on the canvas sees them, and nothing else leaves until
  *  `tellWords`. `picked` is who their author chose in the list of names. */
 export function writeWords(comment: ElementComment, text: string, picked?: readonly string[]) {
-  lives.set(comment.id, changed(lifeOf(comment), picked))
+  stepLife(comment, changed(lifeOf(comment), picked))
   startRest(comment.id)
   comment.text = text.trim()
   persist.saveComment(comment)
@@ -2072,7 +2084,7 @@ export function tellWords(commentId: string, read: WordsRead): { asked: boolean;
     dropRequest(comment)
   }
   stopRest(commentId)
-  lives.set(commentId, step.life)
+  stepLife(comment, step.life)
   persist.saveComment(comment)
   if (request) broadcast(comment.canvasId, { type: 'comment', comment })
   leave(comment, step.leaves)
@@ -2100,7 +2112,7 @@ function endWait(comment: ElementComment) {
   const step = interrupted(lifeOf(comment))
   if (!step) return
   stopRest(comment.id)
-  lives.set(comment.id, step.life)
+  stepLife(comment, step.life)
   persist.saveComment(comment)
   leave(comment, step.leaves)
   whenRested(comment.id)
@@ -2173,7 +2185,6 @@ export function restoreComment(
   deleted.delete(commentId)
   /* its frame may have been moved meanwhile, which is no change of the design */
   keepVersion(comment)
-  if (life) lives.set(commentId, life)
   if (removed.askedAt !== undefined && !unasked) askedAt.set(commentId, removed.askedAt)
   if (unasked) dropRequest(comment)
   else reopenAskOf(comment)
@@ -2181,6 +2192,7 @@ export function restoreComment(
     comment.canvasId,
     [...allComments(comment.canvasId), comment].sort((a, b) => b.at - a.at),
   )
+  if (life) stepLife(comment, life)
   holdTask(comment, held)
   persist.saveComment(comment)
   broadcast(comment.canvasId, { type: 'comment', comment })

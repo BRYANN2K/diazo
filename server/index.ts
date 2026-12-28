@@ -116,6 +116,7 @@ import { parsePreviewWidth } from '../shared/framePreview.ts'
 import * as actions from './actions.ts'
 import { changeCardRoute, ROUTE_PROBLEM } from './cardRouting.ts'
 import { messageWithoutCost, pageWithoutCost, withoutCost } from './runCost.ts'
+import { outsideAgentRuns } from './outsideAgents.ts'
 import { parseRunListQuery, runList, RunListError } from './runList.ts'
 import { parseCardRoute } from '../shared/cardRoute.ts'
 import { checkAndStore } from './frameChecks.ts'
@@ -425,6 +426,7 @@ const GUEST_HIDDEN: ReadonlySet<ServerMessage['type']> = new Set([
   'feedback',
   'comment',
   'comment:deleted',
+  'comments:unfinished',
   'review',
   'activity',
   'decision',
@@ -4488,6 +4490,17 @@ app.get('/api/canvases/:id/run-list', async (req, res) => {
   }
 })
 
+/* the outside agents that have worked here, for the menus that ask one: with the names of the
+   people who connected them, so for editors only */
+app.get(
+  '/api/canvases/:id/outside-agents',
+  answered<{ id: string }>(async (req, res) => {
+    const canvas = requireCanvas(req, res, req.params.id, 'edit')
+    if (!canvas) return
+    res.json({ runs: await outsideAgentRuns(canvas.id, new Set(canvas.frames.map((frame) => frame.id))) })
+  }),
+)
+
 /* one run and a page of its events after `after` (a seq): a client that
    (re)connects reads what it missed here, then follows the room */
 app.get('/api/runs/:runId', async (req, res) => {
@@ -5433,6 +5446,7 @@ wss.on('connection', (ws, upgradeReq) => {
         tasks: actions.getTasks(msg.canvasId),
         feedback: actions.getFeedback(msg.canvasId),
         comments: actions.getComments(msg.canvasId),
+        unfinishedComments: actions.unfinishedComments(msg.canvasId),
         reviews: actions.reviewsForRoom(msg.canvasId),
         chat: actions.getChat(msg.canvasId),
         runs: role === 'edit' ? roomRuns(msg.canvasId) : roomRuns(msg.canvasId).map(withoutCost),
