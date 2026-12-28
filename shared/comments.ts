@@ -1,4 +1,4 @@
-import { commentFrameId, isMark, type ReviewStatus } from './reviewInk.ts'
+import { commentFrameId, isMark, type MarkTarget, type ReviewStatus } from './reviewInk.ts'
 import type { ElementComment } from './types.ts'
 
 /** A canvas keeps this many of its newest comments, answers included. */
@@ -115,6 +115,8 @@ export type CommentAnchorInput =
       x: number
       y: number
       elementOrigin?: { x: number; y: number }
+      /** what the thread is about now, with its facts: the ones from before go */
+      targets?: readonly MarkTarget[]
     }
   | { pageId: string; x: number; y: number; timeStart?: number; timeEnd?: number }
 

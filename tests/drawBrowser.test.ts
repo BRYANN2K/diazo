@@ -113,10 +113,10 @@ describe.skipIf(!findBrowserPath())('drawing on the page', { timeout: 40_000 }, 
     expect(canvas.frames[0]!.updatedAt).toBe(comment!.ink!.frameVersion)
     expect(canvas.frames[0]!.approval ?? null).toBeNull()
 
-    /* its words, and the list, which named it by what is under it until then */
+    /* its words, and the list, which said what it is on until then */
     await other.click(COMMENTS)
     const listed = () => other.$$eval('[role=button] .line-clamp-3', (all) => all.map((el) => el.textContent))
-    await expect.poll(listed).toEqual([expect.stringContaining('Notes that write themselves')])
+    await expect.poll(listed).toEqual(['Title'])
     await page.keyboard.type('Too long')
     await page.keyboard.press('Enter')
     await page.waitForSelector(WINDOW, { hidden: true })

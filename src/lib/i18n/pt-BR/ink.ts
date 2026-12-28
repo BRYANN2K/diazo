@@ -40,5 +40,4 @@ export const ink: Catalog['ink'] = {
   intentKeep: 'Manter',
   intentIdea: 'Ideia',
   imageRegion: 'região da imagem',
-  noNote: 'Sem texto',
 }

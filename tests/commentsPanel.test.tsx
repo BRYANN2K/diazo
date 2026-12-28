@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { MarkTarget } from '../shared/reviewInk'
 import type { Canvas, ElementComment } from '../shared/types'
 
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
@@ -10,6 +11,7 @@ vi.mock('../src/components/TeamAllowance', () => ({ isResidentLimit: () => false
 
 const { CommentsPanel } = await import('../src/components/CommentsPanel')
 const { useStore } = await import('../src/lib/store')
+const { setLocale } = await import('../src/lib/i18n')
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -181,4 +183,29 @@ it('sends only the latest pick of a shared name, and forgets picks once the repl
   key('Enter')
   await settle()
   expect(reply).toHaveBeenLastCalledWith('k', expect.any(String), [])
+})
+
+it('says what the ink shows when nobody wrote a word, and at once in another language', async () => {
+  const bbox = { x: 0, y: 0, width: 90, height: 18 }
+  const target = { kind: 'element' as const, relation: 'crosses' as const, frameId: 'f', elementId: 'gone00', bbox }
+  const struck: ElementComment & { targets: MarkTarget[] } = {
+    ...{ id: 'k', canvasId: 'c5', from: 'Bob', text: '', at: 1, snippet: '' },
+    ink: { strokes: [], bbox, frameId: 'f' },
+    targets: [{ ...target, facts: { does: 'strike', thing: { kind: 'smallLine' }, frame: 'Hero' } }],
+  }
+  useStore.setState({
+    canvas: {
+      id: 'c5',
+      pages: [{ id: 'p', name: 'Page' }],
+      frames: [{ id: 'f', pageId: 'p', name: 'Hero', html: '<body></body>' }],
+    } as Canvas,
+    activePageId: 'p',
+    comments: [struck],
+  })
+  await act(async () => root.render(<CommentsPanel />))
+  expect(container.textContent).toContain('Small line, goes away')
+  await act(async () => setLocale('pt-BR'))
+  expect(container.textContent).toContain('Texto pequeno, para remover')
+  await act(async () => setLocale('en'))
+  expect(container.textContent).toContain('Small line, goes away')
 })

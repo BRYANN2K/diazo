@@ -11,6 +11,8 @@
  * server (brief, images, summaries) share it, and the tests run it as is.
  */
 import { frameDesignPoint, type TurnedRect } from './frameRotation.ts'
+import type { MovePlace } from './commentFacts.ts'
+import type { StrokeFacts } from './strokeWords.ts'
 import type { ElementComment } from './types.ts'
 
 /* ---- colours and intents ---- */
@@ -120,6 +122,10 @@ export interface MarkTarget {
   /** the element's text, collapsed, at most 80 characters */
   text?: string
   bbox: InkBox
+  /** on the first target: what the ink or the click says (shared/commentFacts.ts) */
+  facts?: StrokeFacts
+  /** beside the facts of a move: where it goes */
+  goes?: MovePlace
 }
 
 /** Another frame a stroke ended on: a reference to match, or where something goes. */
@@ -793,6 +799,8 @@ export function inkSummary(mark: MarkComment, n: number | undefined, bbox: InkBo
     targets: (mark.targets ?? []).map((t) => ({
       kind: t.kind,
       relation: t.relation,
+      /* an image alone on the canvas, under ink that is on no frame */
+      ...(t.frameId !== mark.ink.frameId ? { frameId: t.frameId } : {}),
       ...(t.elementId ? { elementId: t.elementId } : {}),
       ...(t.selector ? { selector: t.selector } : {}),
       ...(t.tag ? { tag: t.tag } : {}),

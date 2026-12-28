@@ -1,6 +1,8 @@
 import { nanoid } from 'nanoid'
 import { canvasPages, framePageId } from '../../shared/pages'
 import { sortByStack } from '../../shared/frameStack'
+import { bareTarget } from '../../shared/commentFacts'
+import { readStrokes, type StrokeFrame, type StrokeReading, type StrokeThing } from '../../shared/strokeWords'
 import {
   MAX_POINTS,
   boxOf,
@@ -11,6 +13,7 @@ import {
   padBox,
   simplifyStroke,
   strokeRefs,
+  strokeRelation,
   strokesOnFrame,
   toLocal,
   type InkBox,
@@ -24,7 +27,8 @@ import type { DrawingPost } from './api'
 import { inkGround, type Backdrop } from './backdrop'
 import { isCanvasElement } from './drawing'
 import { requestFrame } from './frameBridge'
-import { strokeBackdrop, strokeGround, type GroundElement, type GroundFrame } from './inkGround'
+import { frameThings, readTargets, strokeThings, wholeFrame, withFacts, type FrameThing } from './frameThings'
+import { strokeBackdrop, strokeGround, type GroundFrame } from './inkGround'
 import { useStore } from './store'
 
 /**
@@ -34,7 +38,7 @@ import { useStore } from './store'
  * one comment.
  */
 
-type PenFrame = GroundFrame & { updatedAt: number }
+type PenFrame = GroundFrame & { name: string; updatedAt: number }
 
 /** The page as the pen saw it, its frames back to front. */
 export interface PenPage {
@@ -46,6 +50,7 @@ export interface PenPage {
 /** What the ink is about, as far as it is known. */
 export interface About {
   frame?: PenFrame
+  /** the first has the facts, once the frame has answered */
   targets: MarkTarget[]
   /** the excerpt of the first thing under it */
   snippet?: string
@@ -57,6 +62,8 @@ export interface Drawing {
   /** each with its ground once `read` settles */
   strokes: InkStroke[]
   bbox: InkBox
+  /** screen px for one of the canvas, when its last stroke was drawn */
+  zoom: number
   /** when its last stroke ended (ms) */
   endedAt: number
   about: About
@@ -70,6 +77,7 @@ export function penPage(): PenPage | null {
   const pageId = activePageId ?? canvasPages(canvas)[0]!.id
   const frames = sortByStack(canvas.frames.filter((f) => framePageId(canvas, f) === pageId)).map((f) => ({
     id: f.id,
+    name: f.name,
     x: f.x,
     y: f.y,
     width: f.width,
@@ -94,7 +102,10 @@ export function lightStroke(points: readonly InkPoint[], tolerance: number): Ink
 }
 
 /** A drawing with these strokes: `before` with one more, or a new one. */
-export function drawingOf(page: PenPage, strokes: InkStroke[], bbox: InkBox, before: Drawing | null): Drawing {
+export function drawingOf(
+  { page, strokes, bbox, zoom }: Pick<Drawing, 'page' | 'strokes' | 'bbox' | 'zoom'>,
+  before: Drawing | null,
+): Drawing {
   const frame = markFrame(strokes, page.frames)
   const known = before && before.about.frame?.id === frame?.id ? before.about : { targets: [] }
   const drawing: Drawing = {
@@ -102,6 +113,7 @@ export function drawingOf(page: PenPage, strokes: InkStroke[], bbox: InkBox, bef
     page,
     strokes,
     bbox,
+    zoom,
     endedAt: Date.now(),
     about: { ...known, ...(frame ? { frame } : {}) },
     read: Promise.resolve(),
@@ -109,6 +121,7 @@ export function drawingOf(page: PenPage, strokes: InkStroke[], bbox: InkBox, bef
   /* a picture has nothing to read inside */
   const asked = frame && !frame.image ? askUnder(frame, localStrokes(strokes, frame, page.frames)) : null
   const under = frame ? readUnder(drawing, frame, asked, before) : null
+  if (!frame) drawing.about = { targets: aloneTargets(drawing) }
   drawing.read = Promise.all([under, readGround(drawing, frame, asked, before)]).then(() => {})
   return drawing
 }
@@ -135,32 +148,53 @@ async function readGround(
   }
 }
 
-type NamedElement = GroundElement & { snippet?: string }
-
-function isInkElements(value: unknown): value is NamedElement[] {
-  return Array.isArray(value) && value.every((el) => el && typeof el === 'object' && 'box' in el && 'tag' in el)
-}
-
 /** What the strokes say about a frame, in its px. */
 const localStrokes = (strokes: readonly InkStroke[], frame: PenFrame, frames: readonly PenFrame[]): InkStroke[] =>
   strokesOnFrame(strokes, frame, frames).map((s) => ({ kind: s.kind, points: toLocal(s.points, frame) }))
 
 /** The elements of a frame under some strokes, and what the frame itself paints. */
 interface Under {
-  elements: NamedElement[]
+  elements: FrameThing[]
   ground: Backdrop | undefined
 }
 
 async function askUnder(frame: PenFrame, local: readonly InkStroke[]): Promise<Under | null> {
   const box = padBox(boxOf(local.flatMap((s) => s.points)), 40)
-  const reply = await requestFrame(frame.id, 'doop:ink-elements', { box })
-  if (!isInkElements(reply?.elements)) return null
-  return { elements: reply.elements, ground: reply.ground as Backdrop | undefined }
+  const ends = local.flatMap(({ points }) => [points[0]!, points[points.length - 1]!])
+  const reply = await requestFrame(frame.id, 'doop:ink-elements', { box, ends })
+  const elements = frameThings(reply?.elements)
+  return elements && { elements, ground: reply?.ground as Backdrop | undefined }
+}
+
+/* a shape alone on the canvas shows the page through, and is one thing */
+const strokeFrame = (frame: PenFrame): StrokeFrame => ({ ...frame, ...(frame.seeThrough ? { alone: true } : {}) })
+
+/** What the strokes say: null when nobody knows what is under them. */
+const readingOf = ({ strokes, page, zoom }: Drawing, frame?: PenFrame, things?: StrokeThing[]): StrokeReading | null =>
+  readStrokes(strokes, {
+    ...(frame ? { frame: strokeFrame(frame) } : {}),
+    frames: page.frames.map(strokeFrame),
+    ...(things ? { things } : {}),
+    zoom,
+  })
+
+/** The images and the shapes of the canvas that a drawing off every frame is about. */
+function aloneTargets(drawing: Drawing): MarkTarget[] {
+  const reading = readingOf(drawing)
+  const about = drawing.page.frames.filter((f) => reading?.alone?.includes(f.id))
+  const relation = strokeRelation(drawing.strokes[0]!)
+  return reading
+    ? withFacts(
+        about.map((f) => wholeFrame(f, relation)),
+        reading,
+      )
+    : []
 }
 
 /** Read what is under the ink, now: the page may be another one in a moment. A
  *  frame that does not answer (zoomed far out, or gone) leaves what was known, once
- *  the read before this one is over: it may still find something. */
+ *  the read before this one is over: it may still find something. It has no facts
+ *  then, for the ones before do not know of the last stroke. */
 async function readUnder(
   drawing: Drawing,
   frame: PenFrame,
@@ -170,18 +204,34 @@ async function readUnder(
   const local = localStrokes(drawing.strokes, frame, drawing.page.frames)
   if (frame.image) {
     const region = imageRegionTarget(frame.id, local, frame)
-    drawing.about = { frame, targets: region ? [region] : [] }
+    const reading = readingOf(drawing, frame)
+    drawing.about = { frame, targets: region && reading ? withFacts([region], reading) : [] }
     return
   }
   const reply = await asked
   if (!reply) {
     await before?.read
-    if (before?.about.frame?.id === frame.id) drawing.about = { ...before.about, frame }
+    if (before?.about.frame?.id === frame.id)
+      drawing.about = { ...before.about, frame, targets: before.about.targets.map(bareTarget) }
     return
   }
-  const targets = elementTargets(frame.id, local, reply.elements)
-  const snippet = reply.elements.find((el) => el.selector === targets[0]?.selector)?.snippet
+  const { elements } = reply
+  const components = useStore.getState().canvas?.components
+  const reading = readingOf(drawing, frame, strokeThings(elements, components))
+  const relation = local[0] ? strokeRelation(local[0]) : 'crosses'
+  const targets = !reading
+    ? elementTargets(frame.id, local, elements)
+    : frame.seeThrough
+      ? shapeTargets(reading)
+      : readTargets(frame.id, reading, elements, relation)
+  const snippet = elements.find((el) => el.selector === targets[0]?.selector)?.snippet
   drawing.about = { frame, targets, ...(snippet ? { snippet } : {}) }
+
+  /** One thing, whatever is under the ink in it. */
+  function shapeTargets(read: StrokeReading): MarkTarget[] {
+    const [under] = elementTargets(frame.id, local, elements)
+    return withFacts([under ?? wholeFrame(frame, relation)], read)
+  }
 }
 
 const seenFrame = ({ x, y, width, height, rotation, updatedAt }: PenFrame) => ({

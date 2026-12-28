@@ -74,6 +74,7 @@ import {
   type ReviewMark,
 } from '../shared/reviewInk.ts'
 import { settledInk } from '../shared/commentPlace.ts'
+import { isWholeFrame, type MovePlace } from '../shared/commentFacts.ts'
 import { isElementId } from '../shared/elementId.ts'
 import {
   changesRequestedStatus,
@@ -817,8 +818,9 @@ type CommentAnchor =
       frame: Frame
       elementId?: string
       snippet: string
-      /** the thing that was clicked, when the frame does not have it any more */
-      lost?: MarkTarget
+      /** what was clicked, with its facts; or, without a way to it, the thing that
+       *  the frame does not have any more */
+      about?: MarkTarget
       point?: { x: number; y: number }
       elementOrigin?: { x: number; y: number }
     }
@@ -834,6 +836,8 @@ export interface FrameAnchorInput {
   x?: unknown
   y?: unknown
   elementOrigin?: unknown
+  /** checked (`parseClicked`): what it is about, with its facts */
+  targets?: readonly MarkTarget[]
 }
 
 export const MAX_ELEMENT_SELECTOR_CHARS = 1_000
@@ -1026,21 +1030,41 @@ async function frameAnchor(frame: Frame, input: FrameAnchorInput, by: string): P
   const snippet = String(input.snippet ?? '').slice(0, 400)
   const selector = String(input.selector ?? '').trim()
   const onElement = selector !== '' && selector !== FRAME_COMMENT_SELECTOR
+  const clicked = input.targets?.[0]
   if (
     isElementId(input.elementId) &&
     hasElementId(frame.html, input.elementId) &&
     (await stampSaved(frame.id, input.elementId))
   ) {
-    return { frame, elementId: input.elementId, snippet, ...placement }
+    return { frame, elementId: input.elementId, snippet, ...onThing(clicked, input.elementId), ...placement }
   }
   if (onElement) {
     const stamped = await ensureElementId(frame.id, selector, by, snippet || undefined)
-    if (stamped) return { frame: stamped.frame, elementId: stamped.id, snippet, ...placement }
+    if (stamped)
+      return {
+        ...{ frame: stamped.frame, elementId: stamped.id, snippet },
+        ...onThing(clicked, stamped.id),
+        ...placement,
+      }
   }
   const isLost = snippet !== '' && (onElement || isElementId(input.elementId))
-  if (!isLost) return { frame, snippet: '', ...(point ? { point } : {}) }
+  if (!isLost) {
+    const about = clicked && isWholeFrame(clicked) ? { about: clicked } : {}
+    return { frame, snippet: '', ...about, ...(point ? { point } : {}) }
+  }
   const lost = point && lostThing(frame.id, snippet, point)
-  return { frame, snippet, ...(lost ? { lost } : {}), ...(point ? { point } : {}) }
+  /* the thing left, and what one clicked is still true */
+  const facts = clicked?.facts?.does === 'point' ? { facts: clicked.facts } : {}
+  return { frame, snippet, ...(lost ? { about: { ...lost, ...facts } } : {}), ...(point ? { point } : {}) }
+}
+
+/** What was clicked, by the id that its element has now. */
+function onThing(clicked: MarkTarget | undefined, elementId: string): { about?: MarkTarget } {
+  /* a click on a thing is not one on the whole page, whatever its browser says */
+  if (clicked?.facts?.does !== 'point') return {}
+  if (isWholeFrame(clicked)) return { about: clicked }
+  const { selector: _selector, ...thing } = clicked
+  return { about: { ...thing, elementId } }
 }
 
 /** What was clicked, by its tag and its words, like the target of a drawing. It has no
@@ -1090,7 +1114,7 @@ function anchorFields(
       frameId: anchor.frame.id,
       ...(anchor.elementId ? { elementId: anchor.elementId } : {}),
       snippet: anchor.snippet,
-      ...(anchor.lost ? { targets: [anchor.lost] } : {}),
+      ...(anchor.about ? { targets: [anchor.about] } : {}),
       ...anchor.point,
       ...(anchor.elementOrigin ? { elementOrigin: anchor.elementOrigin } : {}),
     }
@@ -1210,7 +1234,7 @@ export async function moveComment(
     if (!canvasPages(canvas).some((page) => page.id === input.pageId)) return undefined
     anchor = { pageId: input.pageId, x: input.x, y: input.y }
   }
-  const fields = anchorFields(anchor)
+  const { targets, ...place } = anchorFields(anchor)
   const list = commentLog.get(root.canvasId) ?? []
   let moved = root
   list.forEach((c, i) => {
@@ -1225,7 +1249,8 @@ export async function moveComment(
       y: _y,
       ...rest
     } = c
-    const next: ElementComment = { ...rest, ...fields }
+    /* what it is about goes with the first comment: its answers are about that one */
+    const next: ElementComment = { ...rest, ...place, ...(targets && c.id === root.id ? { targets } : {}) }
     list[i] = next
     if (c.id === root.id) moved = next
     persist.saveComment(next)
@@ -1757,21 +1782,33 @@ async function nameFirstTarget(
   { ink, targets, like }: DrawingInput,
   by: string,
 ): Promise<{ targets: MarkTarget[]; snippet?: string }> {
-  const [first, ...rest] = targets
-  if (!first || first.kind !== 'element') return { targets }
+  const [sent, ...rest] = targets
+  if (!sent || sent.kind !== 'element' || isWholeFrame(sent)) return { targets }
   const seen = like ? { snippet: like } : {}
+  const frame = store.getFrame(sent.frameId)
+  const isChanged = () =>
+    !!frame && ink.frameVersion !== undefined && drawnVersion(frame.id, ink.frameVersion) !== frame.updatedAt
+  const first = sent.goes ? { ...sent, goes: placeNow(sent.goes, frame, isChanged()) } : sent
   const { selector, ...thing } = first
-  const frame = store.getFrame(first.frameId)
   if (!selector) {
     const isThere = !!frame && !!first.elementId && hasElementId(frame.html, first.elementId)
-    return { targets, ...(isThere ? {} : seen) }
+    return { targets: [first, ...rest], ...(isThere ? {} : seen) }
   }
   const stamped = await ensureElementId(first.frameId, selector, by, like)
   if (stamped) return { targets: [{ ...thing, elementId: stamped.id }, ...rest] }
-  const changed =
-    !!frame && ink.frameVersion !== undefined && drawnVersion(frame.id, ink.frameVersion) !== frame.updatedAt
-  const isReplaced = changed && !!like && isAnotherElement(frame.html, selector, like)
-  return { targets: isReplaced ? [thing, ...rest] : targets, ...seen }
+  const isReplaced = !!frame && isChanged() && !!like && isAnotherElement(frame.html, selector, like)
+  return { targets: [isReplaced ? thing : first, ...rest], ...seen }
+}
+
+/** Where a move goes, with the way to the thing beside it only when it is the right one:
+ *  an id that the frame has, or a path in the design that the pen was on. */
+function placeNow(
+  { elementId, selector, ...place }: MovePlace,
+  frame: Frame | undefined,
+  isChanged: boolean,
+): MovePlace {
+  if (elementId && frame && hasElementId(frame.html, elementId)) return { ...place, elementId }
+  return { ...place, ...(selector && !isChanged ? { selector } : {}) }
 }
 
 /** Why this person may not change or delete a comment here, if they may not. */

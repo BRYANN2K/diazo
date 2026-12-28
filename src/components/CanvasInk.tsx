@@ -137,8 +137,8 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
     if (group.current && !joins) commit()
     const next =
       kept && open && joins
-        ? drawingOf(page, [...open.strokes, stroke], unionBox([open.bbox, bbox]), open)
-        : drawingOf(page, [stroke], bbox, null)
+        ? drawingOf({ page, strokes: [...open.strokes, stroke], bbox: unionBox([open.bbox, bbox]), zoom }, open)
+        : drawingOf({ page, strokes: [stroke], bbox, zoom }, null)
     const drawn = kept && joins ? kept : keepDrawing(next)
     if (drawn === kept) redraw(kept, next)
     else openWindow(drawn, { joining: true })

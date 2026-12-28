@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from 'react'
+import { factsIn } from '../../shared/commentFacts'
 import { drawingLock, MAX_WORDS } from '../../shared/comments'
+import { aboutFacts } from '../lib/aboutComment'
 import { authClient } from '../lib/auth'
 import { useAskBeside } from '../lib/askBeside'
 import { hasWords } from '../lib/commentWords'
-import { useT } from '../lib/i18n'
+import { useLocale, useT } from '../lib/i18n'
 import { binComment, giveUp, inkOf, mayTryAgain, placeOfKept, useKept, whyWords, type Kept } from '../lib/keptComments'
 import { isComposingEnter, isTypingTarget } from '../lib/keys'
 import { closeWindow, leaveWindow, useMarkWindow, useShownWindow } from '../lib/markWindow'
@@ -266,16 +268,20 @@ function WordsField({
   )
 }
 
-/** What one drew or clicked, by its name. */
+/** What one drew or clicked: its name, then what the ink says of it. */
 function KeptThing({ kept }: { kept: Kept }) {
   const canvas = useStore((s) => s.canvas)
   const { drawing, comment, place } = kept
+  const { locale } = useLocale()
+  const frameId = drawing?.about.frame?.id ?? comment?.ink?.frameId ?? comment?.frameId ?? place?.frameId
+  const facts = factsIn(drawing?.about.targets ?? comment?.targets ?? place?.targets)
+  if (facts) return <ThingLine {...aboutFacts(facts, canvas?.frames.find((f) => f.id === frameId)?.name, locale)} />
   const target = drawing?.about.targets[0] ?? comment?.targets?.[0]
   const named = canvas
     ? thingName(canvas, {
         pageId: kept.pageId,
         drawn: !!inkOf(kept),
-        frameId: drawing?.about.frame?.id ?? comment?.ink?.frameId ?? comment?.frameId ?? place?.frameId,
+        frameId,
         elementId: target?.elementId ?? comment?.elementId ?? place?.elementId,
         selector: target?.selector ?? place?.selector,
       })

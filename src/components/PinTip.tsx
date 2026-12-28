@@ -2,7 +2,7 @@ import { useLayoutEffect, useState } from 'react'
 import type { ElementComment } from '../../shared/types'
 import { followView } from '../hooks/use-window-place'
 import { saidByColour, wordsOf } from '../lib/aboutComment'
-import { useT } from '../lib/i18n'
+import { useLocale, useT } from '../lib/i18n'
 import { inkOnStage, pinOnStage } from '../lib/pinBox'
 import { placeOf } from '../lib/pinPlaces'
 import type { Who } from '../lib/presence'
@@ -17,6 +17,7 @@ import { TooltipContent } from './ui/tooltip'
  *  it while the camera moves: the tip alone is drawn again, never its pin. */
 export function PinTip({ root, who, answers }: { root: ElementComment; who: Who; answers: number }) {
   const t = useT()
+  const { locale } = useLocale()
   const canvas = useStore((s) => s.canvas)
   const said = saidByColour(root, t)
   /* a state, because Radix puts the box on the page one render later */
@@ -66,7 +67,7 @@ export function PinTip({ root, who, answers }: { root: ElementComment; who: Who;
         )}
         <span className="line-clamp-6 break-words whitespace-pre-wrap">
           {said && <span className="font-medium">{said} </span>}
-          {wordsOf(canvas, root, t)}
+          {wordsOf(canvas, root, t, locale)}
         </span>
         {answers > 0 && <span className="text-ink-2">{t('stage.replies', { count: answers })}</span>}
       </span>
