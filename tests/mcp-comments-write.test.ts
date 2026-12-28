@@ -3,8 +3,10 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as actions from '../server/actions.ts'
 import * as allowance from '../server/allowance.ts'
+import { onCanvasEvent } from '../server/events.ts'
 import { buildMcpServer } from '../server/mcp.ts'
 import { store } from '../server/store.ts'
+import { agentsWords, isSolvedByAgent, MAX_DONE } from '../shared/solved.ts'
 import type { Canvas, ElementComment, Frame } from '../shared/types.ts'
 
 /* One file, two levels of isolation. The contract/guard/meter tests spy the
@@ -20,6 +22,7 @@ vi.mock('../server/db/persist.ts', () => ({
   saveComment: () => {},
   saveCommentNow: async () => {},
   saveAsk: async () => [],
+  saveReview: () => {},
   forgetAsk: () => {},
   commentStored: async () => {},
   saveActivity: () => {},
@@ -549,20 +552,157 @@ describe('MCP comment write tools over real action state', () => {
     }
   })
 
-  it('records no decision for a plain human thread', async () => {
+  it('records no decision for a plain human thread that a person solves', async () => {
     const root = await seedRoot('Nit: align the icon')
+    actions.resolveComment(root.id, 'alice', { user: { id: OWNER_ID, name: 'alice' } })
+    expect(actions.findComment(root.id)!.resolvedAt).toEqual(expect.any(Number))
+    expect(actions.getDecisions(CANVAS.id)).toEqual([])
+  })
+
+  it('records the same decision for a plain note that an agent solves at once, as after a claim', async () => {
+    const [claimed, atOnce] = [await seedRoot('Align the icon'), await seedRoot('Align the icon')]
+    actions.takeInHand(CANVAS.id, [claimed], { name: 'Claude', account: OWNER_ID }, 'Test Owner')
     const { client, close } = await connect()
+    const solve = (id: string) =>
+      call(client, 'resolve_comment', { canvas_id: CANVAS.id, comment_id: id, agent_name: 'Claude' })
+    const kept = () => actions.getDecisions(CANVAS.id).map(({ id: _id, at: _at, ...decision }) => decision)
+    const askedBy = (id: string) =>
+      actions.getReviews(CANVAS.id).find((r) => r.id === actions.findComment(id)!.reviewId)?.authorUserId
     try {
-      const { isError } = await call(client, 'resolve_comment', {
-        canvas_id: CANVAS.id,
-        comment_id: root.id,
-        agent_name: 'Claude',
-      })
-      expect(isError).toBeFalsy()
-      expect(actions.getDecisions(CANVAS.id)).toEqual([])
+      await solve(claimed.id)
+      const [afterClaim] = kept()
+      await solve(atOnce.id)
+      await solve(atOnce.id)
+      expect(kept()).toEqual([afterClaim, afterClaim])
+      expect(afterClaim).toMatchObject({ text: 'Align the icon', from: 'alice', agentName: 'Claude' })
+      expect([askedBy(claimed.id), askedBy(atOnce.id)]).toEqual([OWNER_ID, OWNER_ID])
     } finally {
       await close()
     }
+  })
+
+  it('records nothing for one answer that asked nobody, solved alone', async () => {
+    const root = await seedRoot('Align the icon')
+    const answer = actions.replyToComment(root.id, 'Which one?', 'alice')!
+    const { client, close } = await connect()
+    try {
+      const args = { canvas_id: CANVAS.id, comment_id: answer.id, agent_name: 'Claude', done: 'Aligned it.' }
+      expect((await call(client, 'resolve_comment', args)).isError).toBeFalsy()
+    } finally {
+      await close()
+    }
+    expect(actions.getDecisions(CANVAS.id)).toEqual([])
+    expect(actions.findComment(root.id)).not.toHaveProperty('claimedBy')
+    expect(actions.commentThread(actions.findComment(root.id)!)).toHaveLength(2)
+  })
+
+  describe('what the agent says it did', () => {
+    const SAID = 'Made the title bigger.'
+    const solves = async (id: string, done?: string) => {
+      const { client, close } = await connect()
+      try {
+        const args = { canvas_id: CANVAS.id, comment_id: id, agent_name: 'Claude' }
+        return await call(client, 'resolve_comment', done === undefined ? args : { ...args, done })
+      } finally {
+        await close()
+      }
+    }
+    const thread = (id: string) => actions.commentThread(actions.findComment(id)!).map((c) => `${c.from}: ${c.text}`)
+    const words = (id: string) => agentsWords(actions.findComment(id)!, actions.getComments(CANVAS.id))
+
+    it('is written as its answer, then the comment is solved: both told once, however often it is called', async () => {
+      const root = await seedRoot('Too small')
+      const events: string[] = []
+      const stop = onCanvasEvent((_canvasId, event) => events.push(event.type))
+      try {
+        const { parsed, isError } = await solves(root.id, `  ${SAID} `)
+        expect(isError).toBeFalsy()
+        expect(parsed).toMatchObject({ ok: true, alreadyResolved: false, answerId: expect.any(String) })
+        expect((await solves(root.id, SAID)).parsed).toMatchObject({ ok: true, alreadyResolved: true })
+      } finally {
+        stop()
+      }
+      expect(thread(root.id)).toEqual(['alice: Too small', `Claude: ${SAID}`])
+      const [first, answer] = actions.commentThread(actions.findComment(root.id)!)
+      expect(answer!.resolvedAt).toBe(first!.resolvedAt)
+      expect(events.filter((type) => type === 'comment.replied')).toHaveLength(1)
+      expect(events.filter((type) => type === 'comment.resolved')).toHaveLength(1)
+    })
+
+    it('takes a comment that no agent had, so the canvas knows who did it and for whom', async () => {
+      const root = await seedRoot('Too small')
+      await solves(root.id, SAID)
+      const solved = actions.findComment(root.id)!
+      expect(solved).toMatchObject({ claimedBy: 'Claude', targetAgent: 'Claude', resolvedBy: 'Claude' })
+      expect(isSolvedByAgent(solved)).toBe(true)
+      const ask = actions.getReviews(CANVAS.id).find((r) => r.id === solved.reviewId)
+      expect(ask).toMatchObject({ authorUserId: OWNER_ID, status: 'done' })
+    })
+
+    it('takes it beside the one it has in hand', async () => {
+      const [first, second] = [await seedRoot('One'), await seedRoot('Two')]
+      actions.takeInHand(CANVAS.id, [first], { name: 'Claude', account: OWNER_ID }, 'Test Owner')
+      await solves(second.id, SAID)
+      const solved = actions.findComment(second.id)!
+      expect(isSolvedByAgent(solved)).toBe(true)
+      expect(solved.reviewId).not.toBe(actions.findComment(first.id)!.reviewId)
+      expect(actions.findComment(first.id)!.resolvedAt).toBeUndefined()
+    })
+
+    it('stands for its last answer when it sends none, and says nothing when it said nothing', async () => {
+      const [answered, silent] = [await seedRoot('Too small'), await seedRoot('Too dark')]
+      const { client, close } = await connect()
+      try {
+        const args = { canvas_id: CANVAS.id, comment_id: answered.id, agent_name: 'Claude', text: 'Bumped to 48px' }
+        await call(client, 'reply_to_comment', args)
+      } finally {
+        await close()
+      }
+      await solves(answered.id)
+      await solves(silent.id)
+      expect(words(answered.id)).toBe('Bumped to 48px')
+      expect(words(silent.id)).toBeUndefined()
+      expect(thread(silent.id)).toEqual(['alice: Too dark'])
+    })
+
+    it('is not said twice when it is what the agent has just answered', async () => {
+      const root = await seedRoot('Too small')
+      const { client, close } = await connect()
+      try {
+        const args = { canvas_id: CANVAS.id, comment_id: root.id, agent_name: 'Claude', text: SAID }
+        await call(client, 'reply_to_comment', args)
+      } finally {
+        await close()
+      }
+      await solves(root.id, SAID)
+      expect(thread(root.id)).toHaveLength(2)
+    })
+
+    it(`is cut at ${MAX_DONE} letters, and the comment is solved`, async () => {
+      const root = await seedRoot('Too small')
+      expect((await solves(root.id, '🙂a'.repeat(MAX_DONE))).isError).toBeFalsy()
+      const said = words(root.id)!
+      expect(Array.from(said)).toHaveLength(MAX_DONE)
+      expect(said.endsWith('…')).toBe(true)
+    })
+
+    it.each([' ', '.'])('is nothing as %j, and the comment is solved', async (done) => {
+      const root = await seedRoot('Too small')
+      expect((await solves(root.id, done)).isError).toBeFalsy()
+      expect(thread(root.id)).toHaveLength(1)
+      expect(actions.findComment(root.id)!.resolvedAt).toEqual(expect.any(Number))
+    })
+
+    it('solves nothing when it cannot be written in the thread', async () => {
+      const root = await seedRoot('Too small')
+      vi.spyOn(store, 'getFrame').mockReturnValue(undefined)
+      const { isError, raw } = await solves(root.id, SAID)
+      expect(isError).toBe(true)
+      expect(raw).toContain('nothing was changed')
+      expect(actions.findComment(root.id)!.resolvedAt).toBeUndefined()
+      expect(actions.findComment(root.id)!.claimedBy).toBeUndefined()
+      expect(thread(root.id)).toHaveLength(1)
+    })
   })
 
   describe('a comment that the agent did not do', () => {

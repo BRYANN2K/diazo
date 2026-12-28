@@ -34,6 +34,7 @@ import { placeOf, useThings } from '../lib/pinPlaces'
 import { posthog } from '../lib/posthog'
 import { useWhoWrote } from '../lib/presence'
 import { canCommentOpenCanvas, canEditOpenCanvas, useStore } from '../lib/store'
+import { useSolvedPins } from '../lib/solvedPins'
 import { sendDraft, useDraft, writeDraft } from '../lib/threadDrafts'
 import { timeAgo } from '../lib/time'
 import { cn } from '../lib/utils'
@@ -45,6 +46,7 @@ import { NamedTextarea } from './NameTags'
 import { OnlineButton } from './OnlineButton'
 import { OpenAgainButton } from './OpenAgainButton'
 import { RoleMark } from './RoleMark'
+import { AgentDidLine, SolvedBy } from './SolvedLines'
 import { ThingLine } from './ThingLine'
 import { Avatar } from './ui/avatar'
 import { ControlScale } from './ui/control-scale'
@@ -172,6 +174,8 @@ function Thread({
   }
 
   const isSolved = !!root.resolvedAt
+  const draft = useDraft(root.id)
+  const isDone = useSolvedPins((s) => s.ids.has(root.id))
   const authors = useAuthors(thread)
   /* what the ink says of it is in the place of its words, when nobody wrote any */
   const about = canvas && aboutComment(canvas, root, locale)
@@ -216,9 +220,12 @@ function Thread({
       <AskRunLine comment={root} className="flex-none px-3 pb-3">
         {work && <AgentLine work={work} inThread onSayAgain={() => useOpenThread.setState({ naming: work.agent })} />}
       </AskRunLine>
-      <div className="flex-none border-t border-line p-3">
-        {canComment ? <AnswerField root={root} authors={authors} /> : <ReadOnlyLine />}
-      </div>
+      {/* a black pin is no way to answer: the field stays only for words that wait in it */}
+      {(!isDone || draft.text) && (
+        <div className="flex-none border-t border-line p-3">
+          {canComment ? <AnswerField root={root} authors={authors} /> : <ReadOnlyLine />}
+        </div>
+      )}
     </div>
   )
 }
@@ -243,7 +250,6 @@ function Messages({
   /** something stands between them and the field */
   isTight: boolean
 }) {
-  const t = useT()
   const list = useRef<HTMLOListElement>(null)
   /* a long conversation opens, and grows, at its newest message */
   useLayoutEffect(() => {
@@ -265,9 +271,12 @@ function Messages({
         <Message key={c.id} comment={c} isRoot={c === root} isThreadSolved={!!root.resolvedAt} authors={authors} />
       ))}
       {root.resolvedAt && (
-        <li role="status" className="flex items-center gap-1.5 text-label text-ink-2">
-          <CheckIcon size={14} />
-          {t('stage.threadSolved', { name: root.resolvedBy ?? root.from })}
+        <li role="status" className="flex flex-col gap-1.5 text-label text-ink-2">
+          <AgentDidLine comment={root} inThread className="text-body text-ink" />
+          <span className="flex items-center gap-1.5">
+            <CheckIcon size={14} />
+            <SolvedBy comment={root} />
+          </span>
         </li>
       )}
     </ol>

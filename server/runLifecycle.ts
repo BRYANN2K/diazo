@@ -316,11 +316,13 @@ export function askFollowed(run: Run, inAsk: readonly AskedWork[], notDone?: Ele
   if (!run.asked || isWorkOver(run.state)) return
   const work = notDone && !inAsk.length ? [{ comment: notDone, is: 'failed' as const }] : inAsk
   const isOver = !work.some(({ is }) => is === 'on' || is === 'next')
-  const { given, ...asked } = run.asked
+  const { given, left, ...asked } = run.asked
+  const comments = askedComments(work)
+  const gone = goneFrom(run.asked, comments)
   /* it says who has them now once the last one is given, and not while it has others to do */
   runs.setAsked(
     run.id,
-    { ...asked, ...(isOver && given ? { given } : {}), comments: askedComments(work) },
+    { ...asked, ...(isOver && given ? { given } : {}), ...(gone.length ? { left: gone } : {}), comments },
     askTitle(work),
   )
   if (!isOver) return
@@ -333,6 +335,12 @@ export function askFollowed(run: Run, inAsk: readonly AskedWork[], notDone?: Ele
   }
   if (run.state === 'queued') runs.moveRun(run.id, 'running')
   runs.moveRun(run.id, 'done')
+}
+
+/** The comments that the run had and has no more. One that comes back is one of its own again. */
+function goneFrom({ comments, left = [] }: RunAsked, now: readonly AskedComment[]): string[] {
+  const here = new Set(now.map((c) => c.id))
+  return [...new Set([...left, ...comments.map((c) => c.id)])].filter((id) => !here.has(id))
 }
 
 /** The agent was silent for too long, or its connection was taken away: the ask waits for it again. */

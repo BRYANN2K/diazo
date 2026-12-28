@@ -13,6 +13,7 @@ import { stageRoom } from '../lib/stageRoom'
 import { canCommentOpenCanvas, useStore } from '../lib/store'
 import { timeAgo } from '../lib/time'
 import { placeTip, type TipPlace } from '../lib/tipPlace'
+import { solvedAgo, useAgentDid } from './SolvedLines'
 import { TooltipContent } from './ui/tooltip'
 import { UnsentLine } from './UnsentLine'
 
@@ -23,11 +24,14 @@ export function PinTip({
   root,
   who,
   answers,
+  isDone,
   unsent,
 }: {
   root: ElementComment
   who: Who
   answers: number
+  /** an agent solved it: the tip says who, when and what it did */
+  isDone?: boolean
   /** the server does not have it yet */
   unsent?: Kept
 }) {
@@ -80,17 +84,38 @@ export function PinTip({
       className="max-w-[280px] px-2.5 py-2"
     >
       <span data-pin-tip="" className="flex flex-col gap-0.5 text-body">
-        {who !== 'you' && (
-          <span className="truncate font-medium">{t('stage.pinWho', { name: root.from, when: timeAgo(root.at) })}</span>
+        {isDone ? (
+          <DoneTip root={root} />
+        ) : (
+          <>
+            {who !== 'you' && (
+              <span className="truncate font-medium">
+                {t('stage.pinWho', { name: root.from, when: timeAgo(root.at) })}
+              </span>
+            )}
+            <span className="line-clamp-6 break-words whitespace-pre-wrap">
+              {said && <span className="font-medium">{said} </span>}
+              {wordsOf(canvas, root, t, locale)}
+            </span>
+            {answers > 0 && <span className="text-ink-2">{t('stage.replies', { count: answers })}</span>}
+            {unsent && <UnsentLine kept={unsent} />}
+            {isStuck && canComment && <span className="text-ink-2">{t('common.noConnection')}</span>}
+          </>
         )}
-        <span className="line-clamp-6 break-words whitespace-pre-wrap">
-          {said && <span className="font-medium">{said} </span>}
-          {wordsOf(canvas, root, t, locale)}
-        </span>
-        {answers > 0 && <span className="text-ink-2">{t('stage.replies', { count: answers })}</span>}
-        {unsent && <UnsentLine kept={unsent} />}
-        {isStuck && canComment && <span className="text-ink-2">{t('common.noConnection')}</span>}
       </span>
     </TooltipContent>
+  )
+}
+
+/** "Claude Code, 5 min ago", then what it said it did. */
+function DoneTip({ root }: { root: ElementComment }) {
+  const t = useT()
+  const { words } = useAgentDid(root)
+  const when = solvedAgo(root.resolvedAt ?? root.at, t)
+  return (
+    <>
+      <span className="truncate font-medium">{t('stage.pinWho', { name: root.resolvedBy ?? '', when })}</span>
+      <span className="line-clamp-6 break-words whitespace-pre-wrap">{words}</span>
+    </>
   )
 }

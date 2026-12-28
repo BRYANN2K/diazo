@@ -518,6 +518,9 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   comment comes back for everybody with its pin and the answers that closed with it. Nobody is asked, nobody is told, and
   the status of its frame stays. A link to a solved comment goes to its place and says so, with "Show it" for its line in
   the list; a link to one that is gone says that too.
+- **What an agent did waits to be seen** — the pin of a comment an agent solved is black with a tick for its author and
+  for whoever asked, with what was done under the pointer and in its thread. It goes once opened, or after seven days.
+  The one who asked reads one notice when the run ends, and `resolve_comment` takes the sentence (`done`).
 - **An agent reads the open comments** — "take my comments on Landing Hero", said to an agent in its own window.
   `get_review` gives them oldest first, twenty at most, drawn or left by a click: as JSON, in words that say
   what the ink means ("struck: take it away") with the code each one touches (the HTML of `get_frame`, ready for

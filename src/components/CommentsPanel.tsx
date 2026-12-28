@@ -32,6 +32,7 @@ import { AskRunLine } from './AskRunLine'
 import { GoneLine } from './GoneLine'
 import { OnlineButton } from './OnlineButton'
 import { OpenAgainButton } from './OpenAgainButton'
+import { AgentDidLine, SolvedBy } from './SolvedLines'
 import { UnsentLine } from './UnsentLine'
 import { cn } from '@/lib/utils'
 import { Avatar } from './ui/avatar'
@@ -335,11 +336,12 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
                 {resolved && root.resolvedBy && (
                   <span className="min-w-0 truncate in-data-right-column:break-words in-data-right-column:whitespace-normal">
                     {frame ? '· ' : ''}
-                    {t('stage.resolvedBy', { name: root.resolvedBy })}
+                    <SolvedBy comment={root} />
                   </span>
                 )}
               </span>
             )}
+            {resolved && <AgentDidLine comment={root} className="col-span-2 pl-[22px] text-caption" />}
           </div>
         </ContextMenuTrigger>
         <ContextMenuContent onEscapeKeyDown={keepEscape}>

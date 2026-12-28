@@ -9,6 +9,13 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- What an agent did stays in sight until you have seen it. The pin of a comment it solved turns black with a tick, for who
+  wrote it and who asked. Under the pointer it says who, when and what was done; its thread has "Open again". Once opened
+  and closed it goes, or by itself after seven days.
+- When an agent ends what you asked, one notice says it: "Claude Code solved your comment in 23 seconds", or how many, and
+  how many are still open.
+- An agent says what it did when it solves a comment, in one sentence that the thread keeps.
+- A note that an agent solves goes to Memory also when the agent did not take it first.
 - An agent can say that it did not do a comment, and why. The list says "Claude Code did not do it" in red with the reason,
   which is its answer in the thread. The comment stays open, and the agent goes on with the others. "Say it again" opens the
   thread with the name of the agent in the field: add a word, or send the name alone.

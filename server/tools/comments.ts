@@ -6,9 +6,10 @@ import { dropNotes } from '../externalRuns.ts'
 import { recordAgentFeedback } from '../agentFeedback.ts'
 import { beforesKept } from '../runFrames.ts'
 import { isAskedOfAnother, isResident, isSameAgent, keptFor } from '../../shared/asks.ts'
-import { MAX_NOT_DONE, isTaken, wasAsked } from '../../shared/comments.ts'
+import { MAX_NOT_DONE, asksInAnswer, isTaken, wasAsked } from '../../shared/comments.ts'
 import { quoted } from '../../shared/markWords.ts'
 import { resolveMentions, withoutAgentMentions, type Mentionable } from '../../shared/personMentions.ts'
+import { MAX_DONE, agentsWords, cutDone } from '../../shared/solved.ts'
 import {
   AGENT_IDEA_CATEGORIES,
   AGENT_ISSUE_CATEGORIES,
@@ -224,6 +225,76 @@ async function endNotDone(
   return reply
 }
 
+/**
+ * `resolve_comment`, when the change is made. An outside agent takes a comment that no agent
+ * has. What it says it did is written as its answer and the comment is solved, both or none:
+ * one step with nothing awaited, so that a Stop, a Solve or another ask comes before it or after
+ * it, and never in the middle.
+ */
+async function solve(
+  ctx: ToolContext,
+  canvas: Canvas,
+  found: ElementComment,
+  { agent, given }: { agent: string; given: string | undefined },
+): Promise<ToolOutcome> {
+  const sentence = cutDone(given)
+  if (sentence) await finishBeforeAnswer(found)
+  const people = sentence ? await commentPeople(canvas, threadAuthorIds(found)) : []
+  const actor = ctx.actor(agent)
+  /* read after the wait: a person may have stopped it, or asked somebody else, meanwhile */
+  const now = commentOn(ctx, canvas.id, found.id)
+  if (isFailure(now)) return now
+  const refused = keptForAnother(ctx, now, actor.name) ?? stoppedBefore(ctx, now, actor.name)
+  if (refused) return refused
+  const rootId = now.parentId ?? now.id
+  const isUnsaid = !sentence && ctx.run && hasTaken(ctx, now) && !ctx.run.threads.repliedThreads.has(rootId)
+  if (isUnsaid) return failure('Say what you changed in this thread with reply_to_comment first, then close it.')
+  ctx.arrive(canvas.id, agent)
+  const alreadyResolved = now.resolvedAt !== undefined
+  const resident = ctx.surface === 'resident'
+  const account = resident ? undefined : ctx.userId
+  const root = actions.findComment(rootId)
+  /* resolving an answer closes that answer alone, unless it asked for the comment: nothing is
+     taken nor said for it (actions.resolveComment) */
+  const isForThread = !now.parentId || !!now.forAgent || asksInAnswer(now)
+  let answer: ElementComment | undefined
+  if (root && isForThread && !alreadyResolved) {
+    const words = sentence && withoutAgentMentions(sentence, people).trim()
+    if (words && !actions.openThread(root.id))
+      return failure('Nothing can be written in this thread, so nothing was changed. Solve it without done.')
+    if (!resident && !actions.commentThread(root).some(isTaken))
+      actions.takeToSolve(canvas.id, root, { name: actor.name, account }, ctx.userName ?? actor.name)
+    /* what it has just said is not said twice */
+    if (words && agentsWords({ ...root, resolvedBy: actor.name }, actions.commentThread(root)) !== words) {
+      answer = actions.replyToComment(root.id, words, actor.name, account, 'agent', resolveMentions(words, { people }))
+      ctx.run?.threads.repliedThreads.add(root.id)
+    }
+  }
+  /* the decision is recorded for whom the agent answers: over MCP the
+     connecting person, in a run the person who asked for it */
+  const requester = actions.requesterOf(now)
+  const user = resident
+    ? { id: requester.userId ?? '', name: requester.name }
+    : { id: ctx.userId ?? '', name: ctx.userName ?? actor.name }
+  const resolved = actions.resolveComment(now.id, actor.name, { user, agent: actor })
+  if (resolved && !alreadyResolved) {
+    actions.noteSolvedByAgent(resolved, { name: actor.name, account })
+    await beforesKept()
+  }
+  if (resident) return textReply(alreadyResolved ? 'that thread was already resolved' : 'resolved')
+  if (!resolved) return noComment(ctx, now.id)
+  const reply = prettyJson({
+    ok: true,
+    id: resolved.id,
+    alreadyResolved,
+    ...(answer ? { answerId: answer.id } : {}),
+    resolvedBy: resolved.resolvedBy,
+    resolvedAt: resolved.resolvedAt ? new Date(resolved.resolvedAt).toISOString() : undefined,
+  })
+  ctx.notes.feedback(reply, canvas.id, actor)
+  return reply
+}
+
 /** report_issue and share_feedback: both go to the Diazo team, never to the canvas. */
 async function tellDiazoTeam(
   ctx: ToolContext,
@@ -336,14 +407,20 @@ export const COMMENT_TOOLS: ToolDefinition[] = [
     name: 'resolve_comment',
     title: 'Resolve a comment',
     description:
-      'Resolve an element-comment thread on a canvas, marking the request addressed. Resolving a root comment closes its whole thread; resolving a reply closes only that reply. When a change is not possible here, end the comment with not_done instead. When an agent was asked for the thread, resolving it also records the exchange as a design decision in the canvas Memory (plain human-to-human notes are not). Like every mutating tool, the result also carries any pending task feedback addressed to you; get_feedback is for polling it on its own.',
+      'Resolve an element-comment thread on a canvas, marking the request addressed. Say what you did in done, in one sentence: it is your answer in the thread, and what the person reads on the pin of the comment. Resolving a root comment closes its whole thread; resolving a reply closes only that reply. When a change is not possible here, end the comment with not_done instead. When an agent was asked for the thread, or had taken it, resolving it also records what was asked as a design decision in the canvas Memory. Solving a note that no agent had takes it first, so it is recorded too; solving one answer that asked nobody records nothing. Like every mutating tool, the result also carries any pending task feedback addressed to you; get_feedback is for polling it on its own.',
     residentNote:
-      'In a run: close each comment you were asked for as soon as it is done, before you begin the next. Say what you changed with reply_to_comment first: a closed thread takes no more words. Nothing closes it for you.',
+      'In a run: close each comment you were asked for as soon as it is done, before you begin the next. Say what you changed with reply_to_comment first: a closed thread takes no more words. What you said there is what you did, so leave done out. Nothing closes it for you.',
     access: 'comment',
     annotations: { ...WRITE, idempotentHint: true },
     input: {
       canvas_id: z.string(),
       comment_id: z.string().describe('The root comment or a reply (from get_comments)'),
+      done: z
+        .string()
+        .optional()
+        .describe(
+          `What you did, in one sentence, for the person: plain words, cut at ${MAX_DONE} characters. It is written as your answer in the thread, and then the comment is solved.`,
+        ),
       not_done: z
         .string()
         .optional()
@@ -352,44 +429,13 @@ export const COMMENT_TOOLS: ToolDefinition[] = [
         ),
       agent_name: agentName,
     },
-    async handler(ctx, { canvas_id, comment_id, not_done, agent_name }) {
+    async handler(ctx, { canvas_id, comment_id, done, not_done, agent_name }) {
       const canvas = ctx.canvas(canvas_id)
       if (isFailure(canvas)) return canvas
       const found = commentOn(ctx, canvas.id, comment_id)
       if (isFailure(found)) return found
       if (not_done !== undefined) return endNotDone(ctx, canvas, found, { agent: agent_name, given: not_done })
-      const actor = ctx.actor(agent_name)
-      const kept = keptForAnother(ctx, found, actor.name)
-      if (kept) return kept
-      const stopped = stoppedBefore(ctx, found, actor.name)
-      if (stopped) return stopped
-      if (ctx.run && hasTaken(ctx, found) && !ctx.run.threads.repliedThreads.has(found.parentId ?? found.id))
-        return failure('Say what you changed in this thread with reply_to_comment first, then close it.')
-      ctx.arrive(canvas.id, agent_name)
-      const alreadyResolved = found.resolvedAt !== undefined
-      /* the decision is recorded for whom the agent answers: over MCP the
-         connecting person, in a run the person who asked for it */
-      const resident = ctx.surface === 'resident'
-      const requester = actions.requesterOf(found)
-      const user = resident
-        ? { id: requester.userId ?? '', name: requester.name }
-        : { id: ctx.userId ?? '', name: ctx.userName ?? actor.name }
-      const resolved = actions.resolveComment(comment_id, actor.name, { user, agent: actor })
-      if (resolved && !alreadyResolved) {
-        actions.noteSolvedByAgent(resolved, { name: actor.name, account: resident ? undefined : ctx.userId })
-        await beforesKept()
-      }
-      if (resident) return textReply(alreadyResolved ? 'that thread was already resolved' : 'resolved')
-      if (!resolved) return noComment(ctx, comment_id)
-      const reply = prettyJson({
-        ok: true,
-        id: resolved.id,
-        alreadyResolved,
-        resolvedBy: resolved.resolvedBy,
-        resolvedAt: resolved.resolvedAt ? new Date(resolved.resolvedAt).toISOString() : undefined,
-      })
-      ctx.notes.feedback(reply, canvas.id, actor)
-      return reply
+      return solve(ctx, canvas, found, { agent: agent_name, given: done })
     },
   }),
   defineTool({

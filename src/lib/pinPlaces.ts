@@ -5,6 +5,7 @@ import type { MarkTarget } from '../../shared/reviewInk'
 import type { Canvas, ElementComment } from '../../shared/types'
 import type { Point } from './commentMove'
 import { hasLeftPage, isUnsettled } from './goneThing'
+import { useSolvedPins } from './solvedPins'
 import { useStore } from './store'
 
 /**
@@ -70,9 +71,11 @@ function cornerFor(canvas: Pick<Canvas, 'frames'>, comment: PlacedComment): Poin
   const isLost = (c: PlacedComment) => c.frameId === frameId && c.x === undefined && hasLostItsPin(canvas, c)
   const frame = frameId && x === undefined ? canvas.frames.find((f) => f.id === frameId) : undefined
   if (!frame || !isLost(comment)) return undefined
+  /* the black pins stand in the same row: none hides another */
+  const solved = useSolvedPins.getState().ids
   const there = useStore
     .getState()
-    .comments.filter((c) => !c.parentId && !c.resolvedAt && isLost(c))
+    .comments.filter((c) => !c.parentId && (!c.resolvedAt || solved.has(c.id)) && isLost(c))
     .sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1))
   const place = Math.max(
     0,
