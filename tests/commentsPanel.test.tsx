@@ -569,6 +569,126 @@ describe('who is on a comment', () => {
   })
 })
 
+/* ---- a question that an agent asked (DIA-173) ---- */
+
+describe('a question that an agent asked about a comment', () => {
+  const asked: ElementComment = {
+    ...{ id: 'soft', canvasId: 'c7', pageId: 'p', x: 1, y: 1, from: 'Bob', text: 'Make it softer', at: 1 },
+    ...{ snippet: '', reviewId: 'ask_1', targetAgent: 'Claude Code', questionId: 'q' },
+  }
+  const question: ElementComment = {
+    ...{ id: 'q', canvasId: 'c7', pageId: 'p', x: 1, y: 1, parentId: 'soft', from: 'Claude Code', at: 2 },
+    ...{ text: 'Only this title, or all four?', snippet: '' },
+    question: { kind: 'words', choices: ['Only this', 'Both'] },
+  }
+  const show = (comments: ElementComment[], role: 'edit' | 'comment' | 'view' = 'edit') => {
+    const canvas = { id: 'c7', role, pages: [{ id: 'p', name: 'Page' }], frames: [] } as unknown as Canvas
+    useStore.setState({ canvas, activePageId: 'p', comments })
+    return act(async () =>
+      root.render(
+        <TooltipProvider>
+          <Panel />
+          <CommentPins />
+          <ThreadWindow stage={{ current: container }} />
+        </TooltipProvider>,
+      ),
+    )
+  }
+  const inList = () => container.querySelector('[data-comment-question]')
+  const choices = (within: ParentNode = container) => [
+    ...within.querySelectorAll<HTMLButtonElement>('[data-question-choice]'),
+  ]
+  const answered = () => container.querySelector('[data-question-answered]')?.textContent
+
+  afterEach(() => act(() => useOpenThread.setState({ id: null, naming: null })))
+
+  it('has the answers as buttons under the question, in the list and in the thread', async () => {
+    const { api } = await import('../src/lib/api')
+    const answer = vi.spyOn(api, 'answerQuestion').mockResolvedValue({} as ElementComment)
+    await show([asked, question])
+    expect(inList()!.textContent).toContain('Claude Code')
+    expect(inList()!.textContent).toContain('Only this title, or all four?')
+    expect(choices(inList()!).map((el) => el.textContent)).toEqual(['Only this', 'Both'])
+    /* nobody is on it: no line says that somebody is, or is waited for */
+    expect(container.querySelector('[data-agent-line]')).toBeNull()
+    /* its pin has no square, and it is not one that "Ask an agent" counts */
+    expect(document.querySelector('[data-agent-square]')).toBeNull()
+    const { askableComments } = await import('../src/lib/askAgent')
+    expect(askableComments(useStore.getState(), 'open')).toEqual([])
+    await act(async () => choices(inList()!)[1]!.click())
+    expect(answer.mock.calls).toEqual([['soft', 'Both', 'q']])
+
+    await act(async () => useOpenThread.setState({ id: 'soft' }))
+    const thread = container.querySelector('[data-comment-popover]')!
+    expect(choices(thread).map((el) => el.textContent)).toEqual(['Only this', 'Both'])
+    expect(thread.querySelector('textarea')).not.toBeNull()
+    await act(async () => choices(thread)[0]!.click())
+    expect(answer.mock.calls.at(-1)).toEqual(['soft', 'Only this', 'q'])
+    answer.mockRestore()
+  })
+
+  it('is read without its buttons by who can only comment or look', async () => {
+    for (const role of ['comment', 'view'] as const) {
+      await show([asked, question], role)
+      expect(inList()!.textContent).toContain('Only this title, or all four?')
+      expect(choices()).toEqual([])
+    }
+  })
+
+  it('takes no second press while one is on its way, and says why when it did not go', async () => {
+    const { api } = await import('../src/lib/api')
+    let refuse = (_: Error) => {}
+    const answer = vi
+      .spyOn(api, 'answerQuestion')
+      .mockImplementation(() => new Promise((_resolve, reject) => (refuse = reject)))
+    await show([asked, question])
+    await act(async () => choices()[0]!.click())
+    await act(async () => choices()[1]!.click())
+    expect(answer).toHaveBeenCalledTimes(1)
+    await act(async () => refuse(new ApiError(500, '{}')))
+    expect(inList()!.querySelector('[role="alert"]')).not.toBeNull()
+    /* somebody answered first: no failure, theirs comes by itself */
+    await act(async () => choices()[0]!.click())
+    await act(async () => refuse(new ApiError(409, JSON.stringify({ error: 'answered already' }))))
+    expect(inList()!.querySelector('[role="alert"]')).toBeNull()
+    answer.mockRestore()
+  })
+
+  it('is off without a network, and sends nothing', async () => {
+    const { api } = await import('../src/lib/api')
+    const { setConnection } = await import('../src/lib/connection')
+    const answer = vi.spyOn(api, 'answerQuestion').mockClear()
+    await show([asked, question])
+    await act(async () => setConnection({ room: false }))
+    expect(choices().map((el) => el.getAttribute('aria-disabled'))).toEqual(['true', 'true'])
+    await act(async () => choices()[0]!.click())
+    expect(answer).not.toHaveBeenCalled()
+    await act(async () => setConnection({ room: true }))
+    answer.mockRestore()
+  })
+
+  it('has who answered and what in the place of the buttons, until the agent says more', async () => {
+    const done: ElementComment = { ...question, question: { ...question.question!, ended: { answer: 'a' } } }
+    const answer: ElementComment = { ...question, id: 'a', from: 'Ada', text: 'Both', at: 3, question: undefined }
+    const waiting = { ...asked, questionId: undefined, forAgent: true }
+    await show([waiting, done, answer])
+    expect(answered()).toBe('Ada answered: Both')
+    expect(choices()).toEqual([])
+    await act(async () => setLocale('pt-BR'))
+    await show([waiting, done, answer])
+    expect(answered()).toBe('Ada respondeu: Both')
+    await act(async () => setLocale('en'))
+    await show([waiting, done, answer, { ...question, id: 'after', text: 'Done.', at: 4, question: undefined }])
+    expect(inList()).toBeNull()
+  })
+
+  it('has no buttons once it is over', async () => {
+    const over: ElementComment = { ...question, question: { ...question.question!, ended: {} } }
+    await show([{ ...asked, questionId: undefined }, over])
+    expect([inList(), choices()]).toEqual([null, []])
+  })
+})
+
 /* ---- who does the open comments (DIA-74) ---- */
 
 describe('"Ask an agent", at the head of the list', () => {

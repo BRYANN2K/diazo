@@ -444,7 +444,7 @@ describe('a request to the agent', () => {
     expect(ids(actions.takeAgentCommentsFor(canvasId, AGENT))).toEqual([asked.id])
   })
 
-  it('taken, failed, solved or handed back before comes back exactly as it was', async () => {
+  it('taken, failed, solved or waiting for an answer before comes back exactly as it was', async () => {
     const [taken, failed, solved, plain] = [
       await say('@Diazo one'),
       await say('@Diazo two'),
@@ -454,12 +454,15 @@ describe('a request to the agent', () => {
     actions.takeAgentCommentsFor(canvasId, AGENT)
     actions.failComment(failed.id, 'No key')
     actions.resolveComment(solved.id, 'Ann')
-    actions.handBackComment(plain.id, AGENT)
+    actions.askQuestion(plain.id, { name: AGENT, isDiazo: true }, { text: 'How big?', choices: [] })
     const states = () => structuredClone([taken, failed, solved, plain].map((c) => actions.findComment(c.id)))
     const before = states()
+    const runState = () => runs.runOfAsk(actions.findComment(plain.id)!.reviewId!)?.state
+    expect(runState()).toBe('needs_input')
     remove()
     await bringBack()
     expect(states()).toEqual(before)
+    expect(runState()).toBe('needs_input')
   })
 })
 

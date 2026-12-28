@@ -516,8 +516,8 @@ The loop, start to finish:
   Hero. Shown together: one comment for both". It asks the same for each. The words give
   them one by one, a, b, c, each with its code, and \`targets\` has each with its own
   \`shows\`. Resolve the comment once all of them are done.
-- A comment you cannot read with confidence: ask with reply_to_comment(commentId) before
-  you change anything, and leave it open. That is a question, never a not_done.
+- Two readings, and the thread does not say which: ask before you change anything, with
+  reply_to_comment and choices. That is a question, never a not_done.
 - A review is from before: marks sent together. get_review({ canvas_id, review_id }) reads
   one whole, and says what each mark asks for.
 

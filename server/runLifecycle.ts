@@ -258,6 +258,8 @@ export function chatRetried(message: ChatMessage) {
 export interface AskedWork {
   comment: ElementComment
   is: AskedComment['is']
+  /** its agent asked about it: nothing to do until a person answers */
+  asks?: true
 }
 
 /* longer is cut: the comment itself has the rest */
@@ -271,7 +273,7 @@ function commentLabel({ text, targets }: ElementComment): string {
 }
 
 const askedComments = (work: readonly AskedWork[]): AskedComment[] =>
-  work.map(({ comment, is }) => ({ id: comment.id, label: commentLabel(comment), is }))
+  work.map(({ comment, is, asks }) => ({ id: comment.id, label: commentLabel(comment), is, ...(asks ? { asks } : {}) }))
 
 /** What a page from before a run had its comments reads: true, and the same for everybody. */
 const askTitle = ({ length }: readonly AskedWork[]) => `${length} comment${length === 1 ? '' : 's'}`
@@ -308,14 +310,24 @@ export function askGiven(run: Run, given: NonNullable<RunAsked['given']>) {
   if (run.asked) runs.setAsked(run.id, { ...run.asked, given })
 }
 
-/** The comments of the ask changed. Its run follows, and ends once none is left to do. One of
- *  Diazo's ends with the session that works it, which still has words to say.
+/** Only questions are left of the ask: its run waits for the person. */
+export function askWaits(run: Run) {
+  if (run.state === 'queued') runs.moveRun(run.id, 'running')
+  runs.moveRun(run.id, 'needs_input')
+}
+
+/** The comments of the ask changed. Its run follows, and ends once none is left to do. It waits
+ *  for the person while only questions are left, and for its agent again once one is answered.
+ *  One of Diazo's that is at work moves with the session that works it, which still has words
+ *  to say (server/actions.ts, `closeRun`).
  *  `notDone` is a comment that the agent just left, and that is out of the ask: a run that has
  *  nothing else keeps it, to say what it was about, and is done all the same. */
 export function askFollowed(run: Run, inAsk: readonly AskedWork[], notDone?: ElementComment) {
   if (!run.asked || isWorkOver(run.state)) return
   const work = notDone && !inAsk.length ? [{ comment: notDone, is: 'failed' as const }] : inAsk
-  const isOver = !work.some(({ is }) => is === 'on' || is === 'next')
+  const isToDo = work.some(({ is, asks }) => (is === 'on' || is === 'next') && !asks)
+  const isAsking = work.some(({ asks }) => asks)
+  const isOver = !isToDo && !isAsking
   const { given, ...asked } = run.asked
   /* it says who has them now once the last one is given, and not while it has others to do */
   runs.setAsked(
@@ -323,8 +335,12 @@ export function askFollowed(run: Run, inAsk: readonly AskedWork[], notDone?: Ele
     { ...asked, ...(isOver && given ? { given } : {}), comments: askedComments(work) },
     askTitle(work),
   )
-  if (!isOver) return
+  if (isToDo) {
+    if (run.state === 'needs_input') runs.moveRun(run.id, 'queued', { reason: 'Answered.' })
+    return
+  }
   if (isResident(run.agent) && run.state === 'running') return
+  if (isAsking) return askWaits(run)
   const solved = work.filter(({ is }) => is === 'done')
   const isItsWork = run.state === 'running' || solved.some(({ comment }) => isSameAgent(comment.resolvedBy, run.agent))
   if (!notDone && (!solved.length || !isItsWork)) {
