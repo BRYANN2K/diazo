@@ -53,6 +53,7 @@ import {
   TrashIcon,
 } from '../components/ui/icons'
 import { ConfirmDialog } from '../components/ui/alert-dialog'
+import { ClosedCanvases } from '../components/ClosedCanvases'
 import { Toast } from '../components/ui/toast'
 import { DashHeader, DashLayout, DashMain } from '../components/ui/dash'
 import { useT, type PlainMessageKey } from '../lib/i18n'
@@ -452,6 +453,7 @@ export function Home() {
         )}
 
         <section className="relative flex-none bg-paper px-4 pb-[calc(48px+env(safe-area-inset-bottom))] pt-2 md:px-12">
+          <ClosedCanvases />
           {currentWorkspace && !currentWorkspace.active && (
             <Callout
               className="mb-6 max-w-[760px]"

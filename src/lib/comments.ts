@@ -2,7 +2,6 @@ import type { Canvas, ElementComment, Frame } from '../../shared/types'
 import { canvasPages, framePageId } from '../../shared/pages'
 import { commentsOnCanvas } from '../../shared/comments'
 import { commentFrameId } from '../../shared/reviewInk'
-import { useStore } from './store'
 
 let last: { comments: ElementComment[]; frames: Frame[] | undefined; shown: ElementComment[] } | undefined
 
@@ -78,9 +77,4 @@ export function openThreadCount(
   pageId: string | null,
 ): number {
   return pageThreads(comments, canvas, pageId).filter((t) => threadState(t) === 'open').length
-}
-
-/** Open threads on the page in view, told by the comments button of the head and in a phone's "…". */
-export function useOpenThreadCount(): number {
-  return useStore((s) => openThreadCount(s.comments, s.canvas, s.activePageId))
 }

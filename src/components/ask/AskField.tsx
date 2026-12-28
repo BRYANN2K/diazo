@@ -18,6 +18,7 @@ import { showPast } from '../../lib/askOpen'
 import { useT } from '../../lib/i18n'
 import { isComposingEnter } from '../../lib/keys'
 import { showRuns } from '../../lib/runsView'
+import { hasNoConnection } from '../../lib/connection'
 import { canEditOpenCanvas, useStore } from '../../lib/store'
 import { phoneLayout } from '@/hooks/use-mobile'
 import { useResolvedPick } from '@/hooks/use-model-pick'
@@ -27,13 +28,12 @@ import { LayerKindIcon } from '../LayerKindIcon'
 import { ModelPicker } from '../ModelPicker'
 import { SkillModal } from '../SkillModal'
 import { meterText, type Allowance } from '../TeamAllowance'
-import { Button } from '../ui/button'
+import { OnlineButton } from '../OnlineButton'
 import { AttachmentIcon, FrameIcon, MicIcon } from '../ui/icons'
 import { IconButton } from '../ui/icon-button'
 import { Input } from '../ui/input'
 import { Note } from '../ui/note'
 import { Textarea, composerTextClass } from '../ui/textarea'
-import { Tooltip } from '../ui/tooltip'
 import { useAskDictation } from './AskDictation'
 import { useActEntries, usePointEntries } from './askEntries'
 import { AskPlus } from './AskPlus'
@@ -142,7 +142,7 @@ export function AskField({
 
   function submit() {
     const clean = text.trim()
-    if (busy) return
+    if (busy || hasNoConnection()) return
     if (!clean) return inputRef.current?.focus()
     /* a word that comes late is not for the empty field, nor for the next request */
     dictation.cut()
@@ -279,17 +279,17 @@ export function AskField({
                   <MicIcon className={cn('size-4', dictation.listening && MIC_PULSE)} />
                 </IconButton>
               )}
-              <Tooltip label={meter ?? t('ask.sendHint')} side="top" align="end">
-                <Button
-                  variant="action"
-                  type="submit"
-                  data-composer-send=""
-                  disabled={busy}
-                  className={cn('ml-1.5 px-3.5', busy && 'disabled:text-ink-2')}
-                >
-                  {t(busy ? 'ask.sending' : 'ask.send')}
-                </Button>
-              </Tooltip>
+              <OnlineButton
+                tip={meter ?? t('ask.sendHint')}
+                tipAlign="end"
+                variant="action"
+                type="submit"
+                data-composer-send=""
+                disabled={busy}
+                className={cn('ml-1.5 px-3.5', busy && 'disabled:text-ink-2')}
+              >
+                {t(busy ? 'ask.sending' : 'ask.send')}
+              </OnlineButton>
             </span>
           </span>
         </div>

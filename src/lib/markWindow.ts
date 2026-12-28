@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { forgetEmpty, keptView, unsavedComments, useKept, type Kept } from './keptComments'
+import { finish, forgetEmpty, keptView, unsavedComments, useKept, type Kept } from './keptComments'
 import { useStore } from './store'
 
 /**
@@ -18,7 +18,7 @@ interface MarkWindow {
 
 export const useMarkWindow = create<MarkWindow>(() => ({ open: null, joining: false, asked: 0 }))
 
-/** The one that shows on a canvas: the open one, else one the server did not take. */
+/** The one that shows on a canvas: the open one, else one that nobody has. */
 export function shownWindow(canvasId: string | undefined, open: Kept | null): Kept | null {
   if (!canvasId) return null
   if (open?.canvasId === canvasId) return open
@@ -44,13 +44,13 @@ export function openWindow(kept: Kept, { joining = false }: { joining?: boolean 
 /** No other stroke joins what was drawn. */
 export const stopJoining = () => useMarkWindow.setState({ joining: false })
 
-/** Close it: its words are finished. It stays when they are not saved. */
+/** Close it: its words are finished. It stays when neither the server nor the browser has them. */
 export function closeWindow(): boolean {
   const kept = current()
   if (!kept) return true
-  if (keptView(kept).failure) return false
+  if (keptView(kept).holds) return false
   useMarkWindow.setState({ open: null, joining: false })
-  kept.queue.finish()
+  finish(kept)
   forgetEmpty()
   return true
 }
@@ -60,11 +60,11 @@ export function leaveWindow() {
   useMarkWindow.setState({ open: null, joining: false })
 }
 
-/** Whether one may write on something else now. Not while words are not saved: then
+/** Whether one may write on something else now. Not while words are on this page alone: then
  *  the window that has them comes forward, on its page. */
 export function mayWrite(): boolean {
   const kept = current()
-  if (!kept || !keptView(kept).failure) return true
+  if (!kept || !keptView(kept).holds) return true
   const s = useStore.getState()
   if (s.activePageId !== kept.pageId) s.setActivePage(kept.pageId)
   useMarkWindow.setState((w) => ({ asked: w.asked + 1 }))
@@ -76,8 +76,14 @@ useStore.subscribe((s, prev) => {
   if (s.activePageId === prev.activePageId && s.canvas?.id === prev.canvas?.id) return
   const { open } = useMarkWindow.getState()
   if (!open || (s.canvas?.id === open.canvasId && (s.activePageId ?? open.pageId) === open.pageId)) return
-  if (keptView(open).failure && s.canvas?.id === open.canvasId) return
+  if (keptView(open).holds && s.canvas?.id === open.canvasId) return
   useMarkWindow.setState({ open: null, joining: false })
-  open.queue.finish()
+  finish(open)
   forgetEmpty()
+})
+
+/* it went with its account, or the server has it from another tab */
+useKept.subscribe(({ list }) => {
+  const { open } = useMarkWindow.getState()
+  if (open && !list.some(({ kept }) => kept === open)) leaveWindow()
 })
