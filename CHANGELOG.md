@@ -9,8 +9,13 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- "Ask an agent", at the head of the Comments list, gives the open comments that nobody has to the agent you choose: the
+  one that drew the page, Diazo, or another agent that has worked on this canvas. The menu says who is here now, when
+  each of the others was last here, and who connected it. It is for who can edit, on a computer.
+- "Copy for another agent", in the same menu, copies a text to paste to any agent, with the link, the comments and what to
+  call. It holds no key and asks nobody.
 - The server can ask one agent, Diazo or yours by its name, to do some open comments. That agent alone is told, and nobody
-  else takes them. For Diazo it costs one task, however many comments; for your own agent nothing. The button comes next.
+  else takes them. For Diazo it costs one task, however many comments; for your own agent nothing.
 - Your own agent hears of it in the result of the next tool it calls on the canvas. `diazo wait` wakes for it at once, also
   in a version you have already, and `diazo wait --agent "Claude Code"` wakes for that agent alone.
 - The `review.sent` webhook leaves again, once for each of these asks, with the name of the agent in `review.agent`.

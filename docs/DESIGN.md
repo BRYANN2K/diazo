@@ -289,6 +289,15 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   or the menu of a right click is closed, and also for what was picked already. A new gesture that picks calls it. What
   the app picks by itself does not: a thing just drawn, copied or brought back, a link, a comment one goes to. Several
   frames, a click on the empty canvas, Esc, a comment one leaves and what others do keep the list.
+- **"Ask an agent"** (`AskAnAgent.tsx`) is in the head of the comments, between the name and the cross, for an editor on a
+  computer. It is outlined, 28px. Its menu, 300px wide, opens beside the column, over the canvas, so it covers no
+  comment. Its title counts: "Who does these 3". Each agent is a row of two lines with a square, cyan when it is here and
+  white when not, and at the right "here now" or when it was last here: the one that drew the page, Diazo, then the others.
+  Under a line, "Copy for another agent" and "Connect an agent".
+- It counts what the list shows and an agent can be asked for (`askableComments()`), and follows it live. No row moves in
+  an open menu: who comes meanwhile goes last. With nothing left the button is off, soft ink on fill 2, and keeps the
+  keyboard: its tip, which a screen reader hears too, says why. A menu that is open then keeps its place, and its rows are off.
+- In a narrow head the air of the button goes first, then its chevron, and never a word.
 - Agent and a card above the bar take the place of a list. The tabs stay built behind it, so each
   keeps its scroll.
 - What one typed in a list and did not send, a rule or a skill being written and the filter of the comments are kept

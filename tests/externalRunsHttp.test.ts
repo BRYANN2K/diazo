@@ -3,7 +3,9 @@ import { Client as McpClient } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { Client, startServer, type Server } from './harness.ts'
 import { page, RunBoard } from './runRig.ts'
+import type { AgentRun } from '../shared/outsideAgents.ts'
 import type { Run, RunPage } from '../shared/runs.ts'
+import type { Canvas } from '../shared/types.ts'
 
 /**
  * Outside agents over the REAL server (docs/runs.md, Outside agents): an
@@ -203,5 +205,66 @@ describe('comments a person asks an outside agent for', () => {
     /* a person can always answer and solve */
     expect((await owner.post(`/api/comments/${kept.id}/replies`, { text: 'Thanks' })).status).toBe(200)
     expect((await owner.post(`/api/comments/${kept.id}/resolve`)).status).toBe(200)
+  })
+})
+
+describe('the outside agents of a canvas, for the menu that asks one', () => {
+  const agents = async (reader: Client, board: RunBoard) => {
+    const res = await reader.get(`/api/canvases/${board.canvasId}/outside-agents`)
+    if (!res.ok) return res.status
+    return ((await res.json()) as { runs: AgentRun[] }).runs.map((run) => [run.agent, run.owner.name, run.frameIds])
+  }
+
+  it('are read from every run, also after a restart, and by editors alone', async () => {
+    const board = await RunBoard.open(owner, 'Who was here')
+    const on = { canvas_id: board.canvasId }
+    const home = await board.addFrame('Home')
+    const edit = { frame_id: home.id, old_str: '<h1>Home</h1>', new_str: '<h1>Tiers</h1>' }
+    for (const name of ['Codex', 'Claude Code']) await call('set_status', { ...on, agent_name: name, status: 'Here' })
+    expect((await call('edit_frame_html', edit)).isError).toBe(false)
+    const all = [
+      ['Claude Code', 'Owner', [home.id]],
+      ['Codex', 'Owner', []],
+    ]
+    await expect.poll(() => agents(owner, board)).toEqual(all)
+
+    server.stop({ keepData: true })
+    await server.stopped
+    server = await startServer({ RESIDENT_TASK_LIMIT: '25' }, server.dataDir)
+    agent = await connect()
+    expect(await agents(owner, board)).toEqual(all)
+
+    const other = await new Client(server).signUp('external-reader@test.dev', 'Reader')
+    for (const [linkAccess, seen] of [
+      ['edit', all],
+      ['comment', 403],
+      ['view', 403],
+    ] as const) {
+      await owner.patch(`/api/canvases/${board.canvasId}`, { linkAccess })
+      expect(await agents(other, board), linkAccess).toEqual(seen)
+    }
+    expect(await agents(new Client(server), board)).toBe(401)
+  }, 70_000)
+
+  it('cannot be asked for a comment somebody still writes, and the room hears when it is finished', async () => {
+    const board = await RunBoard.open(owner, 'Being written')
+    const { pages } = (await (await owner.get(`/api/canvases/${board.canvasId}`)).json()) as Canvas
+    const room = await owner.room(board.canvasId)
+    const lists = () => room.messages.flatMap((m) => (m.type === 'comments:unfinished' ? [m.ids] : []))
+    const place = { pageId: pages![0]!.id, x: 1, y: 1 }
+    const made = await owner.post(`/api/canvases/${board.canvasId}/comments`, {
+      ...place,
+      text: 'Big',
+      done: false,
+    })
+    const { id } = (await made.json()) as { id: string }
+    await expect.poll(lists).toEqual([[id]])
+    /* somebody who comes now reads it at once */
+    const later = await owner.room(board.canvasId)
+    expect(later.messages.find((m) => m.type === 'init')).toMatchObject({ unfinishedComments: [id] })
+    later.close()
+    expect((await owner.patch(`/api/comments/${id}/mark`, { note: 'Bigger', done: true })).status).toBe(200)
+    await expect.poll(lists).toEqual([[id], []])
+    room.close()
   })
 })

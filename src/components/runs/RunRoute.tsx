@@ -1,7 +1,9 @@
 import { useMemo } from 'react'
 import type { CardRouteChoice } from '../../../shared/cardRoute'
+import { isSameAgent } from '../../../shared/asks'
+import { outsideAgents } from '../../../shared/outsideAgents'
 import type { ListedRun } from '../../../shared/runList'
-import { outsideAgent, type Run } from '../../../shared/runs'
+import type { Run } from '../../../shared/runs'
 import { useT } from '../../lib/i18n'
 import { keepEscape } from '../../lib/keys'
 import { Button } from '../ui/button'
@@ -36,9 +38,9 @@ export function RunRoute({
   const { route } = run
   const leftFor = route?.agent
   const agents = useMemo(() => {
-    const names = new Set(runs.map(outsideAgent).filter((name) => name !== undefined))
-    if (leftFor) names.add(leftFor)
-    return [...names].sort((a, b) => a.localeCompare(b))
+    /* the name the card is left for stands as it was written, for its row to be the chosen one */
+    const others = outsideAgents(runs).flatMap(({ name }) => (isSameAgent(name, leftFor) ? [] : [name]))
+    return [...others, ...(leftFor ? [leftFor] : [])].sort((a, b) => a.localeCompare(b))
   }, [runs, leftFor])
   const value = !route ? ANY : leftFor ? named(leftFor) : OUTSIDE
   const chosen = !route
