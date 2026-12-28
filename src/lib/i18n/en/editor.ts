@@ -51,8 +51,7 @@ export const editor = {
   reviewDelete: 'Delete mark',
 
   /* the place where an agent will draw its first frame */
-  frameDrafting: 'drafting',
-  frameDraftingStep: 'drafting, {index} of {total}',
+  frameNext: 'Works here next',
 
   /* what an agent does with a frame, on its title line */
   frameDrawingStep: '{name}, {index} of {total}',

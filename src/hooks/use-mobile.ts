@@ -13,10 +13,19 @@ export function phoneLayout(): boolean {
   }
 }
 
-function subscribe(changed: () => void): () => void {
-  const query = window.matchMedia(MOBILE_QUERY)
-  query.addEventListener('change', changed)
-  return () => query.removeEventListener('change', changed)
+const onChange = (query: string) => (changed: () => void) => {
+  const list = window.matchMedia(query)
+  list.addEventListener('change', changed)
+  return () => list.removeEventListener('change', changed)
+}
+const subscribe = onChange(MOBILE_QUERY)
+
+/* Tailwind's `sm`, where the banner of a borrowed session goes from two lines to one */
+const NARROW_QUERY = '(max-width: 639.98px)'
+const subscribeNarrow = onChange(NARROW_QUERY)
+
+export function useIsNarrow(): boolean {
+  return useSyncExternalStore(subscribeNarrow, () => window.matchMedia(NARROW_QUERY).matches)
 }
 
 /** One shared breakpoint for the dashboard rail and canvas workspace. Everything

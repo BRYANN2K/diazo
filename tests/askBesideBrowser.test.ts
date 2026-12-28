@@ -284,16 +284,14 @@ describe.skipIf(!findBrowserPath())('where the line stands', { timeout: 30_000 }
       await page.waitForSelector('[data-element-size]')
     }
     await picks(40)
-    await page.waitForFunction(() =>
-      [...document.querySelectorAll('button')].some((el) => el.textContent?.trim() === 'Ask AI'),
-    )
+    await page.waitForSelector('[data-element-bar] button[aria-label="Comment"]')
     await ask(page)
     const title = await screen({ left: 80, top: 80, right: 380, bottom: 120 })
     const line = await standsClear(title)
     expect(line).toMatchObject({ left: title.left, top: title.bottom + AIR })
     expect(await page.$eval(TAG, (tag) => tag.textContent)).toBe('Title')
     expect(await page.$('[data-element-size]')).toBeNull()
-    expect(await page.$$eval('button', (all) => all.some((el) => el.textContent?.trim() === 'Ask AI'))).toBe(false)
+    expect(await page.$('[data-element-bar]')).toBeNull()
     /* Esc closes its menu alone, then the line: the element stays picked */
     await page.click(`${LINE} [data-model-chip]`)
     await page.waitForSelector('[data-model-menu]')
@@ -1068,12 +1066,13 @@ describe.skipIf(!findBrowserPath())('what the line is about', { timeout: 60_000 
       await openFrame()
       await pickTitle('Bravo')
       await ask(page)
-      const plus = `${LINE} [data-ask-beside-attach]`
+      const plus = `${LINE} [data-ask-plus]`
       const [at, model] = [await boxOf(page, plus), await boxOf(page, `${LINE} [data-model-chip]`)]
       expect(at.right).toBeLessThanOrEqual(model.left)
       const before = await boxOf(page, LINE)
       const chooser = page.waitForFileChooser()
       await page.click(plus)
+      await page.click('::-p-xpath(//*[@data-ask-plus-menu]//*[@role="menuitem"][starts-with(., "Attach images")])')
       await (await chooser).accept([file('poster.png')])
       await expect.poll(chips).toEqual(['poster.png'])
       const line = await boxOf(page, LINE)
@@ -1143,9 +1142,11 @@ describe.skipIf(!findBrowserPath())('what the line is about', { timeout: 60_000 
     await ask(page)
     await page.keyboard.type('bigger, and')
     await stamped()
-    /* the page knows whose words they are and what the thing is called: it keeps them from here on */
-    const isKept = () => Object.keys(localStorage).some((key) => key.includes('beside-draft'))
-    await page.waitForFunction(isKept)
+    /* the page knows whose words they are and what the thing is called: it keeps them from here on.
+       Of this canvas: the tests before it left theirs in the same browser */
+    const isKept = (canvasId: string) =>
+      Object.keys(localStorage).some((key) => key.includes('beside-draft') && key.includes(canvasId))
+    await page.waitForFunction(isKept, {}, board.canvasId)
     await page.keyboard.type(' closer')
     /* at once: the last letters are not lost */
     await page.reload()

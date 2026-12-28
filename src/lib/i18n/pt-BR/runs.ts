@@ -119,6 +119,7 @@ export const runs = {
   goTo: 'Ir para {frame}',
   frameGone: 'Este frame foi excluído',
   actionFailed: 'Não funcionou. Tente de novo.',
+  actionUnsent: 'Não foi enviado. Verifique sua conexão e tente de novo.',
 
   route: 'Quem assume',
   routeAny: 'Qualquer um',

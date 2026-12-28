@@ -1,3 +1,4 @@
+import { withoutSliderMarks } from '../../shared/sliders'
 import type { Frame } from '../../shared/types'
 import { snapshotFrame } from './frameBridge'
 
@@ -66,12 +67,13 @@ export async function rasterizeHtml(
 /** The frame as an SVG file: the same self-contained document the raster
  *  draws (an HTML page inside a `foreignObject`, every resource inlined), so
  *  it opens anywhere a browser renders SVG but is not editable vector art.
- *  `clip` crops it by its viewBox; the white ground matches the PNG. */
+ *  `clip` crops it by its viewBox; the white ground matches the PNG. It is a
+ *  file that leaves Diazo, so the marks of the sliders go. */
 export async function frameSvg(frame: Frame, opts: { clip?: ClipRect; signal?: AbortSignal } = {}): Promise<Blob> {
   const signal = opts.signal ?? AbortSignal.timeout(RESOURCE_FETCH_MS)
   const snapshot = await snapshotFrame(frame.id)
   if (snapshot && snapshot.html === null) throw new Error('the frame cannot be drawn here')
-  const svg = await inlineDocument(snapshot?.html ?? frame.html, {
+  const svg = await inlineDocument(withoutSliderMarks(snapshot?.html ?? frame.html), {
     width: frame.width,
     height: frame.height,
     signal,

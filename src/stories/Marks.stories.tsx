@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { DiazoAgentMark, DiazoMark, DiazoWordmark, Logo } from '@/components/Logo'
+import { DiazoMark, Logo } from '@/components/Logo'
 import { RoleMark } from '@/components/RoleMark'
 import { Avatar } from '@/components/ui/avatar'
 import { Wordmark } from '@/components/ui/wordmark'
@@ -25,49 +25,26 @@ export const Diazo: Story = {
         <Logo />
         <Logo className="size-[24px]" />
         <DiazoMark size={24} />
-        <DiazoMark size={13} />
-        <DiazoMark size={24} tone="color" />
+        <DiazoMark />
       </div>
       <div className="flex items-center gap-6 text-ink">
         <Wordmark />
         <Wordmark size="sm" />
-        <DiazoWordmark height={28} />
-        <DiazoWordmark height={28} tone="mono" />
       </div>
     </div>
   ),
 }
 
-/** The reveal, played once on the home greeting: the original D draws, the
- *  print lands on it. Remount the story to replay it. */
-export const DiazoReveal: Story = {
-  render: () => (
-    <div className="flex items-end gap-6 text-ink">
-      <DiazoMark animated size={62} className="block" />
-      <DiazoMark animated size={24} className="block" />
-    </div>
-  ),
-}
-
-/** The Diazo Agent: its mark at rest and at work, then the face it and its roles
- *  have on a canvas, which is the face of every agent. */
+/** The face the Diazo Agent and its roles have on a canvas, which is the face of every agent. */
 export const DiazoAgent: Story = {
   render: () => (
-    <div className="flex flex-col gap-5">
-      <div className="flex items-center gap-5">
-        <DiazoAgentMark size={48} />
-        <DiazoAgentMark size={48} working />
-        <DiazoAgentMark size={24} />
-        <DiazoAgentMark size={24} working />
-      </div>
-      <div className="flex items-center gap-4">
-        <Avatar name="Diazo" who="agent" size={24} />
-        <Avatar name="Diazo" who="agent" size={24} working />
-        <Avatar name="Claude Code" who="agent" size={24} working />
-        {AGENT_ROLES.slice(0, 4).map((role) => (
-          <RoleMark key={role.id} role={role} size={22} />
-        ))}
-      </div>
+    <div className="flex items-center gap-4">
+      <Avatar name="Diazo" who="agent" size={24} />
+      <Avatar name="Diazo" who="agent" size={24} working />
+      <Avatar name="Claude Code" who="agent" size={24} working />
+      {AGENT_ROLES.slice(0, 4).map((role) => (
+        <RoleMark key={role.id} role={role} size={22} />
+      ))}
     </div>
   ),
 }

@@ -49,6 +49,13 @@ export const stage = {
   /* a frame on the canvas */
   moveElementFailed: 'Couldn’t move the element',
   elementGone: 'This element no longer exists. Showing its frame instead.',
+  sliderGone: '“{name}” is not in this frame any more. Nothing was changed.',
+  sliderRefused: '“{name}” does not take this value any more. The frame shows what is saved.',
+  sliderFailed: '“{name}” could not be saved. The frame shows what is saved.',
+  /* several frames at once: {frames} is "Home, Prices, Map, and 2 more" */
+  slidersNotKept: '“{name}” could not be changed in {frames}.',
+  slidersNotBack: '“{name}” could not be put back in {frames}.',
+  moreFrames: { one: '{count} more', other: '{count} more' },
   lockedTip: 'Locked — unlock it from the Layers panel or the Inspector',
   synced: 'Synced from the live app',
   githubPlaceholderTip: 'Found in the repo, waits to be drawn',
@@ -70,7 +77,7 @@ export const stage = {
   isDesigning: '{name} is designing',
   isOnIt: '{name} is on it',
   elementComment: 'Comment',
-  askAi: 'Ask AI',
+  elementTools: 'Commands for what is picked',
   code: 'Code',
   editText: 'Edit text',
   textFormatting: 'Text formatting',
@@ -81,6 +88,7 @@ export const stage = {
   textBulletList: 'Bulleted list',
   textNumberedList: 'Numbered list',
   frameChanged: 'Frame changed. Right-click again.',
+  frameChangedMore: 'Frame changed. Open this menu again.',
   findingElement: 'Finding element…',
 
   /* the frame and element menus */

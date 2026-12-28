@@ -39,6 +39,7 @@ import {
   Blocks,
   Component as LucideComponent,
   Calendar,
+  Book,
   Bookmark,
   BookOpen,
   Brain,
@@ -560,6 +561,8 @@ export const FolderIcon = icon(Folder)
 export const BookOpenIcon = icon(BookOpen)
 /** Memory and Usage, in the "…" of the left column */
 export const BookmarkIcon = icon(Bookmark)
+/** a skill of the canvas */
+export const SkillIcon = icon(Book)
 export const GaugeIcon = icon(Gauge)
 /** Design libraries: the rail row and the gallery. */
 export const LibraryIcon = drawn('library', <path d="M5 4.5v15M9.5 4.5v15M14 5l4.6 14.5" />)

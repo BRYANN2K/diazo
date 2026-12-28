@@ -9,7 +9,78 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- The place where an agent will draw next has a dashed line and still grey blocks, under the agent's name and
+  "Works here next". It no longer looks as if the agent were drawing there already.
+- In Ask, a Stop, a Go design, a Retry or a change to a plan that does not go through says so beside its button,
+  and why: without a network, it tells you to check your connection. Pressing again sends it.
+- Save plan, in the edit of a plan, keeps what you wrote. The server refused it each time, and nothing said so.
+- The window of the plans says where the receipts go only to the owner of the workspace, who pays.
+- When a workspace does not load, the window of the plans says so and offers to try again. Only the owner reads
+  about paying, and the plans are in Portuguese for who reads Portuguese.
+- On Home, the plus of the prompt box no longer offers to connect designs from Figma, Canva and Photoshop: Diazo
+  cannot import them. "Import a design" is still there, for a website or a GitHub repository.
+- Ask for a slider where it is missing. "+" beside "Tune" opens a field under the last row: write "birds", press Enter,
+  and Diazo makes it. A row says so meanwhile, also after a reload, and the slider takes its place. If Diazo has a
+  question, you answer it there. If no slider comes, the row says why. It works for one frame, for several and for the
+  whole page.
+- A frame without sliders says so, with one button: "Give me some".
+- A slider that you set stays where you put it, whatever an agent writes in the frame. When the agent has a reason to
+  change it, it asks: its question waits under the row, with the value it would like as a cyan square on the line and
+  on the thing itself. "Move it" gives it that value, "Keep mine" ends the question, and pulling the slider answers too.
+  ⌘Z brings all of it back. A yellow square beside the name of the frame says that a question waits for you. The agent
+  goes on with the rest meanwhile.
+- `diazo push` counts as your own hand: a slider that it changes is set by you.
+- Pull one slider for several frames. Pick a few frames, or none for the whole page, and what they share has one row:
+  "Tune", or "Tune the whole app". It says "12 to 20px" when they differ, and all of them follow your hand. Letting go
+  is one step of ⌘Z, and each frame gets its own value back. Locked frames are left alone, and the line above the bar
+  says how many follow, and how many are approved and go back to review.
+- Pull the thing itself. On a frame you picked, what a slider moves has the same square as its row: take the sun, the
+  water or the corner of a card where it is, and it follows your hand. Its name and its value are beside it, a dotted
+  line shows where it can go, and a dashed one where the agent had left it. What hardly moves, as the space between
+  two cards, is pulled right or up for more. The keys are those of the row. On a computer only.
+- One line above the bar says how many sliders the frame has, until you have changed one: a
+  number, a colour, an option, on or off, or a word. While you pull, it says that
+  letting go keeps the value and that ⌘Z goes back.
+- Pick a frame that has sliders: "Tune" comes first in its settings, with a row for each number. Pull the row, type
+  the number, or use the arrows, and the frame follows. The square is white while the value is the agent's, yellow
+  once you set it, pink when somebody else did, and cyan when an agent has just moved it. A tick stays where the agent
+  had left it, and a click on it goes back there. The rows are off while an agent draws the frame, and in a locked
+  one. A phone has none yet.
+- "Tune" also has a row for a colour, a small choice, on or off, and a word. They are kept as soon as you choose, and a
+  word with Enter or when you leave its field. A small square beside the name says who set it, and a click on it goes
+  back to what the agent had left.
+- The line of a number is red past the value where it breaks the layout, and one sentence says what happens there: "Past
+  72, the title is cut on a phone." Diazo tries both ends of each slider when you pick the frame, on a phone and at the
+  size of the frame. You can still go there. An agent reads the same in `check_frame`.
+- A frame can carry its own sliders: a few values that an agent leaves open in its HTML, for a hand to change later.
+  They come through edits by hand, new tokens and fonts, copies and older versions. "Export HTML", "Copy HTML"
+  and the SVG export, of a frame or of an element, give it as it looks, without them. How to write one:
+  `docs/sliders.md`.
+- Every agent, Diazo's or your own, leaves three to five sliders in each new frame it draws, made for that drawing. It is
+  told when one does nothing or is broken. An agent that comes later reads the values, and who set them. A frame that was
+  already there gets some only when you ask.
+- The value of a slider can be shown live and saved once, without drawing the frame again, for everybody who has it
+  open. A change that somebody else makes at the same moment is kept, and ⌘Z changes that one value alone.
+- While somebody pulls a slider, the frame follows on the screen of everybody who has it open, also of people who can
+  only look. In "Tune", the square of that row is pink with their name beside it. Nothing is saved until they let go,
+  and the saved value is back if they leave in the middle.
+- A component follows the slider of the frame it is in, with all its instances there. Moving a slider no longer writes the
+  other frames that use the component, nor takes their approval: there, it keeps the look it was made with. A component
+  made before follows again after its next change for good.
+- Diazo has a new logo, a ring of six shapes, everywhere the old one showed: the app, the browser tab, the README, the
+  extension and the plugins. The icon of the desktop app changes with its next version.
+- A notice never passes in front of the buttons of the timeline, on its way in or when the timeline opens under it.
+- The small bar above what you picked is about half as wide, with everything one click away: Ask first, then a comment, the
+  words, the code, the link, and "…" for the menu of a right click. Ask opens the line right beside the thing and leaves no
+  comment. It stays between the two columns on a computer, and while you write only the bar of the text is there.
+- In Prototype mode you pull a yellow square from what you picked to another frame, and its link is yellow too.
+- With the Comment tool, one click opens the box on a frame that is tiny on the screen. It took two.
+- "Edit text" opens the text of a box that has a `<style>` before it. It opened nothing.
+- With the keyboard inside the page of a frame, its title line says what the checks found, as it does under the pointer.
 - Signing up asks for the name that people will see.
+- In the desktop app, no menu, list or tip goes under the tabs at the top of the window any more. One that is too tall for
+  the room scrolls.
+- The menus of the line beside what you picked, "+" and the models, stay with that line while you pan or zoom.
 - When you answer the agent, or keep or revert its frames, your screen shows where the work stands. On a slow
   connection it could stay on "queued" while the agent worked, or bring back frames that somebody else had
   already decided on. What somebody else writes in a frame while you revert it, roll back a run, restore a
@@ -31,6 +102,13 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - What you wrote there and did not send comes back after a reload too, on the same thing, with its hour: "Kept from
   14:02". Your browser keeps it for thirty days, for your account alone, and forgets it when you sign out. A picture does
   not come back after a reload.
+- The "+" of the tab Agent and of that line opens one menu with all that goes with your words: attach images, point at a
+  frame or a page, use a skill, compare models, connect an agent. The paper clip of Agent is gone on a computer.
+- Past conversations are one press away: a clock at the top of Agent, before Runs, lists all that the canvas keeps, the
+  last one first, with where the work stands. It is in "+" and in the list of `/` too, also from the line beside what you
+  picked. If you can only comment or read, you have the clock as well. On a phone nothing changes.
+- "Skills", beside the "+" of the line, opens the list of your skills. Each one says when to use it, and "New skill" makes
+  one without leaving your words.
 - Until you have opened that line once, picking something shows its key above the bar.
 - Nothing covers that line any more: with a thing low on the page, the cards of the agents, the chip of a review and the
   line of a tool leave it its place.

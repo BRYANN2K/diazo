@@ -1,7 +1,34 @@
-import type { ReactNode } from 'react'
-import { ContextMenuItem } from './ui/context-menu'
+import { createContext, useContext, type ComponentType, type ReactNode } from 'react'
+import { ContextMenuItem, ContextMenuSeparator } from './ui/context-menu'
+import { DropdownMenuItem, DropdownMenuSeparator } from './ui/dropdown-menu'
 import { Tooltip } from './ui/tooltip'
 import { MenuGlyph, MenuKeys } from './MainMenu'
+
+/** What a row and the line between two groups are made of. Radix has its own for a menu
+ *  that opens from a right click and for one that hangs from a button. */
+interface Pieces {
+  Item: ComponentType<{
+    tone?: 'danger'
+    disabled?: boolean
+    className?: string
+    onSelect: () => void
+    children: ReactNode
+  }>
+  Line: ComponentType
+}
+const MenuPieces = createContext<Pieces>({ Item: ContextMenuItem, Line: ContextMenuSeparator })
+const FROM_BUTTON: Pieces = { Item: DropdownMenuItem, Line: DropdownMenuSeparator }
+
+/** The rows of a right click, in a `DropdownMenuContent`. */
+export function RowsFromButton({ children }: { children: ReactNode }) {
+  return <MenuPieces.Provider value={FROM_BUTTON}>{children}</MenuPieces.Provider>
+}
+
+/** The line between two groups of these rows. */
+export function ContextMenuLine() {
+  const { Line } = useContext(MenuPieces)
+  return <Line />
+}
 
 /**
  * A right-click menu's row, drawn as the main menu draws its own: the glyph
@@ -24,8 +51,9 @@ export function ContextMenuRow({
   blocked?: string | false
   onSelect: () => void
 }) {
+  const { Item } = useContext(MenuPieces)
   const row = (
-    <ContextMenuItem
+    <Item
       tone={tone}
       disabled={!!blocked}
       /* a disabled row still takes the pointer, so its reason can show */
@@ -41,7 +69,7 @@ export function ContextMenuRow({
       <MenuGlyph>{icon}</MenuGlyph>
       <span className="min-w-0 flex-1">{label}</span>
       {keys && <MenuKeys>{keys}</MenuKeys>}
-    </ContextMenuItem>
+    </Item>
   )
   if (!blocked) return row
   return (

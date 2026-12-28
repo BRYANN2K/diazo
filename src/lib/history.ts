@@ -6,6 +6,7 @@ import { api } from './api'
 import { requestFrame, settleFrames } from './frameBridge'
 import { clearElementId, elementIdAt, elementName, setElementName } from './layers'
 import { elementIdSelector } from '../../shared/elementId'
+import { saveSliders, type SliderEnd, type SliderValue } from './sliderSaves'
 import { useStore } from './store'
 import { posthog } from './posthog'
 
@@ -20,6 +21,24 @@ type Snapshot = Pick<
   Frame,
   'canvasId' | 'pageId' | 'name' | 'html' | 'x' | 'y' | 'width' | 'height' | 'hidden' | 'locked' | 'z' | 'rotation'
 >
+
+/** One slider's value before and after a pull. Never a whole HTML: what anybody
+ *  wrote in the rest of the frame stays. */
+interface SliderMove {
+  frameId: string
+  variable: string
+  name: string
+  /** the account of this browser, who presses ⌘Z too */
+  by: string
+  before: SliderValue
+  after: SliderValue
+  /** the last value of this step that was saved */
+  saved?: SliderValue
+  /** "Keep mine": no value changed, only the question went */
+  isQuestionAlone?: boolean
+  /** the name of the frame, when several were pulled together */
+  frameName?: string
+}
 
 type Entry =
   | {
@@ -44,6 +63,9 @@ type Entry =
       before: string | null
       after: string | null
     }
+  /* `gesture` names the frames and the sliders that were pulled together: the
+     next pull of the same ones, soon after, is the same step */
+  | { type: 'slider'; moves: SliderMove[]; gesture: string; at: number }
   | { type: 'create'; frameId: string; snapshot: Snapshot }
   /* frames restacked together (the Layers panel renumbering a page): saved
      as one request, so undo and redo change the order whole or not at all */
@@ -213,6 +235,74 @@ export async function saveLayerName(frameId: string, selector: string, name: str
     }
     throw err
   }
+}
+
+type SliderEntry = Extract<Entry, { type: 'slider' }>
+
+/** Values kept by one gesture, on one frame or on several: one step, with the gesture
+ *  before it when that one pulled the same sliders of the same frames a moment ago.
+ *  Returns the step, and what it holds for each value. */
+export function recordSliders(
+  kept: readonly Omit<SliderMove, 'saved'>[],
+  gesture: string,
+): { entry: HistoryEntry; moves: SliderMove[] } {
+  const top = undoStack.at(-1)
+  const isSame = top?.type === 'slider' && top.gesture === gesture && Date.now() - top.at < COALESCE_MS
+  const entry: SliderEntry = isSame ? top : { type: 'slider', moves: [], gesture, at: 0 }
+  const moves = kept.map((move) => {
+    const known = entry.moves.find((one) => one.frameId === move.frameId && one.variable === move.variable)
+    if (known) known.after = move.after
+    else entry.moves.push({ ...move })
+    return known ?? entry.moves.at(-1)!
+  })
+  entry.at = Date.now()
+  if (isSame) redoStack = []
+  else push(entry)
+  return { entry, moves }
+}
+
+/** Another slider is pulled: the next value of the last one is a step of its own. */
+export function closeSliderStep(nextGesture: string) {
+  const top = undoStack.at(-1)
+  if (top?.type === 'slider' && top.gesture !== nextGesture) top.at = 0
+}
+
+/** The save of `value` is over. One that failed has no step: the step goes back to the
+ *  value saved before it in the same burst, and is gone when there is none. */
+export function sliderMoveEnded(entry: HistoryEntry, move: SliderMove, value: SliderValue, end: SliderEnd) {
+  if (entry.type !== 'slider' || end === 'replaced') return
+  if (!end) move.saved = value
+  else if (move.after === value) {
+    if (move.saved) move.after = move.saved
+    else dropSliderMove(entry, move)
+  }
+}
+
+function dropSliderMove(entry: SliderEntry, move: SliderMove) {
+  entry.moves = entry.moves.filter((one) => one !== move)
+  if (!entry.moves.length) dropEntry(entry)
+}
+
+/* Each value goes back to its own frame. One that cannot leaves the step, and a
+   notice has said why; one that waits for an agent to finish may still do so later. */
+async function applySliders(e: SliderEntry, direction: 'undo' | 'redo'): Promise<Entry | null> {
+  /* a step taken back or given back is closed: a later value is a step of its own */
+  e.at = 0
+  const moves = [...e.moves]
+  const { settled, ends } = saveSliders(
+    moves.map(({ frameId, variable, name, by, before, after, isQuestionAlone, frameName }) => ({
+      frameId,
+      variable,
+      name,
+      by,
+      ...(isQuestionAlone && { isQuestionAlone }),
+      ...(frameName !== undefined && { frameName }),
+      ...(direction === 'undo' ? { value: before, back: true } : { value: after }),
+    })),
+  )
+  ends.forEach((end, at) => void end.then((how) => how && how !== 'replaced' && dropSliderMove(e, moves[at]!)))
+  await settled
+  return e.moves.length ? e : null
 }
 
 /** Frames restacked together: one undo step, saved as one request. */
@@ -540,6 +630,8 @@ function remapId(oldId: string, newId: string) {
     if (e.type === 'group' || e.type === 'transfer') e.entries.forEach(visit)
     else if (e.type === 'stack') {
       for (const w of [...e.before, ...e.after]) if (w.id === oldId) w.id = newId
+    } else if (e.type === 'slider') {
+      for (const move of e.moves) if (move.frameId === oldId) move.frameId = newId
     } else if (e.type !== 'pages' && e.type !== 'guide' && e.type !== 'page-background' && e.frameId === oldId)
       e.frameId = newId
   }
@@ -562,7 +654,7 @@ async function recreate(e: { frameId: string; snapshot: Snapshot }) {
    so undo/redo displays the page where the affected designs now live. */
 function selectionIds(e: Entry, direction: 'undo' | 'redo'): string[] {
   if (e.type === 'group' || e.type === 'transfer') return e.entries.flatMap((child) => selectionIds(child, direction))
-  if (e.type === 'pages' || e.type === 'guide' || e.type === 'page-background' || e.type === 'stack') return []
+  if (['pages', 'guide', 'page-background', 'stack', 'slider'].includes(e.type)) return []
   if (e.type === 'update' && 'pageId' in (direction === 'redo' ? e.after : e.before)) return [e.frameId]
   const recreated = e.type === (direction === 'redo' ? 'create' : 'delete')
   return recreated ? [e.frameId] : []
@@ -659,6 +751,7 @@ async function apply(e: Entry, direction: 'undo' | 'redo'): Promise<Entry | null
     if (e.ordered) return applyOrdered(e.entries, direction)
     return groupOf(await settle(e.entries, direction), false)
   }
+  if (e.type === 'slider') return applySliders(e, direction)
   const forward = direction === 'redo'
   if (e.type === 'pages') {
     const state = useStore.getState()

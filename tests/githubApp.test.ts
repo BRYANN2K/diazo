@@ -51,7 +51,8 @@ describe('install handoff signatures', () => {
     const grants = [grant('1', 'me/site'), grant('22', 'org/app', 'org/site'), grant('333')]
     const pass = issueInstallPass('canvas1', grants)
     expect(redeemInstallPass(pass, 'canvas1')).toEqual(grants)
-    expect(pass).not.toContain('org')
+    /* its five fields and nothing else: the kind, the canvas, a nonce, the expiry and the signature */
+    expect(pass).toMatch(/^gh-pass\.canvas1\.[\w-]{22}\.\d{13}\.[\w-]{43}$/)
     expect(pass.length).toBeLessThan(120)
     const many = Array.from({ length: 15 }, (_, i) => grant(String(i + 1)))
     expect(redeemInstallPass(issueInstallPass('canvas1', many), 'canvas1')).toHaveLength(10)

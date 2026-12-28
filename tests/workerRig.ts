@@ -3,7 +3,7 @@ import { cpSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { inject } from 'vitest'
-import { boot, TSX, until, type Server } from './harness.ts'
+import { boot, killOutright, TSX, until, type Server } from './harness.ts'
 import { startPgServer, type PgServer } from './pgliteServer.ts'
 import { RUN_ENV } from './runRig.ts'
 
@@ -61,8 +61,7 @@ async function spawnWorker(web: Server, env: Record<string, string>): Promise<Wo
   return {
     log: () => printed,
     async kill() {
-      proc.kill('SIGKILL')
-      await exited
+      await killOutright(proc, exited)
     },
     async stop() {
       proc.kill()

@@ -28,18 +28,19 @@ import {
   type BesideLine,
 } from '../../lib/askBeside'
 import { IMAGE_TYPES, type AskAttachment } from '../../lib/askExtras'
+import { openAskView } from '../../lib/askOpen'
 import type { AskThing } from '../../lib/askThing'
 import {
   besidePlace,
+  besideRoom,
   besideWidth,
   boxRound,
   listPlace,
-  type BesideRoom,
   type BesideSide,
   type Box,
   type ListSide,
 } from '../../lib/besidePlace'
-import { HEAD_H, type EditorShell } from '../../lib/editorShell'
+import type { EditorShell } from '../../lib/editorShell'
 import { inspectElement, onFrameChange, type ElementInfo } from '../../lib/frameBridge'
 import { useT, type Translate } from '../../lib/i18n'
 import { keepAskKeys } from '../../lib/keepAskKeys'
@@ -53,16 +54,16 @@ import { STANDS_ABOVE, boxAboveBar } from '@/hooks/use-notice-lift'
 import { cn } from '@/lib/utils'
 import { DuelDialog } from '../DuelDialog'
 import { ModelPicker } from '../ModelPicker'
+import { SkillModal } from '../SkillModal'
 import { useAllowance } from '../TeamAllowance'
 import { Button } from '../ui/button'
-import { IconButton } from '../ui/icon-button'
-import { PlusIcon } from '../ui/icons'
 import { Input } from '../ui/input'
 import { Note } from '../ui/note'
 import { Tag } from '../ui/tag'
 import { Textarea, composerTextClass } from '../ui/textarea'
 import { useActEntries, usePointEntries } from './askEntries'
 import { DropHere, ExtraChips } from './AskParts'
+import { AskPlus } from './AskPlus'
 import { useAskMenu } from './useAskMenu'
 
 /** The field grows with the words up to this many lines, then scrolls. */
@@ -75,7 +76,7 @@ const LIST_SHARE = 0.4
 
 /**
  * The line that asks right beside what is picked: a tag that names it, the field and
- * Send, what goes with the words, then "+" and the model. `@` and `/` open the two lists
+ * Send, what goes with the words, then "+", the skills and the model. `@` and `/` open the two lists
  * of Agent. It stands under the thing, above it, or just above the bar (besidePlace.ts),
  * and follows it as one pans or zooms.
  */
@@ -113,7 +114,9 @@ function Line({
   const { side, placed } = usePlace(boxRef, thing, shell)
   const sending = !!line.sending
   const [duel, setDuel] = useState(false)
-  useClosing(boxRef, duel || connecting)
+  const [newSkill, setNewSkill] = useState(false)
+  const away = duel || newSkill || connecting
+  useClosing(away)
   useWheelThrough(boxRef)
   const drop = useImageDrop({ on: true, isBusy: () => sending, onFiles: attach })
   const keptId = useId()
@@ -127,27 +130,31 @@ function Line({
     field?.setSelectionRange(field.value.length, field.value.length)
   }, [])
   /* the words wrap elsewhere when a column is dragged */
-  const width = besideWidth(roomOf(shell, { width: window.innerWidth, height: window.innerHeight }).view)
+  const width = besideWidth(besideRoom(shell, { width: window.innerWidth, height: window.innerHeight }).view)
   useLayoutEffect(() => {
     if (fieldRef.current) autosize(fieldRef.current, MAX_LINES)
   }, [text, width])
   /* a window it opened closed: the words are there, and so is the cursor */
-  const away = duel || connecting
   useEffect(() => {
     if (!away) focusBeside()
   }, [away])
 
+  const starts = {
+    onAttach: () => fileRef.current?.click(),
+    onPast: () => {
+      leaveBeside()
+      openAskView(line.canvasId, 'past')
+    },
+    onDuel: () => setDuel(true),
+    onConnect,
+  }
   const menu = useAskMenu({
     value: text,
     onChange: writeBeside,
     fieldRef,
     points: usePointEntries(picks, pickBeside),
-    acts: useActEntries({
-      canEdit: true,
-      onAttach: () => fileRef.current?.click(),
-      onDuel: () => setDuel(true),
-      onConnect,
-    }),
+    acts: useActEntries({ ...starts, canEdit: true, onNewSkill: () => setNewSkill(true) }),
+    foot: t('ask.listFoot'),
     place: LIST,
   })
 
@@ -288,18 +295,31 @@ function Line({
               e.target.value = '' // the same file can be picked again once removed
             }}
           />
-          <IconButton
-            aria-label={t('ask.attach')}
-            title={t('ask.attach')}
-            data-ask-beside-attach=""
-            disabled={sending}
-            onClick={() => fileRef.current?.click()}
-          >
-            <PlusIcon className="size-4" />
-          </IconButton>
+          <span className="mr-auto flex flex-none items-center gap-1">
+            <AskPlus
+              starts={starts}
+              fieldRef={fieldRef}
+              onSign={menu.openList}
+              disabled={sending}
+              side={side === 'under' ? 'bottom' : 'top'}
+              line={boxRef}
+            />
+            <Button
+              variant="ghost"
+              size="sm"
+              data-ask-beside-skills=""
+              disabled={sending}
+              /* the keyboard stays in the field */
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => menu.openList('/')}
+            >
+              {t('ask.listSkills')}
+            </Button>
+          </span>
           <ModelPicker
             disabled={sending}
             over={boxRef}
+            follows
             side={side === 'under' ? 'bottom' : 'top'}
             onCompare={() => setDuel(true)}
           />
@@ -310,6 +330,7 @@ function Line({
         </span>
         <PicturesSaid attachments={attachments} />
       </div>
+      {newSkill && <SkillModal canvasId={line.canvasId} name={null} onClose={() => setNewSkill(false)} />}
       {duel && (
         <DuelDialog
           canvasId={line.canvasId}
@@ -360,11 +381,6 @@ function PicturesSaid({ attachments }: { attachments: AskAttachment[] }) {
 
 /* ---- where it stands ---- */
 
-interface Size {
-  width: number
-  height: number
-}
-
 /** What stands above the bar, where it is when no line lifts it, in px of the stage. */
 function stackOf(stage: HTMLElement): Box[] {
   const dock = stage.querySelector<HTMLElement>('[data-bar-dock]')
@@ -384,19 +400,6 @@ function stackOf(stage: HTMLElement): Box[] {
         bottom: top + el.offsetHeight,
       }
     })
-}
-
-/** What the columns, the bar and the heads leave of a stage of this size. */
-function roomOf({ shows, column, head, bar }: EditorShell, { width, height }: Size): BesideRoom {
-  const view = { left: shows.left, top: shows.top, right: width - shows.right, bottom: height - shows.bottom }
-  return {
-    view,
-    middle: bar.middle,
-    heads: [
-      { left: column.left, top: column.top, right: column.left + column.width, bottom: column.top + HEAD_H },
-      { left: width - head.right - head.width, top: head.top, right: width - head.right, bottom: head.top + HEAD_H },
-    ],
-  }
 }
 
 /** The corners of an element, turned or not, in the px of its frame. */
@@ -442,7 +445,10 @@ function usePlace(boxRef: RefObject<HTMLElement | null>, thing: AskThing, shell:
     const box = boxRef.current
     const stage = box?.parentElement
     if (!box || !stage || (frameId && !corners.current)) return
-    const room = { ...roomOf(shell, { width: stage.clientWidth, height: stage.clientHeight }), stack: stackOf(stage) }
+    const room = {
+      ...besideRoom(shell, { width: stage.clientWidth, height: stage.clientHeight }),
+      stack: stackOf(stage),
+    }
     box.style.width = `${besideWidth(room.view)}px`
     const height = box.offsetHeight
     const at = besidePlace(onScreen(thing, corners.current), height, room, was.current)
@@ -531,13 +537,15 @@ function onScreen(thing: AskThing, corners: Point[] | null): Box | null {
 
 /* ---- what closes it ---- */
 
-/** The line, its menu and its button. */
-const OWN = '[data-ask-beside], [data-model-menu], [data-model-list], [data-ask]'
+/** The menus of the line. */
+const MENUS = '[data-model-menu], [data-ask-plus-menu]'
+/** The line, its menus and its button. */
+const OWN = `[data-ask-beside], ${MENUS}, [data-model-list], [data-ask]`
 
 /** A press anywhere else closes it and does what it does: there is nothing over the page
  *  to catch it. Only a pan leaves it open, and `away`, a window that it opened itself:
  *  what one does there is not a press beside the line. */
-function useClosing(boxRef: RefObject<HTMLElement | null>, away: boolean) {
+function useClosing(away: boolean) {
   useEffect(() => {
     if (away) return
     let timer = 0
@@ -569,14 +577,15 @@ function useClosing(boxRef: RefObject<HTMLElement | null>, away: boolean) {
     function onBlur() {
       if (document.activeElement instanceof HTMLIFrameElement) closeBeside()
     }
-    /* Esc with the keyboard on the canvas, after a pan: the line first, the pick next */
+    /* Esc with the keyboard on the canvas, after a pan: the line first, the pick next. Also
+       on a button of the line, where the tip of the button would take the key */
     function onKey(e: globalThis.KeyboardEvent) {
       if (e.key !== 'Escape' || e.defaultPrevented) return
       const { target } = e
-      if (boxRef.current?.contains(target as Node) || isTypingTarget(target)) return
+      if (isTypingTarget(target)) return
       if (target instanceof Element && target.closest('[role="menu"], [role="dialog"]')) return
-      /* the menu of the model closes first, also when the keyboard has not reached it */
-      if (document.querySelector('[data-model-menu]')) return
+      /* its menu closes first, also when the keyboard has not reached it */
+      if (document.querySelector(MENUS)) return
       e.preventDefault()
       e.stopImmediatePropagation()
       leaveBeside()
@@ -593,7 +602,7 @@ function useClosing(boxRef: RefObject<HTMLElement | null>, away: boolean) {
       window.removeEventListener('blur', onBlur)
       window.removeEventListener('keydown', onKey, true)
     }
-  }, [boxRef, away])
+  }, [away])
 }
 
 /** The wheel over the line moves the canvas under it, as beside it, unless the words or

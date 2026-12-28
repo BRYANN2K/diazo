@@ -114,12 +114,14 @@ it('takes back a drag in the picker in one step, and gives it back in one', asyn
 })
 
 it('saves the last shade of a fast drag, not each one that waited', async () => {
-  setPageBackground.mockImplementation(() => new Promise((saved) => setTimeout(() => saved([]), 5)))
+  /* the first save is on its way for the whole drag, however slow the machine */
+  let land = () => {}
+  setPageBackground.mockImplementationOnce(() => new Promise((saved) => (land = () => saved([]))))
   await render()
   for (const color of ['#222222', '#333333', '#444444', '#555555']) await shade(color)
+  land()
   await landed()
-  expect(setPageBackground.mock.lastCall).toEqual(['c1', 'p1', '#555555'])
-  expect(setPageBackground.mock.calls.length).toBeLessThan(4)
+  expect(setPageBackground.mock.calls.map(([, , color]) => color)).toEqual(['#222222', '#555555'])
   await act(async () => void (await undo()))
   expect(background('p1')).toBe('#1e1e1e')
 })

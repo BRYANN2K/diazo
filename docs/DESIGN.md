@@ -56,7 +56,7 @@ black everywhere, and a colour means that somebody is there.
   [Marks over the frames](#marks-over-the-frames). The name of what is under the pointer and the size of what is
   picked are on `--tag`, black in both themes.
 - `--overlay` `#2563eb` / `#4c82ff`, with `--overlay-tag` and `--on-overlay` for its labels - the points of a
-  path and the links of a prototype, and nothing else. It keeps the blue from before until lots 3 and 8 draw
+  path and the links of a prototype that are not those of what is picked, and nothing else. It keeps the blue from before until lots 3 and 8 draw
   them again.
 - The status of a frame has no colour of its own: its shape says it, in ink, soft ink for a draft and `--fix`
   for changes requested. See [The line over a frame](#the-line-over-a-frame).
@@ -172,7 +172,8 @@ The rules are in [interface.md, Type](design/interface.md#type).
 - A frame on the canvas has square corners, a line of one screen pixel and no shadow; while it is dragged it
   has the shadow of a menu, the same size at every zoom. One found in the code and not drawn yet has a dashed
   edge in `--edge`, 3px on and 2 off, until a line takes its place: picked, held or under the pointer
-  (`DashedLine` in `FrameView.tsx`, also the place of a hidden frame).
+  (`DashedLine` in `FrameView.tsx`, also the place of a hidden frame, and the one where an agent
+  will draw next).
 
 ## The shell of the editor
 
@@ -222,6 +223,8 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - The notices and the card of a new version keep the bottom right corner of the canvas. Where one of them would lie on
   something that stands above the bar, both go up until it is clear, 12px over it, and come back down when that is
   gone (`src/hooks/use-notice-lift.ts`). In a window about 600px high the card may then lie on the head.
+  When their corner itself moves, as the timeline opens or the chrome comes back, they are there at once: a glide
+  would cross the buttons of the timeline.
 - `ToolLine` says how a drawing tool works, 32px tall, white on black: its name, its key on yellow, one sentence.
   Frame, Rectangle, Circle, Vector path and Text have one. Select, Hand, Comment and Zoom have none, and
   Mark has the hint of its own bar. While a path is being drawn it ends with Finish and Cancel, the only two things
@@ -229,6 +232,12 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   It always keeps a letter: under 312px of room (`data-short`) the gaps and the ends of the
   buttons tighten, and beside a floating column its own 12px of air are enough (`--line-room`).
   `ToolLineSaid` says it to a screen reader once, when the tool changes.
+- `TuneLine` is in the same place and has the same look. While one pulls a slider: its name in 500, then "Let go, it is
+  kept. ⌘Z goes back.". On a picked frame that has sliders: "4 sliders", then what one can pull, until one has changed
+  a slider in this browser, of any kind and in any way. For several frames it says how many follow, and how many are
+  approved. While the field that asks for a slider is open (`AskSliderLine`): what one types in 500, Enter on yellow, then
+  "Diazo makes the slider, and tries it from one end to the other." `TuneLineSaid` says each to a screen reader once, and never the value. Two lines never stand
+  there at once: `barLine()` (`src/lib/barLine.ts`) says which goes first.
 - `AccessNote` says what one may do here, at the foot of the left column under the open tab, with no cross: a guest
   has Sign up in black and Sign in, somebody who can only look has two sentences. With the column closed a guest has
   it above the bar, and a viewer has "View only" in the head.
@@ -259,9 +268,15 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   leaves the canvas, the tab stays where one put it. Nothing that is picked or let go changes it: what is picked is
   named in the field of Agent, and its settings wait. The tab Agent keeps the room of its square, so that Settings never
   moves.
-- **The agent never covers the canvas.** Under the tabs, one line holds Runs, with its mark when a run waits, and New
-  thread. Runs, one run and the activity open in the same tab, and that line then has
-  their name and the way back (`ColumnLine`). The conversation scrolls under it, and the field stays at the foot.
+- **The agent never covers the canvas.** Under the tabs, one line holds the past conversations, Runs, with its mark when
+  a run waits, and New thread at its end. The past conversations, Runs, one run and the activity open in the same tab, and
+  that line then has their name and the way back (`ColumnLine`). The conversation scrolls under it, and the field stays at the foot.
+- **Past conversations** (`AskPast`) is a clock before Runs. Its words are beside it where the whole line fits, with the
+  mark of Runs and New thread counted in, so that nothing changes when one of them comes. Elsewhere, and always for
+  somebody who cannot edit, they are its tip. It lists all that the canvas keeps, the last to speak first, with the row
+  of Recent (`RecentThread`). The arrows, Home and End go from row to row, as in Runs (`moveBetweenRows`). It starts with
+  the keyboard on the way back. With nothing in it, it says "Nothing asked yet" (`NothingYet`, as the empty Runs). A
+  phone's sheet does not have it.
 - A `RowMark` on the tab says where the agents stand, whoever asked, also while the tab is open (`agentsStand()` in
   `src/lib/runs.ts`): yellow when a run waits for an answer, else cyan while one works. The name of the tab says it to a
   screen reader. Finished work that waits for a look has its black dot on Runs, and nothing on the tab.
@@ -289,6 +304,17 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   (`src/lib/keys.ts`), so that Esc closes it alone. So do the main menu, its submenus and the menu of the pages.
 - The two tabs keep the same keys while the keyboard is on one. Pressed with the pointer, a tab gives the keyboard back to
   the canvas (`leaveTabAfterPress`), so that ⌫ or Enter is for what is picked.
+- **"+" at the foot of the field** (`AskPlus`, "Add something") has all that goes with the words, each with its key at the
+  right: Attach images, Point at a frame or a page (`@`), Use a skill (`/`), then under a line Past conversations, Compare
+  models and Connect an agent. The line beside a thing has the same one, and the list of `/` the same names (`startRows()` in
+  `askEntries.tsx`): a new thing to start goes there once.
+- A sign that "+" writes goes where the cursor is, with a space before it when it needs one (`withSign()`), and its list
+  opens. It is not written twice, and words that are selected stay before it. After any row the keyboard is in the
+  field; Esc gives it back to "+".
+- **The list of `/`** has a skill on two lines, `/name` then when to use it, which ends in "…" and is whole under the
+  pointer. "New skill" comes after the skills, also when there is none, and opens the dialog of Memory; once it closes,
+  the list is there again, whole. A letter narrows it like the other rows. Under the rows, "@ points at a frame or a
+  page." stays in view while they scroll. A phone's sheet keeps its clip, its list and its words until lot 9.
 - **The microphone of the field** (`data-ask-mic`) stands between the menu of the model and Send, for an editor on a
   computer whose browser can listen; anywhere else it is not there. It is the same session as Talk on a phone (`AskDictation`).
   It writes after what is there. What one types meanwhile, before the words or after
@@ -319,8 +345,9 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   the column folded. None while Mark is on. Out of sight they keep their count.
 - The tab Settings shows one thing at a time, and `useRightView` (`src/lib/rightView.ts`) is the only place that says which: the
   settings of the frame that is picked (`Inspector`), those of the element (`ElementPanel`), how many frames when
-  several are picked, or the open page when nothing is (`PagePanel`: its name, how many frames it has, its
-  background). It has no cross: Esc or a click on the empty canvas lets go, and the page is back.
+  several are picked, with the sliders they share, or the open page when nothing is (`PagePanel`: its name, how many
+  frames it has, its background, the sliders they share). It has no cross: Esc or a click on the empty canvas lets go,
+  and the page is back.
 - **"Getting started"** is over the start of a conversation, under Runs, for an editor who has not
   put it away (`GettingStartedSection`). It goes as soon as a conversation is open. Its two steps tick themselves: `watchGettingStarted()`
   (`src/lib/gettingStarted.ts`) follows the canvas for as long as it is open, also while the card is out of view. Put
@@ -380,7 +407,8 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - `/` or Ask in the bar opens it for an editor on a computer (`AskBeside.tsx`), and Ask again closes it. ⌘/ opens the
   tab Agent. Nothing opens it by itself, and it moves nothing: not the canvas, not a column, not the open tab.
 - It is `glass-strong` with corners of 12, on two lines: a yellow `Tag`, the field and Send, the one black button; then
-  "+" for a picture at the left and the menu of the model at the right. The field grows to 5 lines, then scrolls.
+  "+" and the word "Skills" at the left, and the menu of the model at the right. "Skills" opens the list of `/` in one
+  press, and the keyboard stays in the field. The field grows to 5 lines, then scrolls.
 - What goes with the words stands between the two, a chip each with its cross (`ExtraChips`, as in Agent): the frames and
   pages named with `@`, then the pictures. Past three lines of chips, they scroll.
 - `@` and `/` open the two lists of Agent (`useAskMenu`, `askEntries.tsx`), with the same rows, search and keys. The list
@@ -389,7 +417,9 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   stands above the bar, never on the line, a column, a head or the bar. Esc closes it alone.
 - Names go first within what one request carries, and the thing always goes: with 12 frames picked and one more named,
   the tag says "11 of 12 frames".
-- A picture is pasted, let go over the line, or chosen with "+". What is wrong with one is one line, in the words of
+- "Past conversations", in "+" and in the list of `/`, closes the line, which keeps its words, and opens Agent on that
+  list, also from a folded column or from Settings.
+- A picture is pasted, let go over the line, or chosen from "+". What is wrong with one is one line, in the words of
   Agent. A text pasted with a picture stays a text.
 - The tag names what will change: the element as Layers names it, the frame, "3 frames", "12 of 15 frames" past what one
   request carries, or the open page. A long name ends in "…" and is whole under the pointer. The label of the field says
@@ -403,22 +433,56 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - It keeps its side while it fits there, and goes back to a better one once that one has 24px to spare. So it does not
   shake at a limit.
 - While it is open, the small bar of an element and the size under what is picked are hidden. When it stands above the
-  bar, the chip of a review, the cards of the agents and the notices go up over it. The menu of the model
-  opens on the side away from the thing.
+  bar, the chip of a review, the cards of the agents and the notices go up over it. The menus of "+" and of
+  the model open on the side away from the thing, one at a time.
+- **A menu of the line stays 8px from it** as the camera moves, and changes side with 24px to spare, as the line does.
+  Spread `useBesideMenu()` (`src/hooks/use-beside-menu.ts`) on its content, a `PopoverContent` or a
+  `DropdownMenuContent` whose menu is `modal={false}`. Where no side has room for its foot and a few lines, the whole
+  menu scrolls, foot included.
 - Esc closes the open menu, then the line, and the canvas has the keyboard. A press anywhere else closes it and does what
-  it does. A pan does not close it. A window that the line opened, Compare models or Connect an agent, leaves it open under it.
+  it does. A pan does not close it. A window that the line opened, Compare models, Connect an agent or New skill, leaves
+  it open under it.
 - Words that were not sent wait for the same thing, also after a reload, with the hour of the last letter under them,
   "Kept from 14:02", until one types. Another day has its date before the hour. Pictures do not outlive a reload, and
   the line says so. The words are one account's, and go when it signs out.
 - **Until somebody has opened it in this browser**, `AskHint` stands at the place of a tool's line as soon as something is
   picked with Select: the name, `/` on yellow, "to ask for a change, right beside it." The name alone may end in "…"; our
   words take a second line. It stays while one drags or has the film open, and is away while one types.
+  It comes after the line of a tool and after what `TuneLine` has to say.
 - It says "Sending…" and closes once the server has the request. When it cannot be sent, one line in danger says why and
   Send is "Try again". Left meanwhile, a notice says it. The camera never moves.
 - **What one asks there shows in Agent** as soon as the server has it: its words, then the agent at work
   (`showAskedBeside`, `src/lib/askField.ts`). What the column has in view stays, and the canvas keeps the keyboard. The
   last request sent wins, whichever is answered first. While the field of Agent holds words, a name or a picture that
   was not sent, Agent keeps the conversation it has.
+
+## The small bar of an element
+
+- It is over the top left corner of the element that is picked, 8px from it, or 30px when the element has its grips
+  (`ElementBar.tsx`). It is `glass-strong`, 36px tall with corners of 10, and its buttons are 28px with glyphs of 16px
+  (`SmallBar.tsx`).
+- What it holds (`ElementTools.tsx`): `Ask` with its key on yellow, then Comment, Edit text, Code and Copy link to element,
+  then "…", with a thin line after Ask and one before "…". Each glyph has its name in a tip and for a screen reader, and
+  Comment its key. It does not name the element. Code has fill 2 while its panel is open, and "…" while its menu is.
+- Edit text is there only for a text that one can edit, and that is not locked. Somebody who can only comment has Comment,
+  Code and Copy link; somebody who can only look, a guest too, has Code and Copy link.
+- Ask opens the line beside the element, as `/` does, and on a phone the conversation. It leaves no comment.
+- "…" opens the menu of a right click on the same element, under itself. The rows are written once
+  (`ElementMenuItems`), and `RowsFromButton` gives them the pieces of a dropdown. As every dropdown, it scrolls when it is
+  taller than the room. Esc gives the keyboard back to "…" and keeps the pick; after a row pressed with the pointer the
+  canvas has the keyboard.
+- **One bar at a time.** While one writes, the bar of the text (`TextFormatToolbar.tsx`) takes its place, 8px over the
+  text and with the same look: bold, italic, underline, strikethrough, a line, then the two lists. A press on it leaves the
+  caret in the text.
+- From 901px up it stays between the two columns (`src/lib/elementBarPlace.ts`). Where it fits it does not move. Pushed by
+  a column, it takes 8px of air from it. On a frame that is turned, a push towards the element goes along its side, or
+  the bar goes to its other side, so that it does not cover it. Under a head or the top of the window it goes below the element, and when the
+  element fills the view it stays at the top of the view.
+- The bar of the text, the code and the box of a comment on an element stand at the same place, by the same rule.
+- When the element is out of the view, all of it goes with it.
+- The Comment tool opens its box with one click, also on a frame that is a picture of itself because it is tiny on the
+  screen. The click waits for the document of the frame, then asks it what is there. Another tool, Esc or another frame
+  ends the wait.
 
 ## Marks over the frames
 
@@ -436,6 +500,25 @@ The rules are in [interface.md, What is picked](design/interface.md#what-is-pick
   the colour for the page: that is where its line falls.
 - A line that crosses several frames (a guide, the box one drags, the magnets of a frame) takes the colour for
   the page. The magnets of an element take the colour for that element, until a copy of it leaves its frame.
+
+- In Prototype mode what is picked has a yellow square of 9px in the middle of its right side, its 1px black edge
+  included, and one can grab 14px there. The line one pulls from it is yellow, 3px, with a 1px black edge on each side and
+  the same square at its end. The frame under the pointer has `trace-line`. The link of what is picked keeps that look, with
+  no head of an arrow (`PrototypeOverlay.tsx`). The black is `--on-mark`, on every page.
+- The square on what a slider moves (`src/components/grips/`) is the one of its row: 11px at every zoom, an edge of 1px in
+  `--on-mark`, white while the value is the agent's, else the colour of who set it. It is caught from 12px on each side,
+  the nearest one first. Under the pointer and in the hand it has 2px of `--trace` round it, and `GripLabel`: the name and
+  the value on `on-black`, 24px tall, 6px over the ring, or under it where there is no room, never under a column. While
+  somebody else pulls that slider, it goes with the thing, in the colour of its row and with the ring. Their name is on the row.
+- While it is pulled, dots of 1.25px in `--trace` show where the thing can go, and a dashed line of 1px at 60% where the
+  agent had left it, with its round corners. All of it turns with the frame, as the squares of the frame do; the label
+  stays level.
+- Where a square meets a corner or an edge of the frame, or the pin of a comment, the square is on top and is caught on
+  its own 11px; all round it, the corner, the edge and the pin are. A pin that is open is over the squares.
+
+- Where an agent would like it: a cyan square of the same size on its path, a dashed outline of the thing there, and the
+  label "Time 16:00 ?". It cannot be pulled and lies under one's own square, which is still caught. The label goes while the one
+  of one's own square shows.
 
 ## Who is there
 
@@ -526,32 +609,38 @@ step.
 ## Marks (Diazo)
 
 The product is **Diazo** (a non-commercial fork of doop; doop's name and Disc-D logo are its
-owner's trademarks and are not used). The brand sheet is the canvas page "00 Brand — Diazo"; the
-source SVGs are in `.github/assets/diazo/`. Everything is drawn inline from
-`src/components/Logo.tsx`, never from an image.
+owner's trademarks and are not used). The mark is the ring of six ellipses that Marlay Traoré drew for
+[Diazo's identity](https://www.marlaytraore.com/work/diazo). Its numbers are in `src/lib/diazoMark.ts` and
+nowhere else: the components draw from there, and `scripts/brand-images.ts` makes every icon and SVG file from
+there.
 
-- **The mark ("02 Contact")**: an ink-outline D, the original, and offset bottom-right of it a
-  solid D, the print, which knocks a gap out of the outline where they overlap. One
-  48-unit box. `Logo` is the mark (outline in the text colour, print in `--diazo-signal`,
-  which is ink until the new logo of lot 5); `DiazoMark` is the inline glyph, one colour by default
-  (`tone="color"` takes the print's token, `color` is for a pill). No tile, no container: the mark sits on the surface.
-- **The wordmark**: "diazo", lowercase, Familjen Grotesk outlined into paths (no font loads), the
-  i's dot a small print D. `DiazoWordmark` alone, `Wordmark` the mark + word lockup (headers,
-  the auth card). It reads as "Diazo" to assistive tech; prose writes "Diazo" capitalised.
-- **The reveal** (`DiazoMark animated`, the home greeting): the original draws its outline, then the
-  print lands on it from the top left. Once, never looped; a plain fade under reduced motion.
-- **The Diazo Agent** (the built-in agent; mention `@diazo`, `@doop` still routes) has a mark of its own,
-  `DiazoAgentMark`: the two Ds, smaller and black, on a disc of the agent's cyan (`--diazo-agent`) with a thin
-  black ring, the same in both themes, and an animated `working` state. No screen draws it since DIA-90: where
-  the agent is somebody, at the top of a canvas, in Ask, on a run or on a role (`RoleMark`), it has the face of
-  every agent (`Avatar`). An outside agent has that face too, and keeps its `BrandMark` where one connects it.
-- **Colours**: the print is `--diazo-signal` (ink), the agent `--diazo-agent` (life).
+- **In our pages** the mark has one colour, that of the text: ink on light, white on dark. It is never red there,
+  and it has no tile. **16px at least**: smaller, the ring cannot be read.
+- `DiazoMark` is the ring in the colour of what is around it, and `Logo` the ring in ink (`src/components/Logo.tsx`).
+  Neither says anything to a screen reader: the button or the link around it has the name.
+- `Wordmark` (`src/components/ui/wordmark.tsx`) is the ring with the word, 22px tall (`sm`) or 28px: the head of the
+  sign-in, of a page that is not there, and of the pages on a phone. The word is Roboto Mono, outlined, so no font
+  loads. A screen reader reads "Diazo" once. Prose writes "Diazo" too.
+- **Outside our pages** it is white on a red tile (`TILE`): `#F10953`, which fades to `#FE5C8E` over the last 28%.
+  The size on the screen decides, not the size of the file:
+
+  | Tile                                       | Shape                                            | Images                                                                                                     |
+  | ------------------------------------------ | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+  | small, a ring of 76%, seen at 48px or less | edge to edge, corners of 4.5 out of 24           | the three favicons, the four `logo.png` (one and the same image), `icon-16`, `-32`, `-48` of the extension |
+  | small                                      | square, the app cuts the corners                 | `AppMark` of the iOS app                                                                                   |
+  | large, a ring of 54%                       | a rounded square with a margin, 100 out of 1024  | `desktop/app-icon.png`, `desktop/src-tauri/icons/*`, `icon-128` of the extension                           |
+  | large                                      | square, no transparent pixel, the system cuts it | `apple-touch-icon.png`, `AppIcon` of the iOS app                                                           |
+
+- The README has the three SVG files of `.github/assets/diazo`: ink, and white for a dark page.
+- After a change to the numbers, run `npx tsx scripts/brand-images.ts`. Never edit an icon by hand:
+  `tests/brandImages.test.ts` draws them again and compares.
+- **The Diazo Agent** (the built-in agent; mention `@diazo`, `@doop` still routes) has no mark of its own: at the top
+  of a canvas, in Agent, on a run or on a role (`RoleMark`), it has the face of every agent (`Avatar`). An outside agent
+  has that face too, and keeps its `BrandMark` where one connects it.
 - **The jellyfish** (`src/components/abyss/`): `AsciiJellyfish` is the agent's living signature, an
   ASCII field for the Sign in and Home heroes (`variant="hero"`) or one pulsing jelly of dots
   (`variant="mini"`); `JellyGlyph` is the agent's working indicator (18 / 20 / 24 / 28 / 32 / 44px).
-  Usage and rules: [abyss.md, The jellyfish](design/abyss.md#the-jellyfish). The app icon (`desktop/app-icon.png`, from `app-icon-1024.svg`) is the colour mark on a
-  pale gridded tile; favicons are `public/favicon.svg` (follows the OS theme) plus PNG/ICO
-  fallbacks in the light colours.
+  Usage and rules: [abyss.md, The jellyfish](design/abyss.md#the-jellyfish).
 
 ## Component catalogue (Storybook)
 
@@ -561,7 +650,7 @@ source SVGs are in `.github/assets/diazo/`. Everything is drawn inline from
   setup, and the toolbar's theme switch flips `.dark` the way `src/lib/theme.ts` does.
 - Foundations (colours, the type scale, radii, shadows, every icon) render from the live tokens;
   Primitives cover `src/components/ui`; Marks is the one page every logo and avatar comes from
-  (Diazo, its reveal, the Diazo Agent at rest and at work, the brands);
+  (Diazo, the faces of the agents, the brands);
   Shell shows the rail and the search palette with sample data; Agent shows a run, in Ask (the seven
   states, the steps, the words, the chips) and step by step in the tasks view. A new primitive is not done until it
   has a story, and a new screen starts from this catalogue rather than from a blank file.
@@ -617,6 +706,53 @@ Each has a story.
   square thumb, a dot per step, a native range input underneath. `variant="rail"` is a section of a menu: the
   label and the level on one line, a 4px rail, a word at each end (`ends`), a line on what the level changes
   (`hint`) or why there is none (`note`), as tall at every level, and ↑ ↓ left to the menu.
+- `NumberRow` (`src/components/tune/`) - a number of a frame that is pulled, in "Tune", the first group of a frame's
+  settings. 42px: the name and its value at 13px, then a line of 2px, ink up to the value and `--edge` after it.
+  `SliderSquare` is 11px with an edge of 1px in `--on-mark`: white while the value is the agent's, `--you`, `--others` or
+  `--life` for who set it. It is whole inside the line at both ends. Under the pointer and while it is pulled it has 2px of
+  ink around it, with the focus a ring of 2px, 2px away. `SliderTick` is 1px by 10, where the agent had left the value,
+  and is caught from 6px on each side. The square lies over a tick that is closer than its own width: a press on the
+  square is the square's, one beside it goes back, and Tab still reaches the tick. The square says who set the value
+  in words, never by its colour alone. A name gives way before a value.
+  While somebody else pulls it (`hand`), the square has their colour and the 2px of ink, and `SliderHand` puts their name
+  in a `Tag` on the line, 6px from the square, on the side with more room. It takes no room and no click, ends in "…" when
+  it is long, and a screen reader hears it once.
+  Where the layout breaks, `SliderBreaks.tsx` adds two things. `BreakLine` is the part of the line past the last value
+  that holds, in `--danger`, over the ink and the grey and under the tick and the square. `BreakSentence` is one sentence
+  in danger, 13px, on as many lines as it needs, 44px under the top of the row while the value is in the red; the number
+  is in danger then too. The name, the number, the line, the tick and the square never move for it: only the rows below
+  do, and while the hand is down its room stays. Nothing holds the hand back.
+- `ColourRow`, `ChoiceRow`, `SwitchRow`, `WordRow` (`src/components/tune/`) - the four other kinds, 36px each, among the
+  numbers. They have no line and no tick: a `RowMark` beside the name says who set the value, once it is not the agent's.
+  It is caught from 22 by 28px, goes back to what the agent had left and says so under the pointer; in cyan it only says
+  who. Its place is kept, so the name never moves. A swatch is 16px with corners of 4 and an edge of 1px, ink at 25%, one every 24px;
+  the chosen one has a ring of 1.5px of ink, 2px away, and the focus is one more ring outside it. A choice is `Segmented`,
+  a word a field of 132 by 28px on `--fill`, with 1px of ink while one types. The options of a colour or a choice go under
+  a name that leaves them no room, as wide as the group: four are two by two when they do not fit on one line, three are
+  two and one, and a word longer than half the group ends in "…". CSS alone decides (`SliderRow`, a container).
+- `SliderQuestion` (`src/components/tune/`) - what an agent asks under a row: a cyan `RowMark` and its name in 500, "asks
+  you" as a yellow `Tag` ("asks Noé" in soft ink for the others), the time at the right, then the value of now with
+  the reason, and two outlined buttons of 28px, "Move it" and "Keep mine". The line of a number has a cyan square of 11px,
+  under one's own (`SliderWish`). The other kinds have one more sentence, with a swatch of 16px for a colour. A frame that asks you
+  something has a yellow `RowMark` after its name, on the canvas and in Layers. It stands under the sentence in danger, when
+  there is one. While somebody else pulls that slider the two buttons are off, and a row of several frames has no question.
+  One that comes or goes while one pulls a slider of the frame waits until the hand lets go (`use-still.ts`), as a new
+  row does. The requests of `TuneAsks` stand under all of them, so the question on a value comes first.
+- `SharedTune` (`src/components/tune/`) - the same rows for several frames: "Tune" under how many are picked, "Tune the
+  whole app" after the background of the page. When they do not agree, a number says "12 to 20px" with its square on the
+  highest, in the colour of who set that one. A colour and a choice have nothing chosen, a switch is off and a word is
+  empty, each with "mixed" in soft ink. A square and a tick to go back stand there only when all of them agree, or when
+  the agent had left them all at one value. The group comes once, whole, and never row by row. Its lines have no red.
+  While somebody else pulls some of its frames, the row stands where those frames are now, and the square is theirs, with
+  their name, when the frame it stands for is in their hand.
+- `TuneAsks` (`src/components/tune/`) - what one asks for, in both groups. `AskPlus` is a 14px "+" at the right of the
+  title, off with its reason under the pointer. Under the last row: the requests, then the field, 28px, "Enter" at its
+  end and "Say what you want to pull." under it. A click elsewhere closes it when it is empty and leaves it with its
+  words. A request that waits is about 62px: the words, a dashed line in `--edge`, then "Diazo makes it" beside a cyan
+  `RowMark` that pulses, or "Diazo makes it next" beside a white one that does not. One that did not come has a danger
+  square and "No slider for birds" in danger, then why in soft ink, two lines at most and whole under the pointer, and a
+  cross. The rows over it never move; what is under it goes up when the slider, which is lower, takes its place.
+  `NoSliders` is a group without a row: one sentence and "Give me some", outlined.
 - `Card` (`tone` default/flat/raised/dashed, `shape` hero for the 18px empty-state corner),
   `SettingsCard` - one section of a settings pane (Settings, Workspace, Admin): no box, a 16px
   title and a line of description, its rows on hairlines, separated from the next section by
@@ -696,6 +832,10 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   re-skin, `DropdownMenuCaption` over a group, `DropdownMenuRadioGroup` / `DropdownMenuRadioItem` for pick-one
   rows (the check is drawn for you), and `description` on an item or radio item for the caption sub-line under
   its label. A menu with no key keeps its width, and a `description` never widens one.
+  **Whatever floats stays whole under the strip at the top of the window**, the tabs of the desktop app or the banner of a
+  borrowed session: `UnderStrip` (`app-inset.tsx`) says its height once, to the page and to the five pieces that float
+  (`useStripPadding`). A menu of a right click is no taller than the room, and scrolls, only where there is a strip
+  (`useStripHeight`).
   The model menu (`ModelMenu.tsx`, `ModelRows.tsx`) is the one menu that picks a model: a `Popover` of
   the same 28px rows, each a star then a name, with a second panel beside it for a connection's
   models, a sheet on a phone. A connection goes by its own name with its logo before it, in the
@@ -759,7 +899,7 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   the brand tile (23% corners, an inset edge) with its glyph at 56% (`claude`, `claude-code`, `openai`,
   `gemini`, `openrouter`, `opencode`, `deepseek`, `kimi`, `seedream`, `codex`, `cursor`, `mcp`, `headless`, `github`, `figma`, `photoshop`, `canva`, `website`, `live-app`, `pdf`, `png`, `svg`,
   `jpg`), 32px in a list row and 40px beside a modal title,
-  `Wordmark`, `Logo` / `DiazoMark` / `DiazoWordmark` / `DiazoAgentMark` (`src/components/Logo.tsx`,
+  `Wordmark`, `Logo` / `DiazoMark` (`src/components/Logo.tsx`,
   rules under Marks below), `icons.tsx` - identity. Feature tiles (`FigmaTile`, `MetaTile`, the
   integrations' `Tile`s, `AgentIcon`, `ProviderMark`) compose a `BrandMark`; nothing else inlines a logo path.
 - Editor chrome (`PropertyField`, `Toolbar`, `Panel`, `Menu`) - the canvas page's own set, still on

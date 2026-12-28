@@ -38,7 +38,7 @@ const calls = vi.hoisted(() => ({
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
 vi.mock('../src/lib/auth', () => ({ authClient: { useSession: () => ({ data: { user: { id: 'ann' } } }) } }))
 vi.mock('../src/components/TeamAllowance', () => ({
-  isResidentLimit: () => false,
+  isResidentLimit: (err: { body?: { error?: string } }) => err.body?.error === 'resident_limit',
   useAllowance: () => ({ allowance: null, refresh: () => {} }),
   meterText: () => null,
 }))
@@ -51,7 +51,9 @@ vi.mock('../src/lib/api', async (importOriginal) => {
   return { ...actual, api: calls }
 })
 
+const { ApiError } = await import('../src/lib/api')
 const { AskPanel } = await import('../src/components/ask/AskPanel')
+const { setLocale } = await import('../src/lib/i18n')
 const { useAskField } = await import('../src/lib/askField')
 const { useYeses } = await import('../src/lib/asksYes')
 const { useStore } = await import('../src/lib/store')
@@ -832,6 +834,211 @@ describe('a plan that was launched', () => {
     expect(calls.retryCard).toHaveBeenCalledWith('c', 't2')
     await press(find('[data-run-option="Sea"]'))
     expect(calls.answerRun).toHaveBeenCalledWith('run_t1', { option: 'Sea' })
+  })
+})
+
+/* ---- what did not go through ---- */
+
+describe('an action that did not go through', () => {
+  const UNSENT = 'That did not go through. Check your connection and try again.'
+  const cut = () => Promise.reject(new TypeError('Failed to fetch'))
+  const refused = (error: string, status = 500) => Promise.reject(new ApiError(status, JSON.stringify({ error })))
+  /** What a screen reader is told, line by line. */
+  const alerts = () => all('[role="alert"]').map((el) => el.textContent)
+
+  const plan = (extra = {}) => told('m1', 'Here it is.', 2, { plan: aPlan(extra) })
+  const reference = { libraryId: 'l1', canvasId: 'kit', frameId: 'k1', label: 'Card', why: 'The tiers' }
+  const card = (cardState: RunState) => ({
+    ...aRun(cardState, { id: 'run_t1', kind: 'task', taskId: 't1', threadId: 'q1' }),
+    chatMessageId: undefined,
+  })
+  const launched = [{ ...ASK, answeredAt: 2 }, plan({ status: 'launched', taskIds: ['t1', 't2'] })]
+  const inPlan = (label: string) => all('[data-ask-plan] button').find((el) => el.textContent === label)
+
+  const doors: {
+    name: string
+    call: keyof typeof calls
+    shown: Shown
+    target: () => HTMLElement | null | undefined
+    /** what the line has to be in, beside the button */
+    beside: string
+  }[] = [
+    {
+      name: 'Stop on an answer',
+      call: 'stopChatAsk',
+      shown: { chat: [ASK], runs: [aRun('running')] },
+      target: () => find('[data-ask-stop]'),
+      beside: '[data-ask-turn="agent"]',
+    },
+    {
+      name: 'Retry on an answer',
+      call: 'retryChatAsk',
+      shown: { chat: [{ ...ASK, failedAt: 2, failureReason: 'No key' }], runs: [aRun('failed', { endedAt: 2 })] },
+      target: () => find('[data-ask-retry]'),
+      beside: '[data-ask-turn="agent"]',
+    },
+    {
+      name: 'Stop on a screen of a plan',
+      call: 'stopRun',
+      shown: { chat: launched, runs: [card('running') as unknown as Run] },
+      target: () => inPlan('Stop'),
+      beside: '[data-ask-plan] li',
+    },
+    {
+      name: 'Retry on a screen of a plan',
+      call: 'retryCard',
+      shown: { chat: launched, runs: [card('failed') as unknown as Run] },
+      target: () => inPlan('Retry'),
+      beside: '[data-ask-plan] li',
+    },
+    {
+      name: 'Go design',
+      call: 'launchChatPlan',
+      shown: { chat: [ASK, plan()] },
+      target: () => button('Go design'),
+      beside: '[data-ask-plan] > div:last-child',
+    },
+    {
+      name: 'Cancel on a plan',
+      call: 'cancelChatPlan',
+      shown: { chat: [ASK, plan()] },
+      target: () => button('Cancel'),
+      beside: '[data-ask-plan] > div:last-child',
+    },
+    {
+      name: 'the ✕ of a reference',
+      call: 'removeChatPlanReference',
+      shown: { chat: [ASK, plan({ screens: [{ ...aPlan().screens[0]!, references: [reference] }] })] },
+      target: () => labelled('Remove this reference from the plan'),
+      beside: '[data-ask-plan] li',
+    },
+  ]
+
+  it.each(doors)('is said beside $name, and leaves with the next press', async ({ call, shown, target, beside }) => {
+    await open({ ...shown, thread: 'q1' })
+    const send = calls[call] as ReturnType<typeof vi.fn>
+    send.mockImplementationOnce(cut)
+    await press(target())
+    expect(alerts()).toEqual([UNSENT])
+    expect(find(`${beside} [role="alert"]`)).not.toBeNull()
+
+    /* a server that answers keeps its own words */
+    send.mockImplementationOnce(() => refused('The agent is away'))
+    await press(target())
+    expect(alerts()).toEqual(['The agent is away'])
+
+    /* gone from the press on, not only once it worked */
+    let arrive = (_: object) => {}
+    send.mockImplementationOnce(() => new Promise((resolve) => (arrive = resolve)))
+    await press(target())
+    expect(alerts()).toEqual([])
+    await act(async () => arrive({}))
+    expect(alerts()).toEqual([])
+    expect(send).toHaveBeenCalledTimes(3)
+  })
+
+  it('keeps what was written in the edit of a plan, which can be saved again', async () => {
+    await open({ chat: [ASK, plan()], thread: 'q1' })
+    await press(button('Edit'))
+    const summary = () => find<HTMLTextAreaElement>('textarea[aria-label="Plan summary"]')
+    type(summary()!, 'One page only.')
+    calls.editChatPlan.mockImplementationOnce(cut)
+    await press(button('Save plan'))
+    expect(alerts()).toEqual([UNSENT])
+    expect(summary()!.value).toBe('One page only.')
+    await press(button('Save plan'))
+    expect(calls.editChatPlan).toHaveBeenCalledTimes(2)
+    expect(summary()).toBeNull()
+    expect(alerts()).toEqual([])
+  })
+
+  it('does not follow the plan into its edit, nor back', async () => {
+    await open({ chat: [ASK, plan()], thread: 'q1' })
+    calls.launchChatPlan.mockImplementationOnce(cut)
+    await press(button('Go design'))
+    await press(button('Edit'))
+    expect(alerts()).toEqual([])
+    await press(button('Back'))
+    expect(alerts()).toEqual([])
+    expect(button('Go design')).toBeTruthy()
+  })
+
+  it('leaves with the button it was about', async () => {
+    await open({ chat: [ASK], runs: [aRun('running')], thread: 'q1' })
+    calls.stopChatAsk.mockImplementationOnce(cut)
+    await press(find('[data-ask-stop]'))
+    expect(alerts()).toEqual([UNSENT])
+    const move = (to: RunState, line: ChatMessage) =>
+      act(async () => {
+        useStore.setState({ chat: [line] })
+        useStore.getState().upsertRun(aRun(to, to === 'failed' ? { endedAt: 2 } : {}))
+      })
+    await move('failed', { ...ASK, failedAt: 2 })
+    expect(find('[data-ask-retry]')).not.toBeNull()
+    expect(alerts()).toEqual([])
+    await move('running', ASK)
+    expect(alerts()).toEqual([])
+  })
+
+  it('puts up the wall of the free tasks, and no line', async () => {
+    await open({ chat: [ASK, plan()], thread: 'q1' })
+    useStore.setState({ limitWall: false })
+    calls.launchChatPlan.mockImplementationOnce(() => refused('resident_limit', 403))
+    await press(button('Go design'))
+    expect(useStore.getState().limitWall).toBe(true)
+    expect(alerts()).toEqual([])
+    useStore.setState({ limitWall: false })
+  })
+
+  it('says it once for several asks, and asks again only for those that are left', async () => {
+    const two = asked('q2', 'And the footer?', 2, { threadId: 'q1' })
+    const runs = [aRun('queued'), aRun('queued', { id: 'run_2', chatMessageId: 'q2' })]
+    await open({ chat: [ASK, two], runs, thread: 'q1' })
+    calls.stopChatAsk.mockImplementationOnce(() => Promise.resolve({})).mockImplementationOnce(cut)
+    await press(find('[data-ask-stop]'))
+    expect(calls.stopChatAsk.mock.calls).toEqual([['q1'], ['q2']])
+    expect(alerts()).toEqual([UNSENT])
+
+    /* the room tells of the one that stopped */
+    await act(async () => {
+      useStore.getState().upsertChat({ ...ASK, failedAt: 3 })
+      useStore.getState().upsertRun(aRun('stopped', { endedAt: 3 }))
+    })
+    calls.stopChatAsk.mockClear()
+    await press(find('[data-ask-stop]'))
+    expect(calls.stopChatAsk.mock.calls).toEqual([['q2']])
+    expect(alerts()).toEqual([])
+
+    /* and the same the other way: Stop is back under the pointer, so the line
+       itself asks again for the one that was not retried */
+    await act(async () => {
+      useStore.getState().upsertChat({ ...two, failedAt: 3 })
+      useStore.getState().upsertRun(aRun('stopped', { id: 'run_2', chatMessageId: 'q2', endedAt: 3 }))
+    })
+    calls.retryChatAsk.mockImplementationOnce(() => Promise.resolve({})).mockImplementationOnce(cut)
+    await press(find('[data-ask-retry]'))
+    await act(async () => {
+      useStore.getState().upsertChat(ASK)
+      useStore.getState().upsertRun(aRun('queued'))
+    })
+    expect(find('[data-ask-stop]')).not.toBeNull()
+    expect(alerts()).toEqual([`${UNSENT}Try again`])
+    calls.retryChatAsk.mockClear()
+    await press(button('Try again'))
+    expect(calls.retryChatAsk.mock.calls).toEqual([['q2']])
+    expect(alerts()).toEqual([])
+  })
+
+  it('names the connection in Portuguese too', async () => {
+    act(() => setLocale('pt-BR'))
+    try {
+      await open({ chat: [ASK], runs: [aRun('running')], thread: 'q1' })
+      calls.stopChatAsk.mockImplementationOnce(cut)
+      await press(find('[data-ask-stop]'))
+      expect(alerts()).toEqual(['Não foi enviado. Verifique sua conexão e tente de novo.'])
+    } finally {
+      act(() => setLocale('en'))
+    }
   })
 })
 

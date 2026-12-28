@@ -347,7 +347,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       expect(await page.$('[role="dialog"]')).toBeNull()
     })
 
-    it('has one line under the tabs: Runs with its mark, and New thread', async () => {
+    it('has one line under the tabs: the past conversations, Runs with its mark, and New thread', async () => {
       await open()
       await read()
       await set({ runs: [aRun('done')] })
@@ -363,10 +363,10 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
           }
         })
       expect(await line()).toEqual({
-        buttons: ['Runs', 'New thread'],
+        buttons: ['Past conversations', 'Runs', 'New thread'],
         levels: 1,
         headings: 0,
-        words: 'RunsNew thread',
+        words: 'Past conversationsRunsNew thread',
         marks: [],
       })
       await set({ runs: [aRun('needs_input')] })
@@ -955,6 +955,8 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
         while (await layers()) await press(page, 'Escape')
         await letGoOfKeyboard(page)
         await pickTitle('two')
+        /* a row of the list of `/` puts the past conversations in the place of the field */
+        await set({ askView: 'ask' })
         await page.focus(FIELD)
       }
       /** The door itself, then each button of what it opens. Says how many layers it was. */
@@ -1053,6 +1055,13 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
         await page.waitForSelector(LAYER)
         await press(page, 'Escape')
         expect([await layers(), await guide()]).toEqual([0, 'g'])
+        /* the field has its keyboard back, and gives it to the canvas first */
+        await expect.poll(() => page.$eval(FIELD, (el) => el === document.activeElement)).toBe(true)
+        await press(page, 'Escape')
+        expect([await page.evaluate(() => document.activeElement === document.body), await guide()]).toEqual([
+          true,
+          'g',
+        ])
         await press(page, 'Escape')
         expect(await guide()).toBeNull()
       })
@@ -1219,6 +1228,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       const [first, second] = [aRun('done', { id: 'r1', canvasId: 'c' }), aRun('done', { id: 'r2', canvasId: 'c' })]
       await set({ runs: [first, second] })
       const PLACES: [string, () => Promise<unknown>, () => Promise<unknown>][] = [
+        ['the past conversations', () => page.locator(`${COLUMN} [data-ask-past]`).click(), back],
         ['Runs', () => page.locator(`${COLUMN} [data-ask-runs]`).click(), back],
         ['the activity', () => fromMore('Everything that happened'), back],
         ['Usage', () => fromMore('Usage'), () => page.locator(`${COLUMN} [data-column-close]`).click()],

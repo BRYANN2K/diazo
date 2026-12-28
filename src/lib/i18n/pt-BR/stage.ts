@@ -48,6 +48,12 @@ export const stage: Catalog['stage'] = {
   /* a frame on the canvas */
   moveElementFailed: 'Não foi possível mover o elemento',
   elementGone: 'Este elemento não existe mais. Mostrando o frame dele.',
+  sliderGone: '“{name}” não está mais neste frame. Nada foi alterado.',
+  sliderRefused: '“{name}” não aceita mais este valor. O frame mostra o que está salvo.',
+  sliderFailed: 'Não foi possível salvar “{name}”. O frame mostra o que está salvo.',
+  slidersNotKept: 'Não foi possível alterar “{name}” em {frames}.',
+  slidersNotBack: 'Não foi possível restaurar “{name}” em {frames}.',
+  moreFrames: { one: 'mais {count}', other: 'mais {count}' },
   lockedTip: 'Bloqueado — desbloqueie no painel Camadas ou no Inspetor',
   synced: 'Sincronizado do app ao vivo',
   githubPlaceholderTip: 'Encontrado no repositório, espera ser desenhado',
@@ -70,7 +76,7 @@ export const stage: Catalog['stage'] = {
   isDesigning: '{name} está desenhando',
   isOnIt: '{name} está cuidando disso',
   elementComment: 'Comentar',
-  askAi: 'Pedir à IA',
+  elementTools: 'Comandos do que está selecionado',
   code: 'Código',
   editText: 'Editar texto',
   textFormatting: 'Formatação de texto',
@@ -81,6 +87,7 @@ export const stage: Catalog['stage'] = {
   textBulletList: 'Lista com marcadores',
   textNumberedList: 'Lista numerada',
   frameChanged: 'O frame mudou. Clique com o botão direito de novo.',
+  frameChangedMore: 'O frame mudou. Abra este menu de novo.',
   findingElement: 'Procurando elemento…',
 
   /* the frame and element menus */

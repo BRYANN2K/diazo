@@ -145,7 +145,7 @@ layers of that frame, so agents read and edit them like any other markup.
   move it within or across frames. The **Design** tab edits fill, stroke, text (font, size, weight,
   alignment), opacity, corner radius, rotation, position, flex layout (direction, gap, padding,
   wrap, alignment) and image fills; **HTML** shows its source; **Prototype** wires interactions. The
-  floating toolbar adds Comment, **Ask AI** (pre-fills an `@mention`), Code, Edit text and Copy link.
+  small bar over it has **Ask**, Comment, Edit text, Code, Copy link and "…", the menu of a right click.
 - **Rich text** — double-click text to edit it. Select words and use the formatting toolbar for
   bold, italic, underline, strikethrough, bulleted lists or numbered lists. ⌘/Ctrl+B, I and U toggle
   inline formatting; ⌘/Ctrl+⇧+7 or 8 toggles numbered or bulleted lists. Enter continues a list;
@@ -237,8 +237,8 @@ Integrations page shows Linear, Slack and Meta Ads.
 comment is created, replied to or resolved, when a frame is created, or when an agent finishes or
 fails a board card, with retries and a test ping ([events and signatures](webhooks.md)).
 
-To reference a specific element in feedback, select it and choose **Copy link**
-in its floating toolbar, or right-click its Layers row and choose **Copy link to
+To reference a specific element in feedback, select it and choose **Copy link to
+element** in the small bar over it, or right-click its Layers row and choose **Copy link to
 element**. Opening the link selects the element and opens its properties on the
 correct page. The URL includes the canvas ID, frame ID and URL-encoded CSS
 `selector`, so an AI agent can locate it in the frame HTML. Canvas access rules
@@ -865,9 +865,11 @@ Steering happens at three layers (the same architecture paper.design uses, plus 
    the agent it hasn't _seen_ its design yet and to call `get_frame_screenshot` before moving on.
    Other results remind an agent to read canvas style guides it hasn't opened, to announce itself
    with `set_status`, and point out HTML that arrived escaped; open human feedback rides along too.
+   After a whole frame is written, one note says what to mend in its [sliders](sliders.md), or that a new
+   frame has fewer than three.
 
 `get_guide` has one topic, `doop-instructions`, covering human feedback, the design brief, images,
-style guides and memory, redesigns, prototypes and exporting; extensions such as Linear add their
+style guides and memory, redesigns, sliders, prototypes and exporting; extensions such as Linear add their
 own lines. The built-in Doop Agent gets the same text in its system prompt and most of the same
 tools; `tests/agentToolParity.test.ts` lists the MCP tools it does not have yet.
 
@@ -885,13 +887,13 @@ read-only / destructive / idempotent annotations; the server registers no MCP pr
 | **Canvases**             |                                                                                                                                                |
 | `list_canvases`          | List the canvases you can open, including workspace canvases                                                                                   |
 | `create_canvas`          | Create a canvas (optionally in a workspace), returns its shareable id                                                                          |
-| `get_canvas`             | Canvas layout: every frame's position/size/meta                                                                                                |
+| `get_canvas`             | Canvas layout: every frame's position/size/meta, and how many sliders it has                                                                   |
 | `find_in_canvas`         | Search frames across every page (and every canvas when no id is given): names, visible text and script strings — ⌘F with All pages, for agents |
 | `set_canvas_pages`       | Create, rename, reorder or delete canvas pages                                                                                                 |
 | `set_page_background`    | Paint one page's canvas a colour of its own, or clear it back to the theme paper                                                               |
 | **Frames**               |                                                                                                                                                |
 | `create_frame`           | Add a frame with HTML (auto-placed if no x/y)                                                                                                  |
-| `get_frame`              | Read a frame including its HTML                                                                                                                |
+| `get_frame`              | Read a frame including its HTML, and its [sliders](sliders.md): name, value, ends, who set it                                                  |
 | `append_frame_html`      | **Stream** a design in chunks (`start=true` first, `done=true` last) — viewers watch it build up                                               |
 | `set_frame_html`         | Replace a frame's design in one shot — renders live for everyone                                                                               |
 | `edit_frame_html`        | Targeted exact find/replace in a frame's HTML — morphs into the render in place                                                                |

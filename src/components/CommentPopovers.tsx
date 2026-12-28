@@ -140,12 +140,15 @@ export function CommentPin({
             PIN_FACE,
             'pointer-events-auto absolute z-[4] cursor-pointer animate-[pin-pop_450ms_var(--spring-pop)_both]',
             PIN_SCALE,
+            /* over the squares of the sliders, whose own 11px stay on top of a closed pin */
+            open && 'z-[7]',
             dragged && 'opacity-0',
             agentItem?.failedAt && 'text-body font-medium text-on-ink',
             working &&
               "after:absolute after:-inset-1 after:rounded-[17px_17px_17px_5px] after:border-2 after:border-life after:content-[''] after:[animation:stream-pulse_1.1s_ease-in-out_infinite]",
           )}
           data-who={who}
+          data-comment-pin={open ? 'open' : 'closed'}
           style={{ left, top, background: agentItem?.failedAt ? 'var(--danger)' : WHO_COLOR[who] }}
           onPointerDown={onPointerDown}
           /* the pin's own menu: stopped here so the frame's or the canvas's
@@ -178,17 +181,15 @@ export function CommentPin({
 export function CommentComposer({
   onSubmit,
   onCancel,
-  initialText = '',
   placeholder,
 }: {
   /** `mentions`: the people picked from the @ list (server/canvasPeople.ts) */
   onSubmit: (text: string, mentions: string[]) => void
   onCancel: () => void
-  initialText?: string
   placeholder?: string
 }) {
   const t = useT()
-  const [text, setText] = useState(initialText)
+  const [text, setText] = useState('')
   const taRef = useRef<HTMLTextAreaElement>(null)
   useEffect(() => taRef.current?.focus(), [])
   const mentions = useMentionPicker({ value: text, onChange: setText, fieldRef: taRef })

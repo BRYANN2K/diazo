@@ -1,6 +1,8 @@
 /* Where the line beside what is picked stands (docs/design/interface.md). Pure:
    boxes in, one place out, in px from the top left of the stage. */
 
+import { HEAD_H, type EditorShell } from './editorShell'
+
 export interface Box {
   left: number
   top: number
@@ -35,6 +37,22 @@ export interface BesideRoom {
   /** what stands above the bar, where it is with no line under it: the cards of the
    *  agents, the chip of a review, the line of a tool */
   stack?: readonly Box[]
+}
+
+/** What the columns, the bar and the heads leave of a stage of this size. */
+export function besideRoom(
+  { shows, column, head, bar }: EditorShell,
+  { width, height }: { width: number; height: number },
+): BesideRoom {
+  const view = { left: shows.left, top: shows.top, right: width - shows.right, bottom: height - shows.bottom }
+  return {
+    view,
+    middle: bar.middle,
+    heads: [
+      { left: column.left, top: column.top, right: column.left + column.width, bottom: column.top + HEAD_H },
+      { left: width - head.right - head.width, top: head.top, right: width - head.right, bottom: head.top + HEAD_H },
+    ],
+  }
 }
 
 /** 440px, or what the room between the columns leaves. */
@@ -142,4 +160,51 @@ export function boxRound(points: readonly { x: number; y: number }[]): Box | nul
   const xs = points.map(({ x }) => x)
   const ys = points.map(({ y }) => y)
   return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) }
+}
+
+/* ---- its menus ---- */
+
+/**
+ * The side of what needs `wanted` px: `first`, else the other, else where there is more
+ * room. It leaves the side it is on (`was`) while it fits there only for `first`, and only
+ * with `BESIDE_SPARE` to gain, as the line does. Asked again with its own answer and the
+ * same room, it answers the same.
+ */
+function steadySide<Side extends string>(
+  spare: Record<Side, number>,
+  wanted: number,
+  [first, second]: readonly [Side, Side],
+  was: Side | null,
+): Side {
+  const now = was ?? first
+  const other = now === first ? second : first
+  const gain = was ? BESIDE_SPARE : 1
+  if (now !== first && spare[first] >= wanted + gain) return first
+  if (spare[now] >= wanted) return now
+  const isRoomy = now === first && spare[other] >= wanted
+  return isRoomy || spare[other] - spare[now] >= gain ? other : now
+}
+
+export type MenuSide = 'top' | 'bottom'
+
+/** Which side of the line a menu opens on, `wanted` px tall: `away` from the thing, else
+ *  the other, else where there is more room, and there it scrolls. */
+export function menuSide(
+  spare: Record<MenuSide, number>,
+  wanted: number,
+  away: MenuSide,
+  was: MenuSide | null = null,
+): MenuSide {
+  return steadySide(spare, wanted, away === 'top' ? ['top', 'bottom'] : ['bottom', 'top'], was)
+}
+
+export type ListBesideSide = 'left' | 'right'
+
+/** Which side of its menu a second panel stands on, `wanted` px wide: at the right first. */
+export function listBesideSide(
+  spare: Record<ListBesideSide, number>,
+  wanted: number,
+  was: ListBesideSide | null = null,
+): ListBesideSide {
+  return steadySide(spare, wanted, ['right', 'left'], was)
 }

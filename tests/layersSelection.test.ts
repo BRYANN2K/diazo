@@ -101,6 +101,6 @@ describe('viewOfPicked', () => {
   })
 
   it('is how many when several frames are picked', () => {
-    expect(picks({ selectedId: 'b', selectedIds: ['a', 'b'] })).toEqual({ of: 'frames', count: 2 })
+    expect(picks({ selectedId: 'b', selectedIds: ['a', 'b'] })).toEqual({ of: 'frames', frameIds: ['a', 'b'] })
   })
 })

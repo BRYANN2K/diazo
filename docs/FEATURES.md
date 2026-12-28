@@ -1,6 +1,6 @@
 # Diazo features
 
-Status: current, updated 2026-12-26
+Status: current, updated 2026-12-27
 
 What this fork adds on top of [kgoedecke/doop](https://github.com/kgoedecke/doop), and the
 upstream pull requests it merged ahead of upstream. Resync notes are in
@@ -11,7 +11,7 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
 ## Features added in this fork
 
 - **Diazo's own identity** — doop's name and logo are trademarks, so the fork is Diazo: its mark
-  (an ink-outline D and a blue print D), the "diazo" wordmark, the Diazo Agent's mark, Diazo in every interface string, email and agent guide,
+  (a ring of six ellipses), alone or with the word beside it, Diazo in every interface string, email and agent guide,
   `@diazo` mentions (`@doop` still routes), the desktop app `Diazo.app` (`dev.bryann2k.diazo`,
   data copied over from the doop shell on first launch) and the install scripts. Internal
   identifiers (`data-doop-*`, `DOOP_*`, tables, MCP tool names) are unchanged
@@ -26,7 +26,7 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
 - **Abyss Home and sign-in** — signed-out screens (sign in, sign up, password reset, OAuth consent,
   the desktop hand-offs) are one card over the jellyfish. Home's composer is the hero: a
   rotating suggestion as ghost text (Tab takes it, Esc clears it, still under reduced motion), the
-  suggestions and slash commands in a menu under it, Import and "Connect your existing designs" in
+  suggestions and slash commands in a menu under it, and Import in
   its "+" menu. Below it, Recent with All / Owned by me / Shared with me. The app rail is a slim
   icon column; workspaces moved into a switcher over the page, Integrations and the agents list
   into the account menu.
@@ -46,6 +46,9 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   what is picked or of the page when nothing is. Both lie on the window's edges, or float (Settings, Appearance). The line over a frame ends with the shape of its status; what the checks found shows on hover; the zoom level is a small
   pill in the corner. In review the bar turns into Fix / Keep / Idea with counts, an eraser and Send
   review ([design/abyss.md](design/abyss.md)).
+- **The small bar over what is picked**: Ask with its key, then a comment, the words, the code and the link, then "…", which
+  is the menu of a right click. While one writes, the bar of the text takes its place. In Prototype mode a yellow square
+  pulls the link to another frame.
 - **Review notes in the margin** — in review mode a note sits outside its frame, 16px from the edge
   and 236px wide at every zoom, on the side its mark is on and level with it; the notes of one side
   stack without covering one another. Where the window or a neighbouring frame leaves no room, it
@@ -79,6 +82,48 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   row onto any frame; a line shows the drop slot between elements. ⇧ click goes to the item,
   ↩ / ⇧↩ / ⌘C do the same from the keyboard. A box beside the copy sends an instruction to the
   chat (**Adapt**, through the plan → Go flow) or removes the copy (**Undo**).
+- **Sliders in a frame** — a frame says in its own HTML which of its values a hand may change: a number, a colour, a
+  small choice, on or off, or a word, twelve at most ([sliders.md](sliders.md)). Editing, tokens, fonts, copies and
+  older versions keep them. "Export HTML", "Copy HTML" and the SVG export, of a frame or of an element, give it as it
+  looks, without what is only for Diazo. A value shows live while the hand moves, with no request, and is saved once when
+  it is let go, in the HTML as it is then: nobody's work is lost, and what a script has drawn stays. ⌘Z gives back the
+  value from before. An agent leaves three to five in each new frame it draws, without being asked, and one that comes
+  later reads their values and who set them. A component follows the slider of the frame it is in, and a pull writes no
+  other frame. Everybody who has the frame open sees it move while somebody pulls, from the row, from the thing itself or
+  on several frames.
+- **Tune** — with one frame picked, its sliders are the first group of its settings, a row for each number: its name,
+  its value, a line and a square. Pull the row sideways (⇧ ten steps at a time, ⌥ ten times slower, Esc back), type the
+  number ("18:45", "31 %"), or use the arrows, Home and End. The square has the colour of who set the value and says it
+  in words; a tick stays where the agent had left it, and goes back there. A colour has swatches, a small choice
+  segments, on or off a switch and a word a field: kept as soon as one chooses, a word with Enter or when one leaves it.
+  A square beside their name says who set them, and goes back. While somebody else pulls, the row follows, pink, with
+  their name beside the square. Off while an agent draws, and in a locked frame. On a
+  computer only.
+- **One slider for several frames** — with several frames picked, "Tune" has what two of them or more share: the same
+  variable, kind and unit. With none picked, "Tune the whole app" has what the frames of the page share. A row says "12
+  to 20px" when they differ, and "mixed" for a colour, a choice, a switch or a word. Its ends are those that suit all.
+  A pull gives all of them one value, the hidden ones too, never a locked one nor one that an agent draws. It is one
+  step of ⌘Z, and each gets its own value back. One notice names the frames that could not be saved.
+- **Ask for one more slider** — "+" beside "Tune" opens a field for a few words, sixty letters at most, and Enter sends
+  them to Diazo with the frame, the frames picked or the page. The conversation is one of its own, and nothing on the
+  screen moves. A dashed row says that Diazo makes it, or makes it next, for whoever asked and in their browser alone,
+  after a reload too. The slider then takes its place. A question of Diazo is answered there with one press, or in Agent;
+  a request that ends without a slider says why, until one puts it away. A frame without sliders, or a page whose frames
+  share none, has "Give me some". Not in a locked frame nor past twelve frames, and on a computer only.
+- **Where a slider breaks the layout** — Diazo tries both ends of each number, at 375px and at the size of the frame, once
+  its rows show or when an agent calls `check_frame`. Past the last value that holds, the line is red; there, the number is
+  red too and one sentence says what happens ("Past 72, the title is cut on a phone."). A value in the red is kept like
+  any other ([sliders.md](sliders.md#how-far-a-number-may-go)).
+- **Pull the thing itself** — a number that names what it moves has the same square on that thing, on the frame one has
+  picked. Pull the sun along its arc, the water, the round of a corner: the value is the one that brings it under the
+  hand, a dotted line shows where it can go and a dashed one where the agent had left it. What hardly moves is pulled
+  right or up. Keys, save and ⌘Z are those of the row, and one line above the bar says that letting go keeps it.
+- **An agent asks before it moves your slider** — a value set by hand stays, whatever an agent writes, with any tool. With
+  a reason, its question waits under the row: whom it asks, its reason, "Move it" and "Keep mine", with the value it
+  would like as a cyan square on the line and on the thing itself. Pulling the slider answers too, the first answer
+  counts, and ⌘Z brings the question back. The person asked has a yellow square beside the name of the frame, on the
+  canvas and in Layers. The tool tells the agent, which goes on with the rest. On a computer only
+  ([sliders.md](sliders.md)).
 - **Design libraries** — a canvas becomes a library (File → Turn into a library…): its frames are
   indexed as items, a family with its variants, each with a kind, a category and tags, read from
   the frame names (`<id> — <label>`), `§` section frames and the sheets' cells, or from
@@ -147,12 +192,15 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
 - **Ask** — one conversation with the agent and one field, in the tab Agent of the right column (on
   a phone, a sheet from the bottom). It never covers the canvas: what you select attaches itself to the
   next ask, `@` points at a frame or a page, `/` names a skill or runs an action (new thread, attach
-  images, compare models, connect AI), and images come by the paperclip, a paste or a drop. Everyone
+  images, past conversations, compare models, connect an agent), and images come by the "+", a paste or a drop. On a computer the "+" of the
+  field has all of it, and the list of `/` makes a new skill. Everyone
   on the canvas follows the agent's turn live: where it stands and for how long, its steps, its words
   as they come, then what it leaves you to settle. That is a question with answers to pick from, a
   plan (Go design, Revise, Edit, Cancel) whose screens you then follow in place, or frames to keep or
-  revert. An ask that failed says why, with a Retry. New thread starts another conversation, with a
-  few asks tied to the canvas to start from and the recent conversations to go back to. New frames
+  revert. An ask that failed says why, with a Retry. A press that does not go through says so beside
+  its button. New thread starts another conversation, with a
+  few asks tied to the canvas to start from and the recent conversations to go back to. On a computer, a clock before
+  Runs lists all the past conversations that the canvas keeps, also for who can only comment or read. New frames
   land beside the sheet, not under it. The thread follows new lines while you read at its end;
   scrolled up, "Jump to latest" (or "New messages") brings you back. The agents' tasks are a view of
   the same tab, behind Runs under the tabs. The activity, called "Everything that happened", Memory and the usage are in
@@ -163,14 +211,16 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
 - **Ask beside what is picked** — `/`, or Ask in the bar, opens one line beside the frame, the frames or the element you
   picked, or for the whole page when nothing is. It names what will change, never hides it, and starts a conversation of
   its own. `/` lists the skills and the actions, `@` names a frame or a page, and a picture is pasted, dropped or chosen,
-  as in Agent. Words you did not send wait for the same thing, for thirty days, in your browser and for your account
-  alone. A request tried again is never sent twice. Until you have opened it once, a line above the bar says its key.
-  For an editor on a computer.
+  as in Agent. It has the same "+", "Skills" opens the list of `/`, and its menus stay with it while you pan or zoom.
+  "Past conversations" there opens them in Agent, and the line keeps its words.
+  Words you did not send wait for the same thing, for thirty days, in your browser and for your account alone. A request
+  tried again is never sent twice. Until you have opened it once, a line above the bar says its key. For an editor on a
+  computer.
 - **Canvas skills** (upstream issue #380) — named know-how per canvas: a saved brief, or "how we
   do a pricing page here". Agents see each skill's "when to use it" line and load the matching
   one on their own (`list_skills`, `get_skill`, `set_skill` over MCP, and the same tools for the
   resident agent). Typing `/name` in an ask, or picking it from the field's `/` list, loads it
-  for sure. You manage skills in the Memory panel.
+  for sure. You manage skills in the Memory panel, and make one from that list too.
 - **Link a local project** (desktop app) — link a canvas to a folder on your Mac. The agent can
   only list, read and search it (`repo_list`, `repo_read`, `repo_search`); the path stays on the
   machine.
@@ -268,8 +318,8 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   Both are settled in the thread of Ask, or in its tasks view, which opens on what waits. Each frame
   says on the line over it what a run is doing with it: who draws it (with the step), waiting for an answer,
   new or changed until somebody decides. The frame being drawn has four cyan squares with its agent beside it, and while it is empty the sketch of
-  a page with two small jellyfish; an agent that has no frame yet gets a placeholder that looks the
-  same ([runs.md, On a frame](runs.md#on-a-frame)). See
+  a page with two small jellyfish; an agent that has no frame yet gets a placeholder with a dashed line, its
+  name and "Works here next" ([runs.md, On a frame](runs.md#on-a-frame)). See
   [runs.md, Questions and plans](runs.md#questions-and-plans) and [Review](runs.md#review).
 - **An ask with a context** — an ask, an answer or a reply can point at frames, one element, pages
   and attached images. The server checks them against the canvas, keeps them with the line

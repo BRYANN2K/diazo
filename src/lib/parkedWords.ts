@@ -1,7 +1,7 @@
 /* What somebody wrote and did not send, kept in the browser for one account.
 
-   The field of Agent (composerDrafts.ts) and the line beside what is picked
-   (besideDrafts.ts) each have a shelf here, under a prefix of its own and then the
+   The field of Agent (composerDrafts.ts), the line beside what is picked (besideDrafts.ts)
+   and the requests for a slider (sliderAsks.ts) each have a shelf here, under a prefix of its own and then the
    account: unsent words are someone's, so the next person signing in on the same
    browser never reads them. Signing out empties every shelf, and a new account
    arriving takes away what the others left. With no one signed in nothing is parked.
@@ -12,7 +12,11 @@
    that is what lets the write land. */
 
 /** Every shelf there is, so that signing out empties one whose code never loaded. */
-export const SHELVES = { composer: 'doop:composer-draft:', beside: 'doop:beside-draft:' } as const
+export const SHELVES = {
+  composer: 'doop:composer-draft:',
+  beside: 'doop:beside-draft:',
+  slider: 'doop:slider-ask:',
+} as const
 type Prefix = (typeof SHELVES)[keyof typeof SHELVES]
 
 /** parked words die after this long */
@@ -28,6 +32,22 @@ export interface Parked {
 
 /** What of an entry stays besides the one being written, the newest first. */
 type Room = (fresh: { name: string; at: number }[], writing: string | undefined) => { name: string }[]
+
+/** So many entries on one canvas, and so many canvases that have any. */
+export function roomPerCanvas(entries: number, canvases: number): Room {
+  const canvasOf = (name: string) => name.split(':', 1)[0]!
+  return (fresh, writing) => {
+    const seats = new Map<string, number>()
+    if (writing !== undefined) seats.set(canvasOf(writing), 1)
+    return fresh.filter(({ name }) => {
+      const canvas = canvasOf(name)
+      const taken = seats.get(canvas)
+      if (taken === undefined ? seats.size >= canvases : taken >= entries) return false
+      seats.set(canvas, (taken ?? 0) + 1)
+      return true
+    })
+  }
+}
 
 interface Pending {
   value: Parked
@@ -193,6 +213,17 @@ export function wordsShelf<T extends Parked>(prefix: Prefix, room: Room) {
         localStorage.removeItem(key)
       } catch {
         /* blocked storage: nothing to clear */
+      }
+    },
+    /** The names of this account that start so, what is still to be written included. */
+    names(start: string): string[] {
+      const mine = keyOf(start)
+      if (!mine) return []
+      try {
+        const keys = new Set([...keysOf([mine]), ...[...pending.keys()].filter((key) => key.startsWith(mine))])
+        return [...keys].map((key) => key.slice(mine.length - start.length))
+      } catch {
+        return []
       }
     },
     prune: () => prune(),

@@ -785,7 +785,9 @@ export function Stage({
        keyboard, space is the keyboard's press and no pan. `:focus-visible`
        cannot tell the two apart: Chromium turns it on at the keydown itself,
        so the last input is tracked instead. Only controls are caught this
-       early: Radix menus skip their own space once it is default-prevented. */
+       early: Radix menus skip their own space once it is default-prevented.
+       The rows of a frame's sliders (`data-keeps-space`) keep it: a switch
+       that was just clicked is turned again. */
     let byPointer = false
     let lastPressed: Element | null = null
     function onPointerDownCapture(e: PointerEvent) {
@@ -799,7 +801,7 @@ export function Stage({
       }
       if (isTyping(e) || !byPointer) return
       const control = (e.target as HTMLElement).closest<HTMLElement>(PRESSABLE)
-      if (!control) return
+      if (!control || control.closest('[data-keeps-space]')) return
       control.blur()
       /* this keydown still reaches the control (a Radix trigger would reopen
          its menu), so it is always cancelled; the repeats land on the body */

@@ -1,10 +1,11 @@
-import { useLayoutEffect, type RefObject } from 'react'
+import { useLayoutEffect, useRef, type RefObject } from 'react'
 
 /* The notices and the card of a new version keep the bottom right corner of the
    window (ToastStack, UpdateCard). What stands above the bar is in the middle, and
    a long notice in a small window would lie on it. So when one of them would, both
    go up, just enough, and come back down when that is gone. They are mounted
-   outside the page: --float-bottom on <html> is what they stand on. */
+   outside the page: --float-bottom on <html> is what they stand on, and --float-glide
+   how long a notice takes to get there. */
 
 /** the air between a notice and what it goes over */
 const GAP = 12
@@ -16,7 +17,7 @@ const PEEK = 14
 const SHRINK = 0.05
 const PEEKS = 2
 export const STANDS_ABOVE =
-  '[data-beside-place], [data-access-note], [data-ask-hint], [data-tool-line], [data-comment-line], [data-review-hint], [data-review-chip], [data-runs-more], [data-run-card] > *'
+  '[data-beside-place], [data-access-note], [data-ask-hint], [data-tool-line], [data-tune-says], [data-comment-line], [data-review-hint], [data-review-chip], [data-runs-more], [data-run-card] > *'
 
 /** The line that asks, when it stands beside a thing and not in the stack, and its list. */
 const ASKS = '[data-ask-beside]'
@@ -93,6 +94,8 @@ export function useNoticeLift(
   dock: RefObject<HTMLElement | null>,
   { on, base, right, shown }: { on: boolean; base: number; right: number; shown: string },
 ): void {
+  /** the corner they were given last: none before the first, or while there is no lift */
+  const corner = useRef<number | null>(null)
   useLayoutEffect(() => {
     const el = dock.current
     if (!on || !el) return
@@ -105,7 +108,13 @@ export function useNoticeLift(
       if (card?.offsetHeight) sizes.push({ up: CARD_UP, width: card.offsetWidth, height: card.offsetHeight })
       const boxes = [...el.querySelectorAll<HTMLElement>(STANDS_ABOVE)].map((one) => boxAboveBar(one, el))
       boxes.push(...[...document.querySelectorAll(ASKS_BOXES)].map(boxOnScreen))
-      root.setProperty('--float-bottom', `${noticesBottom(base, right, sizes, boxes, innerHeight)}px`)
+      const bottom = `${noticesBottom(base, right, sizes, boxes, innerHeight)}px`
+      const sameCorner = corner.current === base
+      corner.current = base
+      if (root.getPropertyValue('--float-bottom') === bottom) return
+      /* a corner that moved has the timeline under it: a glide would cross its head */
+      root.setProperty('--float-glide', sameCorner ? '150ms' : '0ms')
+      root.setProperty('--float-bottom', bottom)
     }
     place()
     const sizes = new ResizeObserver(place)
@@ -125,7 +134,17 @@ export function useNoticeLift(
       sizes.disconnect()
       inside.disconnect()
       window.removeEventListener('resize', place)
-      root.removeProperty('--float-bottom')
     }
   }, [dock, on, base, right, shown])
+  /* taken away only with the lift itself: between two notices, the next one would start
+     from the edge of the window and rise through the timeline */
+  useLayoutEffect(() => {
+    if (!on) return
+    return () => {
+      const root = document.documentElement.style
+      root.removeProperty('--float-bottom')
+      root.removeProperty('--float-glide')
+      corner.current = null
+    }
+  }, [on])
 }

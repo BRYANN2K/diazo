@@ -29,6 +29,7 @@ import { Workspace } from './pages/Workspace'
 import { authClient } from './lib/auth'
 import { useStore } from './lib/store'
 import { setWordsOwner } from './lib/parkedWords'
+import { forgetSliderAsks } from './lib/sliderAsks'
 import { setName } from './lib/identity'
 import { posthog, setSupportWidgetVisible, syncReplayForUser, suspendAnalyticsWhileImpersonating } from './lib/posthog'
 import { useMe } from './lib/me'
@@ -36,6 +37,8 @@ import { adminApi } from './lib/api'
 import { Button } from './components/ui/button'
 import { AuthScreen } from './components/ui/screen'
 import { DesktopTabs, ShellDragBar } from './components/DesktopTabs'
+import { UnderStrip } from './components/ui/app-inset'
+import { useIsNarrow } from './hooks/use-mobile'
 import { setTabsUser } from './lib/desktop'
 import { isDesktopShell } from './lib/shell'
 import { SIGNUP_PARAM, parseSignupMethod } from '../shared/firstCanvas'
@@ -69,6 +72,7 @@ export function App() {
   const [guestAuth, setGuestAuth] = useState<'signin' | 'signup' | null>(null)
   const signInRequired = useStore((s) => s.signInRequired)
   const me = useMe(session?.user.id)
+  const narrow = useIsNarrow()
   const identifiedUserId = useRef<string | null>(null)
 
   useEffect(() => {
@@ -133,7 +137,9 @@ export function App() {
 
   /* another account's in-memory drafts must not show either */
   useEffect(() => {
-    if (draftOwnerChanged) useStore.setState({ composerDrafts: {} })
+    if (!draftOwnerChanged) return
+    useStore.setState({ composerDrafts: {} })
+    forgetSliderAsks()
   }, [draftOwnerChanged])
 
   /* the desktop tab strip is per-account state: restore this user's tabs,
@@ -286,14 +292,14 @@ export function App() {
       {/* --app-inset is the contract with fixed-position screens: the canvas
           workspace is `fixed inset-0` and ignores this padding, so it offsets
           itself by the same variable instead of hardcoding the banner height */}
-      <div className="h-dvh overflow-auto pt-14 [--app-inset:56px] sm:pt-10 sm:[--app-inset:40px]">{page}</div>
+      <UnderStrip height={narrow ? 56 : 40}>{page}</UnderStrip>
     </>
   ) : isDesktopShell() ? (
     /* the desktop shell's tab strip uses the same --app-inset contract as
        the banner: fixed screens (the canvas workspace) offset themselves */
     <>
       <DesktopTabs path={path} />
-      <div className="h-dvh overflow-auto pt-10 [--app-inset:40px]">{page}</div>
+      <UnderStrip height={40}>{page}</UnderStrip>
     </>
   ) : (
     page

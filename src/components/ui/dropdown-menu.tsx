@@ -4,6 +4,7 @@ import { cva, type VariantProps } from 'class-variance-authority'
 
 import { keepMenuKeys } from '@/lib/keys'
 import { cn } from '@/lib/utils'
+import { useStripPadding } from './app-inset'
 import { CheckIcon, ChevronRightIcon } from './icons'
 import { menuItemVariants } from './menu'
 
@@ -56,7 +57,7 @@ function DropdownMenuContent({
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}
         align={align}
-        collisionPadding={12}
+        collisionPadding={useStripPadding(12)}
         className={cn(dropdownMenuContentVariants({ width }), className)}
         /* its submenus too: their keys come up through here */
         onKeyDown={(e) => {
@@ -229,7 +230,7 @@ function DropdownMenuSubContent({
       <DropdownMenuPrimitive.SubContent
         data-slot="dropdown-menu-sub-content"
         sideOffset={6}
-        collisionPadding={12}
+        collisionPadding={useStripPadding(12)}
         className={cn(dropdownMenuContentVariants({ width }), className)}
         {...props}
       />

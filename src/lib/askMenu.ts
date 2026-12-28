@@ -33,6 +33,15 @@ export function withoutTrigger(text: string, { start }: AskTrigger, caret: numbe
   return { text: before + joined, caret: before.length }
 }
 
+/** The text with the sign of a list at the caret, and where the caret goes. It takes a
+ *  space before it where it would not open its list, and is not written twice. */
+export function withSign(text: string, caret: number, sign: '@' | '/'): { text: string; caret: number } {
+  const before = text.slice(0, caret)
+  if (before.endsWith(sign) && askTrigger(text, caret)?.query === '') return { text, caret }
+  const written = /(?:^|[\s(])$/.test(before) ? sign : ` ${sign}`
+  return { text: before + written + text.slice(caret), caret: caret + written.length }
+}
+
 /** How well a name answers what was typed: it starts with it, one of its
  *  words does, or it has it somewhere. 0 for not at all. */
 function answers(name: string, query: string): number {

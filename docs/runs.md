@@ -46,12 +46,18 @@ Each run has an append-only list of events numbered by `seq` from 1, with no gap
 | `step_start`      | the tool, a short human summary, the frame it targets                                    |
 | `step_end`        | the same step, `ok` or the first line of its error                                       |
 | `frame_touched`   | a frame the step created or changed                                                      |
+| `sliders`         | a frame, the sliders the run `added` to it, by variable, and those nobody can pull       |
 | `plan`            | the summary and screens of a `propose_plan`, and the chat line it is                     |
 | `question`        | `id`, `text`, `options`, `suggested`, `why`; without an `id`, a comment reply that waits |
 | `answer`          | `text`, `by`, the `questionId` it settles, the `option` picked and the `context`, if any |
 | `review_decision` | the frame, `keep` or `revert`, `by`, and `deleted` when it was deleted by hand           |
 | `usage`           | tokens in and out for one model turn                                                     |
 | `error`           | the reason, and whether a retry may help                                                 |
+
+`sliders` is told at the write, before the room has the frame, against the last finished version of it. So whoever
+asked for one knows whose it is, whatever its name, also after a reload. A value that moves is not one, nor a slider
+that a person adds, nor one that a person set and that the server [kept](sliders.md#an-agent-asks), whatever the agent
+made of it. `isFull` says that they were skipped because the frame has all it can.
 
 Text deltas never change what the model receives: the adapters (`server/agentModel.ts`,
 `server/openaiAgent.ts`, `server/chatCompletionsAgent.ts`) stream when the caller passes
@@ -136,6 +142,10 @@ Beside the agent's name stands where the run is:
 - **One quiet action** ends that line: Stop until the work is over, Retry once it failed or was
   stopped. Each takes the other's place, so a double click counts for one (`isFirstClick` in
   `src/lib/agentUi.ts`). A plan has its own buttons instead.
+- **What did not go through** is said beside the button that was pressed, on an answer as on a plan
+  (`useAskAction` in `src/hooks/use-ask-action.ts`). The words are the ones of the run cards
+  (`actionProblem` in `src/lib/runActions.ts`): the server's reason, or the connection when no answer
+  came. They leave with the next press. A Stop or a Retry of several asks sends again only what is left.
 - **The time** is the agent's own. What it spent waiting on a person is left out (`timeSpent` in
   `src/lib/askRun.ts`).
 - **The steps** are the ones the agent [said](#steps), after the last two tool calls it made before
@@ -147,7 +157,7 @@ Beside the agent's name stands where the run is:
 - **A launched plan** follows its screens: the state of each card, its Stop or Retry, then Keep and
   Revert once it is drawn.
 - **The panel opens** on the last conversation with work in it or a line from the last hour. Without
-  one it starts a new one, with the recent ones listed under it.
+  one it starts a new one, with the recent ones listed under it. On a computer, "Past conversations" lists them all.
 - **Its end** stays in view while it grows, until the reader scrolls up. A button then leads back down,
   and says when something new was said.
 - **Someone who cannot edit** reads the same thread without its buttons. Who may comment writes to the
@@ -229,8 +239,6 @@ others in soft ink, and the status stays after them. A run that is done, failed 
 Someone who cannot edit reads "waits for an answer". On a small frame each label becomes a square of 10px,
 cyan or yellow, with its words under the pointer.
 
-An agent with no frame yet keeps "drafting · 3/5" on its placeholder (`GhostFrames.tsx`).
-
 A frame being drawn also has a thin line and four cyan squares (`HolderMarks.tsx`), the same at every
 zoom, and its agent stands beside it, a cyan arrow with its name (`Cursors.tsx`). An agent has no
 pointer: the client places it from the frame it draws. All of it goes when the drawing ends. The
@@ -243,8 +251,10 @@ starts on it. An agent that works without a run says nothing between creating a 
 into it, so the sketch waits for the stream.
 
 An agent that has taken a card and touched no frame yet gets a placeholder where the server would
-put its first frame, right of the last one (`GhostFrames`). It has the same sketch and ring,
-under the agent's name and "drafting" with the step. It goes when the agent touches a real frame.
+put its first frame, right of the last one (`GhostFrames`). It says that the agent has not started: a
+dashed line without squares, plain grey blocks that hold still, and over it the agent's name on cyan, then
+"Works here next". When there is no room the words leave first, and the name is cut last. It goes when the
+agent touches a real frame, and when the run stops or fails before that.
 
 One sketch at most moves at a time, the first on screen. The others hold still, and all of them do
 under reduced motion.

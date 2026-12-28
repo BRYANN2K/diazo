@@ -2,6 +2,7 @@ import type { Catalog } from '..'
 
 export const ask: Catalog['ask'] = {
   newThread: 'Nova conversa',
+  past: 'Conversas anteriores',
   back: 'Voltar ao Ask',
 
   startTitle: 'O que deve mudar?',
@@ -75,16 +76,21 @@ export const ask: Catalog['ask'] = {
 
   label: 'Pedir ao agente',
   labelRoom: 'Mensagem para a sala',
-  placeholderNew: 'Peça uma mudança, ou digite / para ações',
-  placeholderReply: 'Responda, ou digite / para ações',
-  placeholderAnswer: 'Dê sua resposta, ou digite / para ações',
-  placeholderPlan: 'Mude o plano, ou digite / para ações',
+  placeholderNew: 'Peça uma mudança, ou digite / para {list}',
+  placeholderReply: 'Responda, ou digite / para {list}',
+  placeholderAnswer: 'Dê sua resposta, ou digite / para {list}',
+  placeholderPlan: 'Mude o plano, ou digite / para {list}',
+  listOfSkills: 'skills',
+  listOfActions: 'ações',
   placeholderRoom: 'Escreva para a sala',
   send: 'Enviar',
   sending: 'Enviando…',
   sendHint: 'Enviar (Enter)',
   sendFailed: 'Não foi possível enviar. Tente de novo.',
   attach: 'Anexar imagens',
+  add: 'Adicionar algo',
+  useSkill: 'Usar uma skill',
+  compare: 'Comparar modelos',
   dictate: 'Ditar',
   drop: 'Solte as imagens para anexá-las',
   imageTooBig: '“{name}” passa de 5 MB',
@@ -122,5 +128,6 @@ export const ask: Catalog['ask'] = {
   listPages: 'Páginas',
   listSkills: 'Skills',
   listActions: 'Ações',
+  listFoot: '@ aponta um frame ou uma página.',
   actDuel: 'Comparar modelos com este pedido',
 }
