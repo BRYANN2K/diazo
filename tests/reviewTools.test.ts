@@ -163,8 +163,9 @@ function oldMark({ color, note = '', ...body }: { color: MarkColor; note?: strin
   return mark
 }
 
-/** The review of three marks that was a draft when drawings became comments. */
-function oldReview() {
+/** An old review of three marks. Never sent, they are their author's alone. Sent before
+ *  drawings became comments, they are with the agents. */
+function oldReview(status: 'draft' | 'sent' = 'sent') {
   const circle = oldMark({
     color: 'red',
     frameId: DESIGN.id,
@@ -236,19 +237,15 @@ function oldReview() {
     id: 'r1',
     canvasId: CANVAS.id,
     pageId: PAGE,
-    status: 'draft',
+    status,
+    ...(status === 'sent' ? { sentAt: LONG_AGO } : {}),
     authorName: 'Bryan',
     authorUserId: 'user-bryan',
     createdAt: LONG_AGO,
   }
+  if (status === 'sent') for (const mark of [circle, strike, arrow]) mark.forAgent = true
   hydrate([arrow, strike, circle], [review])
   return { circle, strike, arrow, review }
-}
-
-/** It was sent before drawings became comments: its marks are with the agents. */
-function wasSent(review: Review) {
-  Object.assign(review, { status: 'sent', sentAt: LONG_AGO })
-  for (const mark of actions.reviewMarks(review)) mark.forAgent = true
 }
 
 const LOOP = {
@@ -636,15 +633,15 @@ describe('@mentions in mark notes', () => {
 })
 
 describe('get_review and get_comments', () => {
-  it('reads a drawing, and the marks of a review never sent, as comments of no review', async () => {
-    const { circle, strike, arrow } = oldReview()
+  it('reads a drawing as a comment of no review, and none of the marks of a review never sent', async () => {
+    oldReview('draft')
     const drawn = await draw(LOOP)
     const { call, close } = await connect()
     try {
       const review = json(await call('get_review', { canvas_id: CANVAS.id }))
       expect(review.review).toBeNull()
       const comments = json(await call('get_comments', { canvas_id: CANVAS.id })) as unknown as ElementComment[]
-      expect(comments.map(({ id }) => id)).toEqual([drawn.id, arrow.id, strike.id, circle.id])
+      expect(comments.map(({ id }) => id)).toEqual([drawn.id])
       for (const comment of comments) {
         expect(comment).not.toHaveProperty('review_id')
         expect(comment.ink).not.toHaveProperty('n')
@@ -665,7 +662,6 @@ describe('get_review and get_comments', () => {
 
   it('serves the sent review: a numbered brief, a picture per frame and a close-up per mark', async () => {
     const { circle, strike, arrow, review } = oldReview()
-    wasSent(review)
     const { call, close } = await connect()
     try {
       const result = await call('get_review', { canvas_id: CANVAS.id, review_id: review.id })
@@ -713,7 +709,6 @@ describe('get_review and get_comments', () => {
 
   it('works a mark with reply_to_comment and resolve_comment, and finishes the review', async () => {
     const { circle, strike, arrow, review } = oldReview()
-    wasSent(review)
     const { call, close } = await connect()
     try {
       const reply = json(
@@ -750,7 +745,6 @@ describe('get_review and get_comments', () => {
 
   it('claims the open marks only when asked, for the named agent', async () => {
     const { circle, strike, review } = oldReview()
-    wasSent(review)
     actions.resolveComment(strike.id, 'Bryan')
     const { call, close } = await connect()
     try {
@@ -772,7 +766,7 @@ describe('get_review and get_comments', () => {
   })
 
   it('refuses a draft review by id', async () => {
-    const { review } = oldReview()
+    const { review } = oldReview('draft')
     const { call, close } = await connect()
     try {
       const result = await call('get_review', { canvas_id: CANVAS.id, review_id: review.id })

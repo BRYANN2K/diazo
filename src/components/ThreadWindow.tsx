@@ -32,6 +32,7 @@ import { timeAgo } from '../lib/time'
 import { cn } from '../lib/utils'
 import { MentionText, useAgentMention, useMentionPicker } from './MentionPicker'
 import { OnlineButton } from './OnlineButton'
+import { OnlyYou } from './OnlyYou'
 import { RoleMark } from './RoleMark'
 import { ThingLine } from './ThingLine'
 import { Avatar } from './ui/avatar'
@@ -178,21 +179,29 @@ function Thread({
     >
       <div className="flex h-11 flex-none items-center gap-1 border-b border-line pr-2 pl-3">
         <ThingLine name={about?.name} frame={about?.frame} />
-        {canComment && !isSolved && (
+        {canComment && !isSolved && !root.onlyYou && (
           <OnlineButton size="sm" onClick={solve}>
             {t('stage.solve')}
           </OnlineButton>
         )}
-        <IconButton aria-label={t('stage.copyCommentLink')} onClick={() => void copyCommentLink(root)}>
-          <LinkIcon size={16} />
-        </IconButton>
+        {!root.onlyYou && (
+          <IconButton aria-label={t('stage.copyCommentLink')} onClick={() => void copyCommentLink(root)}>
+            <LinkIcon size={16} />
+          </IconButton>
+        )}
         <IconButton aria-label={t('common.close')} onClick={() => closeThread({ giveBack: true })}>
           <XIcon size={16} />
         </IconButton>
       </div>
       <Messages root={root} thread={thread} />
       <div className="flex-none border-t border-line p-3">
-        {canComment ? <AnswerField id={root.id} above={above} /> : <ReadOnlyLine />}
+        {root.onlyYou ? (
+          <OnlyYou mark={root} />
+        ) : canComment ? (
+          <AnswerField id={root.id} above={above} />
+        ) : (
+          <ReadOnlyLine />
+        )}
       </div>
     </div>
   )
@@ -277,7 +286,7 @@ function RootWords({ root, children }: { root: ElementComment; children: ReactNo
   const canComment = useStore(canCommentOpenCanvas)
   const { data: session } = authClient.useSession()
   const isLocked = useStore((s) => !!lockNow(s, root.id, session?.user.id))
-  if (!canComment || isLocked) return children
+  if (!canComment || isLocked || root.onlyYou) return children
 
   function changeWords() {
     const s = useStore.getState()

@@ -227,9 +227,13 @@ function tellCardStopped(canvasId: string) {
 
 let broadcast: Broadcast = () => {}
 let agentTouch: AgentTouch = () => {}
+/* to the tabs of one account, and to nobody else */
+type TellAccount = (canvasId: string, userId: string, msg: ServerMessage) => void
+let tellAccount: TellAccount = () => {}
 
-export function wire(b: Broadcast, t: AgentTouch) {
+export function wire(b: Broadcast, t: AgentTouch, toAccount: TellAccount = () => {}) {
   broadcast = b
+  tellAccount = toAccount
   /* every sign of life also keeps a claimed card with its agent */
   agentTouch = (canvasId, agentName, ...rest) => {
     externalRuns.seen(canvasId, agentName)
@@ -256,8 +260,8 @@ export function hydrateLogs(data: {
   for (const [canvasId, list] of data.tasks) taskLog.set(canvasId, list)
   for (const [canvasId, list] of data.feedback) feedbackLog.set(canvasId, list)
   for (const [canvasId, list] of data.comments) {
-    commentLog.set(canvasId, list)
     list.forEach(settleDrawing)
+    setApart(canvasId, list)
   }
   for (const [commentId, life] of data.commentLives ?? []) {
     lives.set(commentId, life)
@@ -799,6 +803,12 @@ export function retryTaskFeedback(feedbackId: string, by: string): TaskFeedback 
 const commentLog = new Map<string, ElementComment[]>() // canvasId -> entries (newest first)
 const chatLog = new Map<string, ChatMessage[]>() // canvasId -> messages (newest first)
 const chatById = new Map<string, ChatMessage>() // message id -> the row, across canvases
+
+/* Marks drawn in a review and never sent, from before what one draws was a comment:
+   each is its author's alone, to share or to delete. They are kept apart from the log,
+   so that nothing that gives comments to anybody can reach one. One with no known
+   account stays in the database and is given to nobody. */
+const unsentLog = new Map<string, ElementComment[]>() // canvasId -> marks and their answers (newest first)
 
 /** Every comment of a canvas, those of a deleted frame included: they are kept,
  *  to come back with it. What is given to anybody goes through `getComments`. */
@@ -1750,9 +1760,10 @@ export function findReview(reviewId: string): Review | undefined {
   return undefined
 }
 
-/** The reviews a page needs: an ask that is over tells it nothing more. */
+/** The reviews a page needs: an ask that is over tells it nothing more, and a review
+ *  that was never sent is nobody's business. */
 export const reviewsForRoom = (canvasId: string): Review[] =>
-  getReviews(canvasId).filter((r) => !isAskId(r.id) || r.status === 'sent')
+  getReviews(canvasId).filter((r) => r.status !== 'draft' && (!isAskId(r.id) || r.status === 'sent'))
 
 /** The marks of a review, or the comments of an ask, that are on the canvas now, oldest first. */
 export function reviewMarks(review: Review): ElementComment[] {
@@ -1804,7 +1815,8 @@ function settleDrawing(comment: ElementComment) {
 function saveTurns(frame: Frame, patch: Partial<Pick<Frame, 'width' | 'height' | 'rotation'>>) {
   if (!unsavedTurns.size) return
   if (patch.width === undefined && patch.height === undefined && !('rotation' in patch)) return
-  for (const comment of commentsOfFrame(frame)) {
+  const unsent = allUnsent(frame.canvasId).filter((c) => c.ink?.frameId === frame.id)
+  for (const comment of [...commentsOfFrame(frame), ...unsent]) {
     if (unsavedTurns.delete(comment.id)) persist.saveComment(comment)
   }
 }
@@ -2140,6 +2152,100 @@ export const wasDeleted = (commentId: string): boolean => deleted.has(commentId)
 /** What is left of a deleted comment, for its author to bring back. */
 export const removedComment = (commentId: string): Readonly<Removed> | undefined => deleted.get(commentId)
 
+/* ---- the marks that were never sent ---- */
+
+/** Whether its review is still a draft. An ask is no review, and was always sent. */
+export function isNeverSent({ reviewId }: ElementComment): boolean {
+  return !!reviewId && !isAskId(reviewId) && (findReview(reviewId)?.status ?? 'draft') === 'draft'
+}
+
+/** Keep the marks that were never sent, and what answers them, out of a canvas's list. */
+function setApart(canvasId: string, comments: ElementComment[]) {
+  const byId = new Map(comments.map((c) => [c.id, c]))
+  const isApart = (c: ElementComment) => isNeverSent((c.parentId && byId.get(c.parentId)) || c)
+  commentLog.set(
+    canvasId,
+    comments.filter((c) => !isApart(c)),
+  )
+  const apart = comments.filter(isApart)
+  if (apart.length) unsentLog.set(canvasId, apart)
+}
+
+const allUnsent = (canvasId: string): ElementComment[] => unsentLog.get(canvasId) ?? []
+
+/** A mark that was never sent, by its id, or an answer to one. */
+export function findUnsent(commentId: string): ElementComment | undefined {
+  for (const list of unsentLog.values()) {
+    const found = list.find((c) => c.id === commentId)
+    if (found) return found
+  }
+  return undefined
+}
+
+const forItsAuthor = (comment: ElementComment): ElementComment => ({ ...comment, onlyYou: true })
+
+/** The marks of this person that were never sent, with what answers them, for their own
+ *  tabs: nobody else is ever given one. */
+export function unsentFor(canvasId: string, userId: string): ElementComment[] {
+  const marks = allUnsent(canvasId)
+  const theirs = new Set(marks.filter((c) => !c.parentId && c.fromUserId === userId).map((c) => c.id))
+  return marks.filter((c) => theirs.has(c.parentId ?? c.id)).map(forItsAuthor)
+}
+
+/** As any open comment has it: in no review, and for no agent. */
+function asOpenComment(comment: ElementComment): ElementComment {
+  const { reviewId, forAgent, targetAgent, claimedBy, claimedAt, ...rest } = comment
+  const { failedAt, failureReason, resolvedAt, resolvedBy, ...open } = rest
+  return open
+}
+
+/** Share a mark that was never sent: it is an open comment of its author from here on,
+ *  for everybody, with what answered it. Nobody is told of it and no agent is asked. It
+ *  is written before anything else changes, the mark last: while a write fails, the whole
+ *  of it stays private. */
+export async function shareUnsent(mark: ElementComment): Promise<ElementComment> {
+  const { canvasId, id } = mark
+  const answers = allUnsent(canvasId).filter((c) => c.parentId === id)
+  const shared = [...answers, mark].map(asOpenComment)
+  /* a turn of its frame must not write the draft again behind this */
+  for (const comment of shared) unsavedTurns.delete(comment.id)
+  for (const comment of shared) await persist.saveCommentNow(comment)
+  const ids = new Set(shared.map((c) => c.id))
+  unsentLog.set(
+    canvasId,
+    allUnsent(canvasId).filter((c) => !ids.has(c.id)),
+  )
+  commentLog.set(canvasId, trimCommentLog([...allComments(canvasId), ...shared].sort((a, b) => b.at - a.at)))
+  /* the mark before its answers: a page drops an answer to nothing */
+  for (const comment of [...shared].reverse()) broadcast(canvasId, { type: 'comment', comment })
+  return shared.at(-1)!
+}
+
+/** Delete a mark that was never sent, and that one alone. It is written first; undone,
+ *  it comes back as private as it was. */
+export async function removeUnsent(mark: ElementComment): Promise<void> {
+  const { canvasId, id, fromUserId } = mark
+  unsavedTurns.delete(id)
+  await persist.deleteCommentNow(mark)
+  unsentLog.set(
+    canvasId,
+    allUnsent(canvasId).filter((c) => c.id !== id),
+  )
+  keepForUndo(mark, undefined)
+  if (fromUserId) tellAccount(canvasId, fromUserId, { type: 'comment:deleted', id })
+}
+
+function backToItsAuthor(comment: ElementComment): ElementComment {
+  const { canvasId, fromUserId } = comment
+  unsentLog.set(
+    canvasId,
+    [...allUnsent(canvasId), comment].sort((a, b) => b.at - a.at),
+  )
+  const theirs = forItsAuthor(comment)
+  if (fromUserId) tellAccount(canvasId, fromUserId, { type: 'comment', comment: theirs })
+  return theirs
+}
+
 /** Keep what a deleted comment was, for as long as its author may bring it back. */
 export function keepForUndo(
   comment: ElementComment,
@@ -2183,6 +2289,7 @@ export function restoreComment(
   if (!removed) return undefined
   const { comment, life } = removed
   deleted.delete(commentId)
+  if (isNeverSent(comment)) return backToItsAuthor(comment)
   /* its frame may have been moved meanwhile, which is no change of the design */
   keepVersion(comment)
   if (removed.askedAt !== undefined && !unasked) askedAt.set(commentId, removed.askedAt)
@@ -3847,7 +3954,8 @@ async function isFrameIdFree(id: string, canvasId: string): Promise<boolean> {
 function isKnownElsewhere(frameId: string, canvasId: string): boolean {
   const isIn = <T>(log: Map<string, T[]>, isAbout: (item: T) => boolean) =>
     [...log].some(([other, items]) => other !== canvasId && items.some(isAbout))
-  return isIn(commentLog, (c) => commentFrameId(c) === frameId) || isIn(activityLog, (i) => i.frameId === frameId)
+  const isAboutIt = (c: ElementComment) => commentFrameId(c) === frameId
+  return isIn(commentLog, isAboutIt) || isIn(unsentLog, isAboutIt) || isIn(activityLog, (i) => i.frameId === frameId)
 }
 
 /* the design a deleted frame had when drawings were made on it, by frame: should
@@ -4881,6 +4989,7 @@ export function deleteCanvas(canvasId: string): boolean {
   feedbackLog.delete(canvasId)
   for (const { id } of allComments(canvasId)) forgetLife(id)
   commentLog.delete(canvasId)
+  unsentLog.delete(canvasId)
   lastMoment.delete(canvasId)
   reviewLog.delete(canvasId)
   activityLog.delete(canvasId)

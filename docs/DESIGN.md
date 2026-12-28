@@ -638,6 +638,10 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
 - With the Hand, Space or the middle button, a press on a pin moves the view, and with the pen a stroke may start
   on one. A press that stays still opens it, but not with Space.
 - An agent on it is a cyan ring that pulses; one that stopped is "!" on danger.
+- **A mark that was never sent** (`OnlyYou.tsx`) is on the page of its author alone, with the pin of any comment. Its
+  tip, its row in the list and its thread say "Only you see this". The row and the thread have Share, outlined, and the
+  bin. It has no Solve, no field to answer and no link, its words do not open again, and "Ask an agent" does not count
+  it.
 - **A click opens its thread** (`ThreadWindow.tsx`), one at a time: 340px, the surface, the corners and the place of the
   window for two words (`useWindowPlace`), beside the pin and never over it. At its head, the thing, "in" and its
   frame, Solve, the link and a cross. Then the messages, with what an agent does with them. At its foot, one field:

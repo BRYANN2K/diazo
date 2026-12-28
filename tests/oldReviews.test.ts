@@ -108,7 +108,7 @@ beforeAll(async () => {
   events.onCanvasEvent(told)
 }, 60_000)
 
-it('opens with every mark, writes nothing, tells nobody and starts no agent', async () => {
+it('opens with every mark, the draft for its author, writes nothing, tells nobody and starts no agent', async () => {
   const before = await rows()
   await start()
   await start()
@@ -118,12 +118,19 @@ it('opens with every mark, writes nothing, tells nobody and starts no agent', as
       .getComments(CANVAS)
       .map(({ id }) => id)
       .sort(),
-  ).toEqual(['done-solved', 'draft-fix', 'draft-idea', 'sent-failed', 'sent-open', 'sent-solved'])
+  ).toEqual(['done-solved', 'sent-failed', 'sent-open', 'sent-solved'])
+  const draftOf = (user: string) =>
+    actions
+      .unsentFor(CANVAS, user)
+      .map(({ id }) => id)
+      .sort()
+  expect(draftOf('ann')).toEqual(['draft-fix', 'draft-idea'])
+  expect(draftOf('ben')).toEqual([])
   await new Promise((done) => setTimeout(done, 20))
   for (const call of [room, told, woken]) expect(call).not.toHaveBeenCalled()
 })
 
-it('leaves the marks of the draft to their author, and those of the others as they are', () => {
+it('leaves the marks of the other reviews as they are', () => {
   const lock = (id: string, user: string) => {
     const comments = actions.getComments(CANVAS)
     const comment = comments.find((c) => c.id === id)!
@@ -131,8 +138,6 @@ it('leaves the marks of the draft to their author, and those of the others as th
     expect(actions.lockOf(comment, user)).toBe(drawingLock(comment, comments, status, user))
     return actions.lockOf(comment, user)
   }
-  expect(lock('draft-fix', 'ann')).toBeUndefined()
-  expect(lock('draft-fix', 'ben')).toBe('author')
   expect(lock('sent-open', 'ann')).toBe('agent')
   expect(lock('done-solved', 'ann')).toBe('agent')
 })
@@ -150,12 +155,8 @@ it('lets an agent finish the sent review, and asks for nothing from the draft', 
   expect(statusOfReview()).toBe('sent')
   actions.resolveComment('sent-failed', 'Claude')
   expect(statusOfReview()).toBe('done')
-  /* the frame still has the two marks of the draft, open comments like any other */
-  const status = () => actions.frameStatusView(store.getFrame('f1')!).status
-  expect(status()).toBe('Changes requested')
-  actions.resolveComment('draft-fix', 'Ann')
-  actions.deleteDrawing(actions.findComment('draft-idea')!)
-  expect(status()).toBe('Changes requested')
+  /* the two marks of the draft, still on the frame, count in no status */
+  expect(actions.frameStatusView(store.getFrame('f1')!).status).toBe('Ready for review')
 })
 
 it('lets an old mark follow its frame: the turn is found at the start, and written before it changes', async () => {
@@ -183,7 +184,7 @@ it('lets an old mark follow its frame: the turn is found at the start, and writt
   /* until then a start finds the same again, so nothing is written */
   expect(await row()).toEqual(before)
   const seen = () => {
-    const strokes = inkNow(actions.findComment('turned-fix')!.ink!, store.getFrame('turned'))
+    const strokes = inkNow(actions.findUnsent('turned-fix')!.ink!, store.getFrame('turned'))
     return strokes[0]!.points.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }))
   }
   expect(seen()).toEqual(points)

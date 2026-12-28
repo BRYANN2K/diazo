@@ -1154,6 +1154,9 @@ export const api = {
       keepalive: outlive,
       headers: ofAccount(account),
     }),
+  /** a mark of one's own that was never sent, made an open comment for everybody */
+  shareComment: (id: string, account: string | null) =>
+    req<ElementComment>(`/api/comments/${id}/share`, { method: 'POST', headers: ofAccount(account) }),
   /** undo of that, within a few minutes */
   restoreComment: (id: string, account: string | null) =>
     req<ElementComment>(`/api/comments/${id}/restore`, { method: 'POST', headers: ofAccount(account) }),

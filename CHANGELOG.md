@@ -98,8 +98,10 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   a review that is not sent. With the pen on you keep the tools. Ink is yellow when you drew it, and pink when somebody else did.
 - Solving the last open comment of a frame in Changes requested puts it in Ready for review, whether it was
   drawn or left by a click. Drawing and writing never change a status.
-- The marks of a review nobody sent are now open comments of who drew them, for everybody to read. A review
-  already sent stays as it is, and the agent that has it can finish.
+- A mark that you drew in a review and never sent stays yours. Only you see it, on the page and in the list, with
+  "Only you see this". Share it and it is an open comment like any other: nobody is told and no agent starts. Or
+  delete it, with Undo. One at a time. Nobody else gets it, and no agent reads it. A review already sent stays as it
+  is, and the agent that has it can finish.
 - If a tab was open before this change, reload it: what you draw there is saved but does not show, and its Send
   asks nobody. `diazo wait` does not wake for a comment that names no role.
 - An open comment stays until somebody solves it, with all its answers, however many came after it. Before, a canvas

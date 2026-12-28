@@ -57,6 +57,7 @@ async function first<Made>(
   { canvasId, userId, drawn }: Owner,
   make: () => Promise<Made>,
 ): Promise<Made | { again: ElementComment } | { refused: Refused }> {
+  if (actions.findUnsent(id)) return { refused: 'taken' }
   const here = actions.findComment(id)
   const found = here ?? (await persist.readComment(id))
   if (!found) return unwanted.get(id) === userId ? { refused: 'deleted' } : make()
@@ -82,6 +83,8 @@ export async function madeBefore(id: string | undefined, userId: string): Promis
 
 /** The comment with this id, also an old one that is solved and not in memory. */
 export async function findWritten(id: string): Promise<ElementComment | undefined> {
+  /* a mark that was never sent is changed by no request of this kind */
+  if (actions.findUnsent(id)) return undefined
   const here = actions.findComment(id)
   if (here) return here
   const found = await persist.readComment(id)
@@ -91,6 +94,7 @@ export async function findWritten(id: string): Promise<ElementComment | undefine
 /** The comment that the database has, that this person made and that nobody was told of,
  *  not even them: their browser heard of an error. */
 export async function findUntold(id: string, userId: string): Promise<ElementComment | undefined> {
+  if (actions.findUnsent(id)) return undefined
   const here = actions.findComment(id)
   const found = here ?? (await persist.readComment(id))
   if (!found || found.parentId || found.fromUserId !== userId) return undefined

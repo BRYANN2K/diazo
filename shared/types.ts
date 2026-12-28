@@ -637,6 +637,8 @@ export interface ElementComment {
   refs?: MarkRef[]
   /** the ask it is in (shared/asks.ts), or its review, from before a drawing was a comment */
   reviewId?: string
+  /** a mark that was never sent, as its author alone gets it. Never stored */
+  onlyYou?: boolean
 }
 
 export interface ActivityItem {

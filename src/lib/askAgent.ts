@@ -21,12 +21,14 @@ import { timeAgo } from './time'
 type Listed = Pick<State, 'comments' | 'canvas' | 'activePageId' | 'unfinishedComments'>
 
 /** The comments of the list that an agent can be asked for now, in its order: those the
- *  list shows, that nobody has, whose words are finished and are on the server. The number
+ *  list shows, that nobody has, whose words are finished and are on the server, and that
+ *  everybody sees. The number
  *  that one reads and the request both come from here. */
 export function askableComments(s: Listed, filter: ThreadState): ElementComment[] {
   return pageThreads(s.comments, s.canvas, s.activePageId)
     .filter((thread) => threadState(thread) === filter)
     .flatMap(({ root, replies }) =>
+      !root.onlyYou &&
       !isNotSent(root.id) &&
       canBeAsked(whoHas(root, { answers: replies, isUnfinished: s.unfinishedComments.includes(root.id) }).is)
         ? [root]
