@@ -489,3 +489,56 @@ describe('one comment on several things', () => {
     expect([old.text, old.targets]).toEqual(['Bigger', made.targets])
   })
 })
+
+/* A frame that a phone shows as a picture answers after the drawing is saved (DIA-153) */
+describe('what a drawing is on, said after it is saved', () => {
+  const TWO = '<body><button>Buy</button><button>Sell</button></body>'
+  const button = (on: string, at: number, text: string) => ({
+    ...{
+      frameId: on,
+      kind: 'element',
+      relation: 'points',
+      selector: `body > button:nth-of-type(${at})`,
+      tag: 'button',
+    },
+    ...{ text, bbox: { x: 0, y: 0, width: 80, height: 30 } },
+    facts: { does: 'point', thing: { kind: 'button', text } },
+  })
+  const name = (by: Client, id: string, targets: unknown[]) =>
+    json(by.patch(`/api/comments/${id}/mark`, { targets, snippet: '', refs: [], read: true, done: false }))
+  const now = async (id: string) => (await comments()).find((c) => c.id === id)!
+  const texts = async (id: string) => (await now(id)).targets?.map(({ text }) => text) ?? []
+  async function drawnOnTwo() {
+    const made = await json(owner.post(`/api/canvases/${canvasId}/frames`, { name: 'Two', html: TWO, x: 900, y: 600 }))
+    const on = String(made.body.id)
+    const strokes = [
+      {
+        kind: 'pen',
+        points: [
+          { x: 910, y: 610 },
+          { x: 960, y: 640 },
+        ],
+      },
+    ]
+    return { on, drawn: await draw(owner, { frameId: on, strokes }) }
+  }
+
+  it('is taken from its author, once, and keeps the ink', async () => {
+    const { on, drawn } = await drawnOnTwo()
+    expect((await name(commenter, drawn.id, [button(on, 1, 'Buy')])).status).toBe(403)
+    expect(await texts(drawn.id)).toEqual([])
+    expect((await name(owner, drawn.id, [button(on, 1, 'Buy')])).status).toBe(200)
+    expect((await name(owner, drawn.id, [button(on, 2, 'Sell')])).status).toBe(200)
+    expect(await texts(drawn.id)).toEqual(['Buy'])
+    const after = await now(drawn.id)
+    expect(after.ink?.strokes).toEqual(drawn.ink?.strokes)
+    expect(after.targets![0]!.elementId).toBeTruthy()
+  })
+
+  it('is refused once somebody has answered', async () => {
+    const { on, drawn } = await drawnOnTwo()
+    await commenter.post(`/api/comments/${drawn.id}/replies`, { text: 'Seen' })
+    expect((await name(owner, drawn.id, [button(on, 1, 'Buy')])).status).toBe(409)
+    expect(await texts(drawn.id)).toEqual([])
+  })
+})

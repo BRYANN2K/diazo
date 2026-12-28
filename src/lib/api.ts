@@ -1144,6 +1144,17 @@ export const api = {
     }),
   /** the runs that say which outside agents have worked here; an editor's */
   outsideAgents: (canvasId: string) => req<{ runs: AgentRun[] }>(`/api/canvases/${canvasId}/outside-agents`),
+  /** what a drawing is on, from a frame that answered after the drawing was saved */
+  nameDrawing: (
+    id: string,
+    { targets, snippet, sketch, refs }: Pick<DrawingPost, 'targets' | 'snippet' | 'sketch' | 'refs'>,
+    account: string | null,
+  ) =>
+    req<ElementComment>(`/api/comments/${id}/mark`, {
+      method: 'PATCH',
+      body: JSON.stringify({ targets, snippet, sketch, refs, read: true, done: false }),
+      headers: ofAccount(account),
+    }),
   /** new words for one's own comment, drawn or clicked, all the things it is on now, and whether its words are
    *  finished; that alone without `note` and `targets`. `ink` is all the strokes of a sketch */
   rewordComment: (

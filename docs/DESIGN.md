@@ -367,7 +367,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   views at its head and the pages at its foot (`PagesFoot`). Ask is a sheet of its own, closed on arrival, and its
   button in the bar closes it too. It shares the open tab with the column, and starts on
   Layers. The hint of a drawing tool is under the top line, and the notes are where they were. Mark has
-  no hint there.
+  a head and a foot of its own there ([Mark on a phone](#mark-on-a-phone)).
 
 ## The bar
 
@@ -538,7 +538,8 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
 
 ## What one draws
 
-- With the pen on, the bar keeps its tools, with Mark pressed, at every width. There is no other bar.
+- With the pen on, the bar keeps its tools, with Mark pressed, from 901px up. There is no other bar. On a phone
+  the pen has no bar at all: see [Mark on a phone](#mark-on-a-phone).
 - Ink (`CanvasInk.tsx`) is `WHO_COLOR` of who signed it: yellow for you, pink for somebody else, whatever colour a
   mark had before. It shows while one draws it, while its thread or its window is open, and while its pin or its
   row in the list is under the pointer or has the focus of the keyboard (`src/lib/pointedComment.ts`). At any other
@@ -654,7 +655,8 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
 
 ## The window for two words
 
-One window for what one drew and what one clicked, at every width until DIA-153: `MarkWindow.tsx`.
+One window for what one drew and what one clicked: `MarkWindow.tsx`. At 900px and under it is in the foot
+([Mark on a phone](#mark-on-a-phone)); what follows about its place is for a computer.
 
 - It is 304px wide, `glass-strong` with corners of 12 and the shadow of a menu, in the px of the screen. At its head, on one line,
   the name of the thing in 500, then what the ink says of it in soft ink ("Small line goes away", `ThingLine.tsx`), and
@@ -716,6 +718,33 @@ One window for what one drew and what one clicked, at every width until DIA-153:
 - "Log out" with comments that are only here asks with a `ConfirmDialog`: how many, "Stay", which has the focus, and "Log
   out" with its words in danger. Home shows a `Callout`, once, for a canvas that is closed since (`ClosedCanvases`), with
   the words to copy.
+
+## Mark on a phone
+
+At 900px and under, while the pen is on (`PhoneHead.tsx`, `PhoneFoot.tsx`).
+
+- **The head** is as wide as the screen, 56px, on paper with a 1px line, in the place of the two islands: a cross of
+  44px that puts Mark away, "Mark", one line under it ("Draw with one finger", "Comment only" or "Reconnecting…"), and,
+  when there is one, the number of open comments, which opens the list. `PhoneHead` is one component for whatever one
+  does and then leaves.
+- **The foot** is paper with top corners of 16, as wide as the screen up to 640px, then 560px in the middle. It has no
+  tools. It holds the window for two words, else the open thread (half the screen at most), else one sentence: "Draw
+  on the page. Two fingers move it.", "You can draw and comment.", or "Tap the thing this comment is about." A thread
+  opens in it too with Mark away, in the place of the bar.
+- **Nothing else floats over the page**: no bar, zoom figure, first steps, note of access, card or suggestion. A notice
+  stands above the foot.
+- **What one touches is 44px**, the foot's buttons and fields and the touch area of a pin. Where two pins are closer,
+  the nearest opens (`meantPin`, `src/lib/pinTouch.ts`).
+- **The keyboard comes only when one touches the field.** The window is there at once after a tap, and after a stroke
+  once no other can join, never under the finger.
+- **The page goes up by what is missing** for the foot not to cover what one writes about, also above the keyboard, and
+  comes back by as much; the zoom never changes, and nothing moves under a finger (`use-page-lift.ts`). What is taller
+  than the room shows its top and its pin. Held sideways, with a keyboard that leaves less than 320px, the head gives
+  way while one types. The keyboard is read in one place, `visibleWindow()`.
+- **Two fingers** move and zoom. The stroke under way is dropped, and nothing is drawn or clicked until every finger is
+  up.
+- **The microphone** of the field writes after what is there, once (`use-heard-words.ts`). It is not there where the
+  browser cannot listen, and hears nothing more once the window closes, another opens or Mark is put away.
 
 ## The line over a frame
 

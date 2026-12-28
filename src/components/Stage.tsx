@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from 'react-dom'
 import { roleOf, useStore, type Viewport } from '../lib/store'
 import { linkedComment, sayArrival } from '../lib/commentArrival'
+import { useOpenThread } from '../lib/openThread'
 import { usePaper, type Paper } from '../lib/paper'
 import { roleAllows } from '../../shared/canvasRole'
 import { onViewCommand } from '../lib/viewMenu'
@@ -204,6 +205,7 @@ export function Stage({
   )
   const drawing = useCanvasDrawing(ref)
   const marking = useMarkTool(ref)
+  const isReading = useOpenThread((s) => s.id !== null)
   const onPointAgain = usePointAgainPress()
   const worldRef = useRef<HTMLDivElement>(null)
   const pixelGridRef = useRef<HTMLDivElement>(null)
@@ -720,13 +722,23 @@ export function Stage({
         return
       }
       prev = null
+      /* with the pen, what one finger left over does nothing: nothing is drawn and nothing
+         is clicked until every finger is up */
+      const isHeld = [...e.touches].some((touch) => el!.contains(touch.target as Node))
+      if (isHeld && useStore.getState().tool === 'mark') return
       gesture.pinching = false
     }
+    /* a first finger starts anew. The finger whose element left the page never says it lifted */
+    function onFirstFinger(e: PointerEvent) {
+      if (e.pointerType === 'touch' && e.isPrimary) gesture.pinching = false
+    }
+    window.addEventListener('pointerdown', onFirstFinger, true)
     el.addEventListener('touchstart', onStart, { passive: false })
     el.addEventListener('touchmove', onMove, { passive: false })
     el.addEventListener('touchend', onEnd)
     el.addEventListener('touchcancel', onEnd)
     return () => {
+      window.removeEventListener('pointerdown', onFirstFinger, true)
       el.removeEventListener('touchstart', onStart)
       el.removeEventListener('touchmove', onMove)
       el.removeEventListener('touchend', onEnd)
@@ -1132,6 +1144,12 @@ export function Stage({
               drawing.onPointerDown(e)
             }}
             onDoubleClickCapture={drawing.onDoubleClick}
+            /* a finger held still with the pen is a dot, or nothing: it opens no menu */
+            onContextMenuCapture={(e) => {
+              if (tool !== 'mark' || (e.nativeEvent as globalThis.PointerEvent).pointerType !== 'touch') return
+              e.preventDefault()
+              e.stopPropagation()
+            }}
             onTouchStartCapture={drawing.onTouchStart}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
@@ -1194,8 +1212,9 @@ export function Stage({
             <div className="contents" ref={guidesLayerRef}>
               {showRulers && <Rulers stage={ref} left={edges.left} />}
             </div>
-            <MarkWindow stage={ref} />
-            <ThreadWindow stage={ref} />
+            {/* on a phone they are in its foot (PhoneFoot) */}
+            {!isMobile && <MarkWindow stage={ref} />}
+            {!isMobile && <ThreadWindow stage={ref} />}
           </div>
         </ContextMenuTrigger>
         <FollowFrame edges={edges} insets={insets} heads={!!zoomSlot} />
@@ -1252,7 +1271,8 @@ export function Stage({
 
         <ZoomControls
           labelRef={zoomLabelRef}
-          hidden={uiHidden}
+          /* nothing floats over the page a phone marks, or reads a thread on */
+          hidden={uiHidden || (isMobile && (tool === 'mark' || isReading))}
           onZoomIn={() => ref.current && zoomCentered(ref.current, useStore.getState().viewport.zoom * 1.25)}
           onZoomOut={() => ref.current && zoomCentered(ref.current, useStore.getState().viewport.zoom / 1.25)}
           onZoomTo={(zoom) => ref.current && zoomCentered(ref.current, zoom)}

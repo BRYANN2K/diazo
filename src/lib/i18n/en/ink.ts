@@ -54,4 +54,11 @@ export const ink = {
   intentKeep: 'Keep',
   intentIdea: 'Idea',
   imageRegion: 'image region',
+  /* the head and the foot of a phone while the pen is on */
+  oneFinger: 'Draw with one finger',
+  commentOnly: 'Comment only',
+  putAway: 'Put Mark away',
+  drawHint: 'Draw on the page. Two fingers move it.',
+  canComment: 'You can draw and comment.',
+  pointTap: 'Tap the thing this comment is about.',
 } as const

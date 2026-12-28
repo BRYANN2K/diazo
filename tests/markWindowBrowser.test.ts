@@ -930,13 +930,23 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     expect(await page.$(ROUND)).toBeNull()
   })
 
-  it.each([900, 390])('opens in the same place of the page at %ipx, whole on the screen', async (width) => {
+  /* under 901px it is the foot, and the keyboard comes when one touches the field */
+  it.each([900, 390])('is the foot of a %ipx screen, whole on it, and takes no keyboard by itself', async (width) => {
     const on = await board()
     const { page, frame } = await open(ann, on, { width, height: 844 })
+    const spot = { x: frame.x + frame.width * 0.3, y: frame.y + frame.height * 0.25 }
     for (const kind of kinds) {
-      await begin(page, frame, kind)
+      await pick(page)
+      if (kind === 'stroke') await stroke(page, spot)
+      else await page.mouse.click(spot.x, spot.y)
+      await page.waitForSelector(`[data-phone-foot] ${FIELD}`, { visible: true })
+      expect(await focused(page)).toMatch(/ BODY$/)
+      const foot = await boxOf(page, '[data-phone-foot]')
+      expect(foot).toMatchObject({ x: Math.max(0, (width - 560) / 2), width: Math.min(width, 560) })
+      expect(foot.y + foot.height).toBe(844)
       const box = await boxOf(page, WINDOW)
       expect(box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height <= 844).toBe(true)
+      await page.click(FIELD)
       await page.keyboard.type(kind)
       await page.keyboard.press('Enter')
       await isClosed(page)

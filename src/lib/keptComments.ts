@@ -127,6 +127,10 @@ export interface Kept {
   waiting?: number
   /** Home has said that its canvas is closed to its author */
   isTold?: boolean
+  /** settles with the first answer that the comment is there */
+  made: { done: Promise<void>; resolve: () => void }
+  /** a click on a frame that was a picture: until it is put on what the frame says is there */
+  placing?: Promise<void>
 }
 
 export interface KeptView extends Omit<QueueView, 'failure'> {
@@ -339,7 +343,9 @@ function portOf(kept: Kept): CommentPort {
       kept.isTried = true
       const request = JSON.stringify({ ...leaves, id, [name]: words.text, ...people(words), done: false })
       const outlive = (last || !!kept.drawing) && request.length < OUTLIVE_BYTES
-      return land(api.makeComment(path, request, kept.account, outlive))
+      const saved = await land(api.makeComment(path, request, kept.account, outlive))
+      kept.made.resolve()
+      return saved
     },
     async change(id, change, done, last) {
       const hasInk = change?.strokes !== undefined
@@ -477,6 +483,12 @@ function queueOf(
   return queue
 }
 
+function deferred(): Kept['made'] {
+  let resolve = () => {}
+  const done = new Promise<void>((settle) => (resolve = settle))
+  return { done, resolve }
+}
+
 function keep(start: Start, held: boolean): Kept {
   const { comment, drawing, place } = start
   const id = comment?.id ?? drawing?.id ?? nanoid(12)
@@ -492,6 +504,7 @@ function keep(start: Start, held: boolean): Kept {
     at: Date.now(),
     ...(place ? { spot: frame ? frameWorldPoint(place, frame) : { x: place.x, y: place.y } } : {}),
     ...(place && !comment ? { make: clickMaking(start.canvasId, place) } : {}),
+    made: deferred(),
   } as Kept
   const drawn = !!drawing || (!!comment && isMark(comment))
   const existing = comment && { existing: comment.text, existingStrokes: comment.ink?.strokes.length }
@@ -519,7 +532,7 @@ export function redraw(kept: Kept, drawing: Drawing) {
 }
 
 /** What is under the ink is known a moment after it is drawn. */
-const storeOnceRead = (kept: Kept, drawing: Drawing) =>
+const storeOnceRead = (kept: Kept, drawing: Drawing) => {
   void drawing.read
     .then(() => {
       if (kept.drawing !== drawing) return
@@ -527,6 +540,47 @@ const storeOnceRead = (kept: Kept, drawing: Drawing) =>
       store(kept)
     })
     .catch(() => {})
+  if (drawing.late && !awaited.has(drawing)) void nameOnceAwake(kept, drawing).catch(() => {})
+}
+
+/* the drawings whose frame is being woken */
+const awaited = new WeakSet<Drawing>()
+
+/** Its frame was a picture. When it answers, the request that makes the comment says what
+ *  is there; when that one has left already, one more says it. */
+async function nameOnceAwake(kept: Kept, drawing: Drawing): Promise<void> {
+  awaited.add(drawing)
+  if (!(await drawing.late) || kept.drawing !== drawing) return
+  store(kept)
+  show()
+  const body = drawingBody(drawing)
+  if (!kept.isTried || (!body.targets.length && !body.sketch)) return
+  await kept.made.done
+  await api.nameDrawing(kept.queue.view().id, body, kept.account)
+}
+
+/** A click on a picture is on its frame, at its point, from the start: it goes on the thing
+ *  once the frame has said what is there. */
+export function placeOnceAwake(kept: Kept, later: Promise<ClickPlace | null>) {
+  const from = kept.place
+  const placing = later.then(async (place) => {
+    /* without an answer it stays where it is */
+    if (!place?.targets) return
+    kept.place = place
+    kept.make = clickMaking(kept.canvasId, place)
+    store(kept)
+    show()
+    if (!kept.isTried) return
+    await kept.made.done
+    const id = kept.queue.view().id
+    const saved = useStore.getState().comments.find((c) => c.id === id)
+    /* its pin was taken elsewhere meanwhile: it stays where it was put */
+    if (saved && (saved.x !== from?.x || saved.y !== from?.y)) return
+    const { pageId: _pageId, frameId, ...anchor } = place
+    if (frameId) await api.moveComment(id, { frameId, ...anchor })
+  })
+  kept.placing = placing.catch(() => {}).then(() => void (kept.placing = undefined))
+}
 
 /** Each stroke of a sketch is saved as it comes, from the moment one knows that it is one. */
 function saveStrokes({ drawing, queue }: Kept) {
@@ -733,7 +787,7 @@ function read(key: string, entry: CommentEntry, tab: string | undefined, known?:
   const waiting = known?.waiting ?? Date.now()
   const now = { canvasId, canvasName, pageId, order, at, tab, account: owner, stored: state.want.text, waiting }
   const kept: Kept = Object.assign(
-    known ?? ({ key } as Kept),
+    known ?? ({ key, made: deferred() } as Kept),
     now,
     startOf(entry),
     isTold ? { isTold } : {},
@@ -1012,7 +1066,11 @@ export function retry(kept: Kept) {
 
 /** The window closed. What another tab sends is finished there. */
 export function finish(kept: Kept) {
-  if (kept.tab === undefined) kept.queue.finish()
+  if (kept.tab !== undefined) return
+  if (!kept.placing) return kept.queue.finish()
+  /* the words leave now, and are finished once it is on its thing: it is not said to have moved */
+  kept.queue.flush()
+  void kept.placing.then(() => kept.queue.finish())
 }
 
 /* ---- the bin and its undo ---- */

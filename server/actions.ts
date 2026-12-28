@@ -2149,7 +2149,7 @@ export async function addDrawnComment(
   fromUserId?: string,
 ): Promise<ElementComment | undefined> {
   if (!pageOfDrawing(canvasId, input)) return undefined
-  const named = isTogether(input) ? await nameTogether(input, from) : await nameFirstTarget(input, from)
+  const named = await nameInk(input, from)
   const pageId = pageOfDrawing(canvasId, input)
   if (!pageId) return undefined
   const { ink } = input
@@ -2172,13 +2172,19 @@ export async function addDrawnComment(
   )
 }
 
+type Named = Pick<DrawingInput, 'ink' | 'targets' | 'like'>
+
+/** The things under some ink, as they are saved: each takes its id. */
+export const nameInk = (input: Named, by: string) =>
+  isTogether(input) ? nameTogether(input, by) : nameFirstTarget(input, by)
+
 /** The first thing under the ink takes a stable id, as it does under a click, so
  *  the comment finds it after an edit, with the start of its HTML as it is that day.
  *  When it cannot (an agent is drawing the frame, a script made the element, the write
  *  failed) the comment keeps its path, and the HTML the browser saw. It keeps no path to
  *  something else that took its place. */
 async function nameFirstTarget(
-  { ink, targets, like }: DrawingInput,
+  { ink, targets, like }: Named,
   by: string,
 ): Promise<{ targets: MarkTarget[]; snippet?: string }> {
   const [sent, ...rest] = targets
@@ -2203,7 +2209,7 @@ async function nameFirstTarget(
 }
 
 /** The same for a drawing whose author added a thing before it came: each takes its id. */
-async function nameTogether(input: DrawingInput, by: string): Promise<{ targets: MarkTarget[]; snippet?: string }> {
+async function nameTogether(input: Named, by: string): Promise<{ targets: MarkTarget[]; snippet?: string }> {
   const [first, ...clicked] = thingsOf(input)
   if (!first) return { targets: [] }
   /* the first is what the ink is on, when it was not taken out */
@@ -2544,7 +2550,10 @@ export function writeThings(comment: ElementComment, on: ThingFields) {
 }
 
 /** A sketch with one more stroke. As for its things, only who looks at it is told. */
-export function writeInk(comment: ElementComment, drawn: DrawnInk) {
+export function writeInk(
+  comment: ElementComment,
+  drawn: DrawnInk & Pick<Partial<ElementComment>, 'targets' | 'snippet'>,
+) {
   if (isUnfinished(comment.id)) startRest(comment.id)
   Object.assign(comment, drawn)
   persist.saveComment(comment)
