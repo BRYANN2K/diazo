@@ -5,6 +5,9 @@ import { commentPeople, resolveCommentMentions, threadAuthorIds } from '../canva
 import { finishBeforeAnswer } from '../commentWords.ts'
 import { recordAgentFeedback } from '../agentFeedback.ts'
 import { mentionedRole } from '../../shared/agents.ts'
+import { isAskedOfAnother, isSameAgent, keptFor } from '../../shared/asks.ts'
+import { isTaken } from '../../shared/comments.ts'
+import { quoted } from '../../shared/markWords.ts'
 import { resolvePersonMentions, withoutAgentMentions, type Mentionable } from '../../shared/personMentions.ts'
 import {
   AGENT_IDEA_CATEGORIES,
@@ -70,6 +73,15 @@ function noComment(ctx: ToolContext, commentId: string): ToolFailure {
 function commentOn(ctx: ToolContext, canvasId: string, commentId: string): ElementComment | ToolFailure {
   const found = actions.findComment(commentId)
   return found && found.canvasId === canvasId ? found : noComment(ctx, commentId)
+}
+
+/** The refusal for a comment that an ask keeps for somebody else (shared/asks.ts). An agent
+ *  that has another message of the thread was called there by a person. */
+function keptForAnother(found: ElementComment, agent: string): ToolFailure | undefined {
+  const root = (found.parentId && actions.findComment(found.parentId)) || found
+  if (!isAskedOfAnother(root, agent)) return undefined
+  const isInThread = actions.commentThread(root).some((c) => isTaken(c) && isSameAgent(c.claimedBy, agent))
+  return isInThread ? undefined : failure(`${quoted(keptFor(root) ?? '')} was asked for this comment. Leave it.`)
 }
 
 /**
@@ -217,10 +229,14 @@ export const COMMENT_TOOLS: ToolDefinition[] = [
       if (ctx.surface !== 'resident' || !ctx.run) {
         const found = commentOn(ctx, canvas.id, comment_id)
         if (isFailure(found)) return found
+        const kept = keptForAnother(found, ctx.actor(agent_name).name)
+        if (kept) return kept
         return mcpReply(ctx, canvas, found, comment_id, text, agent_name)
       }
       const awaiting = awaiting_answer === true
       const thread = actions.findComment(comment_id)
+      const kept = thread && thread.canvasId === canvas.id && keptForAnother(thread, ctx.actor().name)
+      if (kept) return kept
       const people = thread ? await commentPeople(canvas, threadAuthorIds(thread)) : []
       const posted = replyInThread(canvas.id, comment_id, text, ctx.actor(), ctx.run.threads, awaiting, people)
       if (!posted.ok) return failure(posted.error)
@@ -251,13 +267,16 @@ export const COMMENT_TOOLS: ToolDefinition[] = [
       const found = commentOn(ctx, canvas.id, comment_id)
       if (isFailure(found)) return found
       const actor = ctx.actor(agent_name)
+      const kept = keptForAnother(found, actor.name)
+      if (kept) return kept
       ctx.arrive(canvas.id, agent_name)
       const alreadyResolved = found.resolvedAt !== undefined
       /* the decision is recorded for whom the agent answers: over MCP the
-         connecting person, in a run the comment's author */
+         connecting person, in a run the person who asked for it */
       const resident = ctx.surface === 'resident'
+      const requester = actions.requesterOf(found)
       const user = resident
-        ? { id: found.fromUserId ?? '', name: found.from }
+        ? { id: requester.userId ?? '', name: requester.name }
         : { id: ctx.userId ?? '', name: ctx.userName ?? actor.name }
       const resolved = actions.resolveComment(comment_id, actor.name, { user, agent: actor })
       if (resident) return textReply(alreadyResolved ? 'that thread was already resolved' : 'resolved')

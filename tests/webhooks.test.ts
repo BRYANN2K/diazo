@@ -458,22 +458,33 @@ describe('frame and review events', () => {
     expect(mocks.fetch).not.toHaveBeenCalled()
   })
 
-  it('sends review.sent with the review and its marks', async () => {
+  it('sends review.sent with every field it had when a review was sent, and the agent', async () => {
     await register('alice', ['review.sent'])
     const review = {
-      ...{ id: 'rv1', canvasId: 'c1', pageId: 'p1', status: 'sent' as const },
+      ...{ id: 'ask_1', canvasId: 'c1', pageId: 'p1', status: 'sent' as const },
       ...{ authorName: 'Alice', createdAt: 1, sentAt: 2 },
     }
-    webhooks.onCanvasEvent('c1', { type: 'review.sent', review, marks: [COMMENT], by: 'Alice' })
+    webhooks.onCanvasEvent('c1', { type: 'review.sent', review, marks: [COMMENT], by: 'Alice', agent: 'Claude Code' })
     await vi.advanceTimersByTimeAsync(0)
     const call = mocks.fetch.mock.calls.at(-1) as [string, RequestInit]
     expect((call[1].headers as Record<string, string>)['x-doop-event']).toBe('review.sent')
-    expect(JSON.parse(String(call[1].body))).toMatchObject({
+    /* the body as it left before asks, field by field: receivers read these */
+    const before = {
+      id: expect.stringMatching(/^evt_/),
       type: 'review.sent',
+      at: expect.any(Number),
+      canvas: { id: 'c1', name: expect.any(String), url: expect.any(String) },
       actor: { name: 'Alice', kind: 'user' },
-      review: { id: 'rv1', pageId: 'p1', sentAt: 2, marks: 1 },
-      marks: [{ id: 'cm1', text: 'Bigger?' }],
-    })
+      review: { id: 'ask_1', pageId: 'p1', sentAt: 2, marks: 1 },
+      marks: [
+        {
+          ...{ id: 'cm1', frameId: 'f1', pageId: null, x: null, y: null, parentId: null },
+          ...{ from: 'Alice', text: 'Bigger?', at: 1, forAgent: false, targetAgent: null },
+          ...{ resolvedBy: null, resolvedAt: null, url: expect.any(String) },
+        },
+      ],
+    }
+    expect(JSON.parse(String(call[1].body))).toEqual({ ...before, review: { ...before.review, agent: 'Claude Code' } })
   })
 })
 

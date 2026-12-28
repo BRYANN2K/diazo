@@ -14,9 +14,10 @@ import {
   type OverlayPin,
   type OverlayRef,
 } from './reviewImages.ts'
+import { isAskId, isResident, keptFor } from '../shared/asks.ts'
 import { commentBox, commentPageId, inkOnFrame } from '../shared/commentPlace.ts'
 import { bareTarget, isWholeFrame, shownToAgent } from '../shared/commentFacts.ts'
-import { elementCommentPosition } from '../shared/comments.ts'
+import { elementCommentPosition, isWaiting } from '../shared/comments.ts'
 import { elementIdSelector } from '../shared/elementId.ts'
 import { quoted } from '../shared/markWords.ts'
 import { canvasPages, framePageId, pageFrames } from '../shared/pages.ts'
@@ -69,21 +70,33 @@ const OVERVIEW_EDGE = 1568
 const MAX_FRAMES = 6
 const MAX_CROPS = 20
 
-/** A review an agent may read: sent or done, never a draft. */
+/** A review or an ask that an agent may read: sent or done, never a draft. */
 export function readableReview(canvasId: string, reviewId: string): Review | undefined {
   const review = actions.findReview(reviewId)
   return review && review.canvasId === canvasId && review.status !== 'draft' ? review : undefined
 }
 
-/** The reviews an agent could ask for, newest first. `diazo wait` wakes on the newest. */
+const MAX_REVIEWS = 10
+
+/** Whether `reviews` has it: an old review that was sent, or an ask of an outside agent. An
+ *  ask of Diazo is not there, nor one with no comment left on the canvas: `diazo wait` wakes
+ *  on the newest, in every version installed, and nobody outside has anything to do. */
+function isForOutside(review: Review): boolean {
+  if (!isAskId(review.id)) return review.status !== 'draft'
+  return !isResident(actions.askedAgent(review)) && actions.reviewMarks(review).length > 0
+}
+
+/** The reviews an agent could ask for, newest first: the last ones, and every one that waits. */
 export function sentReviews(canvasId: string) {
   return actions
     .getReviews(canvasId)
-    .filter((r) => r.status !== 'draft')
-    .sort((a, b) => (b.sentAt ?? 0) - (a.sentAt ?? 0))
-    .slice(0, 10)
-    .map((r) => {
+    .filter(isForOutside)
+    .map((review) => ({ review, waiting: actions.reviewMarks(review).filter(isWaiting).length }))
+    .sort((a, b) => (b.review.sentAt ?? 0) - (a.review.sentAt ?? 0))
+    .filter(({ waiting }, i) => i < MAX_REVIEWS || waiting > 0)
+    .map(({ review: r, waiting }) => {
       const marks = actions.reviewMarks(r)
+      const agent = actions.askedAgent(r)
       return {
         id: r.id,
         status: r.status,
@@ -91,6 +104,8 @@ export function sentReviews(canvasId: string) {
         sentAt: r.sentAt ? new Date(r.sentAt).toISOString() : undefined,
         marks: marks.length,
         open: marks.filter((m) => !m.resolvedAt).length,
+        /* an ask: who was asked, and how many of its comments nobody has begun */
+        ...(agent ? { agent, waiting } : {}),
       }
     })
 }
@@ -156,7 +171,7 @@ export function readComments(canvas: Canvas, comments: readonly ElementComment[]
     asked.forEach((a, i) => found.set(a.key, things[i]))
   }
   /* the marks of a review keep the numbers it had */
-  const numbers = review && markNumbers(actions.getComments(canvas.id))
+  const numbers = review && !isAskId(review.id) ? markNumbers(actions.getComments(canvas.id)) : undefined
   const pages = canvasPages(canvas)
   return comments.map((comment, i) => {
     const frameId = commentFrameId(comment)
@@ -190,6 +205,9 @@ const placeOf = (comment: ElementComment) => ({
 const HOW_A_REVIEW_WORKS =
   'Each mark is a comment thread: commentId is its id. red/fix = change it as the note says (no note on a strike or cross = remove it); green/keep = do not regress it; blue/idea = a question, reply_to_comment before changing anything. After a fix, run check_frame on the frame and clear what it reports. Resolve each mark with resolve_comment once done: when a frame in Changes requested has no open comment left, drawn or left by a click, it moves to Ready for review (frames lists each frame’s status). Never set Approved yourself.'
 
+const HOW_AN_ASK_WORKS =
+  'A person asked one agent for these comments, and nobody else takes them. Each mark is a comment thread: commentId is its id. Take them with claim and your agent_name, change what each one says, and ask with reply_to_comment when it is not clear. After a change, run check_frame on the frame and clear what it reports. Close each comment with resolve_comment once done: when a frame in Changes requested has no open comment left, it moves to Ready for review (frames lists each frame’s status). Never set Approved yourself.'
+
 /** What it shows and what that means, for one that has its facts. */
 const shown = (comment: ElementComment): { shows?: string } => {
   const shows = shownToAgent(comment)
@@ -200,7 +218,7 @@ const shown = (comment: ElementComment): { shows?: string } => {
  *  `marks`, `frames` and `reviews` keep their names, their types and their meaning. */
 export function answerJson(canvas: Canvas, reads: readonly ReadComment[], choice: Choice, review?: Review) {
   return {
-    review: review ? reviewHead(review) : null,
+    review: review ? reviewHead(review, actions.askedAgent(review)) : null,
     marks: reads.map(({ comment, entry, isUnfinished }): BriefEntry & { shows?: string; unfinished?: true } => ({
       ...entry,
       ...shown(comment),
@@ -208,9 +226,12 @@ export function answerJson(canvas: Canvas, reads: readonly ReadComment[], choice
     })),
     frames: frameStatuses(canvas.id, reads),
     reviews: sentReviews(canvas.id),
-    withAnotherAgent: choice.withAnother.map((c) => ({ ...placeOf(c), claimedBy: c.claimedBy })),
+    withAnotherAgent: choice.withAnother.map((c) => {
+      const asked = keptFor(c)
+      return { ...placeOf(c), claimedBy: c.claimedBy, ...(asked ? { asked } : {}) }
+    }),
     notInThisAnswer: choice.others.map(placeOf),
-    ...(review ? { how: HOW_A_REVIEW_WORKS } : {}),
+    ...(review ? { how: isAskId(review.id) ? HOW_AN_ASK_WORKS : HOW_A_REVIEW_WORKS } : {}),
   }
 }
 

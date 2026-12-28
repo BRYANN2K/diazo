@@ -1,6 +1,6 @@
 import { DoopError } from './client.ts'
 import { AGENT_NAME } from './frames.ts'
-import { writeProjectFile } from './project.ts'
+import { writeProjectFile, type Project } from './project.ts'
 import { realClock, type Session } from './session.ts'
 
 /**
@@ -17,6 +17,12 @@ import { realClock, type Session } from './session.ts'
  * the first thing the next wait reports; with no mark yet, a wait starts from
  * what is on the canvas now. A drawing is saved before its words: one seen
  * without a role is new again when its words name one.
+ *
+ * `--agent <name>` wakes for what a person asked that one agent to do, and for
+ * nothing else. The names are compared here: the one on the command line is
+ * never sent. Each name has a mark of its own (`seenAtFor`), and a wait reports
+ * the oldest ask that still waits, one at a time. With no mark yet, one that
+ * waits already is reported at once: nobody else will take it.
  */
 
 export const DEFAULT_TIMEOUT_S = 30 * 60
@@ -31,6 +37,16 @@ interface ReviewHead {
   status: string
   author: string
   sentAt?: string
+  /** the outside agent a person asked; a review from before was for any of them */
+  agent?: string
+}
+
+/** One of the last ones sent, as a list has it. */
+interface SentReview extends ReviewHead {
+  marks: number
+  open: number
+  /** how many of the comments of an ask no agent has begun */
+  waiting?: number
 }
 
 interface BriefMark {
@@ -47,8 +63,8 @@ interface ReviewRead {
   review: ReviewHead | null
   marks?: BriefMark[]
   frames?: Array<{ id: string; name: string; status: string; statusCategory: string }>
-  /** with no open review: the newest sent ones */
-  reviews?: Array<ReviewHead & { marks: number; open: number }>
+  /** the newest sent ones */
+  reviews?: SentReview[]
 }
 
 interface AgentComment {
@@ -75,7 +91,10 @@ function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? '' : 's'}`
 }
 
-/** One line: the review id, who sent it, its marks by intent and the frames they are on. */
+/** Capitals and the spaces around a name do not count, as on the server. */
+const nameKey = (name: string) => name.trim().toLowerCase()
+
+/** One line: the review id, who sent it and for whom, its marks by intent and the frames they are on. */
 export function reviewSummary(read: ReviewRead): string {
   const review = read.review!
   const marks = read.marks ?? []
@@ -85,7 +104,7 @@ export function reviewSummary(read: ReviewRead): string {
     .map(([intent, n]) => `${n} ${intent}`)
   const frames = [...new Set(marks.flatMap((m) => (m.frameName ? [`“${m.frameName}”`] : [])))]
   return [
-    `review ${review.id} from ${review.author}: ${plural(marks.length, 'mark')}`,
+    `review ${review.id} from ${review.author}${review.agent ? ` for ${review.agent}` : ''}: ${plural(marks.length, 'mark')}`,
     counts.length ? ` (${counts.join(', ')})` : '',
     frames.length ? ` on ${frames.join(', ')}` : '',
   ].join('')
@@ -107,7 +126,10 @@ export async function wait(session: Session): Promise<number> {
   /* the mark lives in the folder linked to this canvas, not in one --canvas points elsewhere */
   const project = session.project?.data.canvas === canvas ? session.project : null
 
+  const agent = flags.agent
   const readReview = () => session.call<ReviewRead>('get_review', { canvas_id: canvas, include_images: false })
+  const readOne = (id: string) =>
+    session.call<ReviewRead>('get_review', { canvas_id: canvas, review_id: id, include_images: false })
   const readComments = () =>
     session.call<AgentComment[]>('get_comments', { canvas_id: canvas, include_resolved: false })
 
@@ -127,6 +149,7 @@ export async function wait(session: Session): Promise<number> {
   }
 
   let since = project?.data.seenAt ?? -1
+  if (agent !== undefined) since = project?.data.seenAtFor?.[nameKey(agent)] ?? 0
   if (since < 0) {
     const [read, comments] = await Promise.all([readReview(), readComments()])
     remember(comments)
@@ -138,14 +161,7 @@ export async function wait(session: Session): Promise<number> {
     const head = newestReview(read)
     if (head && sentAt(head) > since) {
       /* an older review still open came first: read the new one by its id */
-      const full =
-        read.review?.id === head.id
-          ? read
-          : await session.call<ReviewRead>('get_review', {
-              canvas_id: canvas,
-              review_id: head.id,
-              include_images: false,
-            })
+      const full = read.review?.id === head.id ? read : await readOne(head.id)
       return { type: 'review', at: sentAt(head), summary: reviewSummary(full), review: full }
     }
     const comments = await readComments()
@@ -160,12 +176,30 @@ export async function wait(session: Session): Promise<number> {
     }
   }
 
+  /** What a person asked this agent to do, the oldest first. */
+  async function lookFor(name: string): Promise<Found | null> {
+    const { reviews = [] } = await readReview()
+    const isNew = (r: SentReview) =>
+      !!r.waiting && r.agent !== undefined && nameKey(r.agent) === nameKey(name) && sentAt(r) > since
+    const [next] = reviews.filter(isNew).sort((a, b) => sentAt(a) - sentAt(b))
+    if (!next) return null
+    const full = await readOne(next.id)
+    return { type: 'review', at: sentAt(next), summary: reviewSummary(full), review: full }
+  }
+
+  /** The next wait starts after what this one reports. */
+  function markSeen({ file, data }: Project, at: number) {
+    if (agent === undefined) data.seenAt = Math.max(at, data.seenAt ?? 0)
+    else data.seenAtFor = { ...data.seenAtFor, [nameKey(agent)]: at }
+    writeProjectFile(file, data)
+  }
+
   const deadline = timeoutS > 0 ? clock.now() + timeoutS * 1000 : Number.POSITIVE_INFINITY
   let failures = 0
   for (;;) {
     let found: Found | null = null
     try {
-      found = await look()
+      found = await (agent === undefined ? look() : lookFor(agent))
       failures = 0
     } catch (error) {
       /* a wrong key or a missing canvas will not fix itself; a restart will */
@@ -174,10 +208,7 @@ export async function wait(session: Session): Promise<number> {
       if (failures >= MAX_FAILED_POLLS) throw error
     }
     if (found) {
-      if (project) {
-        project.data.seenAt = Math.max(found.at, project.data.seenAt ?? 0)
-        writeProjectFile(project.file, project.data)
-      }
+      if (project) markSeen(project, found.at)
       if (flags.json) {
         const { at: _at, ...payload } = found
         io.out(JSON.stringify(payload, null, 2))
@@ -186,7 +217,7 @@ export async function wait(session: Session): Promise<number> {
     }
     if (clock.now() + intervalMs > deadline) {
       io.err(
-        `diazo: no review or comment for an agent on canvas ${canvas} within ${timeoutS}s; run \`diazo wait\` again to keep waiting`,
+        `diazo: ${agent === undefined ? 'no review or comment for an agent' : `nothing asked of “${agent}”`} on canvas ${canvas} within ${timeoutS}s; run \`diazo wait\` again to keep waiting`,
       )
       return EXIT_TIMEOUT
     }

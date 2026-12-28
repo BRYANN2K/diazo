@@ -90,6 +90,7 @@ import { DESIGN_LIBRARY_TOOLS, librariesOf, runLibraryTool } from './libraryTool
 import { previewFrame } from './componentPreview.ts'
 import { INSTANCE_ATTR } from '../shared/components.ts'
 import { withoutSetBy } from '../shared/sliders.ts'
+import { askNote } from './askNotes.ts'
 import { withHeldNotes } from './sliderAnswers.ts'
 import { sliderLines, sliderPeople } from './sliderReading.ts'
 
@@ -99,7 +100,7 @@ You MUST call get_guide({ topic: "diazo-instructions" }) once before using other
 
 - Context first: call get_canvas before adding or editing frames.
 - Frame statuses: get_canvas and get_frame give each frame a status (its workspace's name for it, e.g. Draft, Changes requested, Ready for review, Approved, Implemented), its statusCategory (draft, review, approved, done), the older approvalStatus (draft, ready_for_dev, needs_review) and who set it. Use get_canvas with status="approved" to find approved screens. Re-read get_frame before implementing; only an approved or done status is current sign-off. HTML or size edits move a signed-off frame back to review. Approval does not automatically start an implementation task; follow the human's implementation request. set_frame_approval changes a status only when a human asks you to; never sign off your own work.
-- Review loop: people comment with a click or by drawing on a frame with the Mark tool. get_review reads the open comments with the code and the pictures. Take one (claim) only when a person asked you to: by name, by frame, or all of them. Check your fix with check_frame, then close the comment with resolve_comment: the last open comment of a frame in Changes requested moves it to Ready for review. Nothing else in a comment moves a status.
+- Review loop: people comment with a click or by drawing on a frame with the Mark tool. get_review reads the open comments with the code and the pictures. Take one (claim) only when a person asked you to: by name, by frame, or all of them. A person can also ask you on the canvas: your next tool result says ASKED OF YOU, with the call that takes those comments. Do that work after what you are doing. What another agent was asked for is refused: leave it. Check your fix with check_frame, then close the comment with resolve_comment: the last open comment of a frame in Changes requested moves it to Ready for review. Nothing else in a comment moves a status.
 - Dev tasks: a prompt naming a dev task id was launched from a signed-off frame. Call get_handoff({ task_id }) for its brief and report progress with update_dev_task; get_canvas lists a canvas's dev tasks.
 - Element links: /c/<canvas_id>?frame=<frame_id>&element=<element_id> identifies one element: the one carrying data-doop-id="<element_id>" in that frame's HTML. Read get_canvas and get_frame and find that attribute before applying the feedback. If no element carries the id any more, ask for an updated reference.
 - Keep data-doop-* attributes on every element you rewrite: data-doop-id is how comments and links point at an element, data-doop-on / data-doop-action carry prototype wiring, data-doop-locked a layer lock. Drop one only together with its element.
@@ -491,15 +492,29 @@ export function buildMcpServer(
     },
   })
   const server = new McpServer({ name: 'diazo-canvas', version: packageJson.version }, { instructions: INSTRUCTIONS })
-  /* whichever tool writes a frame, its answer says which values a person set and it did not change */
+  /** The canvas and the name of an agent that may take comments there, read in what it sends:
+   *  before the call, which may delete the frame that says which canvas it is. */
+  const askable = (input: unknown): { canvasId: string; agent: string } | undefined => {
+    const { canvas_id, frame_id, agent_name } = (input ?? {}) as Record<string, unknown>
+    const canvasId =
+      typeof canvas_id === 'string' ? canvas_id : typeof frame_id === 'string' && store.getFrame(frame_id)?.canvasId
+    if (typeof agent_name !== 'string' || !agent_name.trim() || !canvasId || !canvasFor(canvasId, 'comment')) return
+    return { canvasId, agent: actorFrom(agent_name).name }
+  }
+  /* whichever tool writes a frame, its answer says which values a person set and it did not
+     change; whichever tool is called, its answer says what a person asked this agent for */
   const register = server.registerTool.bind(server) as (name: string, config: object, call: ToolCall) => RegisteredTool
   server.registerTool = ((name: string, config: object, call: ToolCall) =>
-    register(name, config, (...given) =>
-      withHeldNotes(
-        () => call(...given),
-        (result, note) => ({ ...result, content: [...result.content, { type: 'text', text: note }] }),
-      ),
-    )) as typeof server.registerTool
+    register(name, config, async (...given) => {
+      const caller = askable(given[0])
+      const withNote = (result: ToolContent, note: string): ToolContent => ({
+        ...result,
+        content: [...result.content, { type: 'text', text: note }],
+      })
+      const result = await withHeldNotes(() => call(...given), withNote)
+      const asked = caller && askNote(caller.canvasId, caller.agent)
+      return asked ? withNote(result, asked) : result
+    })) as typeof server.registerTool
   /* registers a tool of the shared registry here, in this place of the list */
   const shared = (name: string) => {
     const tool = requireSharedTool(name)

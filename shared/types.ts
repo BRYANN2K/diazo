@@ -635,7 +635,7 @@ export interface ElementComment {
   targets?: MarkTarget[]
   /** other frames its strokes ended on */
   refs?: MarkRef[]
-  /** the review it belongs to, from before a drawing was a comment */
+  /** the ask it is in (shared/asks.ts), or its review, from before a drawing was a comment */
   reviewId?: string
 }
 

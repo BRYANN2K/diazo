@@ -20,6 +20,8 @@ export interface ProjectFile {
   frames?: Record<string, PulledFile>
   /** `diazo wait`: the newest review or comment it reported, by the server's clock (epoch ms) */
   seenAt?: number
+  /** `diazo wait --agent <name>`: the same for each name, in small letters */
+  seenAtFor?: Record<string, number>
 }
 
 export interface Project {
@@ -64,6 +66,10 @@ export function readProjectFile(file: string): ProjectFile {
   const project: ProjectFile = { canvas: record.canvas }
   if (typeof record.url === 'string') project.url = record.url
   if (typeof record.seenAt === 'number' && Number.isFinite(record.seenAt)) project.seenAt = record.seenAt
+  if (record.seenAtFor && typeof record.seenAtFor === 'object') {
+    const marks = Object.entries(record.seenAtFor).filter(([, at]) => Number.isFinite(at)) as [string, number][]
+    if (marks.length) project.seenAtFor = Object.fromEntries(marks)
+  }
   if (record.frames && typeof record.frames === 'object') {
     const frames: Record<string, PulledFile> = {}
     for (const [key, value] of Object.entries(record.frames as Record<string, unknown>)) {

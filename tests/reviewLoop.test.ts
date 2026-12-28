@@ -1,15 +1,20 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
-import { describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_FRAME_STATUSES, type FrameStatus } from '../shared/frameStatuses.ts'
 import { INTENT_OF_COLOR, type MarkColor, type Review } from '../shared/reviewInk.ts'
 import type { ElementComment, Frame } from '../shared/types.ts'
+import type { AskAnswer } from '../shared/asks.ts'
+import { Client as Person, startServer, type Server } from './harness.ts'
+import { RUN_ENV, RunBoard } from './runRig.ts'
+import { StubModel, type StubReply } from './stubModel.ts'
 
 /* Comments and the status of a frame: drawing and writing never move it, and
    solving the last open comment of a frame in Changes requested puts it up for
-   review again. A review from before is still sent and worked. Nothing but a
-   person signs a frame off. Persistence is stubbed; the store, the actions and
-   the MCP server are the real ones. */
+   review again. Asking one agent for comments is what moves a frame to Changes
+   requested, and a review from before is still worked. Nothing but a person
+   signs a frame off. Persistence is stubbed; the store, the actions and the MCP
+   server are the real ones, and the last part is over the real server. */
 const saveFrameNow = vi.hoisted(() => vi.fn(async () => {}))
 const moveDrawnVersion = vi.hoisted(() => vi.fn(async (_ids: string[], _version: number) => {}))
 vi.mock('../server/db/persist.ts', () => ({
@@ -21,6 +26,9 @@ vi.mock('../server/db/persist.ts', () => ({
   saveFeedback: () => {},
   saveComment: () => {},
   saveCommentNow: async () => {},
+  commentStored: async () => {},
+  saveAsk,
+  forgetAsk,
   deleteComment: () => {},
   saveReview: () => {},
   deleteReview: () => {},
@@ -28,15 +36,33 @@ vi.mock('../server/db/persist.ts', () => ({
   saveDecision: () => {},
   saveProposal: () => {},
   saveFrameVersion: () => {},
+  deleteFrame: () => {},
   saveComponent: () => {},
 }))
-vi.mock('../server/resident.ts', () => ({ onFeedback: () => {} }))
+const saveAsk = vi.hoisted(() => vi.fn(async (): Promise<string[]> => []))
+const forgetAsk = vi.hoisted(() => vi.fn())
+const wake = vi.hoisted(() => vi.fn())
+/* the meter: what it spends and gives back, and whether a task is left */
+const meter = vi.hoisted(() => ({ spent: [] as string[], back: [] as string[], left: true, during: () => {} }))
+vi.mock('../server/allowance.ts', () => ({
+  consumeResidentTask: async (userId: string) => {
+    meter.during()
+    if (!meter.left) return { ok: false, used: 25, limit: 25 }
+    meter.spent.push(userId)
+    return { ok: true, used: 1, limit: 25 }
+  },
+  heldTask: (_gate: unknown, userId: string) => userId,
+  giveBackResidentTask: async (userId: string) => void meter.back.push(userId),
+}))
+vi.mock('../server/resident.ts', () => ({ onFeedback: wake }))
 vi.mock('../server/distill.ts', () => ({ onDecision: () => {} }))
 
 const actions = await import('../server/actions.ts')
 const { store } = await import('../server/store.ts')
 const { buildMcpServer } = await import('../server/mcp.ts')
 const { parseMarkInput } = await import('../server/reviewInput.ts')
+const { askAgent, retryAsk } = await import('../server/commentAsks.ts')
+const { onCanvasEvent } = await import('../server/events.ts')
 const { rememberFrameStatuses } = await import('../server/frameStatusLists.ts')
 
 const OWNER = { id: 'owner-1', name: 'Bryan' }
@@ -104,27 +130,28 @@ function mark(pageId: string, frame: Frame, color: MarkColor, note = ''): Elemen
   }
 }
 
-/** Send a review that holds these marks. */
-function send(canvasId: string, pageId: string, marks: ElementComment[]) {
+/** A review that holds these marks and was sent before a drawing was a comment. */
+function sent(canvasId: string, pageId: string, marks: ElementComment[]) {
   const review: Review = {
     id: `review-${++drawings}`,
     canvasId,
     pageId,
-    status: 'draft',
+    status: 'sent',
     authorName: OWNER.name,
     authorUserId: OWNER.id,
     createdAt: Date.now(),
+    sentAt: Date.now(),
   }
   actions.hydrateLogs({
     tasks: new Map(),
     feedback: new Map(),
-    comments: new Map([[canvasId, marks.map((m) => Object.assign(m, { reviewId: review.id }))]]),
+    comments: new Map([[canvasId, marks.map((m) => Object.assign(m, { reviewId: review.id, forAgent: true }))]]),
     activity: new Map([[canvasId, []]]),
     decisions: new Map(),
     proposals: new Map(),
     reviews: new Map([[canvasId, [review]]]),
   })
-  return actions.sendReview(review.id, OWNER.name, { wakeResident: false, userId: OWNER.id })!
+  return review
 }
 
 const solve = (comment: ElementComment) => actions.resolveComment(comment.id, OWNER.name)
@@ -283,29 +310,151 @@ describe('the id given to what is under the ink', () => {
   })
 })
 
-describe('a review from before', () => {
-  it('sends: each frame with a fix mark moves to Changes requested, the others stay', () => {
-    const { canvas, pageId, home, pricing, about } = board()
-    actions.setFrameApproval(about.id, true, OWNER)
-    send(canvas.id, pageId, [
-      mark(pageId, home, 'red', 'Bigger title'),
-      mark(pageId, pricing, 'green', 'Keep the cards'),
-      mark(pageId, about, 'red', 'Wrong logo'),
-    ])
-    expect([statusOf(home), statusOf(pricing), statusOf(about)]).toEqual([
-      'Changes requested',
-      'Draft',
-      'Changes requested',
-    ])
-    expect(store.getFrame(home.id)!.approval).toMatchObject({ statusId: 'changes', approvedBy: 'Bryan' })
-    expect(actions.getActivity(canvas.id).map((a) => a.message)).toContain('moved “Home” to Changes requested')
+describe('asking one agent to do some comments', () => {
+  const ANN = { id: 'ann', name: 'Ann' }
+  const by = (who: typeof OWNER, frame: Frame, text: string) =>
+    actions.addElementComment(frame.id, { x: 20, y: 20, text }, who.name, who.id)
+  const heard = () => {
+    const events: { type: string; agent?: string; marks?: string[]; by?: string }[] = []
+    const stop = onCanvasEvent((_, e) => {
+      if (e.type === 'review.sent')
+        events.push({ type: e.type, agent: e.agent, marks: e.marks.map((c) => c.id), by: e.by })
+      else if (e.type === 'comment.created') events.push({ type: e.type })
+    })
+    return { events, stop }
+  }
+  const statuses = (...frames: Frame[]) => frames.map(statusOf)
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    Object.assign(meter, { spent: [], back: [], left: true, during: () => {} })
   })
 
+  it('Diazo: one task for the comments of two people, without the one solved in the meantime', async () => {
+    const { canvas, home, pricing, about } = board()
+    actions.setFrameApproval(home.id, true, OWNER)
+    const mine = (await by(OWNER, home, 'Bigger title'))!
+    const hers = (await by(ANN, pricing, 'Darker cards'))!
+    const gone = (await by(ANN, about, 'Wrong logo'))!
+    /* one more waits for nobody, and stays as it is */
+    const other = (await by(ANN, home, 'Not this one'))!
+    /* solved while the meter answers */
+    meter.during = () => actions.resolveComment(gone.id, ANN.name)
+    const { events, stop } = heard()
+    const answer = await askAgent({ canvas, agent: 'Diazo', commentIds: [mine.id, hers.id, gone.id], by: OWNER })
+    stop()
+    expect(answer).toEqual({
+      ask: { id: expect.stringMatching(/^ask_/), agent: 'Diazo', author: 'Bryan', sentAt: expect.any(Number) },
+      asked: [mine.id, hers.id],
+      notFree: [{ id: gone.id, why: 'solved', agent: 'Ann' }],
+    })
+    expect(meter).toMatchObject({ spent: [OWNER.id], back: [] })
+    expect(saveAsk).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => expect(wake).toHaveBeenCalledTimes(1))
+    expect(statuses(home, pricing, about)).toEqual(['Changes requested', 'Changes requested', 'Draft'])
+    expect(events).toEqual([{ type: 'review.sent', agent: 'Diazo', marks: [mine.id, hers.id], by: 'Bryan' }])
+    expect(actions.standingOf(other)).toEqual({ is: 'free' })
+  })
+
+  it('an outside agent: no task, and Diazo is not started', async () => {
+    const { canvas, home } = board()
+    const mine = (await by(OWNER, home, 'Bigger title'))!
+    const answer = await askAgent({ canvas, agent: 'Claude Code', commentIds: [mine.id], by: ANN })
+    expect(answer).toMatchObject({ asked: [mine.id], notFree: [], ask: { agent: 'Claude Code', author: 'Ann' } })
+    expect(meter.spent).toEqual([])
+    await new Promise((done) => setTimeout(done, 20))
+    expect(wake).not.toHaveBeenCalled()
+    expect(actions.hasQueuedWork(canvas.id)).toBe(false)
+    expect(actions.standingOf(actions.findComment(mine.id)!)).toEqual({ is: 'waiting', agent: 'Claude Code' })
+  })
+
+  it('no task left: nothing is asked, saved, told or moved', async () => {
+    const { canvas, home } = board()
+    const mine = (await by(OWNER, home, 'Bigger title'))!
+    meter.left = false
+    const { events, stop } = heard()
+    const answer = await askAgent({ canvas, agent: 'Diazo', commentIds: [mine.id], by: OWNER })
+    stop()
+    expect(answer).toEqual({ limit: { used: 25, limit: 25 } })
+    expect(saveAsk).not.toHaveBeenCalled()
+    expect(events).toEqual([])
+    expect(statusOf(home)).toBe('Draft')
+    expect(actions.standingOf(mine)).toEqual({ is: 'free' })
+  })
+
+  it('nothing left to ask for: no task, nothing saved, and the answer says why', async () => {
+    const { canvas, home } = board()
+    const mine = (await by(OWNER, home, 'Bigger title'))!
+    actions.resolveComment(mine.id, OWNER.name)
+    const answer = await askAgent({ canvas, agent: 'Diazo', commentIds: [mine.id, 'never-was'], by: OWNER })
+    expect(answer).toEqual({
+      asked: [],
+      notFree: [
+        { id: mine.id, why: 'solved', agent: 'Bryan' },
+        { id: 'never-was', why: 'gone' },
+      ],
+    })
+    expect(meter.spent).toEqual([])
+    expect(saveAsk).not.toHaveBeenCalled()
+  })
+
+  it('a database that refuses gives the task back, and nobody heard of the ask', async () => {
+    const { canvas, home } = board()
+    const mine = (await by(OWNER, home, 'Bigger title'))!
+    saveAsk.mockRejectedValueOnce(new Error('disk'))
+    const { events, stop } = heard()
+    await expect(askAgent({ canvas, agent: 'Diazo', commentIds: [mine.id], by: OWNER })).rejects.toThrow('disk')
+    stop()
+    expect(meter).toMatchObject({ spent: [OWNER.id], back: [OWNER.id] })
+    expect(events).toEqual([])
+    expect([statusOf(home), actions.getReviews(canvas.id)]).toEqual(['Draft', []])
+    expect(actions.standingOf(mine)).toEqual({ is: 'free' })
+  })
+
+  it('gives the task back once when its last comment goes before anybody began', async () => {
+    const { canvas, home, pricing } = board()
+    const first = (await by(OWNER, home, 'Bigger title'))!
+    const second = (await by(ANN, pricing, 'Darker'))!
+    await askAgent({ canvas, agent: 'Diazo', commentIds: [first.id, second.id], by: OWNER })
+    actions.resolveComment(first.id, ANN.name)
+    expect(meter.back).toEqual([])
+    actions.deleteFrame(pricing.id, person)
+    await expect.poll(() => meter.back).toEqual([OWNER.id])
+  })
+
+  it('keeps the task once Diazo has begun', async () => {
+    const { canvas, home } = board()
+    const first = (await by(OWNER, home, 'Bigger title'))!
+    await askAgent({ canvas, agent: 'Diazo', commentIds: [first.id], by: OWNER })
+    const ask = actions.findComment(first.id)!.reviewId
+    expect(actions.takeAgentCommentsFor(canvas.id, 'Diazo', OWNER.id, '', ask).map((c) => c.id)).toEqual([first.id])
+    actions.resolveComment(first.id, ANN.name)
+    expect(meter.back).toEqual([])
+  })
+
+  it('moves no status and sends nothing when the same agent is asked again', async () => {
+    const { canvas, home } = board()
+    const mine = (await by(OWNER, home, 'Bigger title'))!
+    await askAgent({ canvas, agent: 'Claude Code', commentIds: [mine.id], by: OWNER })
+    actions.takeComments([actions.findComment(mine.id)!], { name: 'Claude Code', account: OWNER.id })
+    actions.failComment(mine.id, 'It stopped')
+    actions.setFrameStatus(home.id, statusNamed('Ready for review'), { user: OWNER })
+    const { events, stop } = heard()
+    const again = await retryAsk(canvas, actions.findComment(mine.id)!, ANN)
+    stop()
+    expect(again).toMatchObject({ asked: [mine.id], ask: { agent: 'Claude Code', author: 'Ann' } })
+    expect(actions.findComment(mine.id)).toMatchObject({ forAgent: true, targetAgent: 'Claude Code' })
+    expect([statusOf(home), events, meter.spent]).toEqual(['Ready for review', [], []])
+  })
+})
+
+describe('a review from before', () => {
   it('resolves: the last open mark on a frame moves it to Ready for review, never to Approved', () => {
     const { canvas, pageId, home } = board()
     const first = mark(pageId, home, 'red', 'Bigger title')
     const second = mark(pageId, home, 'blue', 'Darker?')
-    send(canvas.id, pageId, [first, second])
+    sent(canvas.id, pageId, [first, second])
+    ask(home)
     actions.resolveComment(first.id, 'Claude', { user: OWNER, agent: actions.resolveActor({ name: 'Claude' }) })
     expect(statusOf(home)).toBe('Changes requested')
     actions.resolveComment(second.id, 'Claude', { user: OWNER, agent: actions.resolveActor({ name: 'Claude' }) })
@@ -319,7 +468,7 @@ describe('a review from before', () => {
     actions.setFrameApproval(home.id, true, OWNER)
     const keep = mark(pageId, home, 'green', 'Love this')
     const idea = mark(pageId, pricing, 'blue', 'Annual toggle?')
-    send(canvas.id, pageId, [keep, idea])
+    sent(canvas.id, pageId, [keep, idea])
     solve(keep)
     solve(idea)
     expect([statusOf(home), statusOf(pricing)]).toEqual(['Approved', 'Draft'])
@@ -330,7 +479,8 @@ describe('statuses for agents', () => {
   it('get_review and get_canvas show each frame’s status; resolve_comment moves it for the owner', async () => {
     const { canvas, pageId, home, pricing } = board()
     const fix = mark(pageId, home, 'red', 'Bigger title')
-    const review = send(canvas.id, pageId, [fix, mark(pageId, pricing, 'green')])
+    const review = sent(canvas.id, pageId, [fix, mark(pageId, pricing, 'green')])
+    ask(home)
     const { call, close } = await connect()
     try {
       const read = (
@@ -409,5 +559,95 @@ describe('statuses for agents', () => {
     } finally {
       await close()
     }
+  })
+})
+
+describe('an ask over the real server', { timeout: 40_000 }, () => {
+  let server: Server
+  let stub: StubModel
+  let env: Record<string, string>
+  let people = 0
+
+  beforeAll(async () => {
+    stub = await StubModel.start()
+    env = { ...RUN_ENV, RESIDENT_TASK_LIMIT: '2', ...stub.tierEnv() }
+    server = await startServer(env)
+  }, 70_000)
+  afterAll(async () => {
+    server?.stop()
+    await stub?.stop()
+  })
+
+  const signUp = (name: string) => new Person(server).signUp(`loop-${++people}@test.dev`, name)
+  const spent = async (by: Person) => ((await (await by.get('/api/agent-allowance')).json()) as { used: number }).used
+  const asks = (by: Person, board: RunBoard, agent: string, comments: ElementComment[]) =>
+    by.post(`/api/canvases/${board.canvasId}/asks`, { agent, commentIds: comments.map((c) => c.id) })
+  const reviewRuns = async (board: RunBoard) => (await board.runs()).filter((run) => run.kind === 'review')
+
+  async function open() {
+    const [owner, commenter] = await Promise.all([signUp('Olive'), signUp('Carl')])
+    const board = await RunBoard.open(owner, 'Asks')
+    await owner.patch(`/api/canvases/${board.canvasId}`, { linkAccess: 'comment' })
+    return { owner, commenter, board, theirs: board.as(commenter) }
+  }
+
+  it('three comments of two authors, one solved in the meantime: Diazo does the two others for one task', async () => {
+    stub.says(() => ({ text: 'Both are done.' }))
+    const { owner, commenter, board, theirs } = await open()
+    const [mine, hers, gone] = [
+      await board.comment('Bigger'),
+      await theirs.comment('Darker'),
+      await theirs.comment('Old'),
+    ]
+    const left = await board.comment('Not this one')
+    await commenter.post(`/api/comments/${gone.id}/resolve`)
+    const res = await asks(owner, board, 'Diazo', [mine, hers, gone])
+    expect(res.status).toBe(200)
+    expect((await res.json()) as AskAnswer).toMatchObject({
+      asked: [mine.id, hers.id],
+      notFree: [{ id: gone.id, why: 'solved' }],
+    })
+    await expect.poll(async () => (await board.commentNow(hers.id))?.resolvedBy, { timeout: 15_000 }).toBe('Diazo')
+    expect((await board.commentNow(mine.id))?.resolvedBy).toBe('Diazo')
+    expect(await reviewRuns(board)).toMatchObject([{ state: 'done', owner: { name: 'Olive' } }])
+    expect(await board.commentNow(left.id)).not.toHaveProperty('forAgent')
+    expect([await spent(owner), await spent(commenter)]).toEqual([1, 0])
+  })
+
+  it('an outside agent costs nothing, and only who may edit can ask', async () => {
+    const { owner, commenter, board } = await open()
+    const mine = await board.comment('Bigger')
+    expect((await asks(commenter, board, 'Claude Code', [mine])).status).toBe(403)
+    expect((await asks(new Person(server), board, 'Claude Code', [mine])).status).toBe(401)
+    expect(await board.commentNow(mine.id)).not.toHaveProperty('forAgent')
+    expect((await asks(owner, board, 'Claude Code', [mine])).status).toBe(200)
+    expect(await board.commentNow(mine.id)).toMatchObject({ forAgent: true, targetAgent: 'Claude Code' })
+    expect([await spent(owner), await reviewRuns(board)]).toEqual([0, []])
+  })
+
+  it('waits for a server that starts again, runs once, and with no task left nothing is asked', async () => {
+    const { owner, board } = await open()
+    const [first, second, third] = [
+      await board.comment('Bigger'),
+      await board.comment('Darker'),
+      await board.comment('Rounder'),
+    ]
+    /* Diazo is held on the first ask, so the second waits */
+    stub.says(() => new Promise<StubReply>(() => {}))
+    await asks(owner, board, 'Diazo', [first])
+    await expect.poll(async () => (await board.commentNow(first.id))?.claimedBy).toBe('Diazo')
+    expect((await asks(owner, board, 'Diazo', [second])).status).toBe(200)
+    expect(await spent(owner)).toBe(2)
+    const refused = await asks(owner, board, 'Diazo', [third])
+    expect([refused.status, await refused.json()]).toEqual([403, { error: 'resident_limit', used: 2, limit: 2 }])
+
+    stub.says(() => ({ text: 'Done.' }))
+    await server.crash()
+    server = await startServer(env, server.dataDir)
+    await expect.poll(async () => (await board.commentNow(second.id))?.resolvedBy, { timeout: 20_000 }).toBe('Diazo')
+    expect(await board.commentNow(third.id)).not.toHaveProperty('forAgent')
+    expect(await spent(owner)).toBe(2)
+    const forSecond = (await reviewRuns(board)).filter((run) => run.state === 'done')
+    expect(forSecond).toHaveLength(1)
   })
 })

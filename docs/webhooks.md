@@ -25,6 +25,7 @@ through a share link do not count. You can have up to 10.
 | `frame.created`    | a frame is created, by a person or an agent        | `actor`, `frame`                            |
 | `task.completed`   | an agent finishes a board card                     | `actor`, `task`                             |
 | `task.failed`      | an agent fails a board card (it waits for a retry) | `actor`, `task`, `reason`                   |
+| `review.sent`      | a person asks an agent to do some open comments    | `actor`, `review`, `marks`                  |
 | `ping`             | the **Send test** button                           | `message`                                   |
 
 Events fire the same way whether the change came from the browser or an agent
@@ -36,6 +37,11 @@ after the last change. It still comes before `comment.replied` and
 `comment.resolved` for that comment. Words changed after it send no second event,
 and a comment deleted before its words are finished sends none. A comment that its
 author deletes and brings back sends nothing more.
+
+`review.sent` leaves once for each ask, after it is saved, for Diazo and for an outside agent. `actor` is the person who
+asks. `review` has the `id` of the ask, `pageId` (the page of its first comment), `sentAt`, `marks` (how many comments)
+and `agent`, the name of the one that was asked. `marks` lists these comments, each as in `comment.created`. Asking the
+same agent again with Retry sends nothing.
 
 ## Delivery
 

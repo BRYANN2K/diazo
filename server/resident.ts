@@ -434,9 +434,11 @@ interface RunState {
   planProposed?: boolean
 }
 
-/** Who a review run is for: the person behind its first comment or feedback. */
+/** Who a review run is for: the person who asked for its first comment, or left its first feedback. */
 function reviewOwner(comments: readonly ElementComment[], feedback: readonly TaskFeedback[]): RunOwner {
-  const first = comments[0] ?? feedback[0]
+  const [comment] = comments
+  if (comment) return actions.requesterOf(comment)
+  const [first] = feedback
   if (!first) return { name: '' }
   return { ...(first.fromUserId ? { userId: first.fromUserId } : {}), name: first.from }
 }
@@ -876,7 +878,7 @@ function designSession(claim: DesignClaim, saved?: SavedSession): Session {
         /* the requesting person, only when the whole batch provably comes
            from them — payerId is whose account pays, not who asked */
         ...requesterFields([
-          ...comments.map((c) => c.fromUserId),
+          ...comments.map((c) => actions.requesterOf(c).userId),
           ...claimed.map((c) => c.fromUserId),
           ...claim.cards.map((c) => c.queuedByUserId),
           ...(drawing ? [drawing.fromUserId] : []),
@@ -1528,10 +1530,12 @@ async function runAgent(
   if (!picked.userId && RESIDENT_TASK_LIMIT <= 0) {
     const waitingAsk = work.design ? actions.waitingDesignAsk(work.design) : undefined
     if (waitingAsk) refuseAsk(waitingAsk, actor, NO_ACCOUNT)
+    for (const c of actions.takeAgentCommentsFor(canvasId, role.name, payer, runnerFilter, work.ask))
+      actions.failComment(c.id, NO_ACCOUNT)
+    /* the rest of what this person asked for has its own turn */
+    if (work.ask) return 'ran'
     for (const f of actions.takeFeedbackFor(canvasId, role.name, payer, runnerFilter))
       actions.failTaskFeedback(f.id, NO_ACCOUNT)
-    for (const c of actions.takeAgentCommentsFor(canvasId, role.name, payer, runnerFilter))
-      actions.failComment(c.id, NO_ACCOUNT)
     for (const c of actions.takeQueuedCardsFor(canvasId, role.name, payer, runnerFilter)) failUnpaidCard(canvasId, c)
     stalled.add(key)
     return 'no-model'
@@ -1540,13 +1544,16 @@ async function runAgent(
      Claiming happens before the try so an agent with nothing to do never
      shows up in presence. */
   /* an ask that draws is worked alone: its question and its closing words
-     belong to its own thread */
+     belong to its own thread. So is an ask on comments: Diazo does those, and no others */
   const drawing = work.design ? await takeLeasedDesignAsk(work.design, role.name, queueRunner) : undefined
-  const alone = work.design !== undefined
+  const alone = work.design !== undefined || work.ask !== undefined
   const allCards = alone ? [] : await takeLeasedCards(canvasId, role.name, payer, runnerFilter, queueRunner)
   const claimed = alone ? [] : actions.takeFeedbackFor(canvasId, role.name, payer, runnerFilter)
-  const comments = alone ? [] : actions.takeAgentCommentsFor(canvasId, role.name, payer, runnerFilter)
+  const comments =
+    alone && !work.ask ? [] : actions.takeAgentCommentsFor(canvasId, role.name, payer, runnerFilter, work.ask)
   if (claimed.length === 0 && comments.length === 0 && allCards.length === 0 && !drawing) {
+    /* its comments were solved or deleted meanwhile: the ask is not there any more */
+    if (work.ask) return 'ran'
     /* nothing actually claimable for this payer — do not re-pick them */
     stalled.add(key)
     return 'no-model'
@@ -1640,6 +1647,8 @@ interface WaitingWork {
   pick?: RunnerPick
   card?: AgentTask
   ask?: ChatMessage
+  /** the ask whose comments it is for, by id: those alone, and no feedback */
+  commentAsk?: string
 }
 
 function waitingWork(run: Run): WaitingWork | undefined {
@@ -1657,7 +1666,7 @@ function waitingWork(run: Run): WaitingWork | undefined {
   }
   /* the comments of its own person only: it runs with their rights */
   const review = runs.isReviewRun(run) ? actions.nextReview(canvasId, role.name, run.owner.userId ?? '') : undefined
-  return review && { role, payer: review.payer, pick: review.runner }
+  return review && { role, payer: review.payer, pick: review.runner, commentAsk: review.ask }
 }
 
 export type ClaimedRun =
@@ -1678,7 +1687,7 @@ export async function claimRun(runId: string, here: boolean): Promise<ClaimedRun
   }
   const work = run?.state === 'queued' ? waitingWork(run) : undefined
   if (!run || !work) return nothing()
-  const { role, payer, pick, card, ask } = work
+  const { role, payer, pick, card, ask, commentAsk } = work
   const { canvasId } = run
   const payerId = payer || store.getCanvas(canvasId)?.ownerId
   const picked = await pickModel(payerId, pick)
@@ -1694,8 +1703,8 @@ export async function claimRun(runId: string, here: boolean): Promise<ClaimedRun
   const asks =
     ask && !ask.design ? actions.takeChatAsksFor(canvasId, role.name, payer, connection, new Set([ask.id])) : []
   const alone = !card && !ask
-  const comments = alone ? actions.takeAgentCommentsFor(canvasId, role.name, payer, connection) : []
-  const feedback = alone ? actions.takeFeedbackFor(canvasId, role.name, payer, connection) : []
+  const comments = alone ? actions.takeAgentCommentsFor(canvasId, role.name, payer, connection, commentAsk) : []
+  const feedback = alone && !commentAsk ? actions.takeFeedbackFor(canvasId, role.name, payer, connection) : []
   if (!cards.length && !drawing && !asks.length && !comments.length && !feedback.length) return nothing()
   if (alone) runs.moveRun(run.id, 'running')
 
@@ -2673,9 +2682,10 @@ export function settleComments(
       const posted = replyInThread(canvasId, c.id, words, actor, runState)
       if (!posted.ok) console.warn(`[resident] could not reply in thread ${rootId}: ${posted.error}`)
     }
-    if (outcome.ok)
-      actions.resolveComment(c.id, actor.name, { user: { id: c.fromUserId ?? '', name: c.from }, agent: actor })
-    else actions.failComment(c.id, outcome.reason)
+    if (outcome.ok) {
+      const { userId = '', name } = actions.requesterOf(c)
+      actions.resolveComment(c.id, actor.name, { user: { id: userId, name }, agent: actor })
+    } else actions.failComment(c.id, outcome.reason)
   }
 }
 
