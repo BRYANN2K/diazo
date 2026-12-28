@@ -30,6 +30,12 @@ through a share link do not count. You can have up to 10.
 Events fire the same way whether the change came from the browser or an agent
 over MCP.
 
+`comment.created` leaves once for a comment. When the browser says that its words
+are not finished, it leaves with the whole words once they are, or two minutes
+after the last change. It still comes before `comment.replied` and
+`comment.resolved` for that comment. Words changed after it send no second event,
+and a comment deleted before its words are finished sends none.
+
 ## Delivery
 
 ```http

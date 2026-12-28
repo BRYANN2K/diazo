@@ -2,6 +2,7 @@ import { z } from 'zod'
 import * as actions from '../actions.ts'
 import * as allowance from '../allowance.ts'
 import { commentPeople, resolveCommentMentions, threadAuthorIds } from '../canvasPeople.ts'
+import { finishBeforeAnswer } from '../commentWords.ts'
 import { recordAgentFeedback } from '../agentFeedback.ts'
 import { mentionedRole } from '../../shared/agents.ts'
 import { resolvePersonMentions, withoutAgentMentions, type Mentionable } from '../../shared/personMentions.ts'
@@ -106,6 +107,8 @@ async function mcpReply(
         `resident task limit reached (${gate.used}/${gate.limit}) — connect a model account or retry later`,
       )
   }
+  /* the words of the comment it answers are finished, and told first */
+  await finishBeforeAnswer(found)
   /* attributed to the agent, billed to the connecting user: the resident
      picks whose model account pays from the requester id, and without one
      it falls back to the canvas owner's — wrong on a shared canvas */

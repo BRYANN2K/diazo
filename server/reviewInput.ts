@@ -15,6 +15,7 @@ import {
   type MarkTarget,
 } from '../shared/reviewInk.ts'
 import { MAX_ELEMENT_SELECTOR_CHARS, type DrawingInput } from './actions.ts'
+import { pickedIds } from './canvasPeople.ts'
 
 /** What a drawing's frame must offer: where it sits now and its revision. */
 export interface MarkFrame {
@@ -30,10 +31,26 @@ const MAX_NOTE = 2_000
 const MAX_TEXT = 300
 /* the excerpt of an element, as a click sends it */
 const MAX_SNIPPET = 400
-/* what a browser may name a drawing: the shape of a nanoid */
-const DRAWING_ID = /^[\w-]{8,32}$/
+/* what a browser may name a comment: the letters of the ids the server gives, 8 to 32 of them */
+const COMMENT_ID = /^[\w-]{8,32}$/
 
 type Parsed = DrawingInput | { error: string }
+
+/** What a browser may say of a new comment, clicked or drawn: its id, and that its
+ *  words are not finished (`done: false`). A body without either is a comment that
+ *  comes whole, as from an older tab. */
+export function parseArrival(
+  body: unknown,
+): { id?: string; unfinished?: { picked: readonly string[] } } | { error: string } {
+  const { id, done, mentions } = isRecord(body) ? body : {}
+  if (id !== undefined && (typeof id !== 'string' || !COMMENT_ID.test(id)))
+    return { error: 'id must be 8 to 32 letters, digits, - or _' }
+  if (done !== undefined && typeof done !== 'boolean') return { error: 'done must be true or false' }
+  return {
+    ...(typeof id === 'string' ? { id } : {}),
+    ...(done === false ? { unfinished: { picked: pickedIds(mentions) } } : {}),
+  }
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -123,8 +140,8 @@ export function parseMarkInput(
   gone: (id: string) => boolean = () => false,
 ): Parsed {
   if (!isRecord(body)) return { error: 'body required' }
-  if (body.id !== undefined && (typeof body.id !== 'string' || !DRAWING_ID.test(body.id)))
-    return { error: 'id must be 8 to 32 letters, digits, - or _' }
+  const arrival = parseArrival(body)
+  if ('error' in arrival) return arrival
   if (typeof body.pageId !== 'string' || !body.pageId) return { error: 'pageId required' }
   if (!Array.isArray(body.strokes) || !body.strokes.length || body.strokes.length > MAX_STROKES)
     return { error: `strokes must hold 1 to ${MAX_STROKES} strokes` }
@@ -157,7 +174,7 @@ export function parseMarkInput(
     .filter((r): r is MarkRef => r !== null)
   const like = shortText(body.snippet, MAX_SNIPPET)
   return {
-    ...(typeof body.id === 'string' ? { id: body.id } : {}),
+    ...arrival,
     pageId: body.pageId,
     ink,
     targets,
@@ -166,8 +183,18 @@ export function parseMarkInput(
   }
 }
 
-/** The new words of a drawing. */
-export function parseWords(body: unknown): { text: string } | { error: string } {
-  if (!isRecord(body) || typeof body.note !== 'string') return { error: 'note must be text' }
-  return { text: body.note.trim().slice(0, MAX_NOTE) }
+/** New words for a comment, `note`, and whether they are finished: `done` false
+ *  says that they may still change. Without it they are, as from an older tab. With
+ *  `done: true` alone, the words that are saved are finished. */
+export function parseWords(
+  body: unknown,
+): { text?: string; done: boolean; picked?: readonly string[] } | { error: string } {
+  const { note, done, mentions } = isRecord(body) ? body : {}
+  if (done !== undefined && typeof done !== 'boolean') return { error: 'done must be true or false' }
+  if (typeof note !== 'string' && !(note === undefined && done)) return { error: 'note must be text' }
+  return {
+    ...(typeof note === 'string' ? { text: note.trim().slice(0, MAX_NOTE) } : {}),
+    done: done !== false,
+    ...(Array.isArray(mentions) ? { picked: pickedIds(mentions) } : {}),
+  }
 }

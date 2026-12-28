@@ -200,10 +200,14 @@ describe('words that name a role', () => {
     expect(await spent()).toBe(before)
   })
 
-  it('are refused to somebody who cannot ask an agent', async () => {
+  it('are only words from somebody who cannot ask an agent, and are saved', async () => {
     const drawn = await draw(commenter)
-    expect((await write(commenter, drawn.id, '@ux tighten')).status).toBe(403)
-    expect((await comments()).find(({ id }) => id === drawn.id)?.text).toBe('')
+    const { status, body } = await write(commenter, drawn.id, '@ux tighten')
+    expect({ status, text: body.text }).toEqual({ status: 200, text: '@ux tighten' })
+    const saved = (await comments()).find(({ id }) => id === drawn.id)
+    expect(saved?.text).toBe('@ux tighten')
+    for (const key of ['forAgent', 'targetAgent']) expect(saved).not.toHaveProperty(key)
+    expect(await spent(commenter)).toBe(0)
   })
 })
 

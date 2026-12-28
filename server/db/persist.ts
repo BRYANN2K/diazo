@@ -30,6 +30,7 @@ import { cleanPlanReferences } from '../../shared/chat.ts'
 import { COMMENT_WINDOW, UNTAKEN_REASON, countedComments, keptComments } from '../../shared/comments.ts'
 import { byStack } from '../../shared/frameStack.ts'
 import { isMarkIntent, isReviewStatus, type Review } from '../../shared/reviewInk.ts'
+import { fromNote, lives, toNote, type CommentLife } from '../commentLife.ts'
 import { unloadHtml } from '../frameHtml.ts'
 import type {
   ActivityItem,
@@ -1372,6 +1373,7 @@ function commentRow(c: ElementComment): CommentRow {
   /* hydrate says this one in memory only: whatever else changes on the
      comment, its row stays a request nobody took */
   const untaken = c.failureReason === UNTAKEN_REASON
+  const life = lives.get(c.id)
   return {
     id: c.id,
     canvasId: c.canvasId,
@@ -1400,15 +1402,50 @@ function commentRow(c: ElementComment): CommentRow {
     resolvedAt: c.resolvedAt ?? null,
     parentId: c.parentId ?? null,
     ink: c.ink ?? null,
-    intent: c.intent ?? null,
+    /* a comment without an intent keeps there who was told (server/commentLife.ts) */
+    intent: c.intent ?? (life ? toNote(life) : null),
     targets: c.targets ?? null,
     refs: c.refs ?? null,
     reviewId: c.reviewId ?? null,
   }
 }
 
+function commentOf(row: typeof t.comments.$inferSelect): ElementComment {
+  return {
+    id: row.id,
+    canvasId: row.canvasId,
+    ...(row.frameId != null ? { frameId: row.frameId } : {}),
+    ...(row.elementId != null ? { elementId: row.elementId } : {}),
+    ...(row.elementOrigin != null ? { elementOrigin: row.elementOrigin } : {}),
+    snippet: row.snippet,
+    ...(row.pageId != null ? { pageId: row.pageId } : {}),
+    ...(row.x != null ? { x: row.x } : {}),
+    ...(row.y != null ? { y: row.y } : {}),
+    from: row.fromName,
+    ...(row.fromUserId != null ? { fromUserId: row.fromUserId } : {}),
+    text: row.text,
+    at: row.at,
+    ...(row.forAgent ? { forAgent: true } : {}),
+    ...(row.targetAgent != null ? { targetAgent: canonicalAgentName(row.targetAgent) } : {}),
+    ...(row.claimedBy != null ? { claimedBy: canonicalAgentName(row.claimedBy) } : {}),
+    ...(row.claimedAt != null ? { claimedAt: row.claimedAt } : {}),
+    ...(row.failedAt != null ? { failedAt: row.failedAt } : {}),
+    ...(row.failureReason != null ? { failureReason: row.failureReason } : {}),
+    ...(row.resolvedBy != null ? { resolvedBy: row.resolvedBy } : {}),
+    ...(row.resolvedAt != null ? { resolvedAt: row.resolvedAt } : {}),
+    ...(row.parentId != null ? { parentId: row.parentId } : {}),
+    ...(row.timeStart != null ? { timeStart: row.timeStart } : {}),
+    ...(row.timeEnd != null ? { timeEnd: row.timeEnd } : {}),
+    ...(row.ink != null ? { ink: row.ink } : {}),
+    ...(isMarkIntent(row.intent) ? { intent: row.intent } : {}),
+    ...(row.targets != null ? { targets: row.targets } : {}),
+    ...(row.refs != null ? { refs: row.refs } : {}),
+    ...(row.reviewId != null ? { reviewId: row.reviewId } : {}),
+  }
+}
+
 async function writeComment(row: CommentRow): Promise<void> {
-  await db
+  const written = await db
     .insert(t.comments)
     .values(row)
     .onConflictDoUpdate({
@@ -1443,10 +1480,25 @@ async function writeComment(row: CommentRow): Promise<void> {
         refs: row.refs,
         reviewId: row.reviewId,
       },
+      /* an id may come from a browser: a row is only ever changed for the person
+         who wrote it, on the canvas it is on */
+      setWhere: and(
+        eq(t.comments.canvasId, row.canvasId),
+        sql`${t.comments.fromUserId} is not distinct from ${row.fromUserId ?? null}`,
+      ),
     })
+    .returning({ id: t.comments.id })
+  if (!written.length) console.error(`[comments] ${row.id} is somebody else's row: not written`)
 }
 
-/** Only a drawing is ever deleted, by its author (shared/comments.ts, `drawingLock`). */
+/** The comment an id was given to, on any canvas, whether or not it is in memory. */
+export async function readComment(id: string): Promise<ElementComment | undefined> {
+  await commentWrites.get(id)?.catch(() => {})
+  const [row] = await db.select().from(t.comments).where(eq(t.comments.id, id))
+  return row && commentOf(row)
+}
+
+/** Only a comment whose words may change is ever deleted, by its author (shared/comments.ts, `drawingLock`). */
 export function deleteComment(id: string) {
   const remove = () => inTurn(id, () => db.delete(t.comments).where(eq(t.comments.id, id)))
   swallow(remove(), remove)
@@ -1600,6 +1652,8 @@ export interface Hydrated {
   /** comment id -> the positional CSS path an element comment was anchored
    *  by before element ids; `backfillElementIds` turns each into a stamp */
   legacyCommentSelectors: Map<string, string>
+  /** what the rows keep of the comments whose words may change (server/commentLife.ts) */
+  commentLives: Map<string, CommentLife>
   activity: Map<string, ActivityItem[]>
   decisions: Map<string, DesignDecision[]>
   proposals: Map<string, MemoryProposal[]>
@@ -1909,6 +1963,7 @@ export async function hydrate(): Promise<Hydrated> {
 
   const comments = new Map<string, ElementComment[]>()
   const legacyCommentSelectors = new Map<string, string>()
+  const commentLives = new Map<string, CommentLife>()
   for (const row of [...rowsByCanvas.values()].flatMap((rows) => keptComments(rows, inLiveReview))) {
     const list = comments.get(row.canvasId) ?? []
     if (row.elementId == null && row.frameId != null && row.selector && row.selector !== 'body') {
@@ -1920,36 +1975,12 @@ export async function hydrate(): Promise<Hydrated> {
     const failedAt = row.failedAt ?? (interrupted || untaken ? now : undefined)
     const failureReason = row.failureReason ?? (interrupted ? interruptedReason : untaken ? UNTAKEN_REASON : undefined)
     if (interrupted) swallow(db.update(t.comments).set({ failedAt, failureReason }).where(eq(t.comments.id, row.id)))
+    const life = fromNote(row.intent)
+    if (life) commentLives.set(row.id, life)
     list.push({
-      id: row.id,
-      canvasId: row.canvasId,
-      ...(row.frameId != null ? { frameId: row.frameId } : {}),
-      ...(row.elementId != null ? { elementId: row.elementId } : {}),
-      ...(row.elementOrigin != null ? { elementOrigin: row.elementOrigin } : {}),
-      snippet: row.snippet,
-      ...(row.pageId != null ? { pageId: row.pageId } : {}),
-      ...(row.x != null ? { x: row.x } : {}),
-      ...(row.y != null ? { y: row.y } : {}),
-      from: row.fromName,
-      ...(row.fromUserId != null ? { fromUserId: row.fromUserId } : {}),
-      text: row.text,
-      at: row.at,
-      ...(row.forAgent ? { forAgent: true } : {}),
-      ...(row.targetAgent != null ? { targetAgent: canonicalAgentName(row.targetAgent) } : {}),
-      ...(row.claimedBy != null ? { claimedBy: canonicalAgentName(row.claimedBy) } : {}),
-      ...(row.claimedAt != null ? { claimedAt: row.claimedAt } : {}),
+      ...commentOf(row),
       ...(failedAt !== undefined ? { failedAt } : {}),
       ...(failureReason !== undefined ? { failureReason } : {}),
-      ...(row.resolvedBy != null ? { resolvedBy: row.resolvedBy } : {}),
-      ...(row.resolvedAt != null ? { resolvedAt: row.resolvedAt } : {}),
-      ...(row.parentId != null ? { parentId: row.parentId } : {}),
-      ...(row.timeStart != null ? { timeStart: row.timeStart } : {}),
-      ...(row.timeEnd != null ? { timeEnd: row.timeEnd } : {}),
-      ...(row.ink != null ? { ink: row.ink } : {}),
-      ...(isMarkIntent(row.intent) ? { intent: row.intent } : {}),
-      ...(row.targets != null ? { targets: row.targets } : {}),
-      ...(row.refs != null ? { refs: row.refs } : {}),
-      ...(row.reviewId != null ? { reviewId: row.reviewId } : {}),
     })
     comments.set(row.canvasId, list)
   }
@@ -2097,6 +2128,7 @@ export async function hydrate(): Promise<Hydrated> {
     comments,
     chat,
     legacyCommentSelectors,
+    commentLives,
     activity,
     decisions,
     proposals,
