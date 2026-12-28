@@ -1109,8 +1109,9 @@ export function Stage({
     window.addEventListener('pointercancel', onCancel)
   }
 
-  function onPointerMove(e: React.PointerEvent) {
+  function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
     drawing.onPointerMove(e)
+    marking.onPointerMove(e)
     const { x, y } = toWorld(e.clientX, e.clientY)
     sendCursor(Math.round(x), Math.round(y))
   }

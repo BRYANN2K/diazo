@@ -19,6 +19,7 @@ import {
   markNumbers,
   padBox,
   unionBox,
+  type InkGround,
   type InkPoint,
   type InkStroke,
   type MarkComment,
@@ -45,10 +46,13 @@ import {
 import { gesture } from '../lib/gesture'
 import { useT } from '../lib/i18n'
 import { MARK_FILL } from '../lib/inkColors'
+import { penGround } from '../lib/inkGround'
 import { isTypingTarget } from '../lib/keys'
+import { usePaper } from '../lib/paper'
 import { WHO_COLOR, useWhoWrote } from '../lib/presence'
 import { useStore } from '../lib/store'
 import { timeAgo, timeShort } from '../lib/time'
+import type { ResolvedTheme } from '../lib/theme'
 import { resolvePointerAction } from '../lib/tools'
 import { cn } from '../lib/utils'
 import { MentionText, useMentionPicker } from './MentionPicker'
@@ -69,9 +73,16 @@ import { Textarea } from './ui/textarea'
  * writes a frame's HTML.
  */
 
-/* ink keeps a readable width at every zoom: 3 world px, never under 3 screen px */
-const INK_WIDTH = 'max(3px, calc(3px / var(--zoom, 1)))'
-const HEAD_SIZE = 14
+/* ink keeps a readable width at every zoom: 6 world px, never under 6 screen px */
+const INK_PX = 6
+const INK_SCALE = 'max(1, calc(1 / var(--zoom, 1)))'
+const INK_WIDTH = `calc(${INK_PX}px * ${INK_SCALE})`
+/* the barbs of an arrow, which grow with its line */
+const HEAD_SIZE = 24
+
+/* what the frame says of the point where the pen went down counts this long; a
+   stroke that is already long keeps the look it has until the pen lifts */
+const GROUND_WAIT_MS = 100
 
 /** The stroke under the pen: lifted, it is ink; dropped, it never was. */
 interface Pen {
@@ -87,6 +98,7 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
   const pen = useRef<Pen | null>(null)
   const timer = useRef<number | null>(null)
   const mounted = useRef(false)
+  const [ground] = useState(penGround)
   const [noteFor, setNoteFor] = useState<string | null>(null)
 
   const setGroup = useCallback((value: Drawing | null) => {
@@ -199,11 +211,19 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
       samePage(open.page, page) &&
       joinsMark({ strokes: open.strokes.length, bbox: open.bbox, endedAt: open.endedAt }, { bbox, startedAt }, zoom)
     if (open && !joins) commit()
-    setGroup(
+    const next =
       open && joins
         ? drawingOf(page, [...open.strokes, stroke], unionBox([open.bbox, bbox]), open)
-        : drawingOf(page, [stroke], bbox, null),
-    )
+        : drawingOf(page, [stroke], bbox, null)
+    setGroup(next)
+    /* what it lies on is known a moment later */
+    void next.read.then(() => {
+      if (groupRef.current === next) renderGroup({ ...next })
+    })
+  }
+
+  function onPointerMove(e: ReactPointerEvent<HTMLDivElement>) {
+    if (useStore.getState().tool === 'mark' && !pen.current) void ground.hover(toWorld(e.clientX, e.clientY))
   }
 
   function onPointerDown(e: ReactPointerEvent<HTMLDivElement>) {
@@ -228,7 +248,12 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
     const start = toWorld(e.clientX, e.clientY)
     const points: InkPoint[] = [start]
     let arrow = e.shiftKey
-    setLive({ kind: arrow ? 'arrow' : 'pen', points: [start] })
+    let under = ground.at(start)
+    const drawn = (): InkStroke =>
+      arrow
+        ? { kind: 'arrow', points: [start, points[points.length - 1]!], ground: under }
+        : { kind: 'pen', points: [...points], ground: under }
+    setLive(drawn())
     const el = e.currentTarget
     const pointerId = e.pointerId
     el.setPointerCapture(pointerId)
@@ -247,9 +272,8 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
       const box = boxOf(points)
       /* a tap is not ink */
       if (Math.max(box.width, box.height) * zoom < 4) return
-      const stroke: InkStroke = arrow
-        ? { kind: 'arrow', points: [start, points[points.length - 1]!] }
-        : { kind: 'pen', points: lightStroke(points, 0.8 / zoom) }
+      const whole = drawn()
+      const stroke = arrow ? whole : { ...whole, points: lightStroke(points, 0.8 / zoom) }
       /* the frames as they are now, unless another page is already there */
       const now = penPage()
       addStroke(stroke, startedAt, now && samePage(now, pressed!) ? now : pressed!, zoom)
@@ -269,8 +293,7 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
         if (Math.hypot(at.x - last.x, at.y - last.y) * zoom >= 1.5) points.push(at)
       }
       arrow = ev.shiftKey
-      const end = points[points.length - 1]!
-      setLive(arrow ? { kind: 'arrow', points: [start, end] } : { kind: 'pen', points: [...points] })
+      setLive(drawn())
     }
     function up(ev: PointerEvent) {
       if (ev.pointerId !== pointerId) return
@@ -281,7 +304,13 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
     function cancelled(ev: PointerEvent) {
       if (ev.pointerId === pointerId) giveUp()
     }
-    pen.current = { lift, drop }
+    const held: Pen = { lift, drop }
+    pen.current = held
+    void ground.ask(start).then((read) => {
+      if (pen.current !== held || read === under || Date.now() - startedAt > GROUND_WAIT_MS) return
+      under = read
+      setLive(drawn())
+    })
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', cancelled)
@@ -300,7 +329,7 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
       onCloseNote={() => setNoteFor(null)}
     />
   )
-  return { layer, onPointerDown }
+  return { layer, onPointerDown, onPointerMove }
 }
 
 function StrokePaths({ color, strokes }: { color: string; strokes: readonly InkStroke[] }) {
@@ -316,10 +345,21 @@ function StrokePaths({ color, strokes }: { color: string; strokes: readonly InkS
           style={{ strokeWidth: INK_WIDTH }}
         >
           <path d={inkPathData(stroke)} />
-          {stroke.kind === 'arrow' && <path d={arrowHeadPathData(stroke, HEAD_SIZE)} />}
+          {stroke.kind === 'arrow' && <ArrowHead stroke={stroke} />}
         </g>
       ))}
     </>
+  )
+}
+
+/** The head keeps its shape: it grows with the line round its tip, zoomed out. */
+function ArrowHead({ stroke }: { stroke: InkStroke }) {
+  const tip = stroke.points[stroke.points.length - 1]!
+  return (
+    <path
+      d={arrowHeadPathData(stroke, HEAD_SIZE)}
+      style={{ strokeWidth: INK_PX, transformOrigin: `${tip.x}px ${tip.y}px`, transform: `scale(${INK_SCALE})` }}
+    />
   )
 }
 
@@ -342,6 +382,43 @@ function InkSvg({ color, strokes }: { color: string; strokes: readonly InkStroke
       <StrokePaths color={color} strokes={strokes} />
     </svg>
   )
+}
+
+/** Ink of one hand, as it is drawn: a saved drawing, one on its way, the stroke under the pen. */
+interface InkOf {
+  key: string
+  color: string
+  strokes: readonly InkStroke[]
+}
+
+/** Whether one reads the words under a stroke: what it lies on is light. On a dark
+ *  or an unknown ground such ink would be lost, so it is plain. */
+const seesThrough = (ground: InkGround | undefined, page: ResolvedTheme) =>
+  ground === 'light' || (ground === 'page' && page === 'light')
+
+/**
+ * All the ink of the page, straight in `.world`: only there does what multiplies
+ * have the frames to multiply with. One element for each kind of ink, so that two
+ * strokes that cross stay one colour. The badges and the notes are over both.
+ */
+function InkSheets({ inks, page }: { inks: readonly InkOf[]; page: ResolvedTheme }) {
+  return [true, false].map((through) => {
+    const sheet = inks.flatMap(({ key, color, strokes }) => {
+      const kind = strokes.filter((s) => seesThrough(s.ground, page) === through)
+      return kind.length ? [<InkSvg key={key} color={color} strokes={kind} />] : []
+    })
+    return (
+      sheet.length > 0 && (
+        <div
+          key={String(through)}
+          data-ink-sheet={through ? 'see-through' : 'plain'}
+          className={cn('pointer-events-none absolute left-0 top-0 z-20', through && 'mix-blend-multiply')}
+        >
+          {sheet}
+        </div>
+      )
+    )
+  })
 }
 
 /* badges keep their screen size at every zoom, like comment pins */
@@ -371,6 +448,7 @@ function InkLayer({
   const drawing = useStore((s) => s.tool === 'mark')
   const waiting = useWaitingDrawings((s) => s.waiting)
   const whoOf = useWhoWrote()
+  const paper = usePaper()
   const numbers = useMemo(() => markNumbers(comments), [comments])
   /* without the pen the canvas shows the designs alone, but for the drawing whose note is
      open: the Comments panel or a link asked for it */
@@ -388,32 +466,33 @@ function InkLayer({
   const unsaved = [...waiting, ...(group ? [group] : [])].filter(
     ({ id, page }) => page.canvasId === canvasId && page.pageId === pageId && !comments.some((c) => c.id === id),
   )
+  const inks: InkOf[] = [
+    ...marks.map((m) => ({ key: m.id, color: WHO_COLOR[whoOf(m)], strokes: m.ink.strokes })),
+    ...unsaved.map(({ id, strokes }) => ({ key: id, color: WHO_COLOR.you, strokes })),
+    ...(live ? [{ key: 'live', color: WHO_COLOR.you, strokes: [live] }] : []),
+  ]
   return (
-    <div data-ink-layer="" className="pointer-events-none absolute left-0 top-0 z-20">
-      {marks.map((m) => (
-        <InkSvg key={m.id} color={WHO_COLOR[whoOf(m)]} strokes={m.ink.strokes} />
-      ))}
-      {unsaved.map(({ id, strokes }) => (
-        <InkSvg key={id} color={WHO_COLOR.you} strokes={strokes} />
-      ))}
-      {live && <InkSvg color={WHO_COLOR.you} strokes={[live]} />}
-      {marks.map((m) => (
-        <div key={`badge-${m.id}`} className={`absolute flex ${COUNTER_SCALE}`} style={{ left: m.x, top: m.y }}>
-          <MarkBadge mark={m} n={numbers.get(m.id)} onOpen={() => onOpenNote(m.id)} />
-        </div>
-      ))}
-      {noted.length > 0 && (
-        <NoteColumns marks={noted} openId={open?.id} stage={stage}>
-          {(m) =>
-            m.id === open?.id ? (
-              <MarkNote key={m.id} mark={m} n={numbers.get(m.id)} onClose={onCloseNote} />
-            ) : (
-              <MarkNotePreview mark={m} onOpen={() => onOpenNote(m.id)} />
-            )
-          }
-        </NoteColumns>
-      )}
-    </div>
+    <>
+      <InkSheets inks={inks} page={paper.tone} />
+      <div data-ink-layer="" className="pointer-events-none absolute left-0 top-0 z-20">
+        {marks.map((m) => (
+          <div key={`badge-${m.id}`} className={`absolute flex ${COUNTER_SCALE}`} style={{ left: m.x, top: m.y }}>
+            <MarkBadge mark={m} n={numbers.get(m.id)} onOpen={() => onOpenNote(m.id)} />
+          </div>
+        ))}
+        {noted.length > 0 && (
+          <NoteColumns marks={noted} openId={open?.id} stage={stage}>
+            {(m) =>
+              m.id === open?.id ? (
+                <MarkNote key={m.id} mark={m} n={numbers.get(m.id)} onClose={onCloseNote} />
+              ) : (
+                <MarkNotePreview mark={m} onOpen={() => onOpenNote(m.id)} />
+              )
+            }
+          </NoteColumns>
+        )}
+      </div>
+    </>
   )
 }
 

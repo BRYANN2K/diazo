@@ -2,7 +2,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import sharp from 'sharp'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { INTENT_OF_COLOR, type MarkColor, type Review } from '../shared/reviewInk.ts'
+import { INTENT_OF_COLOR, type InkGround, type MarkColor, type Review } from '../shared/reviewInk.ts'
 import type { Canvas, ElementComment, Frame } from '../shared/types.ts'
 
 /* Ink end to end below the browser: a drawing goes through the action layer
@@ -48,7 +48,7 @@ const actions = await import('../server/actions.ts')
 const { store } = await import('../server/store.ts')
 const { buildMcpServer } = await import('../server/mcp.ts')
 const { parseMarkInput } = await import('../server/reviewInput.ts')
-const { overlaySvg, numberPath, numberWidth, badgeCenter } = await import('../server/reviewImages.ts')
+const { drawOverlay, overlaySvg, numberPath, numberWidth, badgeCenter } = await import('../server/reviewImages.ts')
 
 const OWNER_ID = 'owner-1'
 const PAGE = 'p1'
@@ -646,6 +646,45 @@ describe('the overlay', () => {
     expect(svg).toContain(numberPath(1, at.x, at.y, 12).slice(0, 12))
     expect(svg.match(/<circle /g)).toHaveLength(2)
     expect(svg).toContain('stroke="#e5322d"')
+  })
+
+  /* the string is what the code of before the see-through ink drew */
+  it('draws the ink as before, whatever it lies on', async () => {
+    const at = (kind: 'pen' | 'arrow', ground?: InkGround) => {
+      const points = [
+        { x: 40, y: 60 },
+        { x: 90, y: 80 },
+        { x: 160, y: 60 },
+      ]
+      const local = kind === 'arrow' ? [points[0]!, points[2]!] : points
+      const box = { x: 40, y: 60, width: 120, height: 20 }
+      return {
+        strokes: [{ kind, points: local, ...(ground ? { ground } : {}) }],
+        bbox: box,
+        local: [local],
+        localBbox: box,
+      }
+    }
+    const marks = (ground?: InkGround) => [
+      { n: 1, color: 'red' as const, ink: at('pen', ground) },
+      { n: 2, color: 'blue' as const, ink: at('arrow', ground) },
+    ]
+    const size = { width: 240, height: 120 }
+    const before = overlaySvg(size, marks())
+    expect(before).toBe(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120" viewBox="0 0 240 120"><path d="M40 60Q90 80 125 70L160 60" stroke="#e5322d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0.92"/><path d="M40 60L160 60" stroke="#2563eb" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0.92"/><path d="M147.4 66.1L160 60L147.4 53.9" stroke="#2563eb" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="31" cy="51" r="12" fill="#e5322d" stroke="#ffffff" stroke-width="2"/><path d="M29.5 48.5L32 46.3V55.7" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="31" cy="51" r="12" fill="#2563eb" stroke="#ffffff" stroke-width="2"/><path d="M28.3 48.6C28.3 47.2 29.5 46.3 31 46.3S33.7 47.2 33.7 48.7C33.7 49.9 33.1 50.7 32 51.7L28.3 55.7H33.9" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>',
+    )
+    const white = await sharp({ create: { ...size, channels: 4, background: '#fff' } })
+      .png()
+      .toBuffer()
+    const pixels = async (ground?: InkGround) =>
+      (
+        await sharp(await drawOverlay(white, size, 1, marks(ground)))
+          .raw()
+          .toBuffer()
+      ).toString('base64')
+    const plain = await pixels()
+    for (const ground of ['light', 'dark', 'page'] as const) expect(await pixels(ground)).toBe(plain)
   })
 
   it('draws a number as plain digit paths inside its box, one glyph per digit', () => {

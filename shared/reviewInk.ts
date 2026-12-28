@@ -52,10 +52,28 @@ export interface InkBox {
 /** A pen stroke is freehand; an arrow is a straight line from its first point (the tail) to its last (the head). */
 export type InkStrokeKind = 'pen' | 'arrow'
 
+/** What a stroke lies on: something light or dark in a frame, or the page of the
+ *  canvas, which is light or dark for each person who looks. */
+export type InkGround = 'light' | 'dark' | 'page'
+
+/** The ground of a stroke that lies on several: dark or unknown wins, so that no
+ *  part of it is lost, then the page. */
+export function groundOfAll(grounds: readonly (InkGround | undefined)[]): InkGround | undefined {
+  if (grounds.includes('dark')) return 'dark'
+  if (!grounds.length || grounds.includes(undefined)) return undefined
+  return grounds.includes('page') ? 'page' : 'light'
+}
+
+export function isInkGround(value: unknown): value is InkGround {
+  return value === 'light' || value === 'dark' || value === 'page'
+}
+
 export interface InkStroke {
   kind: InkStrokeKind
   /** world coordinates, simplified */
   points: InkPoint[]
+  /** read when it was drawn; absent when nobody could tell */
+  ground?: InkGround
 }
 
 /** The ink of one mark. World coordinates always; when the mark was drawn
@@ -384,7 +402,7 @@ function outermost(chosen: ReadonlySet<number>, elements: readonly InkElement[])
 }
 
 /** Points along a stroke, every `step` px, so a long straight segment counts for its length. */
-function densify(points: readonly InkPoint[], step: number): InkPoint[] {
+export function densify(points: readonly InkPoint[], step: number): InkPoint[] {
   const out: InkPoint[] = []
   for (let i = 0; i < points.length; i++) {
     const a = points[i]!
@@ -406,6 +424,12 @@ function deepestAt(p: InkPoint, elements: readonly InkElement[], slack = 0): num
     if (best < 0 || area(el.box) < area(elements[best]!.box)) best = i
   }
   return best
+}
+
+/** How much of a stroke lies in a box, 0 to 1. */
+export function inkInside(points: readonly InkPoint[], box: InkBox): number {
+  const ink = densify(points, 4)
+  return ink.length ? ink.filter((p) => inBox(p, box)).length / ink.length : 0
 }
 
 export interface StrokeHit {
