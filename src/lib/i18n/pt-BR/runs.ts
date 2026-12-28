@@ -166,5 +166,6 @@ export const runs = {
   cardDone: 'concluído',
   cardFailed: 'falhou',
   cardStopped: 'parado',
+  cardGiven: 'agora com {agent}',
   cardStoppedBy: 'parado por {name}',
 } as const
