@@ -586,32 +586,38 @@ step.
 ## Marks (Diazo)
 
 The product is **Diazo** (a non-commercial fork of doop; doop's name and Disc-D logo are its
-owner's trademarks and are not used). The brand sheet is the canvas page "00 Brand — Diazo"; the
-source SVGs are in `.github/assets/diazo/`. Everything is drawn inline from
-`src/components/Logo.tsx`, never from an image.
+owner's trademarks and are not used). The mark is the ring of six ellipses that Marlay Traoré drew for
+[Diazo's identity](https://www.marlaytraore.com/work/diazo). Its numbers are in `src/lib/diazoMark.ts` and
+nowhere else: the components draw from there, and `scripts/brand-images.ts` makes every icon and SVG file from
+there.
 
-- **The mark ("02 Contact")**: an ink-outline D, the original, and offset bottom-right of it a
-  solid D, the print, which knocks a gap out of the outline where they overlap. One
-  48-unit box. `Logo` is the mark (outline in the text colour, print in `--diazo-signal`,
-  which is ink until the new logo of lot 5); `DiazoMark` is the inline glyph, one colour by default
-  (`tone="color"` takes the print's token, `color` is for a pill). No tile, no container: the mark sits on the surface.
-- **The wordmark**: "diazo", lowercase, Familjen Grotesk outlined into paths (no font loads), the
-  i's dot a small print D. `DiazoWordmark` alone, `Wordmark` the mark + word lockup (headers,
-  the auth card). It reads as "Diazo" to assistive tech; prose writes "Diazo" capitalised.
-- **The reveal** (`DiazoMark animated`, the home greeting): the original draws its outline, then the
-  print lands on it from the top left. Once, never looped; a plain fade under reduced motion.
-- **The Diazo Agent** (the built-in agent; mention `@diazo`, `@doop` still routes) has a mark of its own,
-  `DiazoAgentMark`: the two Ds, smaller and black, on a disc of the agent's cyan (`--diazo-agent`) with a thin
-  black ring, the same in both themes, and an animated `working` state. No screen draws it since DIA-90: where
-  the agent is somebody, at the top of a canvas, in Ask, on a run or on a role (`RoleMark`), it has the face of
-  every agent (`Avatar`). An outside agent has that face too, and keeps its `BrandMark` where one connects it.
-- **Colours**: the print is `--diazo-signal` (ink), the agent `--diazo-agent` (life).
+- **In our pages** the mark has one colour, that of the text: ink on light, white on dark. It is never red there,
+  and it has no tile. **16px at least**: smaller, the ring cannot be read.
+- `DiazoMark` is the ring in the colour of what is around it, and `Logo` the ring in ink (`src/components/Logo.tsx`).
+  Neither says anything to a screen reader: the button or the link around it has the name.
+- `Wordmark` (`src/components/ui/wordmark.tsx`) is the ring with the word, 22px tall (`sm`) or 28px: the head of the
+  sign-in, of a page that is not there, and of the pages on a phone. The word is Roboto Mono, outlined, so no font
+  loads. A screen reader reads "Diazo" once. Prose writes "Diazo" too.
+- **Outside our pages** it is white on a red tile (`TILE`): `#F10953`, which fades to `#FE5C8E` over the last 28%.
+  The size on the screen decides, not the size of the file:
+
+  | Tile                                       | Shape                                            | Images                                                                                                     |
+  | ------------------------------------------ | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+  | small, a ring of 76%, seen at 48px or less | edge to edge, corners of 4.5 out of 24           | the three favicons, the four `logo.png` (one and the same image), `icon-16`, `-32`, `-48` of the extension |
+  | small                                      | square, the app cuts the corners                 | `AppMark` of the iOS app                                                                                   |
+  | large, a ring of 54%                       | a rounded square with a margin, 100 out of 1024  | `desktop/app-icon.png`, `desktop/src-tauri/icons/*`, `icon-128` of the extension                           |
+  | large                                      | square, no transparent pixel, the system cuts it | `apple-touch-icon.png`, `AppIcon` of the iOS app                                                           |
+
+- The README has the three SVG files of `.github/assets/diazo`: ink, and white for a dark page.
+- After a change to the numbers, run `npx tsx scripts/brand-images.ts`. Never edit an icon by hand:
+  `tests/brandImages.test.ts` draws them again and compares.
+- **The Diazo Agent** (the built-in agent; mention `@diazo`, `@doop` still routes) has no mark of its own: at the top
+  of a canvas, in Agent, on a run or on a role (`RoleMark`), it has the face of every agent (`Avatar`). An outside agent
+  has that face too, and keeps its `BrandMark` where one connects it.
 - **The jellyfish** (`src/components/abyss/`): `AsciiJellyfish` is the agent's living signature, an
   ASCII field for the Sign in and Home heroes (`variant="hero"`) or one pulsing jelly of dots
   (`variant="mini"`); `JellyGlyph` is the agent's working indicator (18 / 20 / 24 / 28 / 32 / 44px).
-  Usage and rules: [abyss.md, The jellyfish](design/abyss.md#the-jellyfish). The app icon (`desktop/app-icon.png`, from `app-icon-1024.svg`) is the colour mark on a
-  pale gridded tile; favicons are `public/favicon.svg` (follows the OS theme) plus PNG/ICO
-  fallbacks in the light colours.
+  Usage and rules: [abyss.md, The jellyfish](design/abyss.md#the-jellyfish).
 
 ## Component catalogue (Storybook)
 
@@ -621,7 +627,7 @@ source SVGs are in `.github/assets/diazo/`. Everything is drawn inline from
   setup, and the toolbar's theme switch flips `.dark` the way `src/lib/theme.ts` does.
 - Foundations (colours, the type scale, radii, shadows, every icon) render from the live tokens;
   Primitives cover `src/components/ui`; Marks is the one page every logo and avatar comes from
-  (Diazo, its reveal, the Diazo Agent at rest and at work, the brands);
+  (Diazo, the faces of the agents, the brands);
   Shell shows the rail and the search palette with sample data; Agent shows a run, in Ask (the seven
   states, the steps, the words, the chips) and step by step in the tasks view. A new primitive is not done until it
   has a story, and a new screen starts from this catalogue rather than from a blank file.
@@ -823,7 +829,7 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   the brand tile (23% corners, an inset edge) with its glyph at 56% (`claude`, `claude-code`, `openai`,
   `gemini`, `openrouter`, `opencode`, `deepseek`, `kimi`, `seedream`, `codex`, `cursor`, `mcp`, `headless`, `github`, `figma`, `photoshop`, `canva`, `website`, `live-app`, `pdf`, `png`, `svg`,
   `jpg`), 32px in a list row and 40px beside a modal title,
-  `Wordmark`, `Logo` / `DiazoMark` / `DiazoWordmark` / `DiazoAgentMark` (`src/components/Logo.tsx`,
+  `Wordmark`, `Logo` / `DiazoMark` (`src/components/Logo.tsx`,
   rules under Marks below), `icons.tsx` - identity. Feature tiles (`FigmaTile`, `MetaTile`, the
   integrations' `Tile`s, `AgentIcon`, `ProviderMark`) compose a `BrandMark`; nothing else inlines a logo path.
 - Editor chrome (`PropertyField`, `Toolbar`, `Panel`, `Menu`) - the canvas page's own set, still on

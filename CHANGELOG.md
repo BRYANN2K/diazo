@@ -9,6 +9,8 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- Diazo has a new logo, a ring of six shapes, everywhere the old one showed: the app, the browser tab, the README, the
+  extension and the plugins. The icon of the desktop app changes with its next version.
 - A notice never passes in front of the buttons of the timeline, on its way in or when the timeline opens under it.
 - The small bar above what you picked is about half as wide, with everything one click away: Ask first, then a comment, the
   words, the code, the link, and "…" for the menu of a right click. Ask opens the line right beside the thing and leaves no
