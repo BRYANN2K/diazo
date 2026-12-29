@@ -9,6 +9,11 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- Hold ⌥ to measure: the frame you measure to has a dashed line, and each distance is closed at both ends.
+- Drag a frame: when it lines up with another one, the distance to the nearest is written, on each side.
+- Resize a frame or an element: the size it had stays as a dashed line until you let go. Esc now puts a frame back too.
+- Drag a guide: its position is written against the ruler, and a line above the bar says how to remove it.
+- Point at a locked frame: it says how to unlock it.
 - A group (⌘G) and a frame made of a selection (⌥⌘G) get a box that surrounds what they hold, also when it is placed
   freely. Nothing moves, and ungrouping leaves each thing where you see it. When no such box is possible, Diazo says so and
   changes nothing.

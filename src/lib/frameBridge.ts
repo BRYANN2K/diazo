@@ -73,6 +73,8 @@ export interface ElementInfo {
   /** the rendered box before the element's own turn, which `rect` (its
    *  bounds) grows past; the selection furniture is drawn on this box */
   box?: { width: number; height: number }
+  /** what a mark over the element itself is on */
+  ground?: Backdrop
   position: string
   display: string
   flexDirection: string

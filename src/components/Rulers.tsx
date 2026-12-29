@@ -1,7 +1,15 @@
-import { memo, useEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
-import { create } from 'zustand'
+import {
+  memo,
+  useEffect,
+  useMemo,
+  useRef,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+  type RefObject,
+} from 'react'
 import type { CanvasGuide } from '../../shared/types'
 import { currentPageCanvas } from '../lib/pages'
+import { useGuideDrag, type GuideDrag } from '../lib/guideDrag'
 import { commitGuide, newGuide, visibleGuides } from '../lib/guides'
 import { isTypingTarget } from '../lib/keys'
 import { layerOpen } from '../lib/layerEscape'
@@ -25,13 +33,10 @@ const GUIDE_REACH = 1_000_000
 const DRAG_THRESHOLD_PX = 3
 /* the yellow stretch of what is picked, along the ruler's inner edge */
 const SELECTION_BAND_PX = 5
+/* between the position of a guide, its line and the ruler */
+const TAG_GAP_PX = 7
 
 type Axis = CanvasGuide['axis']
-
-/** The guide being dragged, for the position badge beside the pointer. */
-const useGuideDrag = create<{
-  drag: { axis: Axis; value: number; x: number; y: number; removing: boolean } | null
-}>(() => ({ drag: null }))
 
 interface Box {
   x: number
@@ -55,6 +60,22 @@ function overRuler(axis: Axis, clientX: number, clientY: number): boolean {
   if (!ruler) return false
   const box = ruler.getBoundingClientRect()
   return axis === 'h' ? clientY <= box.bottom : clientX <= box.right
+}
+
+/** Whether something of the page, a head or a floating column, lies where the ruler has the position
+ *  of a guide. */
+function isTagCovered(stage: HTMLElement, axis: Axis, across: number): boolean {
+  const ruler = document.querySelector(`[data-ruler="${axis === 'h' ? 'left' : 'top'}"]`)
+  if (!ruler) return false
+  const box = stage.getBoundingClientRect()
+  const strip = ruler.getBoundingClientRect()
+  /* its corner nearest to both, and about the opposite one */
+  return [TAG_GAP_PX + 2, TAG_GAP_PX + 16].some((far) => {
+    const [x, y] =
+      axis === 'h' ? [strip.right + far, box.top + across + far] : [box.left + across + far, strip.bottom + far]
+    const over = document.elementFromPoint(x, y)
+    return !!over && !stage.contains(over)
+  })
 }
 
 /** Drag a guide: a new one out of a ruler (`before` null), or an existing
@@ -96,12 +117,13 @@ function trackGuide(
     current = { id, pageId, axis, at: Math.round(at) }
     useStore.getState().setGuideLocal(id, current)
     const origin = rulerSelection()
+    const across = axis === 'v' ? vp.x + current.at * vp.zoom : vp.y + current.at * vp.zoom
     useGuideDrag.setState({
       drag: {
         axis,
         value: current.at - (origin ? (axis === 'v' ? origin.x : origin.y) : 0),
-        x: ev.clientX - box.left,
-        y: ev.clientY - box.top,
+        at: across,
+        isCovered: isTagCovered(stage, axis, across),
         removing: overRuler(axis, ev.clientX, ev.clientY),
       },
     })
@@ -276,6 +298,18 @@ function paintRuler(canvas: HTMLCanvasElement, side: 'top' | 'left', view: Ruler
   }
 }
 
+/** Against the ruler that reads it and just past the guide, or clear of what lies there. */
+function tagPlace({ axis, at, isCovered }: GuideDrag, start: number): CSSProperties {
+  const past = (from: number) => Math.max(at, from) + TAG_GAP_PX
+  const left = axis === 'v' ? past(start + RULER_PX) : start + RULER_PX + TAG_GAP_PX
+  const top = axis === 'v' ? RULER_PX + TAG_GAP_PX : past(RULER_PX)
+  if (!isCovered) return { left, top }
+  return {
+    left: `max(${left}px, var(--chrome-left, 0px) + ${TAG_GAP_PX}px)`,
+    top: `max(${top}px, var(--chrome-top, 0px))`,
+  }
+}
+
 /** Rulers on the canvas's top and left edges (⇧R), in world px, counting
  *  from the selection's top-left or else the world origin. Dragging out of
  *  one creates a guide. Drawn on `<canvas>` straight from store
@@ -406,13 +440,13 @@ export function Rulers({
       </div>
       {drag && (
         <Tag
-          tone="trace"
           data-guide-position=""
           /* a sentence is read in the interface's own face */
           className={cn('pointer-events-none absolute z-[29]', drag.removing && 'font-ui')}
-          style={{ left: drag.x + 12, top: drag.y + 12 }}
+          /* against the ruler that reads it, just past the guide */
+          style={tagPlace(drag, start)}
         >
-          {drag.removing ? t('stage.guideRemove') : `${drag.axis === 'v' ? 'X' : 'Y'} ${formatRulerValue(drag.value)}`}
+          {drag.removing ? t('stage.guideRemove') : formatRulerValue(drag.value)}
         </Tag>
       )}
     </>

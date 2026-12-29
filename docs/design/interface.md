@@ -175,6 +175,10 @@ Measures at 1440 by 900. On a phone (900px and under) the screens are 166 to 174
 - Under the pointer: the line alone. An element also has a black tag with its name in Layers (078).
 - The size is written under it, white on black, 12px.
 - What shows while one moves, measures or draws is black or white by the same rule: this page wins over 085 and 086, which draw the magnets in red. On the rulers, the stretch of what is picked is yellow (034).
+- A distance is a line with a short stroke at both ends and its number beside it. The frame one measures to with ⌥ has a dashed line (030). A frame that moves says how far the nearest one it lines up with is, on each side (232).
+- While one pulls a corner, the size at the start stays as a dashed line. Esc puts it back (232).
+- The place of a guide one drags is against the ruler that reads it, white on black, and a line above the bar says how to remove it (034).
+- A locked frame says how to unlock it, at its top right, while the pointer is on it (229). Somebody who cannot unlock it does not have these words.
 
 ## Who is here
 

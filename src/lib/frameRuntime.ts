@@ -1389,6 +1389,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       geometry: elementGeometry(el),
       scale: renderScale(el, designRect(el)),
       box: renderedBox(el, designRect(el)),
+      ground: /^(IMG|VIDEO|CANVAS|IFRAME|OBJECT|EMBED)$/.test(el.tagName) ? null : backdropFrom(el),
       position: cs.position,
       display: cs.display,
       flexDirection: cs.flexDirection,
