@@ -87,6 +87,16 @@ import {
 } from '../shared/reviewInk.ts'
 import { settledInk } from '../shared/commentPlace.ts'
 import { isWholeFrame, type MovePlace } from '../shared/commentFacts.ts'
+import {
+  gathered,
+  isSameThing,
+  isTogether,
+  onThings,
+  pinnedOn,
+  thingsOf,
+  uncounted,
+  type ThingFields,
+} from '../shared/commentThings.ts'
 import { isElementId } from '../shared/elementId.ts'
 import {
   changesRequestedStatus,
@@ -123,6 +133,7 @@ import {
   isAnotherElement,
   readHolder,
   stampElementId,
+  standsAt,
 } from './elementIds.ts'
 import { idSince } from './sharedIds.ts'
 import { decodeEscapedHtml, looksEscapedHtml, repairEscapedHtml } from './escapedHtml.ts'
@@ -893,6 +904,8 @@ type CommentAnchor =
       /** what was clicked, with its facts; or, without a way to it, the thing that
        *  the frame does not have any more */
       about?: MarkTarget
+      /** instead of it, for a click on several: all of them, the pinned one last */
+      things?: MarkTarget[]
       point?: { x: number; y: number }
       elementOrigin?: { x: number; y: number }
     }
@@ -908,7 +921,8 @@ export interface FrameAnchorInput {
   x?: unknown
   y?: unknown
   elementOrigin?: unknown
-  /** checked (`parseClicked`): what it is about, with its facts */
+  /** checked (`parseClicked`): what it is about, with its facts. Several were put
+   *  together before the comment came (`parseTogether`) */
   targets?: readonly MarkTarget[]
 }
 
@@ -1100,7 +1114,9 @@ function whoPointsAt(frame: Frame, selector: string): (elementId: string) => Pro
   const comments = allComments(canvasId).filter((c) => commentFrameId(c) === frameId)
   const holder = comments.length ? readHolder(html, selector) : undefined
   if (!holder) return async () => {}
-  const clicks = comments.filter((c) => !isMark(c) && c.elementId === holder.id && holder.isIt({}) === true)
+  /* a click may be on several things, one of which is this one */
+  const isOn = (c: ElementComment) => c.elementId === holder.id || c.targets?.some((t) => t.elementId === holder.id)
+  const clicks = comments.filter((c) => !isMark(c) && isOn(c) && holder.isIt({}) === true)
   const drawn = comments.filter(isMark).flatMap((comment) =>
     (comment.targets ?? []).flatMap((target) => {
       if (target.frameId !== frameId || target.elementId !== holder.id) return []
@@ -1112,7 +1128,7 @@ function whoPointsAt(frame: Frame, selector: string): (elementId: string) => Pro
   return async (elementId) => {
     const renamed = (target: MarkTarget) => (target.elementId === holder.id ? { ...target, elementId } : target)
     for (const comment of clicks) {
-      comment.elementId = elementId
+      if (comment.elementId === holder.id) comment.elementId = elementId
       if (comment.targets) comment.targets = comment.targets.map(renamed)
     }
     for (const { comment, target, version, isIt } of drawn) {
@@ -1178,6 +1194,63 @@ export async function isStillItsThing(
   return hadOwnId([...known, html], target.elementId, target)
 }
 
+/** Give an id to each of these elements of a frame, in one write. Undefined for one that
+ *  is not there, or not the one its browser saw; all of them are when the frame is gone,
+ *  is being streamed into or could not be written. The HTML is read and changed in one
+ *  step, so nothing that somebody else edits is lost. */
+async function ensureElementIds(
+  frameId: string,
+  wanted: readonly { selector: string; like?: string }[],
+  by: string,
+): Promise<Array<string | undefined>> {
+  const frame = store.getFrame(frameId)
+  const none = wanted.map(() => undefined)
+  if (!frame || isFrameStreaming(frameId)) return none
+  let html = frame.html
+  const fresh: string[] = []
+  const follows: Array<() => Promise<void>> = []
+  const ids = wanted.map(({ selector, like }) => {
+    const stamped = stampElementId(html, selector.slice(0, MAX_ELEMENT_SELECTOR_CHARS), like ? { like } : {})
+    if (stamped && stamped.html !== html) {
+      fresh.push(stamped.id)
+      const follow = whoPointsAt(frame, selector)
+      follows.push(() => follow(stamped.id))
+    }
+    html = stamped?.html ?? html
+    return stamped?.id
+  })
+  if (fresh.length && !(await commitElementStamps(frame, html, fresh, by))) return none
+  for (const follow of follows) await follow()
+  const saved = await Promise.all(ids.map((id) => id !== undefined && stampSaved(frameId, id)))
+  return ids.map((id, i) => (saved[i] ? id : undefined))
+}
+
+/** The things of one frame, each by the id of its element. One that cannot have an id
+ *  keeps its path, but no path to something else that took its place. */
+export async function nameThings(frameId: string, things: readonly MarkTarget[], by: string): Promise<MarkTarget[]> {
+  const paths = things.flatMap((thing) => {
+    const { selector, elementId, kind, click } = thing
+    /* a click gives an id of its own to a thing whose id was written by hand, as alone */
+    const isNamed = elementId !== undefined && (!click || isElementId(elementId))
+    if (isNamed || !selector || kind !== 'element' || isWholeFrame(thing)) return []
+    /* what a loop went round has no excerpt: its tag and its words say whether it is there */
+    if (!click?.snippet && !standsAt(store.getFrame(frameId)?.html ?? '', selector, thing)) return []
+    return [{ thing, selector, ...(click?.snippet ? { like: click.snippet } : {}) }]
+  })
+  const ids = await ensureElementIds(frameId, paths, by)
+  const html = store.getFrame(frameId)?.html ?? ''
+  return things.map((thing) => {
+    const at = paths.findIndex((path) => path.thing === thing)
+    const path = paths[at]
+    const { selector, ...own } = thing
+    if (!path) return thing.elementId ? own : thing
+    const elementId = ids[at]
+    if (elementId) return { ...own, elementId }
+    if (own.elementId) return own
+    return path.like && isAnotherElement(html, selector!, path.like) ? own : thing
+  })
+}
+
 /** An anchor inside a frame, as a client sent it. An element is kept by the
  *  id it carries, else stamped from the positional selector; when neither
  *  works (the element left or changed meanwhile, it came from a script, or the
@@ -1203,6 +1276,7 @@ async function frameAnchor(frame: Frame, input: FrameAnchorInput, by: string): P
   const snippet = String(input.snippet ?? '').slice(0, 400)
   const selector = String(input.selector ?? '').trim()
   const onElement = selector !== '' && selector !== FRAME_COMMENT_SELECTOR
+  if (isTogether(input)) return togetherAnchor(frame, input.targets ?? [], by)
   const clicked = input.targets?.[0]
   if (
     isElementId(input.elementId) &&
@@ -1229,6 +1303,20 @@ async function frameAnchor(frame: Frame, input: FrameAnchorInput, by: string): P
   /* the thing left, and what one clicked is still true */
   const facts = clicked?.facts?.does === 'point' ? { facts: clicked.facts } : {}
   return { frame, snippet, ...(lost ? { about: { ...lost, ...facts } } : {}), ...(point ? { point } : {}) }
+}
+
+/** Several things of a frame that one comment is on: its pin is on the last. */
+async function togetherAnchor(frame: Frame, targets: readonly MarkTarget[], by: string): Promise<CommentAnchor> {
+  const named = await nameThings(frame.id, thingsOf({ targets }), by)
+  const { snippet = '', elementId, x, y, elementOrigin } = pinnedOn(named) ?? {}
+  return {
+    frame: store.getFrame(frame.id) ?? frame,
+    ...(elementId ? { elementId } : {}),
+    snippet,
+    things: gathered(named, uncounted({ targets })),
+    ...(x !== undefined && y !== undefined ? { point: { x, y } } : {}),
+    ...(elementOrigin ? { elementOrigin } : {}),
+  }
 }
 
 /** What was clicked, by the id that its element has now. */
@@ -1287,7 +1375,7 @@ function anchorFields(
       frameId: anchor.frame.id,
       ...(anchor.elementId ? { elementId: anchor.elementId } : {}),
       snippet: anchor.snippet,
-      ...(anchor.about ? { targets: [anchor.about] } : {}),
+      ...(anchor.things ? { targets: anchor.things } : anchor.about ? { targets: [anchor.about] } : {}),
       ...anchor.point,
       ...(anchor.elementOrigin ? { elementOrigin: anchor.elementOrigin } : {}),
     }
@@ -1403,6 +1491,7 @@ export async function moveComment(
     if (!frame || frame.canvasId !== root.canvasId) return undefined
     anchor = await frameAnchor(frame, input, by)
     if (!store.getFrame(frame.id)) return undefined
+    if (frame.id === root.frameId) anchor = movedAmong(findComment(root.id) ?? root, anchor)
   } else {
     if (!canvasPages(canvas).some((page) => page.id === input.pageId)) return undefined
     anchor = { pageId: input.pageId, x: input.x, y: input.y }
@@ -1439,6 +1528,19 @@ export async function moveComment(
     frame?.id,
   )
   return moved
+}
+
+/** Where a pin was let go on its own frame: a comment on several things keeps the others,
+ *  and what it is on now is the last. A thing it was on already is not there twice, and
+ *  then none goes. */
+function movedAmong(comment: ElementComment, anchor: CommentAnchor): CommentAnchor {
+  if (!isTogether(comment) || !('frame' in anchor)) return anchor
+  const [onto] = thingsOf(anchorFields(anchor))
+  if (!onto) return anchor
+  const before = thingsOf(comment)
+  const others = before.filter((thing) => !isSameThing(thing, onto))
+  const kept = others.length < before.length ? others : before.slice(0, -1)
+  return { ...anchor, things: gathered([...kept, onto], uncounted(comment)) }
 }
 
 /** Whether two times are a range inside the composition of a page. */
@@ -2003,8 +2105,8 @@ export async function addDrawnComment(
   fromUserId?: string,
 ): Promise<ElementComment | undefined> {
   if (!pageOfDrawing(canvasId, input)) return undefined
-  const targets = await tellApart(input, from)
-  const named = await nameFirstTarget({ ...input, targets }, from)
+  const sent = { ...input, targets: await tellApart(input, from) }
+  const named = isTogether(sent) ? await nameTogether(sent, from) : await nameFirstTarget(sent, from)
   const pageId = pageOfDrawing(canvasId, input)
   if (!pageId) return undefined
   const { ink } = input
@@ -2097,6 +2199,19 @@ async function nameFirstTarget(
   if (stamped) return { targets: [{ ...thing, elementId: stamped.id }, ...rest] }
   const isReplaced = !!frame && isChanged() && !!like && isAnotherElement(frame.html, selector, like)
   return { targets: [isReplaced ? thing : first, ...rest], ...seen }
+}
+
+/** The same for a drawing whose author added a thing before it came: each takes its id. */
+async function nameTogether(input: DrawingInput, by: string): Promise<{ targets: MarkTarget[]; snippet?: string }> {
+  const [first, ...clicked] = thingsOf(input)
+  if (!first) return { targets: [] }
+  /* the first is what the ink is on, when it was not taken out */
+  const { targets: drawn, snippet } = await nameFirstTarget(
+    { ...input, targets: [first], ...(first.click ? { like: first.click.snippet } : {}) },
+    by,
+  )
+  const others = await nameThings(first.frameId, clicked, by)
+  return { targets: gathered([...drawn, ...others], uncounted(input)), ...(snippet ? { snippet } : {}) }
 }
 
 /** Where a move goes, with the way to the thing beside it only when it is the right one:
@@ -2264,6 +2379,18 @@ export function writeWords(comment: ElementComment, text: string, picked?: reado
   comment.text = text.trim()
   persist.saveComment(comment)
   broadcast(comment.canvasId, { type: 'comment', comment })
+}
+
+/** What a comment is on from now on. Nobody is told but who looks at it: its words are the
+ *  same, whether or not they are finished. */
+export function writeThings(comment: ElementComment, on: ThingFields) {
+  if (isUnfinished(comment.id)) startRest(comment.id)
+  const next = onThings(comment, on)
+  const list = commentLog.get(comment.canvasId) ?? []
+  const at = list.findIndex((c) => c.id === comment.id)
+  if (at >= 0) list[at] = next
+  persist.saveComment(next)
+  broadcast(next.canvasId, { type: 'comment', comment: next })
 }
 
 /** What was read in the words of one change (`CommentLife.change`). */

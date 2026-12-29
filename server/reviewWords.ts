@@ -2,11 +2,12 @@ import { store } from './store.ts'
 import type { FoundThing } from './frameCode.ts'
 import type { Choice } from './commentChoice.ts'
 import { MAX_CODE } from './frameCode.ts'
-import { factsIn, isWholeFrame } from '../shared/commentFacts.ts'
+import { aloneToAgent, factsIn, isWholeFrame } from '../shared/commentFacts.ts'
+import { isTogether } from '../shared/commentThings.ts'
 import { keptFor } from '../shared/asks.ts'
 import { agentOn, isTaken } from '../shared/comments.ts'
 import { oneLine, quoted, whatWasDrawn, WHAT_IT_ASKS } from '../shared/markWords.ts'
-import { commentFrameId, isMark, type BriefEntry } from '../shared/reviewInk.ts'
+import { commentFrameId, isMark, type BriefEntry, type MarkTarget } from '../shared/reviewInk.ts'
 import { agentWords } from '../shared/strokeWords.ts'
 import type { ElementComment } from '../shared/types.ts'
 
@@ -35,21 +36,34 @@ function said(text: string, indent = '  '): string[] {
   return text.split(/\r\n|[\n\r\v\f\u0085\u2028\u2029]/).map((line) => `${indent}> ${line}`.trimEnd())
 }
 
+/** Several things that its author put together are lost once none is left. */
 const isLost = ({ comment, things }: ReadComment): boolean =>
   things.length > 0
-    ? things[0] === undefined
+    ? isTogether(comment)
+      ? things.every((thing, i) => !thing && !isWholeFrame(comment.targets![i]!))
+      : things[0] === undefined
     : !isMark(comment) && comment.frameId !== undefined && comment.x === undefined && comment.elementId === undefined
 
 /** The name of the thing: the one it has in Layers. A text goes by its words. */
 export function thingOf(read: ReadComment): string {
   const { comment, things } = read
   const [first] = things
+  if (isTogether(comment)) {
+    const { name } = agentWords({ ...factsIn(comment.targets)!, frame: undefined })
+    return name
+  }
   if (first) return first.given ? oneLine(first.given) : first.isText ? quoted(first.text) : oneLine(first.path)
   const target = comment.targets?.[0]
   if (isLost(read)) return target?.text ? quoted(target.text) : 'A thing that is gone'
   if (target?.kind === 'image-region') return 'A part of the image'
   if (isMark(comment)) return 'Drawing'
   return comment.frameId ? 'The whole frame' : 'A place on the canvas'
+}
+
+const nameOf = (target: MarkTarget, found: FoundThing | undefined): string => {
+  if (isWholeFrame(target)) return 'The whole frame'
+  const text = found?.text ?? target.text
+  return text ? quoted(text) : oneLine(found?.path ?? target.tag ?? 'A thing that is gone')
 }
 
 function whereOf({ comment, entry, pageName }: ReadComment): string {
@@ -67,21 +81,39 @@ function fenced(html: string): string[] {
 function codeOf(read: ReadComment): string[] {
   const { entry, things } = read
   if (isLost(read)) return ['  It is not in the frame any more, so there is no code.']
-  if (things[0]?.isOneOfSeveral)
+  return things.length ? codeOfThing(things[0], entry) : []
+}
+
+function codeOfThing(thing: FoundThing | undefined, entry: BriefEntry): string[] {
+  if (thing?.isOneOfSeveral)
     return [
       '  Other elements have had its id, so nothing says which one it is now, and there is no code. Look at the picture.',
     ]
-  const code = things[0]?.code
-  if (!code) return things.length ? ['  The browser makes this element: it is not in the code.'] : []
+  const code = thing?.code
+  if (!code) return ['  The browser makes this element: it is not in the code.']
   const place = `line ${code.line} of the HTML of frame ${entry.frame}`
   const what = code.isInstance ? 'Code of the component that holds it' : 'Code'
   if (!code.html)
-    return [`  ${what}, ${place}: its first tag alone is over ${MAX_CODE} characters. Read it with get_frame.`]
+    return [
+      `  ${what}, ${place}: its first tag alone is over the ${MAX_CODE} characters that one comment gives. Read it with get_frame.`,
+    ]
   const notes = [
     ...(code.length > code.html.length ? [`the first ${code.html.length} of ${code.length} characters`] : []),
     ...(code.times > 1 ? [`${code.times} times in the frame, so add what is around it to edit it`] : []),
   ]
   return [`  ${[`${what}, ${place}`, ...notes].join(', ')}:`, ...fenced(code.html)]
+}
+
+/** The things that its author put together, in the order they were picked: each with what is
+ *  said of it and its code. They share the characters that one comment gives. */
+function eachThing({ comment, things, entry }: ReadComment): string[] {
+  return (comment.targets ?? []).flatMap((target, i) => {
+    const said = oneLine(aloneToAgent(target) ?? `${nameOf(target, things[i])}.`, MAX_LINE)
+    const head = `  ${String.fromCharCode(97 + i)}. ${said}`
+    if (isWholeFrame(target) || target.kind !== 'element') return [head]
+    if (!things[i]) return [head, '  It is not in the frame any more, so there is no code.']
+    return [head, ...codeOfThing(things[i], entry)]
+  })
 }
 
 /** The things after the first: where to find each one. */
@@ -151,8 +183,7 @@ function commentWords(read: ReadComment, hasAnother: boolean): string {
     ...statusOf(read, hasAnother),
     ...(read.isHidden ? ['  The frame is hidden on the canvas now.'] : []),
     ...(entry.frameChanged ? ['  The frame changed since it was drawn.'] : []),
-    ...codeOf(read),
-    ...alsoOn(read),
+    ...(isTogether(comment) ? eachThing(read) : [...codeOf(read), ...alsoOn(read)]),
     ...aloneOn(read),
   ].join('\n')
 }

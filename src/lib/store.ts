@@ -4,7 +4,7 @@ import { create } from 'zustand'
 import { canvasPages, framePageId } from '../../shared/pages'
 import { sortByStack } from '../../shared/frameStack'
 import { keptComments } from '../../shared/comments'
-import { leavingComments, unsentWords } from './leavingComments'
+import { leavingComments, unsentWords, withUnsentThings } from './leavingComments'
 import { withKnownTrial } from '../../shared/sliderTrial'
 import type { Review } from '../../shared/reviewInk'
 import type { DesignToken } from '../../shared/designTokens'
@@ -407,8 +407,9 @@ function newestFirst(c: ElementComment, comments: readonly ElementComment[]): El
   return [...comments.slice(0, place), c, ...comments.slice(place)]
 }
 
-/** A comment that the room says, with the new words its author has here. */
-function withUnsentWords(c: ElementComment): ElementComment {
+/** A comment that the room says, with the new words and the things its author has here. */
+function withUnsent(said: ElementComment): ElementComment {
+  const c = withUnsentThings(said)
   const unsent = unsentWords.get(c.id)
   if (!unsent) return c
   unsent.saved = c.text
@@ -680,10 +681,10 @@ export const useStore = create<State>((set, get) => ({
     }),
   setFeedback: (feedback) => set({ feedback }),
   setUnfinishedComments: (unfinishedComments) => set({ unfinishedComments }),
-  setComments: (comments) => set({ comments: comments.filter((c) => !leavingComments.has(c.id)).map(withUnsentWords) }),
+  setComments: (comments) => set({ comments: comments.filter((c) => !leavingComments.has(c.id)).map(withUnsent) }),
   upsertComment: (sent) => {
     if (leavingComments.has(sent.id)) return
-    const c = withUnsentWords(sent)
+    const c = withUnsent(sent)
     set((s) => {
       const comments = s.comments.some((x) => x.id === c.id)
         ? s.comments.map((x) => (x.id === c.id ? c : x))

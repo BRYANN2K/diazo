@@ -65,7 +65,7 @@ const { retryAsk } = await import('../server/commentAsks.ts')
 const { store } = await import('../server/store.ts')
 const { describeCommentAnchor } = await import('../server/resident.ts')
 const { buildMcpServer } = await import('../server/mcp.ts')
-const { parseClicked, parseMarkInput } = await import('../server/reviewInput.ts')
+const { parseClicked, parseMarkInput, parseTogether } = await import('../server/reviewInput.ts')
 const { drawOverlay, overlaySvg, numberPath, numberWidth, badgeCenter } = await import('../server/reviewImages.ts')
 
 const OWNER_ID = 'owner-1'
@@ -1222,6 +1222,73 @@ describe('the open comments, for an agent', () => {
       }
     })
 
+    /** A click on the first of these, then the others with Shift. */
+    const clickAll = (things: Array<{ id: string; tag?: string; text: string; kind?: string; snippet: string }>) => {
+      const targets = things.map(({ id, tag = 'button', text, kind = 'button', snippet }, i) => ({
+        ...{ ...under, relation: 'points', elementId: id, tag, text, click: { x: 50 + i, y: 70, snippet } },
+        alone: { does: 'point', thing: { kind, text }, frame: 'Quests' },
+        ...(i ? {} : { facts: { does: 'many', count: things.length, together: true } }),
+      }))
+      const at = { snippet: '', x: 1, y: 1, text: 'Same size', targets: parseTogether(targets, HOME)! }
+      return actions.addElementComment('f1', at, 'Ann', OWNER_ID)
+    }
+
+    it('names each of several things, with its code, wherever an agent reads', async () => {
+      const comment = (await clickAll([
+        { id: 'buynow', text: 'Buy', snippet: '<button>Buy</button>' },
+        { id: 'price1', tag: 'p', kind: 'smallLine', text: '12 € a month', snippet: '<p>12 € a month</p>' },
+      ]))!
+      await reading(async (read) => {
+        const { words, marks } = await read()
+        expect(words).toContain('1 2 things, Quests\n  shown together: one comment for both')
+        expect(words).toMatch(
+          / {2}a\. Buy \(button\).*\n.*line \d+ of the HTML.*\n```html\n<button data-doop-id="buynow">/,
+        )
+        expect(words).toMatch(/ {2}b\. Small line.*\n.*line \d+ of the HTML.*\n```html\n<p data-doop-id="price1">/)
+        expect(marks[0]!.targets).toMatchObject([{ elementId: 'buynow' }, { elementId: 'price1' }])
+      })
+      const { call, close } = await connect()
+      const [read] = json(await call('get_comments', { canvas_id: BOARD.id })) as unknown as Array<{ things: object[] }>
+      await close()
+      expect(read!.things).toMatchObject([
+        { elementId: 'buynow', text: 'Buy', snippet: '<button>Buy</button>' },
+        { elementId: 'price1', text: '12 € a month', snippet: '<p>12 € a month</p>' },
+      ])
+      const kickoff = describeCommentAnchor(comment, BOARD)
+      expect(kickoff).toContain('on 2 things at once')
+      for (const id of ['buynow', 'price1']) expect(kickoff).toContain(id)
+    })
+
+    it('stays within what one comment gives with twelve things of 2,000 characters', async () => {
+      const { html } = HOME
+      const ids = Array.from({ length: 12 }, (_, i) => `big${String(i).padStart(3, '0')}`)
+      const piece = (id: string) => `<div data-doop-id="${id}">${'<i>word</i>'.repeat(180)}</div>`
+      HOME.html = `<body>${ids.map(piece).join('\n')}</body>`
+      try {
+        const comment = (await clickAll(
+          ids.map((id) => ({ id, tag: 'div', text: id, kind: 'card', snippet: piece(id) })),
+        ))!
+        const pieces = (words: string) => [...words.matchAll(/```html\n([\s\S]*?)\n```/g)].map((m) => m[1]!.length)
+        const sum = (sizes: number[]) => sizes.reduce((all, size) => all + size, 0)
+        await reading(async (read) => {
+          const { words } = await read()
+          expect(pieces(words)).toHaveLength(12)
+          expect(sum(pieces(words))).toBeLessThanOrEqual(2_000)
+          expect(words.length).toBeLessThan(6_500)
+          for (const id of ids) expect(words).toContain(`data-doop-id="${id}"`)
+        })
+        const { call, close } = await connect()
+        const answer = JSON.stringify(json(await call('get_comments', { canvas_id: BOARD.id })))
+        await close()
+        for (const words of [answer, describeCommentAnchor(comment, BOARD)]) {
+          expect(words.length).toBeLessThan(7_500)
+          for (const id of ids) expect(words).toContain(id)
+        }
+      } finally {
+        HOME.html = html
+      }
+    })
+
     it('goes with a pin that is dragged: the old facts leave, and the answers have none', async () => {
       const on = (facts: object, over: object = {}) => parseClicked([{ ...under, ...over, facts }], HOME)!
       const comment = (await clickWith([
@@ -1359,6 +1426,51 @@ describe('the open comments, for an agent', () => {
       expect(codes(await words())).toEqual([own])
       holds(...TWINS)
       expect(await words()).toContain(GONE)
+    })
+
+    describe('on several things put together with Shift', () => {
+      const nth = (n: number) => ({ selector: `body:nth-of-type(1) > p:nth-of-type(${n})` })
+      const together = (count: number) => ({ facts: { does: 'many', count, together: true } })
+
+      it('gives a drawing the code of each one, though they shared their id', async () => {
+        holds('<p data-doop-id="card">One</p>', '<p data-doop-id="card">Two</p>')
+        const targets = [{ ...card('One', nth(1)), ...together(2) }, card('Two', nth(2))]
+        const drawn = await draw({ ...LOOP, targets })
+        const [one, two] = drawn.targets!.map((t) => t.elementId)
+        expect(one).not.toBe(two)
+        expect(codes(await words())).toEqual([`<p data-doop-id="${one}">One</p>`, `<p data-doop-id="${two}">Two</p>`])
+        expect(drawn.targets!.every((t) => !('selector' in t) && !('alike' in t))).toBe(true)
+      })
+
+      it('says which one has no code when others have had its id', async () => {
+        holds(TITLE, ...TWINS)
+        const saved = loop('a', { targets: [{ ...title, ...together(2) }, card('Buy')] as never })
+        await withComments([saved], async (read) => {
+          const { words: said } = await read()
+          expect(codes(said)).toEqual([TITLE])
+          expect(said).toContain(SEVERAL)
+        })
+      })
+
+      it('gives each thing that was clicked its own id, and other comments on it follow', async () => {
+        holds(TITLE, ...TWINS)
+        await draw({ ...LOOP, targets: [title] })
+        const click = (snippet: string) => ({ relation: 'points', click: { x: 50, y: 70, snippet } })
+        const targets = [
+          { ...title, selector: 'body > h1', ...click(TITLE), ...together(2) },
+          { ...card('Buy', second), idWas: 'shared', alike: 2, ...click(TWINS[1]!) },
+        ]
+        const input = { snippet: '', text: 'Same size', targets: parseTogether(targets, HOME)! }
+        const clicked = (await actions.addElementComment('f1', input, 'Ann', OWNER_ID))!
+        const [one, two] = clicked.targets!.map((t) => t.elementId)
+        const own = [`<h1 data-doop-id="${one}">Plan your week</h1>`, `<p data-doop-id="${two}">Buy</p>`]
+        expect(HOME.html).toContain(`${own[0]}\n${TWINS[0]}\n${own[1]}`)
+        expect(clicked.elementId).toBe(two)
+        expect(clicked.targets!.every((t) => !('selector' in t) && !('idWas' in t) && !('alike' in t))).toBe(true)
+        const said = codes(await words())
+        /* the drawing on the title, then the two things of the click */
+        expect(said.sort()).toEqual([own[0], ...own].sort())
+      })
     })
 
     it('names each thing of one drawing when they share an id', async () => {

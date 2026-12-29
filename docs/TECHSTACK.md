@@ -1412,6 +1412,10 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
     `keepalive`, which a browser allows for 64 KB in all: 10,000 letters take 30 KB at most, and a drawing of more
     than 60 KB that is not sent yet makes the browser ask first. `src/lib/markWindow.ts` says which window is
     open, and `setLeaveGuard` (`src/lib/navigate.ts`) asks before one leaves with words that neither the server nor the browser has.
+  - Its things are saved by the same queue, all of them each time: the last save wins, for the things and for the words apart. A
+    change sends only what differs, so a word and a thing of one second never wipe each other. Before the first word of
+    a click they wait in the window and leave with it. An entry that holds things for a comment that the server has is
+    version 2; any other is still version 1, so an older tab reads it.
   - `hasWords` (`src/lib/commentWords.ts`) says whether anything is left once names and spaces are out. A click with
     nothing left is never saved, or is deleted when its window closes.
   - `MAX_WORDS` (`shared/comments.ts`) is the one length, 10,000 letters. Longer words are a 400 with `limit`, never cut. A
@@ -1518,6 +1522,14 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   - The server keeps the fields it knows (`server/reviewInput.ts`: `parseMarkInput`, `parseClicked`), writes the
     names of the frames itself, and drops what is false. A bad fact never refuses a comment. A pin that is dragged
     loses its facts and takes those of its new thing; its answers have none.
+  - Several things in one comment (`shared/commentThings.ts`, on both sides): `targets` in the order they were picked, all of
+    one frame. The first has the facts of the whole (`many`, with `together`), and each keeps what was said of it (`alone`) and where
+    it was clicked (`click`). `thingsOf` reads them, `toggled` adds or takes out, `gathered` writes them back.
+    `PATCH /api/comments/:id/mark` takes `targets`, the whole list, from the author, under `drawingLock`; `saveThings`
+    (`server/commentWrites.ts`) gives each new thing its id in one write of the frame, which stays when it is taken out. An
+    agent reads each one, and they share the 2,000 characters of code that one comment gives (`sharesOf`). Tests:
+    `commentThings.test.ts`, `canvasComments.test.ts`, `commentThingsHttp.test.ts`,
+    `drawingHttp.test.ts`, `onePenBrowser.test.ts`.
   - Words are made each time somebody reads: `wordsOf` in the browser, `shownToAgent` for an agent (`shows` in
     `get_review` and `get_comments`). A stroke that only is on a thing (`mark`) is told to an agent by `whatWasDrawn`.
   - The line round what the open comment is about: `useOpenAbout` (`src/lib/openAbout.ts`) lists the things, frame by

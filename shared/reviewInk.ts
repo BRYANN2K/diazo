@@ -134,6 +134,18 @@ export interface MarkTarget {
   facts?: StrokeFacts
   /** beside the facts of a move: where it goes */
   goes?: MovePlace
+  /** in a comment on several things: what was said of this one (shared/commentThings.ts) */
+  alone?: StrokeFacts
+  /** where this one was clicked, in the px of its frame */
+  click?: ThingClick
+}
+
+/** A click on a thing: its point, where the thing was then, and the start of its HTML. */
+export interface ThingClick {
+  x: number
+  y: number
+  origin?: InkPoint
+  snippet?: string
 }
 
 /** Another frame a stroke ended on: a reference to match, or where something goes. */
@@ -678,7 +690,10 @@ export function markStatus(c: ElementComment): MarkStatus {
 }
 
 /** What a comment is about, for an agent: what was drawn on it, or a click. */
-export type BriefTarget = MarkTarget | (Omit<MarkTarget, 'relation' | 'bbox'> & { relation: 'clicked' })
+export type BriefTarget = (MarkTarget | (Omit<MarkTarget, 'relation' | 'bbox'> & { relation: 'clicked' })) & {
+  /** in a comment on several things: what is said of this one */
+  shows?: string
+}
 
 /** One line of the thread under a comment. */
 export interface BriefAnswer {

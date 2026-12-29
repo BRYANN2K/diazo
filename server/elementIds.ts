@@ -133,6 +133,8 @@ export interface ThingRef {
   isUnchanged?: boolean
   /** whether it had its id for itself: see `MarkTarget` */
   idWas?: 'own' | 'shared'
+  /** the comment it is in with others: they share what one comment gives */
+  group?: string
 }
 
 /** The start of what is written in an element. */
@@ -307,6 +309,14 @@ function matchesSnippet(el: Element, snippet: string): boolean {
 export function isAnotherElement(html: string, selector: string, like: string): boolean {
   const el = resolve(parseDocument(html), selector)
   return !!el && !matchesSnippet(el, like)
+}
+
+/** Whether what stands at a path has the tag and the first words that a browser saw there,
+ *  whatever their case. */
+export function standsAt(html: string, selector: string, { tag, text = '' }: { tag?: string; text?: string }): boolean {
+  const el = resolve(parseDocument(html), selector)
+  const bare = (words: string) => words.replace(/\s+/g, '').toLowerCase()
+  return !!el && (!tag || el.tagName.toLowerCase() === tag) && bare(textOf(el)).startsWith(bare(text).slice(0, 40))
 }
 
 /** The tag and the words of an element, read in its excerpt, which may be cut short. */

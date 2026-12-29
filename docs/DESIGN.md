@@ -585,6 +585,11 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   name under the pointer puts a line round the whole frame.
 - **It picks nothing**: what is picked, the settings and the list at the right stay as they are. It closes the window
   that is open and opens its own. No ink shows before a press is a stroke.
+- **Shift and a click adds a thing** of the same frame to the comment whose window is open, or takes it out
+  (`commentToAddTo`, `src/lib/addThing.ts`, is the only place that says which comment a press adds to). The window stays, with
+  its words and the keyboard. The comment's own pin lets that press through. The frame itself, by its ground or its name, is a thing like another. A card and the
+  title in it are two. With no window open, on another frame, on the canvas, on the pin of another comment, or when the comment is not one's own
+  to change any more, it is a plain click.
 - Space, the middle button and two fingers move the page, and a right click opens its menu: none of them leaves a dot. A
   press on a button in the line over a frame, on a ruler or on the small bar of a thing is theirs.
 - Mark moves no pin: a press on one opens it, and a stroke may start there. Select drags it.
@@ -618,7 +623,8 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
 - **One pin for every comment**, clicked or drawn (`CommentPins.tsx`): 24px, round but for its bottom left corner
   (`pin-shape`), a 1px black edge, one letter, on the colour of who wrote it. It has no number, no colour of an
   intent, and one size at every zoom. A mark from before that was green or blue says "Keep" or "Idea" before its words.
-- The pin of a click is on its point, and can be dragged. The pin of a drawing is off the top right corner of its
+- The pin of a click is on its point, and can be dragged. With several things it is on the last one added, and goes back when that
+  one is taken out. Dragged to another thing of the frame, it takes that one in place of the last. The pin of a drawing is off the top right corner of its
   ink, and moves only with its frame.
 - All the pins are one layer over the frames: no edge of a frame cuts one, and no frame covers one. In the page
   they come before the frames, in the order of the list; the newest is painted on top, and the one under the pointer
@@ -670,6 +676,12 @@ One window for what one drew and what one clicked, at every width until DIA-153:
   the line is too long the name is cut first, down to four letters, and "goes away" never. A thing whose frame did not
   answer has its name in Layers (`src/lib/thingName.ts`). Under it, one field of 36px that grows to six lines. At its foot, in 13px, whether the server has
   the words.
+- It stands beside its thing, so it may lie on the next one to add. When the pointer moves over it with Shift held, or is pressed there, it is out
+  of sight and lets the click through (`useStepAside`). It keeps the keyboard, and is back as soon as Shift is let go or the
+  pointer has left. Over a field that has words it stays, since Shift and a click selects there.
+- With several things, its head counts them, "2 buttons" then "one comment for both", or "3 things" then "one comment for all"
+  when they are not of one kind. Each has its line. The last one cannot be taken out: the bin is for that. After twelve, the
+  foot says "Twelve things at most." until the next key or the next change.
 - It stands beside the thing, then under it, then over it (`src/lib/windowPlace.ts`), 12px away: never on what was drawn or on
   its pin, and whole in the room between the columns and over the bar. It keeps its side while it grows, and
   follows its thing when the view moves. It goes over the cards of the agents, never under one, unless

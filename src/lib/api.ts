@@ -1135,10 +1135,11 @@ export const api = {
     req<AskAnswer>(`/api/canvases/${canvasId}/asks`, { method: 'POST', body: JSON.stringify({ agent, commentIds }) }),
   /** the runs that say which outside agents have worked here; an editor's */
   outsideAgents: (canvasId: string) => req<{ runs: AgentRun[] }>(`/api/canvases/${canvasId}/outside-agents`),
-  /** new words for one's own comment, drawn or clicked, and whether they are finished; that alone without `note` */
+  /** new words for one's own comment, drawn or clicked, all the things it is on now, and whether its words are
+   *  finished; that alone without `note` and `targets` */
   rewordComment: (
     id: string,
-    words: { note?: string; done: boolean; mentions?: readonly string[] },
+    words: { note?: string; done: boolean; mentions?: readonly string[]; targets?: readonly MarkTarget[] },
     account: string | null,
     outlive = false,
   ) =>

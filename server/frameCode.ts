@@ -65,15 +65,28 @@ export function oneOfSeveral({ tag = 'element', text = '' }: ThingRef): FoundThi
   return { tag, text, path: tag, isText: text !== '', isOneOfSeveral: true }
 }
 
+/** How much of each piece fits when they share the code of one comment: a short one leaves
+ *  its room to the others. */
+export function sharesOf(lengths: readonly number[], most = MAX_CODE): number[] {
+  const shares = lengths.map(() => 0)
+  let left = most
+  const shortFirst = lengths.map((length, i) => ({ length, i })).sort((a, b) => a.length - b.length)
+  for (const [at, { length, i }] of shortFirst.entries()) {
+    shares[i] = Math.min(length, Math.floor(left / (lengths.length - at)))
+    left -= shares[i]!
+  }
+  return shares
+}
+
 /** Find things in a frame, which is read once however many there are. One that is not
  *  in the frame any more is undefined. The picture somebody pasted is not code. */
 export function findThings(frame: Frame, things: readonly ThingRef[]): Array<FoundThing | undefined> {
   if (!things.length || isImageElementHtml(frame.html)) return things.map(() => undefined)
   const doc = parse(frame.html, { sourceCodeLocationInfo: true })
   const compact = compactFrameWithPlaces(frame)
-  return things.map((thing) => {
+  const pieces = things.map((thing) => {
     const byId = thing.elementId ? holderOf(doc, thing.elementId, thing) : undefined
-    if (byId === 'several') return oneOfSeveral(thing)
+    if (byId === 'several') return { found: oneOfSeveral(thing) }
     const atPath = !thing.elementId && thing.selector ? resolveElement(doc, thing.selector) : undefined
     const el = byId ?? (atPath && looksLike(atPath, thing) ? atPath : undefined)
     if (!el) return undefined
@@ -89,11 +102,21 @@ export function findThings(frame: Frame, things: readonly ThingRef[]): Array<Fou
       path: `${el.tagName}${id ? `#${id}` : firstClass ? `.${firstClass}` : ''}`,
       isText: text !== '' && !el.childNodes.some((node) => isElement(node) && node.tagName !== 'br'),
     }
-    if (!place) return found
+    if (!place) return { found }
     const { start, end, isInstance } = compact.placeOf(place.startOffset, place.endOffset)
-    const whole = compact.html.slice(start, end)
-    const html = cutHtml(whole)
     const line = compact.html.slice(0, start).split('\n').length
+    return { found, whole: compact.html.slice(start, end), line, isInstance }
+  })
+  const room = things.map(() => MAX_CODE)
+  for (const group of new Set(things.flatMap((thing) => thing.group ?? []))) {
+    const mine = things.flatMap((thing, i) => (thing.group === group && pieces[i]?.whole ? [i] : []))
+    sharesOf(mine.map((i) => pieces[i]!.whole!.length)).forEach((share, k) => (room[mine[k]!] = share))
+  }
+  return pieces.map((piece, i) => {
+    if (!piece) return undefined
+    const { found, whole, line, isInstance } = piece
+    if (whole === undefined) return found
+    const html = cutHtml(whole, room[i])
     return {
       ...found,
       code: { line, html, length: whole.length, isInstance, times: html ? timesIn(compact.html, html) : 0 },
