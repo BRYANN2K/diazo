@@ -138,7 +138,7 @@ export interface State {
    *  button last chose, kept by the browser. A role or a phone can keep the column away
    *  without changing this */
   rightColumnOpen: boolean
-  /** its open tab: Agent each time a canvas opens, then where one puts it */
+  /** its open tab: the first one each time a canvas opens (rightTab.ts), then where one puts it */
   rightTab: RightTab
   /** the list an editor has in place of the tabs. Folded, it waits behind the button
    *  of the column. Nothing of it is kept by the browser */

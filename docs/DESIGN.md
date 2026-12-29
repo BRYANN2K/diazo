@@ -265,11 +265,14 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - `RightColumn` is the one column at the right: 320px, from the top to the bottom of the window, on paper, behind
   that head, with a 1px line at its left. Its two tabs start right under the head. Floating, it has 12px of air
   and corners of 12. It is open the first time and it stays there, also with nothing picked.
-- **Agent and Settings** are its two tabs, 28px tall (`TabsList variant="plain"`), as in the left column. **A canvas
-  always opens on Agent** (`src/lib/rightTab.ts`): no browser keeps the tab, and the keyboard is the canvas's. Until one
-  leaves the canvas, the tab stays where one put it. Nothing that is picked or let go changes it: what is picked is
-  named in the field of Agent, and its settings wait. The tab Agent keeps the room of its square, so that Settings never
-  moves.
+- **Design and Agent** are its two tabs, in that order, 28px tall (`TabsList variant="plain"`), as in the left column.
+  Design holds the settings; its value in the code is still `settings`. **A canvas opens on Design**
+  (`src/lib/rightTab.ts`): no browser keeps the tab, and the keyboard is the canvas's. Until one leaves the canvas, the
+  tab stays where one put it. Nothing that is picked or let go changes it: Design shows the settings of what is picked at
+  once, and the field of Agent names it. Agent is the last one, so that no tab moves when its square comes or goes.
+- **The canvas that a prompt on Home has just made opens on Agent, once** (`openOnAgentOnce()`), also in the desktop app:
+  the work shows there, or the error and the words when the prompt did not leave. It is kept in memory alone: after a
+  reload, or when one comes back, that canvas opens on Design.
 - **The agent never covers the canvas.** Under the tabs, one line holds the past conversations, Runs, with its mark when
   a run waits, and New thread at its end. The past conversations, Runs, one run and the activity open in the same tab, and
   that line then has their name and the way back (`ColumnLine`). The conversation scrolls under it, and the field stays at the foot.
@@ -307,7 +310,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   canvas that has it. The keys are those of the tab Agent, below.
 - `src/lib/askOpen.ts` is the only way in to the tab, and to the lists. `openAsk()` shows the tab, folded or hidden by ⌘. as it may be,
   `openAskField()` puts the cursor in its field too, and used twice they close nothing. `openSettings()` is the same for
-  the other tab. Ask in the View menu goes back to Settings the second time (`toggleAsk()`). While the agent is not in
+  the other tab. Ask in the View menu goes back to Design the second time (`toggleAsk()`). While the agent is not in
   view, the cards above the bar tell what it does.
 - In that tab ⌫, Delete, Enter, Tab, the arrows and the page keys stay there, and the keys of the tools go to the
   canvas (`keepAskKeys`). Esc closes an open menu of the field, then gives the canvas the keyboard. It closes nothing
@@ -333,7 +336,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - It listens while the field is in view, and no longer: `useAskFieldInView()` (`src/lib/askOpen.ts`) is the one place that
   says so. Send ends it, and a word that comes late goes nowhere. It says "Listening" in the empty field, with fill 2 and
   a glyph that pulses, or holds still for who asked for less motion. A screen reader hears "Listening" and "Dictation is off".
-- Behind the other tab, each keeps its scroll and what was half typed. Settings also stops following the canvas
+- Behind the other tab, each keeps its scroll and what was half typed. Design also stops following the canvas
   (`<Activity>`), so that it costs nothing while an agent draws, and catches up when it is back. A figure typed and not
   confirmed is taken, as when one leaves its field. A folded column is taken down: the words, the images and the model
   of the field are kept, and a thread opens at its end.
@@ -352,9 +355,9 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   is one from its second line on, and a block of code from its first. A line with no bar ends a table: while it is
   being written it waits for its end, so that no row shows as text first.
 - Side by side, the cards of a duel keep their pictures, figures and buttons level when one name takes two lines.
-- The cards above the bar show while the tab Agent is not in view (`useAskInView`): on Settings, over a list, or with
+- The cards above the bar show while the tab Agent is not in view (`useAskInView`): on Design, over a list, or with
   the column folded. None while Mark is on. Out of sight they keep their count.
-- The tab Settings shows one thing at a time, and `useRightView` (`src/lib/rightView.ts`) is the only place that says which: the
+- The tab Design shows one thing at a time, and `useRightView` (`src/lib/rightView.ts`) is the only place that says which: the
   settings of the frame that is picked (`Inspector`), those of the element (`ElementPanel`), how many frames when
   several are picked, with the sliders they share, or the open page when nothing is (`PagePanel`: its name, how many
   frames it has, its background, the sliders they share). It has no cross: Esc or a click on the empty canvas lets go,
@@ -363,7 +366,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   put it away (`GettingStartedSection`). It goes as soon as a conversation is open. Its two steps tick themselves: `watchGettingStarted()`
   (`src/lib/gettingStarted.ts`) follows the canvas for as long as it is open, also while the card is out of view. Put
   away with a key, it gives the keyboard to the field. A phone keeps its button at the top left and its sheet.
-- A click on the open page in Layers lets go too, and leaves the tab. The settings of the page have no other door than the tab Settings, with nothing picked.
+- A click on the open page in Layers lets go too, and leaves the tab. The settings of the page have no other door than the tab Design, with nothing picked.
 - A right click on the canvas changes what the column shows only when its menu closes. In Layers it picks at once.
 - The button, and every door that opens the column on a tab, write the choice of this browser (`doop:right-column`):
   open or folded, never the tab.
@@ -431,7 +434,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - Names go first within what one request carries, and the thing always goes: with 12 frames picked and one more named,
   the tag says "11 of 12 frames".
 - "Past conversations", in "+" and in the list of `/`, closes the line, which keeps its words, and opens Agent on that
-  list, also from a folded column or from Settings.
+  list, also from a folded column or from Design.
 - A picture is pasted, let go over the line, or chosen from "+". What is wrong with one is one line, in the words of
   Agent. A text pasted with a picture stays a text.
 - The tag names what will change: the element as Layers names it, the frame, "3 frames", "12 of 15 frames" past what one

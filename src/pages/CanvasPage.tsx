@@ -26,7 +26,7 @@ import { navigate } from '../App'
 import { DiazoMark } from '../components/Logo'
 import { EditorTopBar } from '../components/editor/EditorTopBar'
 import { RightColumn } from '../components/editor/RightColumn'
-import { FIRST_RIGHT_TAB } from '../lib/rightTab'
+import { firstRightTab, FIRST_RIGHT_TAB, forgetPrompted } from '../lib/rightTab'
 import { rightShown, viewOfPicked } from '../lib/rightView'
 import { RightHead } from '../components/editor/RightHead'
 import { EditorBar } from '../components/editor/EditorBar'
@@ -365,7 +365,10 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
 
   useEffect(() => {
     connect(canvasId, guest)
+    useStore.getState().setRightTab(firstRightTab(canvasId))
     return () => {
+      /* in development React takes the page down and puts it back where it is: one has not left */
+      if (location.pathname !== `/c/${canvasId}`) forgetPrompted(canvasId)
       disconnect()
       useStore.getState().setCanvas(null)
       useStore.getState().setPresences([])
@@ -373,7 +376,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
       useStore.getState().setCanvasForbidden(false)
       select(null)
       useStore.getState().setTool('select')
-      /* the next canvas opens on its conversation, not on this one's settings or Memory */
+      /* the next canvas opens on its settings, not on this one's conversation or Memory */
       useStore.getState().setAskView('ask')
       useStore.getState().setRightTab(FIRST_RIGHT_TAB)
       useStore.getState().setRightList(null)

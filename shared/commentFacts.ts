@@ -27,7 +27,7 @@ export interface MovePlace {
 export const isWholeFrame = (target: MarkTarget): boolean => target.selector === FRAME_COMMENT_SELECTOR
 
 /** A target as it was before it had facts, for who reads the words made from them. */
-export const bareTarget = ({ facts: _facts, goes: _goes, ...target }: MarkTarget): MarkTarget => target
+export const bareTarget = ({ facts: _facts, goes: _goes, idWas: _idWas, ...target }: MarkTarget): MarkTarget => target
 
 /** What the comment shows, for an agent, on one line whatever the page says:
  *  "Small line, Landing Hero. Struck: take it away". Undefined without facts. */

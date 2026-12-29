@@ -3,6 +3,7 @@ import type { KeyInput, Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot'
 import { entered, nextFrames, pagePerTest } from './browser'
 import { canvasFrame, prepareCanvasPage, showCanvasPage } from './canvasPageFixture'
+import { openAgentTab } from './doors'
 import { EditorRig, type EditorPerson } from './editorRig'
 import { RunBoard } from './runRig'
 
@@ -270,6 +271,7 @@ describe.skipIf(!findBrowserPath())('all that a field can take', { timeout: 60_0
     await showCanvasPage(page, frames, '', 'stored')
     page.setDefaultTimeout(8_000)
     await page.evaluate(() => window.canvasPageHarness.settled())
+    if (width > 900) await openAgentTab(page)
     await skills(page, 1)
   }
   /** Opens the line on the first frame. */
@@ -433,6 +435,7 @@ describe.skipIf(!findBrowserPath())('a skill made from a field', { timeout: 60_0
   it('is in the list once it is saved, and the words are there', async () => {
     const board = await RunBoard.open(person.client, 'Skills')
     const page = await person.open(board.canvasId, { width: 1440, height: 900 })
+    await openAgentTab(page)
     await page.waitForSelector(`${AGENT} textarea`, { timeout: 30_000 })
     page.setDefaultTimeout(8_000)
     const make = async (ask: ReturnType<typeof fieldOf>, name: string) => {

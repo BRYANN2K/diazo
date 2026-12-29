@@ -9,6 +9,9 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- The settings at the right are now called Design. It is the first of the two tabs, before Agent, and the one a canvas opens
+  on, so the settings of what you pick are in view at once. A canvas that you start with a prompt on Home still opens on
+  Agent, the first time.
 - Hold ⌥ to measure: the frame you measure to has a dashed line, and each distance is closed at both ends.
 - Drag a frame: when it lines up with another one, the distance to the nearest is written, on each side.
 - Resize a frame or an element: the size it had stays as a dashed line until you let go. Esc now puts a frame back too.
@@ -57,6 +60,9 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   nobody wrote a word. Each person reads it in their language, and a new name in Layers does not change it.
 - An agent reads the same in English, with what it means: "Small line, Landing Hero. Struck: take it away". A comment
   made before this change goes by the name of its thing, as it did.
+- Draw on an element whose `data-doop-id` was written by hand, like `hero-title`, and an agent finds its code, also for
+  a drawing made before. It read that the element was gone. When several elements have, or had, the same id, the
+  agent gets the one you drew on, or reads that nothing says which one it is, and never the code of another.
 - Tell your agent "take my comments on Landing Hero" and it can. It reads the open comments, drawn or left by a click, in
   words, in pictures and with the code each one touches, and takes only those you named: yours, those of
   somebody else, of a frame, of a page, a list, or all of them. Reading takes nothing. A comment that another agent has is left to it.
@@ -196,8 +202,7 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   version, draw in it or move it to another page now stays on your screen, and your next edit keeps it. The same goes
   for a layer that could not be moved: only a frame that nobody else changed goes back to how it was.
 - In Share, somebody who came by the link sees the people on a canvas by name and face, each on one line.
-- A canvas always opens on Agent, the first of the two tabs at the right. Settings is the tab beside it, one press away.
-  Your browser no longer remembers the tab, only whether the column is folded.
+- Your browser no longer remembers which of the two tabs at the right was open, only whether the column is folded.
 - What you ask right beside a thing shows in Agent as soon as it is sent: your words, then the agent at work. When you
   are writing something in Agent, its conversation stays.
 - The canvas zooms out to 2% on a computer. A page with twelve wide frames side by side is whole when it opens, and with
