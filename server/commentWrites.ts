@@ -6,6 +6,7 @@ import { giveTaskBack, type TaskLimit } from './commentTasks.ts'
 import { finishWords } from './commentWords.ts'
 import { inOrder } from './inOrder.ts'
 import * as persist from './db/persist.ts'
+import type { inkThings } from './reviewInput.ts'
 import { withMoreInk, type MoreInk } from './sketchInk.ts'
 import { store } from './store.ts'
 import type { DrawingLock } from '../shared/comments.ts'
@@ -156,6 +157,35 @@ export async function saveThings(
 }
 
 const frameOf = (frameId: string) => store.getFrame(frameId)
+
+/** Whether a drawing has its things, or is a sketch, which has none. */
+const saysWhatItIsOn = ({ targets, ink }: ElementComment): boolean => !!targets?.length || !!ink?.sketch
+
+/**
+ * What a drawing is on, when its frame answered after it was saved: by its author, under
+ * the same lock, and only while it has nothing, so it is said once.
+ */
+export async function saveNamed(
+  comment: ElementComment,
+  read: ReturnType<typeof inkThings>,
+  by: string,
+  userId: string,
+): Promise<DrawingLock | undefined> {
+  /* asked before a thing takes its id: a request that changes nothing writes nothing in the frame */
+  if (saysWhatItIsOn(comment)) return undefined
+  const { targets, sketch, like } = read
+  const named = await actions.nameInk({ ink: comment.ink!, targets, like }, by)
+  const seen = actions.findComment(comment.id) ?? comment
+  const first = actions.lockOf(seen, userId)
+  if (first || saysWhatItIsOn(seen)) return first
+  const on = { ...named, ...(sketch ? { ink: { ...seen.ink!, sketch } } : {}) }
+  await persist.saveCommentNow({ ...seen, ...on })
+  const now = actions.findComment(comment.id) ?? seen
+  const lock = actions.lockOf(now, userId)
+  if (lock) await persist.saveCommentNow(now)
+  else actions.writeInk(now, on)
+  return lock
+}
 
 /**
  * More strokes of a sketch, by its author, under the same lock. The ones that are saved stay

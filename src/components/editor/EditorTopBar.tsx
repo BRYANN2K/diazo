@@ -2,6 +2,7 @@ import type { Presence } from '../../../shared/types'
 import { PRESENT_SHORTCUT_HINT } from '../../lib/keys'
 import { toggleLayers, useLayersOpen } from '../../lib/layersOpen'
 import { useT } from '../../lib/i18n'
+import { useStore } from '../../lib/store'
 import { cn } from '@/lib/utils'
 import { PeerAvatars, PresenceFace } from '../PeerAvatars'
 import { Button } from '../ui/button'
@@ -9,6 +10,7 @@ import { LayersIcon, PlayIcon } from '../ui/icons'
 import { Tooltip } from '../ui/tooltip'
 import { CanvasName, MarkMenu, PagePicker, Reconnecting, RoleBadge } from './CanvasTitle'
 import { ShortcutLabel } from './EditorBar'
+import { MarkHead } from './PhoneHead'
 
 /** A glyph inside a top island; it takes fill 2 while what it opens is open. */
 const lineButton = 'press aria-pressed:bg-fill-2 aria-pressed:text-ink'
@@ -54,6 +56,10 @@ export function EditorTopBar({
   onShare: () => void
 }) {
   const t = useT()
+  const isMarking = useStore((s) => s.tool === 'mark')
+  const canvasId = useStore((s) => s.canvas?.id)
+  /* while the pen is on, its head takes the place of the two islands */
+  if (isMarking && canvasId && !hidden) return <MarkHead canvasId={canvasId} connected={connected} />
   return (
     <header
       data-editor-top=""

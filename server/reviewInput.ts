@@ -333,19 +333,7 @@ export function parseMarkInput(body: unknown, frameOf: FrameOf, gone: (id: strin
     strokesIn && held
       ? inkOnFrame(clean, held, seenVersion(version, held))
       : inkOnCanvas(clean, held && seenFrame(body.frame, held))
-  const refs = (Array.isArray(body.refs) ? body.refs.slice(0, MAX_REFS) : [])
-    .map((r) => ref(r, frameOf))
-    .filter((r): r is MarkRef => r !== null)
-  const reached = refs.flatMap((r) => frameOf(r.frameId)?.name || [])
-  const [sent, ...others]: unknown[] = Array.isArray(body.targets) ? body.targets.slice(0, MAX_TARGETS) : []
-  const known = (t: unknown): MarkTarget[] => [target(t, frameOf) ?? []].flat()
-  const targets = parseTogether(body.targets, held, reached) ?? [
-    ...withFacts(known(sent), sent, frameOf, reached),
-    ...others.flatMap(known),
-  ]
-  /* a sketch is about no thing: what a browser says of both is about the things */
-  const sketch = held && !targets.length ? parseSketchInk(body.sketch, localStrokes(ink)) : undefined
-  const like = shortText(body.snippet, MAX_SNIPPET)
+  const { refs, targets, sketch, like } = inkThings(body, held, ink, frameOf)
   /* a page that closes sends the drawing and its words at once */
   const text = arrival.unfinished && typeof body.note === 'string' ? body.note.trim() : ''
   return {
@@ -357,6 +345,25 @@ export function parseMarkInput(body: unknown, frameOf: FrameOf, gone: (id: strin
     ...(text ? { text } : {}),
     ...(like ? { like } : {}),
   }
+}
+
+/** What the browser read under a drawing: it comes with the ink, or a moment after it when
+ *  the frame answered late. */
+export function inkThings(body: unknown, held: MarkFrame | undefined, ink: MarkInk, frameOf: FrameOf) {
+  const sentBody = isRecord(body) ? body : {}
+  const refs = (Array.isArray(sentBody.refs) ? sentBody.refs.slice(0, MAX_REFS) : [])
+    .map((r) => ref(r, frameOf))
+    .filter((r): r is MarkRef => r !== null)
+  const reached = refs.flatMap((r) => frameOf(r.frameId)?.name || [])
+  const [sent, ...others]: unknown[] = Array.isArray(sentBody.targets) ? sentBody.targets.slice(0, MAX_TARGETS) : []
+  const known = (t: unknown): MarkTarget[] => [target(t, frameOf) ?? []].flat()
+  const targets = parseTogether(sentBody.targets, held, reached) ?? [
+    ...withFacts(known(sent), sent, frameOf, reached),
+    ...others.flatMap(known),
+  ]
+  /* a sketch is about no thing: what a browser says of both is about the things */
+  const sketch = held && !targets.length ? parseSketchInk(sentBody.sketch, localStrokes(ink)) : undefined
+  return { refs, targets, sketch, like: shortText(sentBody.snippet, MAX_SNIPPET) }
 }
 
 /** New words for a comment, `note`, new things for it, `targets` (`parseThings`), more strokes

@@ -513,7 +513,10 @@ describe.skipIf(!findBrowserPath())('one tool to click and to draw', { timeout: 
     const tap = await page.touchscreen.touchStart(spot.x, spot.y)
     await tap.move(spot.x + 6, spot.y)
     await tap.end()
-    await isTyping(page)
+    /* the window is the foot, and the keyboard comes when one touches the field */
+    await page.waitForSelector(`[data-phone-foot] ${FIELD}`, { visible: true })
+    expect(await page.$eval(FIELD, (el) => el === document.activeElement)).toBe(false)
+    await page.click(FIELD)
     await page.keyboard.type('Tapped')
     await expect.poll(comments, { timeout: 8_000 }).toMatchObject([{ text: 'Tapped', frameId: ids.landing }])
     await press(page, 'Escape')

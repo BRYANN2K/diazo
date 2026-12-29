@@ -30,8 +30,9 @@ import {
 import type { DrawingPost } from './api'
 import { inkGround, type Backdrop } from './backdrop'
 import { isCanvasElement } from './drawing'
-import { requestFrame } from './frameBridge'
+import { hasFrameWindow, requestFrame } from './frameBridge'
 import { frameThings, readTargets, strokeThings, wholeFrame, withFacts, type FrameThing } from './frameThings'
+import { askAwake } from './frameWake'
 import { strokeBackdrop, strokeGround, type GroundFrame } from './inkGround'
 import { useStore } from './store'
 
@@ -75,6 +76,8 @@ export interface Drawing {
   about: About
   /** settles once the things under the last stroke were read */
   read: Promise<void>
+  /** its frame was a picture: whether it woke and said what is there, a moment later */
+  late?: Promise<boolean>
 }
 
 export function penPage(): PenPage | null {
@@ -125,12 +128,31 @@ export function drawingOf(
     about: { ...known, ...(frame ? { frame } : {}) },
     read: Promise.resolve(),
   }
+  /* its frame is only shown as a picture: it is saved as it is, and read once the frame is awake */
+  if (frame && !frame.image && !hasFrameWindow(frame.id)) {
+    drawing.late = readAwake(drawing, frame, before)
+    return drawing
+  }
   /* a picture has nothing to read inside */
   const asked = frame && !frame.image ? askUnder(frame, localStrokes(strokes, frame, page.frames)) : null
   const under = frame ? readUnder(drawing, frame, asked, before) : null
   if (!frame) drawing.about = { targets: aloneTargets(drawing) }
   drawing.read = Promise.all([under, readGround(drawing, frame, asked, before)]).then(() => {})
   return drawing
+}
+
+/** A frame that is woken and asked. The drawing is read on a copy: an answer that comes
+ *  too late changes nothing. */
+async function readAwake(drawing: Drawing, frame: PenFrame, before: Drawing | null): Promise<boolean> {
+  const read = await askAwake(frame.id, async () => {
+    const copy = { ...drawing }
+    const asked = askUnder(frame, localStrokes(copy.strokes, frame, copy.page.frames))
+    await Promise.all([readUnder(copy, frame, asked, before), readGround(copy, frame, asked, before)])
+    return copy
+  })
+  if (!read) return false
+  Object.assign(drawing, { about: read.about, strokes: read.strokes })
+  return true
 }
 
 /* the page is asked for all of it, whatever its height */

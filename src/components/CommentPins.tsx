@@ -18,6 +18,7 @@ import { authClient } from '../lib/auth'
 import { DRAG_THRESHOLD_PX, clientToWorld, dropComment, type Point } from '../lib/commentMove'
 import { pageThreads } from '../lib/comments'
 import { hasNoConnection } from '../lib/connection'
+import { gesture } from '../lib/gesture'
 import { getIdentity } from '../lib/identity'
 import { useLocale, useT } from '../lib/i18n'
 import { commentOf, inkOf, placeOfKept, toldRows, unsentWith, useKept, type Kept } from '../lib/keptComments'
@@ -26,6 +27,7 @@ import { closeThread, isOnOpenPage, openThread, useOpenThread } from '../lib/ope
 import { PIN } from '../lib/pinBox'
 import { holdPin, pinOver, releasePin } from '../lib/pinDrag'
 import { placeOf, useThings } from '../lib/pinPlaces'
+import { meantPin } from '../lib/pinTouch'
 import { pointing, stopPointing } from '../lib/pointedComment'
 import { WHO_COLOR, useWhoWrote, type Who } from '../lib/presence'
 import { useSliderHand } from '../lib/sliderHand'
@@ -223,6 +225,8 @@ const Pin = memo(function Pin({ root, answers, agentSays, who, x, y, rank, isOpe
               className={cn(
                 FACE,
                 isOnItsInk(root) ? OFF_CORNER : ON_POINT,
+                /* a finger touches 44px of it */
+                isPhone && 'before:absolute before:-inset-2.75',
                 'pointer-events-auto touch-none animate-[pin-pop_450ms_var(--spring-pop)_both]',
                 isRefused && 'text-body text-on-ink',
                 /* where it comes from: a dashed black edge, with a white line round it for a dark page */
@@ -304,6 +308,7 @@ function usePinPress(root: ElementComment, isOpen: boolean, isUnsent: boolean) {
     if (e.button !== 0 || panMode) return
     abandon()
     const from = { x: e.clientX, y: e.clientY }
+    const meant = meantPin(e.currentTarget, from.x, from.y).dataset.commentPin ?? root.id
     const { pointerId } = e
     let isMoving = false
     if (!isPan) e.currentTarget.setPointerCapture(pointerId)
@@ -337,7 +342,9 @@ function usePinPress(root: ElementComment, isOpen: boolean, isUnsent: boolean) {
     function onUp(ev: PointerEvent) {
       if (ev.pointerId !== pointerId) return
       stop()
-      if (!isMoving) return toggle(root.id, isOpen)
+      /* one of two fingers on a pin meant the page, not the pin */
+      if (gesture.pinching) return
+      if (!isMoving) return toggle(meant, meant === root.id ? isOpen : useOpenThread.getState().id === meant)
       /* the ghost stays until the move has landed, or was refused, so the pin never
          flashes back to its old place first */
       void dropComment(root, clientToWorld(ev.clientX, ev.clientY)).finally(() =>

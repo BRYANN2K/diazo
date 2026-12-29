@@ -25,6 +25,7 @@ import {
 import { navigate } from '../App'
 import { DiazoMark } from '../components/Logo'
 import { EditorTopBar } from '../components/editor/EditorTopBar'
+import { PhoneFoot, useFootTaken } from '../components/editor/PhoneFoot'
 import { RightColumn } from '../components/editor/RightColumn'
 import { firstRightTab, FIRST_RIGHT_TAB, forgetPrompted } from '../lib/rightTab'
 import { rightShown, viewOfPicked } from '../lib/rightView'
@@ -764,6 +765,8 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
   const rulersShown = rulers && !chromeHidden && !isMobile
   const hasSelection = useStore((s) => s.selectedIds.length > 0)
   const tool = useStore((s) => s.tool)
+  /* with the pen on, or a thread open, a phone has its foot in the place of its bar */
+  const footTaken = useFootTaken() && isMobile
 
   /* the desktop shell's View menu: its toggles act here, and it mirrors
      their state; leaving the canvas disables its canvas items */
@@ -1057,7 +1060,10 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
           {/* Memory's suggestions and decisions, top right under the head; on a phone, under
               "Getting started" while that is there */}
           <div
-            className="pointer-events-none absolute right-(--chrome-right) z-30 flex flex-col items-end gap-2 transition-[right] duration-slow ease-abyss [&>*]:pointer-events-auto max-md:right-2 max-md:left-2 max-md:group-has-[[data-getting-started]]/chrome:pt-12"
+            className={cn(
+              'pointer-events-none absolute right-(--chrome-right) z-30 flex flex-col items-end gap-2 transition-[right] duration-slow ease-abyss [&>*]:pointer-events-auto max-md:right-2 max-md:left-2 max-md:group-has-[[data-getting-started]]/chrome:pt-12',
+              isMobile && tool === 'mark' && 'hidden',
+            )}
             style={
               isMobile
                 ? { top: PHONE_TOP + 8 }
@@ -1119,7 +1125,10 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
               />
             )}
           </KeepsDialogs>
-          {isMobile && !readOnly && <GettingStartedSheet canvasId={canvasId} onConnect={() => setShowConnect(true)} />}
+          {isMobile && !readOnly && tool !== 'mark' && (
+            <GettingStartedSheet canvasId={canvasId} onConnect={() => setShowConnect(true)} />
+          )}
+          {isMobile && <PhoneFoot hidden={uiHidden} />}
           {!isMobile && <AccessNoteSaid guest={guest} />}
           {!isMobile && <TuneLineSaid words={tuneWords} />}
           {!isMobile && !readOnly && <SliderAskSaid />}
@@ -1133,6 +1142,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
             className={cn(
               'pointer-events-none absolute left-1/2 z-40 flex -translate-x-1/2 flex-col items-center max-md:bottom-[calc(8px+env(safe-area-inset-bottom))]',
               isMobile ? 'gap-2' : 'gap-3',
+              footTaken && 'hidden',
             )}
             style={isMobile ? undefined : { bottom: chromeBottom + BAR_BOTTOM, left: shell.bar.middle - shell.step }}
           >
@@ -1375,7 +1385,13 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
       {/* every message at once, stacked: the newest in front. Out of the page's
           layers, so a phone's sheet does not cover it */}
       {createPortal(
-        <ToastStack className="sm:max-w-(--float-room)">
+        /* a phone's foot says where its top is, for a notice to stand above it */
+        <ToastStack
+          className={cn(
+            'sm:max-w-(--float-room)',
+            isMobile && 'max-sm:bottom-[var(--float-bottom,calc(76px+env(safe-area-inset-bottom)))]',
+          )}
+        >
           {storeNotice && (
             <Toast key="notice" tone={storeNotice.busy ? 'agent' : undefined}>
               {storeNotice.busy && <ToastSpinner />}

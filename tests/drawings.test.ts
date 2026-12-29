@@ -8,6 +8,8 @@ import type { InkStroke, MarkTarget } from '../shared/reviewInk'
 const answers = vi.hoisted(() => [] as Array<(reply: Record<string, unknown> | null) => void>)
 vi.mock('../src/lib/frameBridge', async (original) => ({
   ...(await original<object>()),
+  /* both frames have their document */
+  hasFrameWindow: () => true,
   requestFrame: () => new Promise((resolve) => answers.push(resolve)),
 }))
 const { drawingOf } = await import('../src/lib/drawings')

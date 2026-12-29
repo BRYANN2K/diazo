@@ -272,6 +272,8 @@ export const OpenRow = memo(function OpenRow({ thread }: { thread: CommentThread
   const last = replies.at(-1)
 
   function open(from: HTMLElement, byKeyboard: boolean) {
+    /* a phone's sheet is over the page, and the thread opens in the foot */
+    useStore.getState().setAskSheetOpen(false)
     goToComment(root)
     useStore.getState().requestOpenThread(root.id, { from, byKeyboard })
   }

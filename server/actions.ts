@@ -2213,8 +2213,7 @@ export async function addDrawnComment(
   fromUserId?: string,
 ): Promise<ElementComment | undefined> {
   if (!pageOfDrawing(canvasId, input)) return undefined
-  const sent = { ...input, targets: await tellApart(input, from) }
-  const named = isTogether(sent) ? await nameTogether(sent, from) : await nameFirstTarget(sent, from)
+  const named = await nameInk(input, from)
   const pageId = pageOfDrawing(canvasId, input)
   if (!pageId) return undefined
   const { ink } = input
@@ -2237,10 +2236,18 @@ export async function addDrawnComment(
   )
 }
 
+type Named = Pick<DrawingInput, 'ink' | 'targets' | 'like'>
+
+/** The things under some ink, as they are saved: each takes its id. */
+export async function nameInk(input: Named, by: string): Promise<{ targets: MarkTarget[]; snippet?: string }> {
+  const sent = { ...input, targets: await tellApart(input, by) }
+  return isTogether(sent) ? nameTogether(sent, by) : nameFirstTarget(sent, by)
+}
+
 /** Things that share an id each take one of their own: nothing else would tell them apart
  *  after an edit. An id that is on one element stays, and so does one that a film moves.
  *  The path has then said what it had to, also of a thing that took its own id meanwhile. */
-async function tellApart({ ink, targets }: DrawingInput, by: string): Promise<MarkTarget[]> {
+async function tellApart({ ink, targets }: Named, by: string): Promise<MarkTarget[]> {
   const apart: MarkTarget[] = []
   for (const target of targets) {
     const { selector, idWas, alike = 0, ...thing } = target
@@ -2289,7 +2296,7 @@ const isInFilm = (frame: Frame, elementId: string): boolean =>
  *  failed) the comment keeps its path, and the HTML the browser saw. It keeps no path to
  *  something else that took its place. */
 async function nameFirstTarget(
-  { ink, targets, like }: DrawingInput,
+  { ink, targets, like }: Named,
   by: string,
 ): Promise<{ targets: MarkTarget[]; snippet?: string }> {
   const [sent, ...rest] = targets
@@ -2316,7 +2323,7 @@ async function nameFirstTarget(
 }
 
 /** The same for a drawing whose author added a thing before it came: each takes its id. */
-async function nameTogether(input: DrawingInput, by: string): Promise<{ targets: MarkTarget[]; snippet?: string }> {
+async function nameTogether(input: Named, by: string): Promise<{ targets: MarkTarget[]; snippet?: string }> {
   const [first, ...clicked] = thingsOf(input)
   if (!first) return { targets: [] }
   /* the first is what the ink is on, when it was not taken out */
@@ -2508,7 +2515,10 @@ export function writeThings(comment: ElementComment, on: ThingFields) {
 }
 
 /** A sketch with one more stroke. As for its things, only who looks at it is told. */
-export function writeInk(comment: ElementComment, drawn: DrawnInk) {
+export function writeInk(
+  comment: ElementComment,
+  drawn: DrawnInk & Pick<Partial<ElementComment>, 'targets' | 'snippet'>,
+) {
   if (isUnfinished(comment.id)) startRest(comment.id)
   Object.assign(comment, drawn)
   persist.saveComment(comment)

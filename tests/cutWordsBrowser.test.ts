@@ -56,6 +56,8 @@ describeWords('the words of the interface', {
       const page = await words.openCanvas(visit)
       await page.keyboard.press('m')
       await page.locator('[data-frame-title]').click()
+      /* in the foot of a phone, the field takes the keyboard when one touches it */
+      await page.locator('[data-mark-window] textarea').click()
       await page.waitForSelector('[data-mark-window] textarea:focus')
       await page.keyboard.type('@Diazo ')
       await page.waitForSelector('#mark-window-foot > span:last-child:not([role])')
