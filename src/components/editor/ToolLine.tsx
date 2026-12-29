@@ -1,11 +1,14 @@
 import { useT, type PlainMessageKey } from '../../lib/i18n'
-import { TOOLS, type DrawingTool } from '../../lib/tools'
+import { ALT_KEY } from '../../lib/keys'
+import { TOOLS, type ToolWithLine } from '../../lib/tools'
 import { Button } from '../ui/button'
 import { IconButton } from '../ui/icon-button'
 import { XIcon } from '../ui/icons'
 import { Tag } from '../ui/tag'
+import { cn } from '@/lib/utils'
 
-const HOW: Record<DrawingTool, PlainMessageKey> = {
+const HOW: Record<ToolWithLine, PlainMessageKey> = {
+  mark: 'stage.howMark',
   frame: 'stage.howFrame',
   rectangle: 'stage.howRectangle',
   circle: 'stage.howCircle',
@@ -25,23 +28,26 @@ export interface PathInHand {
 export const LINE =
   'on-black flex h-8 w-max max-w-(--line-room) flex-none animate-enter items-center gap-2 rounded-control px-3.5 text-body whitespace-nowrap has-[button]:gap-1.5 has-[button]:pr-0.5 has-[button]:pl-2.5 in-data-short:has-[button]:gap-1 in-data-short:has-[button]:pl-1.5'
 
-/** How the drawing tool in use works, just above the bar: its name, its key, one
- *  sentence. When the room is short, only the sentence gives way. The canvas is
- *  under it, so nothing but its two buttons takes the pointer. */
-export function ToolLine({ tool, path }: { tool: DrawingTool; path: PathInHand | null }) {
+/** How the tool in use works, just above the bar: its name, its first key, one
+ *  sentence. Mark has another one once the comment one just left is saved. When the room
+ *  is short, only the sentence gives way: Mark's takes a second line, the others end in
+ *  "…". The canvas is under it, so nothing but its two buttons takes the pointer. */
+export function ToolLine({ tool, path, isSaved }: { tool: ToolWithLine; path: PathInHand | null; isSaved: boolean }) {
   const t = useT()
-  const { label, key } = TOOLS.find(({ id }) => id === tool)!
+  const { label, keys } = TOOLS.find(({ id }) => id === tool)!
+  const wraps = tool === 'mark'
+  const how = tool === 'mark' && isSaved ? 'stage.howMarkSaved' : HOW[tool]
   return (
-    <div data-tool-line={tool} className={LINE}>
+    <div data-tool-line={tool} className={cn(LINE, wraps && 'h-auto min-h-8 py-1.5')}>
       {/* ToolLineSaid is what a screen reader hears */}
       <span aria-hidden data-tool-name="" className="flex-none font-medium text-ink">
         {t(label)}
       </span>
       <Tag aria-hidden tone="you" className="flex-none">
-        {key}
+        {keys[0]}
       </Tag>
-      <span aria-hidden data-tool-how="" className="min-w-0 truncate text-ink-2">
-        {t(path ? 'stage.howPathDrawn' : HOW[tool])}
+      <span aria-hidden data-tool-how="" className={cn('min-w-0 text-ink-2', wraps ? 'whitespace-normal' : 'truncate')}>
+        {t(path ? 'stage.howPathDrawn' : how)}
       </span>
       {path && (
         /* takes the pointer for a button that is off: the press would add a point under it */
@@ -65,6 +71,17 @@ export function ToolLine({ tool, path }: { tool: DrawingTool; path: PathInHand |
           </Button>
         </span>
       )}
+    </div>
+  )
+}
+
+/** What one can do with the guide in the hand, in the place and the look of a tool's line. The words
+ *  are all there: they take a second line where the room is short. */
+export function GuideLine() {
+  const t = useT()
+  return (
+    <div data-guide-line="" className={cn(LINE, 'h-auto min-h-8 py-1.5')}>
+      <span className="min-w-0 whitespace-normal">{t('stage.guideHow', { key: ALT_KEY.replace('+', '') })}</span>
     </div>
   )
 }
@@ -96,12 +113,12 @@ export function CommentLine({ onDismiss }: { onDismiss: () => void }) {
 
 /** The same words for a screen reader. The region is always there and follows the
  *  tool alone, so they are said once, when the tool changes. */
-export function ToolLineSaid({ tool }: { tool: DrawingTool | null }) {
+export function ToolLineSaid({ tool }: { tool: ToolWithLine | null }) {
   const t = useT()
   const meta = TOOLS.find(({ id }) => id === tool)
   return (
     <p role="status" data-tool-said="" className="sr-only">
-      {tool && meta && `${t(meta.label)}, ${meta.key}. ${t(HOW[tool])}`}
+      {tool && meta && `${t(meta.label)}, ${meta.keys[0]}. ${t(HOW[tool])}`}
     </p>
   )
 }

@@ -3,6 +3,8 @@ import { DialogFamilyProvider, DialogFamilyTabs } from '../components/DialogFami
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { canEditOpenCanvas, roleOf, useStore, type AskView } from '../lib/store'
+import { useGuideDrag } from '../lib/guideDrag'
+import { toolTakesEscape } from '../lib/escapeTurn'
 import { MOD_KEY, isControlTarget, isTypingTarget } from '../lib/keys'
 import { enterSelection, exitSelection, selectSibling } from '../lib/selectionKeys'
 import { dispatchActionKey, setActionHost, type ActionHost } from '../lib/actions/registry'
@@ -24,12 +26,11 @@ import { navigate } from '../App'
 import { DiazoMark } from '../components/Logo'
 import { EditorTopBar } from '../components/editor/EditorTopBar'
 import { RightColumn } from '../components/editor/RightColumn'
-import { FIRST_RIGHT_TAB } from '../lib/rightTab'
+import { firstRightTab, FIRST_RIGHT_TAB, forgetPrompted } from '../lib/rightTab'
 import { rightShown, viewOfPicked } from '../lib/rightView'
 import { RightHead } from '../components/editor/RightHead'
 import { EditorBar } from '../components/editor/EditorBar'
 import { RunCardStack } from '../components/editor/RunCardStack'
-import { ReviewDraftChip } from '../components/editor/ReviewBar'
 import { ensureTab, openExternal } from '../lib/desktop'
 import { Stage } from '../components/Stage'
 import { COMPONENT_DRAG_TYPE, dropComponent } from '../lib/components'
@@ -44,7 +45,7 @@ import { LayersPanel } from '../components/LayersPanel'
 import { GettingStartedSheet } from '../components/GettingStarted'
 import { AccessBanner } from '../components/AccessBanner'
 import { AccessNote, AccessNoteSaid, useLimitedTo } from '../components/editor/AccessNote'
-import { CommentLine } from '../components/editor/ToolLine'
+import { CommentLine, GuideLine } from '../components/editor/ToolLine'
 import { AskSliderLine, TuneLine, TuneLineSaid } from '../components/editor/TuneLine'
 import { SliderAskSaid } from '../components/tune/TuneAsks'
 import { ShareModal } from '../components/ShareModal'
@@ -117,6 +118,8 @@ import { Field } from '../components/ui/field'
 import { MOTION_TIMELINE_H, MotionTimeline } from '../components/motion/MotionTimeline'
 import { FailureLine } from '../components/FailureLine'
 import { Checkbox, CheckboxCard } from '../components/ui/checkbox'
+import { NoticeWord } from '../components/StoreNotice'
+import { LeaveUnsaved } from '../components/LeaveUnsaved'
 import { ControlScale } from '../components/ui/control-scale'
 import { Toast, ToastAction, ToastSpinner, ToastStack } from '../components/ui/toast'
 import { Note } from '../components/ui/note'
@@ -362,7 +365,10 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
 
   useEffect(() => {
     connect(canvasId, guest)
+    useStore.getState().setRightTab(firstRightTab(canvasId))
     return () => {
+      /* in development React takes the page down and puts it back where it is: one has not left */
+      if (location.pathname !== `/c/${canvasId}`) forgetPrompted(canvasId)
       disconnect()
       useStore.getState().setCanvas(null)
       useStore.getState().setPresences([])
@@ -370,7 +376,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
       useStore.getState().setCanvasForbidden(false)
       select(null)
       useStore.getState().setTool('select')
-      /* the next canvas opens on its conversation, not on this one's settings or Memory */
+      /* the next canvas opens on its settings, not on this one's conversation or Memory */
       useStore.getState().setAskView('ask')
       useStore.getState().setRightTab(FIRST_RIGHT_TAB)
       useStore.getState().setRightList(null)
@@ -452,7 +458,8 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
       }
       /* the menu of the line that asks has taken it; a tooltip that it closed has not */
       if (e.key === 'Escape' && !(e.defaultPrevented && useAskBeside.getState().line)) {
-        select(null)
+        /* one thing at a time: the tool, then what is picked */
+        if (!toolTakesEscape(e)) select(null)
         useStore.getState().setFollowing(null)
       }
     }
@@ -812,6 +819,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
   const [accessRead, setAccessRead] = useState(false)
   const limited = useLimitedTo(guest)
   const held = useSliderHand((s) => s.held)
+  const isGuiding = useGuideDrag((s) => s.drag !== null)
   const toPull = useSlidersToPull()
   const toAsk = useAskHint(lineFits && !uiHidden && !readOnly)
   /* the words in the field that asks for a slider, while it shows */
@@ -821,6 +829,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
   /* the one black line above the bar */
   const line = barLine({
     tool,
+    isGuiding,
     isPulling: !!held,
     isAsking: askedFor !== null,
     hasSliders: !!toPull,
@@ -844,7 +853,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
         '--bar-middle': `${shell.bar.middle}px`,
         '--bar-room': `${shell.bar.room}px`,
         '--line-room': `${shell.line.room}px`,
-        /* Mark's hint is a part of its bar, so it goes up by itself */
+        /* how much the line that asks lifts what stands above the bar (AskBeside reads it) */
         '--asks-on-bar': `${lineOnBar && lineOnBar + EDGE}px`,
       }
   /* the line of the tool in use, which the Stage draws in the stack above the bar */
@@ -1010,12 +1019,14 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
               {...(readOnly ? {} : { onConnect: openConnect })}
             />
           }
+          onConnect={openConnect}
         />
       )}
 
       {/* the canvas fills the window, whatever lies over it; the floating chrome
           gets its own layer, so every offset below is measured from the window */}
-      <div className="absolute inset-0 overflow-hidden" style={chromeVars}>
+      {/* `clip` cannot be scrolled: the keyboard on a pin out of sight moves the view, not the box */}
+      <div className="absolute inset-0 overflow-hidden supports-[overflow:clip]:overflow-clip" style={chromeVars}>
         {find && !presenting && !uiHidden && <FindBar mode={find} step={findStep} onClose={() => setFind(null)} />}
         {!presenting && !uiHidden && <InsertedBlockBox />}
         <Stage
@@ -1100,7 +1111,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
           {!isMobile && <AskHintSaid on={line === 'hint'} />}
           {/* the bar, and what stands on it, 12px apart. On a computer, from the bar up:
               the line that asks, when it stands there, a guest's note, the one black line
-              (barLine.ts), the chip of a review, the agents' run cards */}
+              (barLine.ts), the agents' run cards */}
           <div
             data-bar-dock=""
             ref={dock}
@@ -1110,13 +1121,12 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
             )}
             style={isMobile ? undefined : { bottom: chromeBottom + BAR_BOTTOM, left: shell.bar.middle - shell.step }}
           >
-            {isMobile && <ReviewDraftChip />}
             {!guest && (
               <RunCardStack
                 key={canvasId}
                 canvasId={canvasId}
-                /* what an agent does is read in the conversation; review mode keeps the
-                   room for its own line */
+                /* what an agent does is read in the conversation; the pen keeps the room
+                   for the page */
                 hidden={askShown || tool === 'mark'}
                 onShowAll={() => openView('runs')}
                 onOpenThread={openThread}
@@ -1125,16 +1135,16 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
             )}
             {!isMobile && (
               <>
-                <ReviewDraftChip />
                 <div ref={setToolSlot} data-short={shell.line.short || undefined} className="contents" />
                 {tuneWords && <TuneLine words={tuneWords} />}
                 {line === 'ask' && askedFor !== null && <AskSliderLine words={askedFor} agent={SLIDER_AGENT} />}
                 {line === 'hint' && toAsk && <AskHint name={toAsk} />}
+                {line === 'guide' && <GuideLine />}
                 {line === 'comment' && <CommentLine onDismiss={() => setAccessRead(true)} />}
                 {!columnOpen && guest && <AccessNote place="bar" guest onSignUp={onSignUp} onSignIn={onSignIn} />}
                 {/* the place of the line that asks (AskBeside), 12px from the bar and from
                     what is over it */}
-                {!!lineOnBar && tool !== 'mark' && (
+                {!!lineOnBar && (
                   <div
                     aria-hidden
                     data-beside-place=""
@@ -1353,6 +1363,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
             <Toast key="notice" tone={storeNotice.busy ? 'agent' : undefined}>
               {storeNotice.busy && <ToastSpinner />}
               {storeNotice.text}
+              {storeNotice.action && <NoticeWord {...storeNotice.action} />}
             </Toast>
           )}
           {toast && <Toast key="toast">{toast}</Toast>}
@@ -1365,6 +1376,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
         </ToastStack>,
         document.body,
       )}
+      <LeaveUnsaved />
     </div>
   )
 }

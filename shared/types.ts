@@ -612,6 +612,9 @@ export interface ElementComment {
   forAgent?: boolean
   /** which resident agent was mentioned; defaults to Doop */
   targetAgent?: string
+  /** a click whose words its author may still change or delete, while
+   *  `drawingLock` (shared/comments.ts) lets them; a drawing's always may */
+  changes?: true
   claimedBy?: string
   claimedAt?: number
   /** unsuccessful agent attempt; the comment remains paused until retried */
@@ -622,17 +625,20 @@ export interface ElementComment {
   /** set on a reply: the root comment of its thread. Replies inherit the
    *  root's anchor and are listed under its pin instead of getting their own */
   parentId?: string
-  /* Review Ink (shared/reviewInk.ts): a root comment with ink is a mark. It
-     is pinned to the canvas at its badge; the frame it was drawn over is
-     `ink.frameId`. Its text is the note, possibly empty. */
+  /* Ink (shared/reviewInk.ts): a root comment with ink was drawn. It is pinned
+     to the canvas at its badge; the frame it was drawn over is `ink.frameId`.
+     Its words come after it, or never. */
   ink?: MarkInk
+  /** only on the mark of a review */
   intent?: MarkIntent
   /** the elements (or image region) under the ink */
   targets?: MarkTarget[]
   /** other frames its strokes ended on */
   refs?: MarkRef[]
-  /** the review it belongs to: a draft until sent */
+  /** the ask it is in (shared/asks.ts), or its review, from before a drawing was a comment */
   reviewId?: string
+  /** a mark that was never sent, as its author alone gets it. Never stored */
+  onlyYou?: boolean
 }
 
 export interface ActivityItem {
@@ -794,6 +800,8 @@ export type ServerMessage =
       tasks: AgentTask[]
       feedback: TaskFeedback[]
       comments: ElementComment[]
+      /** the ids of those whose author is still writing */
+      unfinishedComments?: string[]
       /** Review Ink: the reviews of the canvas (drafts are their author's) */
       reviews?: Review[]
       chat: ChatMessage[]
@@ -823,8 +831,10 @@ export type ServerMessage =
   | { type: 'task'; task: AgentTask }
   | { type: 'feedback'; feedback: TaskFeedback }
   | { type: 'comment'; comment: ElementComment }
-  /** a draft mark was deleted (only drafts can be) */
+  /** a drawing was deleted by its author */
   | { type: 'comment:deleted'; id: string }
+  /** the comments of the canvas whose author is still writing: all of them, each time one begins or ends */
+  | { type: 'comments:unfinished'; ids: string[] }
   /** a review was started, sent or finished */
   | { type: 'review'; review: Review }
   /** the canvas's workspace changed its frame statuses */

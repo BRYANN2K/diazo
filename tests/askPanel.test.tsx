@@ -54,6 +54,7 @@ vi.mock('../src/lib/api', async (importOriginal) => {
 const { ApiError } = await import('../src/lib/api')
 const { AskPanel } = await import('../src/components/ask/AskPanel')
 const { setLocale } = await import('../src/lib/i18n')
+const { DESKTOP_AWAY_REASON } = await import('../shared/localAgent')
 const { useAskField } = await import('../src/lib/askField')
 const { useYeses } = await import('../src/lib/asksYes')
 const { useStore } = await import('../src/lib/store')
@@ -531,6 +532,21 @@ describe('an ask at work', () => {
     expect(calls.retryChatAsk).not.toHaveBeenCalled()
   })
 
+  it('says that the desktop app is gone in the reader’s language, once', async () => {
+    const chat = [{ ...ASK, failedAt: 2, failureReason: DESKTOP_AWAY_REASON }, told('m1', DESKTOP_AWAY_REASON, 2)]
+    await open({ chat, runs: [aRun('failed', { error: DESKTOP_AWAY_REASON, endedAt: 2 })], thread: 'q1' })
+    expect(find('[data-ask-failure]')?.textContent).toBe(DESKTOP_AWAY_REASON)
+    act(() => setLocale('pt-BR'))
+    try {
+      const words = 'O app de desktop parou de responder. Abra-o e tente de novo.'
+      expect(find('[data-ask-failure]')?.textContent).toBe(words)
+      expect(text().split(words)).toHaveLength(2)
+      expect(text()).not.toContain(DESKTOP_AWAY_REASON)
+    } finally {
+      act(() => setLocale('en'))
+    }
+  })
+
   it('gives its reason once when it failed, with a Retry', async () => {
     const reason = 'Model refused the key'
     const failed = { ...ASK, failedAt: 2, failureReason: reason }
@@ -695,6 +711,19 @@ describe('a design plan', () => {
     expect(waits()).toBe(1)
     await open({ chat: [ASK, planned({ status: 'canceled' })], thread: 'q1' })
     expect(waits()).toBe(0)
+  })
+
+  it('says in the reader’s language that the desktop app was gone, under the screen that failed', async () => {
+    const failed = { kind: 'task', taskId: 't1', threadId: 'q1', error: DESKTOP_AWAY_REASON, endedAt: 3 } as const
+    await open({ ...shown({ status: 'launched', taskIds: ['t1', 't2'] }), runs: [aRun('failed', failed)] })
+    expect(find('[data-ask-plan]')?.textContent).toContain(DESKTOP_AWAY_REASON)
+    act(() => setLocale('pt-BR'))
+    try {
+      expect(find('[data-ask-plan]')?.textContent).toContain('O app de desktop parou de responder.')
+      expect(text()).not.toContain(DESKTOP_AWAY_REASON)
+    } finally {
+      act(() => setLocale('en'))
+    }
   })
 
   it('launches on Go design', async () => {

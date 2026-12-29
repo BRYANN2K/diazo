@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot'
-import { nextFrames, pagePerTest } from './browser'
+import { entered, nextFrames, pagePerTest } from './browser'
 import { BAR, COMMENT_LINE, boxesOf, still } from './barStackRig'
 import { cutWords } from './cutWords'
 import { canvasFrame } from './canvasPageFixture'
@@ -237,7 +237,7 @@ describe.skipIf(!findBrowserPath())('what one may do here', { timeout: 30_000 },
   it('gives the place of a commenter’s line to what says how a tool works, and not to the comments', async () => {
     await openAs('comment')
     /* the tools with a line are not a commenter's: their keys do nothing */
-    for (const key of ['f', 'r', 'o', 'p', 't', 'c', 'h', 'v'] as const) {
+    for (const key of ['f', 'r', 'o', 'p', 't', 'h', 'v'] as const) {
       await page.keyboard.press(key)
       await nextFrames(page)
       expect(await page.$('[data-tool-line]'), key).toBeNull()
@@ -250,15 +250,13 @@ describe.skipIf(!findBrowserPath())('what one may do here', { timeout: 30_000 },
     await page.keyboard.press('v')
     await nextFrames(page)
     expect(await comments()).toBe(COMMENTER)
-    /* Mark says how it works over its own bar, in the same place */
+    /* Mark is a commenter's, and says how it works in the same place */
     await page.keyboard.press('m')
     await nextFrames(page)
     expect(await comments()).toBeNull()
-    const [hint, bar] = [
-      await boxOf(page, '[data-review-hint]'),
-      await boxOf(page, '[data-review-panel] [role="toolbar"]'),
-    ]
-    expect(bar.top - hint.bottom).toBe(12)
+    await entered(page, '[data-tool-line="mark"]')
+    const [line, bar] = [await boxOf(page, '[data-tool-line="mark"]'), await boxOf(page, '[data-editor-bar]')]
+    expect(bar.top - line.bottom).toBe(12)
     await page.keyboard.press('Escape')
     await nextFrames(page)
     expect(await comments()).toBe(COMMENTER)

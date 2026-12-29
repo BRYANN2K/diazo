@@ -11,9 +11,11 @@
  *
  * The levels are the providers' own words, read in their documentation (the
  * sources are in docs/effort.md). A version newer than the ones listed is taken
- * to keep its family's current ladder. What a CLI on the person's desktop says
- * of its own models comes first (`offered`). Nothing is asked of a provider at
- * run time: a catalogue that cannot be reached must not change what a run sends.
+ * to keep its family's current ladder. What a connection says of its own models
+ * comes first (`offered`): a CLI on the person's desktop, or OpenRouter, DeepSeek
+ * and Kimi, whose lists name each model's levels. Those are kept with the account
+ * (server/modelAccounts.ts), so a list that cannot be reached does not change what
+ * a run sends.
  */
 import { fromRunEffort, RUN_EFFORTS, toRunEffort, type RunEffort } from './runs.ts'
 import type { RunnerProvider } from './agentRunner.ts'
@@ -41,8 +43,6 @@ const NO_CONTROL: readonly EffortLevel[] = []
 const FULL: readonly EffortLevel[] = ['low', 'medium', 'high', 'xhigh', 'max']
 const TO_XHIGH: readonly EffortLevel[] = ['low', 'medium', 'high', 'xhigh']
 const TO_HIGH: readonly EffortLevel[] = ['low', 'medium', 'high']
-/* Kimi and DeepSeek name three levels, and send Medium to High themselves */
-const LOW_HIGH_MAX: readonly EffortLevel[] = ['low', 'high', 'max']
 
 /** A version as one comparable number: 5.6 is 506, 4.20 is 420. */
 const v = (major: number, minor = 0) => major * 100 + minor
@@ -119,58 +119,13 @@ function geminiLevels(model: string): readonly EffortLevel[] {
   return version === undefined || version >= v(2, 5) ? TO_HIGH : NO_CONTROL
 }
 
-/* ---- the rosters whose levels differ model by model ---- */
-
-/** OpenRouter: `reasoning.effort`, per `supported_efforts` in its catalogue. */
-const OPENROUTER_LEVELS: Readonly<Record<string, readonly EffortLevel[]>> = {
-  'moonshotai/kimi-k3': LOW_HIGH_MAX,
-  'moonshotai/kimi-k2.6': NO_CONTROL,
-  'moonshotai/kimi-k2.7-code': NO_CONTROL,
-  'qwen/qwen3.8-max-0902': ['minimal', ...TO_XHIGH],
-  'qwen/qwen3.7-plus': NO_CONTROL,
-  'google/gemini-3.7-flash': TO_HIGH,
-  'z-ai/glm-5.3-flash': LOW_HIGH_MAX,
-  'z-ai/glm-5.3': LOW_HIGH_MAX,
-  'deepseek/deepseek-v4.1-flash': LOW_HIGH_MAX,
-  'deepseek/deepseek-v4-pro': ['high', 'xhigh'],
-  'minimax/minimax-m3': NO_CONTROL,
-  'xiaomi/mimo-v2.6-pro': NO_CONTROL,
-}
-
-/** DeepSeek: `reasoning_effort`. */
-const DEEPSEEK_LEVELS: Readonly<Record<string, readonly EffortLevel[]>> = {
-  'deepseek-flash': LOW_HIGH_MAX,
-  'deepseek-v4-pro': LOW_HIGH_MAX,
-}
-
-/** Kimi and Kimi Code: `reasoning_effort`, on the K3 tiers only. */
-const KIMI_LEVELS: Readonly<Record<string, readonly EffortLevel[]>> = {
-  'kimi-k3.1-pro': LOW_HIGH_MAX,
-  'kimi-k3.1-pro-highspeed': LOW_HIGH_MAX,
-  'kimi-k3': LOW_HIGH_MAX,
-}
-const KIMI_CODE_LEVELS: Readonly<Record<string, readonly EffortLevel[]>> = {
-  'k3.1-pro': LOW_HIGH_MAX,
-  'k3.1-pro-highspeed': LOW_HIGH_MAX,
-  k3: LOW_HIGH_MAX,
-}
-
-/** Whether a roster model's levels are written down here: one that is not
- *  runs without an effort, so a test holds every roster to this. */
-export function isEffortKnown(provider: EffortConnection, model: string): boolean {
-  if (provider === 'openrouter-key') return model in OPENROUTER_LEVELS
-  if (provider === 'deepseek-key') return model in DEEPSEEK_LEVELS
-  if (provider === 'kimi-key') return model in KIMI_LEVELS
-  if (provider === 'kimi-code') return model in KIMI_CODE_LEVELS
-  return true
-}
-
 /**
  * The levels one model takes on one connection, lowest first; empty for a
  * model with no effort control. `offered` is what the connection says itself:
  * the variants a Devin CLI lists, the levels Claude Code gives its models, the
- * ones a person declared for a custom provider's. Without it Claude Code's are
- * read off the model, and the others have no control.
+ * ones in the list of OpenRouter, DeepSeek or Kimi, the ones a person declared for
+ * a custom provider's. Without it Claude Code's are read off the model, and the
+ * others have no control.
  */
 export function effortLevels(
   provider: EffortConnection,
@@ -190,19 +145,12 @@ export function effortLevels(
       return grokLevels(model)
     case 'gemini-key':
       return geminiLevels(model)
-    case 'openrouter-key':
-      return OPENROUTER_LEVELS[model] ?? NO_CONTROL
-    case 'deepseek-key':
-      return DEEPSEEK_LEVELS[model] ?? NO_CONTROL
-    case 'kimi-key':
-      return KIMI_LEVELS[model] ?? NO_CONTROL
-    case 'kimi-code':
-      return KIMI_CODE_LEVELS[model] ?? NO_CONTROL
     /* the cloud pilot runs the Gemini CLI, which has no flag for it */
     case 'gemini-cloud':
       return NO_CONTROL
-    /* a Devin model's variants, an Azure deployment of unknown make, a custom
-       provider: only what the connection says about itself */
+    /* a Devin model's variants, OpenRouter, DeepSeek and Kimi, an Azure
+       deployment of unknown make, a custom provider: only what the connection
+       says about itself */
     default:
       return offered ?? NO_CONTROL
   }

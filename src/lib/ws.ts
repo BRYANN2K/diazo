@@ -5,6 +5,7 @@ import { isPeerViewport } from '../../shared/viewport'
 import { roleAllows } from '../../shared/canvasRole'
 import { getIdentity } from './identity'
 import type { Somebody } from './presence'
+import { setConnection } from './connection'
 import { useStore } from './store'
 import { useMotionStore } from './motion/store'
 import { withShownBackgrounds } from './pageEdits'
@@ -45,6 +46,7 @@ export function disconnect() {
   stopLoading = null
   requested.clear()
   forgetHands()
+  setConnection({ room: true })
   socket?.close()
   socket = null
 }
@@ -121,6 +123,7 @@ function open() {
        and the server drops anything sent before the socket has a canvas */
     sendWs(joinMessage(canvasId, clientId, name))
     useStore.getState().setConnected(true)
+    setConnection({ room: true })
   }
 
   s.onmessage = (ev) => {
@@ -169,6 +172,7 @@ function open() {
       return
     }
     if (currentCanvasId) {
+      setConnection({ room: false })
       retryTimer = window.setTimeout(open, 1200)
     }
   }
@@ -204,6 +208,7 @@ function handle(msg: ServerMessage) {
       s.setTasks(msg.tasks)
       s.setFeedback(msg.feedback)
       s.setComments(msg.comments)
+      s.setUnfinishedComments(msg.unfinishedComments ?? [])
       s.setReviews(msg.reviews ?? [])
       s.setChat(msg.chat)
       receiveRuns(msg.canvas.id, msg.runs ?? [])
@@ -248,6 +253,9 @@ function handle(msg: ServerMessage) {
       break
     case 'comment:deleted':
       s.removeComment(msg.id)
+      break
+    case 'comments:unfinished':
+      s.setUnfinishedComments(msg.ids)
       break
     case 'review':
       s.upsertReview(msg.review)

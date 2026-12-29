@@ -24,6 +24,8 @@ vi.mock('../src/lib/frameBridge', () => ({
   requestFrame: () => Promise.resolve(null),
   inspectElement: () => Promise.resolve(null),
   settleFrames: () => Promise.resolve(),
+  /* every layer here follows the one before it */
+  planGroup: () => Promise.resolve({ kind: 'flow' }),
   computedStyles: (frameId: string, selector: string, props: string[]) => computedStyles(frameId, selector, props),
 }))
 

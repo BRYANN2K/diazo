@@ -11,6 +11,16 @@ export const shell: Catalog['shell'] = {
   website: 'Site do Diazo',
   appearance: 'Aparência',
   logOut: 'Sair',
+  logOutUnsent: {
+    one: '{count} comentário está só neste computador. Sair o exclui.',
+    other: '{count} comentários estão só neste computador. Sair os exclui.',
+  },
+  logOutUnsentPhone: {
+    one: '{count} comentário está só neste celular. Sair o exclui.',
+    other: '{count} comentários estão só neste celular. Sair os exclui.',
+  },
+  logOutStay: 'Ficar',
+  logOutFailed: 'Você ainda está conectado: o servidor não respondeu.',
   updateTitle: 'Atualização disponível',
   updateBody: 'O Diazo {version} está pronto. Reinicie para aplicar a atualização.',
   updateAgentNote: 'Reiniciar interrompe uma execução de agente em andamento.',

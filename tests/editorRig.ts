@@ -1,8 +1,9 @@
 import type { Page, Viewport } from 'puppeteer-core'
 import { Client as McpClient } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { MIN_LIVE_PX } from '../src/lib/frameLod.ts'
 import { LOCALE_STORAGE_KEY, type Locale } from '../src/lib/i18n/locale.ts'
-import { openBrowser, serveBuilt, type BuiltServer, type TestBrowser } from './browser.ts'
+import { nextFrames, openBrowser, serveBuilt, type BuiltServer, type TestBrowser } from './browser.ts'
 import { Client, freePort, startServer, type Server } from './harness.ts'
 import { RUN_ENV } from './runRig.ts'
 import { StubModel } from './stubModel.ts'
@@ -18,10 +19,14 @@ export class EditorRig {
   private constructor(
     readonly stub: StubModel,
     private readonly web: BuiltServer,
-    private readonly server: Server,
+    private readonly env: Record<string, string>,
+    private server: Server,
   ) {}
 
-  static async start(): Promise<EditorRig> {
+  /** `ownTier`: the stub is the server's own model, and each person has this
+   *  many tasks on it; without it, people connect the stub to their account.
+   *  `env`: what else the server is told. */
+  static async start({ ownTier, env: more }: { ownTier?: number; env?: Record<string, string> } = {}) {
     const port = await freePort()
     const stub = await StubModel.start()
     const web = await serveBuilt({
@@ -29,8 +34,24 @@ export class EditorRig {
       '/ws': { target: `ws://localhost:${port}`, ws: true },
       '/i': { target: `http://localhost:${port}` },
     })
-    const server = await startServer({ ...RUN_ENV, PORT: String(port), BETTER_AUTH_URL: web.origin })
-    return new EditorRig(stub, web, server)
+    const env = {
+      ...RUN_ENV,
+      ...(ownTier ? { ...stub.tierEnv(), RESIDENT_TASK_LIMIT: String(ownTier) } : {}),
+      PORT: String(port),
+      BETTER_AUTH_URL: web.origin,
+      ...more,
+    }
+    return new EditorRig(stub, web, env, await startServer(env))
+  }
+
+  /** Stop the server and start it again on its data, the pages left open.
+   *  `whileDown` gets the data directory in between. */
+  async restart(whileDown: (dataDir: string) => Promise<void>): Promise<void> {
+    const { dataDir } = this.server
+    this.server.stop({ keepData: true })
+    await this.server.stopped
+    await whileDown(dataDir)
+    this.server = await startServer(this.env, dataDir)
   }
 
   /** Somebody who has a link and no account. */
@@ -105,9 +126,14 @@ export class EditorPerson {
 
   /** The canvas in a page of its own, ready for the keyboard: the bar is there
    *  before the canvas, whose name is an ellipsis until it is in. In English,
-   *  as the browser keeps the language of the last `visit`. */
-  async open(canvasId: string, viewport = { width: 1400, height: 900 }): Promise<Page> {
-    const page = await this.visit(`/c/${canvasId}`, viewport, 'en')
+   *  as the browser keeps the language of the last `visit`. `before` has the page
+   *  before anything is loaded in it. */
+  async open(
+    canvasId: string,
+    viewport = { width: 1400, height: 900 },
+    before?: (page: Page) => Promise<unknown>,
+  ): Promise<Page> {
+    const page = await this.visit(`/c/${canvasId}`, viewport, 'en', {}, before)
     await page.waitForSelector('[data-editor-bar]')
     await page.waitForFunction(() => {
       const name = document.querySelector('[data-canvas-title]')?.textContent
@@ -123,9 +149,11 @@ export class EditorPerson {
     locale: Locale,
     /** what this browser keeps beside the language */
     kept: Record<string, string> = {},
+    before?: (page: Page) => Promise<unknown>,
   ): Promise<Page> {
     const page = await this.page()
     await page.setViewport(viewport)
+    await before?.(page)
     await page.evaluateOnNewDocument(
       (kept) => {
         for (const [key, value] of Object.entries(kept)) localStorage.setItem(key, value)
@@ -159,4 +187,57 @@ export async function openAgent(page: Page): Promise<void> {
   await page.keyboard.down('Meta')
   await page.keyboard.press('/')
   await page.keyboard.up('Meta')
+}
+
+/** Wait until the frame of this name, or the first one, is drawn: its document, or a picture of it when it takes
+ *  less than 96px on the screen (src/lib/frameLod.ts). A page that opens may need longer than what one does on it. */
+export async function frameDrawn(page: Page, name = ''): Promise<void> {
+  await page.waitForFunction(
+    (name, least) => {
+      const title = [...document.querySelectorAll('[data-frame-title]')].find((el) => el.textContent!.startsWith(name))
+      const surface = title?.parentElement?.querySelector('[data-frame-surface]')
+      if (!surface) return false
+      const { width, height } = surface.getBoundingClientRect()
+      return !!surface.querySelector(Math.min(width, height) < least ? 'iframe, img' : 'iframe')
+    },
+    { timeout: 30_000 },
+    name,
+    MIN_LIVE_PX,
+  )
+}
+
+/** Where to press the title of a frame. The view moves first, with the wheel as one does it, when the title
+ *  is out of sight or under a column: the box of the canvas cannot be scrolled, so `click()` on the element
+ *  would fall beside it. */
+export async function showTitle(page: Page, index: number): Promise<{ x: number; y: number }> {
+  const look = () =>
+    page.$$eval(
+      '[data-frame-title]',
+      (all, index) => {
+        const el = all[index]!
+        const { left, top, height } = el.getBoundingClientRect()
+        const [x, y] = [left + 12, top + height / 2]
+        /* with room to spare: not one px beside a column */
+        const isClear = [left + 4, left + 40].every((at) => el.contains(document.elementFromPoint(at, y)))
+        return { x, y, isClear }
+      },
+      index,
+    )
+  let at = await look()
+  if (!at.isClear) {
+    await page.mouse.move(700, 450)
+    await page.mouse.wheel({ deltaX: at.x - 500, deltaY: at.y - 300 })
+  }
+  for (let tries = 0; !at.isClear && tries < 200; tries++) {
+    await nextFrames(page)
+    at = await look()
+  }
+  if (!at.isClear) throw new Error(`the title of frame ${index} is not in sight at ${at.x}, ${at.y}`)
+  return { x: at.x, y: at.y }
+}
+
+/** Press the title of a frame, wherever it is. */
+export async function clickTitle(page: Page, index: number): Promise<void> {
+  const { x, y } = await showTitle(page, index)
+  await page.mouse.click(x, y)
 }

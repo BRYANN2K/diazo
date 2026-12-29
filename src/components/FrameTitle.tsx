@@ -7,7 +7,6 @@ import type { Holder } from '../lib/frameHolders'
 import { frameNote } from '../lib/frameRuns'
 import { isGithubFrame, isGithubPlaceholder } from '../lib/github'
 import { getLocale, useT } from '../lib/i18n'
-import { useNoteCounts } from '../lib/noteCounts'
 import { asksWords, useAsksMe } from '../lib/sliderQuestions'
 import { canEditOpenCanvas, useStore } from '../lib/store'
 import { isSyncedFrame } from '../lib/sync'
@@ -15,7 +14,6 @@ import { hasTitleLine, ROW_MARK, TITLE_LEVEL } from '../lib/titleFit'
 import { cn } from '@/lib/utils'
 import { FrameStatusMark } from './FrameApproval'
 import { checksWords, FrameChecksBadge } from './FrameChecksBadge'
-import { NoteCountList } from './FrameNoteCounts'
 import { noteWords, RunLabel } from './FrameRunLabel'
 import { LiveFrameBadge } from './LiveFrameBadge'
 import { BrandMark } from './ui/brand-mark'
@@ -45,7 +43,6 @@ export function FrameTitle({
   const canAnswer = useStore(canEditOpenCanvas)
   const reviewing = useStore((s) => s.tool === 'mark')
   const note = useStore((s) => frameNote(s, frame.id))
-  const counts = useNoteCounts(frame.id)
   const { html, locked } = frame
   const synced = isSyncedFrame(html)
   const github = isGithubFrame(html)
@@ -53,7 +50,7 @@ export function FrameTitle({
   const reopened = isReopened(frame.approval)
   const drawing = note?.kind === 'drafting'
   const asksMe = asksWords(t, useAsksMe(frame))
-  /* a picked frame has its checks in the settings, one under review its counts */
+  /* a picked frame has its checks in the settings */
   const checks = selected || reviewing ? undefined : checksWords(t, frame)
 
   const content = JSON.stringify([
@@ -64,7 +61,6 @@ export function FrameTitle({
     github,
     live && liveFrameUrl(html),
     note && noteWords(t, note, canAnswer),
-    counts,
     named.map((holder) => holder.name),
     reopened,
     checks,
@@ -78,7 +74,7 @@ export function FrameTitle({
   return (
     <div
       ref={measure}
-      data-frame-title=""
+      data-frame-title={frame.id}
       data-title-level={level}
       className={cn(
         'pointer-events-auto absolute flex cursor-default select-none items-center justify-end overflow-hidden whitespace-nowrap text-body text-ink-3',
@@ -113,15 +109,16 @@ export function FrameTitle({
       {/* on the smallest frames what has no room goes to a second line, whole and out of sight */}
       <span className="flex h-4.5 min-w-0 flex-wrap items-center justify-end gap-x-2 overflow-hidden empty:hidden">
         {locked && level < TITLE_LEVEL.noLock && (
-          <Tooltip label={t('stage.lockedTip')} side="bottom" align="end">
-            <span
-              className="flex h-4.5 flex-none items-center text-ink-3"
-              data-title-lock=""
-              {...titlePart({ leaves: TITLE_LEVEL.noLock })}
-            >
-              <LockIcon width={11} height={11} />
-            </span>
-          </Tooltip>
+          /* its frame says how to unlock it (LockedTip) */
+          <span
+            role="img"
+            aria-label={t('stage.lockedTip')}
+            className="flex h-4.5 flex-none items-center text-ink-3"
+            data-title-lock=""
+            {...titlePart({ leaves: TITLE_LEVEL.noLock })}
+          >
+            <LockIcon width={11} height={11} />
+          </span>
         )}
         {synced && level < TITLE_LEVEL.noSource && (
           <Tooltip label={folded ? t('stage.synced') : undefined} side="bottom" align="end">
@@ -154,7 +151,6 @@ export function FrameTitle({
         )}
         {live && <LiveFrameBadge frame={frame} folded={folded} />}
         {note && !drawing && <RunLabel note={note} folded={folded} />}
-        {counts && <NoteCountList counts={counts} level={level} />}
         {named.length > 0 && (
           <span data-frame-holders="" className="flex h-4.5 flex-none items-center gap-1">
             {named.map(({ key, who, name }) => (

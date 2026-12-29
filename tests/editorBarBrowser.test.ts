@@ -4,7 +4,7 @@ import { findBrowserPath } from '../server/screenshot'
 import type { Locale } from '../src/lib/i18n/locale'
 import { aPlan, aRun, asked, told } from './askRows'
 import { nextFrames, pagePerTest } from './browser'
-import { openSettings } from './doors'
+import { openAgentTab, openSettings } from './doors'
 import { installEar, listens } from './fakeEar'
 import { boxOf, FLOATING, headOf } from './rightHeadRig'
 
@@ -23,15 +23,15 @@ const tool = (id: string) => `${BAR} [data-tool="${id}"]`
 const BLACK = 'rgb(11, 11, 12)'
 const WHITE = 'rgb(255, 255, 255)'
 const YELLOW = 'rgb(255, 255, 45)'
-const DRAWS = ['Select', 'Hand', 'Mark', 'Frame', 'Rectangle', 'Circle', 'Vector path', 'Text', 'Comment']
+const DRAWS = ['Select', 'Hand', 'Mark', 'Frame', 'Rectangle', 'Circle', 'Vector path', 'Text']
 /** The two signs that the screens draw for the app alone (screen 512). */
 const TWO_POINTS = 'M4.5 4h3.5v3.5H4.5zM16 16.5h3.5V20H16zM8 5.7h4.7a5 5 0 0 1 5 5v5.8'
 const TWO_FRAMES = 'M4 7h5.5v10H4zM14.5 7H20v10h-5.5zM9.5 12h5'
-/** Every tool of an editor by the name a screen reader says, and its key. */
+/** Every tool of an editor by the name a screen reader says, and its keys. */
 const KEYS = {
   Select: 'V',
   Hand: 'H',
-  Mark: 'M',
+  Mark: 'MC',
   Frame: 'F',
   Rectangle: 'R',
   Circle: 'O',
@@ -94,7 +94,7 @@ describe.skipIf(!findBrowserPath())('the bar of the tools', { timeout: 60_000 },
   it('holds the tools of each role, in their groups, and Ask for an editor alone', async () => {
     const HOLDS: Record<Role, string[]> = {
       edit: [...DRAWS, 'Prototype mode', 'Ask/'],
-      comment: ['Select', 'Hand', 'Mark', 'Comment'],
+      comment: ['Select', 'Hand', 'Mark'],
       view: ['Select', 'Hand'],
       guest: ['Select', 'Hand'],
     }
@@ -116,7 +116,7 @@ describe.skipIf(!findBrowserPath())('the bar of the tools', { timeout: 60_000 },
         const drawing = (name: string) => tools.find((one) => one.name === name)!.drawing
         expect([drawing('Vector path'), drawing('Prototype mode')]).toEqual([TWO_POINTS, TWO_FRAMES])
         /* a line in the middle of the air, on the two sides of what draws, and none by Ask */
-        expect(steps).toEqual([2, 2, 17, 2, 2, 2, 2, 17, 2])
+        expect(steps).toEqual([2, 2, 17, 2, 2, 2, 2, 17])
         expect(lines.map(({ left }) => left)).toEqual([tools[2]!.right + 8, tools[7]!.right + 8])
         const ask = buttons.at(-1)!
         expect([ask.left - tools.at(-1)!.right, box.width - ask.right, ask.top, ask.height]).toEqual([8, 4, 4, 36])
@@ -135,10 +135,9 @@ describe.skipIf(!findBrowserPath())('the bar of the tools', { timeout: 60_000 },
     }
   })
 
-  it('says the name and the key of each tool under the pointer, and no key for Prototype mode', async () => {
+  it('says the name and the keys of each tool under the pointer, and no key for Prototype mode', async () => {
     await open()
-    const canComment = { ...KEYS, Comment: 'C' }
-    for (const [name, key] of Object.entries(canComment))
+    for (const [name, key] of Object.entries(KEYS))
       expect(await head.tip(`${BAR} [aria-label="${name}"]`), name).toBe(`${name}${key}`)
     expect(await head.tip(PROTOTYPE)).toBe('Prototype mode')
     expect(await head.tip(ASK)).toMatch(/\/$/)
@@ -281,13 +280,13 @@ describe.skipIf(!findBrowserPath())('the bar of the tools', { timeout: 60_000 },
   it('keeps the tool in use in view, whatever changed it', async () => {
     await open('edit', { width: 901 })
     /* a key; then back to Select, as when a drawing ends */
-    await press('c')
-    await isWhole('Comment')
+    await press('t')
+    await isWhole('Text')
     expect(await whole('Select')).toBe(false)
     await head.set({ tool: 'select' })
     await isWhole('Select')
-    await press('t')
-    await isWhole('Text')
+    await press('p')
+    await isWhole('Vector path')
     /* Prototype mode, from the main menu, changes no tool and moves nothing */
     const { at } = await strip()
     await page.evaluate(() => window.canvasPageHarness.get().setPrototypeMode(true))
@@ -307,26 +306,27 @@ describe.skipIf(!findBrowserPath())('the bar of the tools', { timeout: 60_000 },
     /* the window narrows on it, then a column opens on it */
     await press('Escape')
     await resize(1440)
-    await press('c')
+    await press('t')
     await resize(901)
-    await isWhole('Comment', 'after the window')
+    await isWhole('Text', 'after the window')
     await head.set({ columnOpen: false, rightColumnOpen: false })
     await isWhole('Select', 'with the two columns closed')
-    await isWhole('Comment', 'with the two columns closed')
+    await isWhole('Text', 'with the two columns closed')
     await head.set({ columnOpen: true })
     await head.set({ rightColumnOpen: true })
-    await isWhole('Comment', 'after the two columns')
+    await isWhole('Text', 'after the two columns')
   })
 
-  it('comes back from Mark where it was, scrolled as it was', async () => {
+  it('stays with Mark on, and is scrolled as it was after it', async () => {
     await open('edit', { width: 901 })
     await press('t')
     await isWhole('Text')
     const was = [await strip(), await boxOf(page, BAR)]
     await press('m')
-    await page.waitForSelector(`${BAR}`, { hidden: true })
+    await isWhole('Mark')
+    expect(await boxOf(page, BAR)).toEqual(was[1])
     await head.set({ tool: 'text' })
-    await page.waitForSelector(STRIP)
+    await isWhole('Text')
     await nextFrames(page)
     expect([await strip(), await boxOf(page, BAR)]).toEqual(was)
   })
@@ -365,8 +365,9 @@ describe.skipIf(!findBrowserPath())('the bar of the tools', { timeout: 60_000 },
       chat: [asked('q1', 'Draw a landing page', 1), ...lines],
     })
     await open()
-    await head.set({ ...chat(plan('a'), plan('b')), rightTab: 'agent', askView: 'ask' })
-    /* the canvas opened on a new conversation: this one came after */
+    await openAgentTab(page)
+    await head.set({ ...chat(plan('a'), plan('b')), askView: 'ask' })
+    /* the tab opened on a new conversation: this one came after */
     await page.click('[data-right-column] [data-ask-recent]')
     const go = '[data-right-column] ::-p-xpath(.//button[contains(.,"Go design")])'
     await page.waitForSelector(go)
@@ -385,7 +386,7 @@ describe.skipIf(!findBrowserPath())('the bar of the tools', { timeout: 60_000 },
     const still = await places()
     /* wherever the plan cannot be seen */
     await head.set({ rightTab: 'settings' })
-    await isBlack('on Settings')
+    await isBlack('on Design')
     expect(await places()).toEqual(still)
     await head.set({ rightTab: 'agent' })
     await isOutlined('back on Agent')
@@ -450,6 +451,7 @@ describe.skipIf(!findBrowserPath())('the bar of the tools', { timeout: 60_000 },
     expect(await page.$('[data-editor-more], [data-editor-menu]')).toBeNull()
 
     /* Talk, begun on a phone, goes on in the field of Agent, which shows that it listens */
+    await openAgentTab(page)
     await resize(900)
     await page.click('[data-talk]')
     await expect.poll(() => listens(page)).toBe(true)

@@ -5,7 +5,7 @@ import { readSliders } from '../shared/sliders.ts'
 import type { Frame } from '../shared/types.ts'
 import { nextFrames } from './browser.ts'
 import { openSettings } from './doors.ts'
-import { EditorRig, type EditorPerson } from './editorRig.ts'
+import { clickTitle, EditorRig, type EditorPerson } from './editorRig.ts'
 import { RunBoard } from './runRig.ts'
 import { screenPixels } from './screenPixels.ts'
 
@@ -407,16 +407,15 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
     await page.hover(squareOf())
     await expect.poll(() => said(page), SOON).toEqual(['Claude Code has just moved it'])
     /* let go, by picking the other frame, then picked again. Esc is the row's while it has the focus */
-    const titles = () => page.$$('[data-frame-title]')
-    await (await titles())[1]!.click()
+    await clickTitle(page, 1)
     await page.waitForSelector(row(), { hidden: true })
-    await (await titles())[0]!.click()
+    await clickTitle(page, 0)
     await page.waitForSelector(row())
     expect(await colour(page)).toBe('left')
   })
 
   /* a value of a held arrow that waits for its half second, and one leaves */
-  const showTab = (page: Page, name: 'Settings' | 'Agent') =>
+  const showTab = (page: Page, name: 'Design' | 'Agent') =>
     page.locator(`[data-right-column] [role="tab"]::-p-text(${name})`).click()
   const EXITS: Record<string, (page: Page) => Promise<unknown>> = {
     'another frame is picked': async (page) => (await page.$$('[data-frame-title]'))[1]!.click(),
@@ -464,7 +463,7 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
 
     await maya.client.patch(`/api/frames/${frame.id}`, { html: lake(9) })
     await expect.poll(() => sun(page), SOON).toBe(90)
-    await showTab(page, 'Settings')
+    await showTab(page, 'Design')
     await page.waitForSelector(row(), { visible: true })
     expect(await value(page)).toBe('9')
   })

@@ -49,7 +49,7 @@ black everywhere, and a colour means that somebody is there.
   mark in one of them has a 1px edge in `--on-mark` (`RowMark`).
 - `--tag` `#0b0b0c` with `--on-tag` `#ffffff` - a black tag and its words, the same in both themes.
 - `--fix` `#e0084c`, `--keep` `#00854a`, `--idea` `#2b5bff` (+ washes) - the marks of a review, the same in both
-  themes, under white figures (`--on-review`). Never the colour of a text.
+  themes. Never the colour of a text.
 - `--danger` `#b4232c` / `#ff8a8f` (+ wash) - a failure, or what will be deleted. Always with words.
 - `--trace` `#0b0b0c` or `#ffffff`, with `--on-trace` for the words on it - **what is drawn over the frames**:
   what is picked, pointed at, moved, measured or drawn. It follows what is behind it, not the theme: see
@@ -217,18 +217,19 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   it does not fit there, it stands in the middle of the room there is, and its tools scroll. What stands
   on it is at most `--bar-room` wide, so nothing goes over a column. What it holds: [The bar](#the-bar).
 - What stands above the bar on a computer is one stack, on the bar's middle and 12px apart. From the bar up: the
-  line that asks while it stands there, a guest's note, the line of a tool or of a commenter, or the hint of Mark, the
-  chip of a review, the cards of the agents. The film's
-  timeline lifts all of it. The air between two things is the canvas's.
+  line that asks while it stands there, a guest's note, the line of a tool or of a commenter, or the key of the line
+  that asks until somebody has used it, then the cards of the agents. The film's timeline lifts all of it. The air
+  between two things is the canvas's.
 - The notices and the card of a new version keep the bottom right corner of the canvas. Where one of them would lie on
   something that stands above the bar, both go up until it is clear, 12px over it, and come back down when that is
   gone (`src/hooks/use-notice-lift.ts`). In a window about 600px high the card may then lie on the head.
-  When their corner itself moves, as the timeline opens or the chrome comes back, they are there at once: a glide
-  would cross the buttons of the timeline.
-- `ToolLine` says how a drawing tool works, 32px tall, white on black: its name, its key on yellow, one sentence.
-  Frame, Rectangle, Circle, Vector path and Text have one. Select, Hand, Comment and Zoom have none, and
-  Mark has the hint of its own bar. While a path is being drawn it ends with Finish and Cancel, the only two things
-  in it that take the pointer. When the room is short the sentence ends in "…", and nothing else gives way.
+- `ToolLine` says how a tool works, 32px tall, white on black: its name, its key on yellow, one sentence. When a
+  tool has two keys, as Mark has M and C, it shows the first. Mark says "Click a thing, or draw on it.", then "It is saved.
+  Draw the next one, or stop here." as soon as the server has what one just left, until the next one. Its
+  sentence is never cut: in a small window it takes a second line, and the whole is 48px tall.
+  Mark, Frame, Rectangle, Circle, Vector path and Text have one. Select, Hand and Zoom have none.
+  While a path is being drawn it ends with Finish and Cancel, the only two things in it that take the pointer. When
+  the room is short the sentence of the others ends in "…", and nothing else gives way.
   It always keeps a letter: under 312px of room (`data-short`) the gaps and the ends of the
   buttons tighten, and beside a floating column its own 12px of air are enough (`--line-room`).
   `ToolLineSaid` says it to a screen reader once, when the tool changes.
@@ -237,13 +238,14 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   a slider in this browser, of any kind and in any way. For several frames it says how many follow, and how many are
   approved. While the field that asks for a slider is open (`AskSliderLine`): what one types in 500, Enter on yellow, then
   "Diazo makes the slider, and tries it from one end to the other." `TuneLineSaid` says each to a screen reader once, and never the value. Two lines never stand
-  there at once: `barLine()` (`src/lib/barLine.ts`) says which goes first.
+  there at once: `barLine()` (`src/lib/barLine.ts`) says which goes first, and the line of a tool, Mark's too, is before all.
+  `GuideLine` comes next: what one can do with the guide in the hand.
 - `AccessNote` says what one may do here, at the foot of the left column under the open tab, with no cross: a guest
   has Sign up in black and Sign in, somebody who can only look has two sentences. With the column closed a guest has
   it above the bar, and a viewer has "View only" in the head.
 - `CommentLine` is for somebody who can only comment: the place and the look of a tool's line, "You can comment
   here" in 500, one sentence, and a cross that puts it away until the next visit. The sentence alone gives way.
-  It leaves its place to the line of a tool and to the hint of Mark. `AccessBanner` is the note of a phone.
+  It leaves its place to the line of a tool. `AccessBanner` is the note of a phone.
 - `RightHead` is the head at the top right, 48px tall and as wide as the column under it: the button of that column,
   who is here, the zoom and its menu, the comments with how many are open, Play, Share. It never moves, and it is
   as wide with the column folded, and for a guest, who has no column. The comments button opens the comments and closes
@@ -263,11 +265,14 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - `RightColumn` is the one column at the right: 320px, from the top to the bottom of the window, on paper, behind
   that head, with a 1px line at its left. Its two tabs start right under the head. Floating, it has 12px of air
   and corners of 12. It is open the first time and it stays there, also with nothing picked.
-- **Agent and Settings** are its two tabs, 28px tall (`TabsList variant="plain"`), as in the left column. **A canvas
-  always opens on Agent** (`src/lib/rightTab.ts`): no browser keeps the tab, and the keyboard is the canvas's. Until one
-  leaves the canvas, the tab stays where one put it. Nothing that is picked or let go changes it: what is picked is
-  named in the field of Agent, and its settings wait. The tab Agent keeps the room of its square, so that Settings never
-  moves.
+- **Design and Agent** are its two tabs, in that order, 28px tall (`TabsList variant="plain"`), as in the left column.
+  Design holds the settings; its value in the code is still `settings`. **A canvas opens on Design**
+  (`src/lib/rightTab.ts`): no browser keeps the tab, and the keyboard is the canvas's. Until one leaves the canvas, the
+  tab stays where one put it. Nothing that is picked or let go changes it: Design shows the settings of what is picked at
+  once, and the field of Agent names it. Agent is the last one, so that no tab moves when its square comes or goes.
+- **The canvas that a prompt on Home has just made opens on Agent, once** (`openOnAgentOnce()`), also in the desktop app:
+  the work shows there, or the error and the words when the prompt did not leave. It is kept in memory alone: after a
+  reload, or when one comes back, that canvas opens on Design.
 - **The agent never covers the canvas.** Under the tabs, one line holds the past conversations, Runs, with its mark when
   a run waits, and New thread at its end. The past conversations, Runs, one run and the activity open in the same tab, and
   that line then has their name and the way back (`ColumnLine`). The conversation scrolls under it, and the field stays at the foot.
@@ -288,6 +293,15 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   or the menu of a right click is closed, and also for what was picked already. A new gesture that picks calls it. What
   the app picks by itself does not: a thing just drawn, copied or brought back, a link, a comment one goes to. Several
   frames, a click on the empty canvas, Esc, a comment one leaves and what others do keep the list.
+- **"Ask an agent"** (`AskAnAgent.tsx`) is in the head of the comments, between the name and the cross, for an editor on a
+  computer. It is outlined, 28px. Its menu, 300px wide, opens beside the column, over the canvas, so it covers no
+  comment. Its title counts: "Who does these 3". Each agent is a row of two lines with a square, cyan when it is here and
+  white when not, and at the right "here now" or when it was last here: the one that drew the page, Diazo, then the others.
+  Under a line, "Copy for another agent" and "Connect an agent".
+- It counts what the list shows and an agent can be asked for (`askableComments()`), and follows it live. No row moves in
+  an open menu: who comes meanwhile goes last. With nothing left the button is off, soft ink on fill 2, and keeps the
+  keyboard: its tip, which a screen reader hears too, says why. A menu that is open then keeps its place, and its rows are off.
+- In a narrow head the air of the button goes first, then its chevron, and never a word.
 - Agent and a card above the bar take the place of a list. The tabs stay built behind it, so each
   keeps its scroll.
 - What one typed in a list and did not send, a rule or a skill being written and the filter of the comments are kept
@@ -296,7 +310,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   canvas that has it. The keys are those of the tab Agent, below.
 - `src/lib/askOpen.ts` is the only way in to the tab, and to the lists. `openAsk()` shows the tab, folded or hidden by ⌘. as it may be,
   `openAskField()` puts the cursor in its field too, and used twice they close nothing. `openSettings()` is the same for
-  the other tab. Ask in the View menu goes back to Settings the second time (`toggleAsk()`). While the agent is not in
+  the other tab. Ask in the View menu goes back to Design the second time (`toggleAsk()`). While the agent is not in
   view, the cards above the bar tell what it does.
 - In that tab ⌫, Delete, Enter, Tab, the arrows and the page keys stay there, and the keys of the tools go to the
   canvas (`keepAskKeys`). Esc closes an open menu of the field, then gives the canvas the keyboard. It closes nothing
@@ -322,7 +336,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - It listens while the field is in view, and no longer: `useAskFieldInView()` (`src/lib/askOpen.ts`) is the one place that
   says so. Send ends it, and a word that comes late goes nowhere. It says "Listening" in the empty field, with fill 2 and
   a glyph that pulses, or holds still for who asked for less motion. A screen reader hears "Listening" and "Dictation is off".
-- Behind the other tab, each keeps its scroll and what was half typed. Settings also stops following the canvas
+- Behind the other tab, each keeps its scroll and what was half typed. Design also stops following the canvas
   (`<Activity>`), so that it costs nothing while an agent draws, and catches up when it is back. A figure typed and not
   confirmed is taken, as when one leaves its field. A folded column is taken down: the words, the images and the model
   of the field are kept, and a thread opens at its end.
@@ -341,9 +355,9 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   is one from its second line on, and a block of code from its first. A line with no bar ends a table: while it is
   being written it waits for its end, so that no row shows as text first.
 - Side by side, the cards of a duel keep their pictures, figures and buttons level when one name takes two lines.
-- The cards above the bar show while the tab Agent is not in view (`useAskInView`): on Settings, over a list, or with
+- The cards above the bar show while the tab Agent is not in view (`useAskInView`): on Design, over a list, or with
   the column folded. None while Mark is on. Out of sight they keep their count.
-- The tab Settings shows one thing at a time, and `useRightView` (`src/lib/rightView.ts`) is the only place that says which: the
+- The tab Design shows one thing at a time, and `useRightView` (`src/lib/rightView.ts`) is the only place that says which: the
   settings of the frame that is picked (`Inspector`), those of the element (`ElementPanel`), how many frames when
   several are picked, with the sliders they share, or the open page when nothing is (`PagePanel`: its name, how many
   frames it has, its background, the sliders they share). It has no cross: Esc or a click on the empty canvas lets go,
@@ -352,7 +366,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   put it away (`GettingStartedSection`). It goes as soon as a conversation is open. Its two steps tick themselves: `watchGettingStarted()`
   (`src/lib/gettingStarted.ts`) follows the canvas for as long as it is open, also while the card is out of view. Put
   away with a key, it gives the keyboard to the field. A phone keeps its button at the top left and its sheet.
-- A click on the open page in Layers lets go too, and leaves the tab. The settings of the page have no other door than the tab Settings, with nothing picked.
+- A click on the open page in Layers lets go too, and leaves the tab. The settings of the page have no other door than the tab Design, with nothing picked.
 - A right click on the canvas changes what the column shows only when its menu closes. In Layers it picks at once.
 - The button, and every door that opens the column on a tab, write the choice of this browser (`doop:right-column`):
   open or folded, never the tab.
@@ -374,13 +388,14 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - At 900px and under, nothing of this: an island at the top left, and Layers in a sheet, with the menu of its
   views at its head and the pages at its foot (`PagesFoot`). Ask is a sheet of its own, closed on arrival, and its
   button in the bar closes it too. It shares the open tab with the column, and starts on
-  Layers. The hint of a drawing tool is under the top line, and the notes and the chip are where they were.
+  Layers. The hint of a drawing tool is under the top line, and the notes are where they were. Mark has
+  no hint there.
 
 ## The bar
 
 - On a computer it holds the tools and Ask, and nothing else (`EditorBar.tsx`): Select, Hand, Mark; Frame, Rectangle,
-  Circle, Vector path, Text; Comment, Prototype mode; Ask. A 1px line stands between two groups of tools, none before
-  Ask, and none for somebody who cannot draw: Select, Hand, Mark and Comment for who can comment, Select and Hand for
+  Circle, Vector path, Text; Prototype mode; Ask. A 1px line stands between two groups of tools, none before
+  Ask, and none for somebody who cannot draw: Select, Hand and Mark for who can comment, Select and Hand for
   who can only look. It is 44px tall, 4px round tools of 36px with glyphs of 18px, 2px from one tool to the next.
 - Everything else has its place elsewhere: the main menu, the "…" of the left column, the head at the right, the tabs.
   A new command goes there, never in the bar.
@@ -398,7 +413,8 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   from one stop to the next, and the canvas does not move. Tab goes through every tool.
 - The tool in use is whole in view each time it changes, whatever changed it, and each time the room does. So is the one
   that has the keyboard, with its ring. Between two changes, one can scroll it away.
-- Mark has a bar of its own (`ReviewBar`). The tools come back where they were.
+- Mark is one tool among the others: the bar stays as it is while the pen is on. It is the one tool to comment with, and
+  has two keys, M and C: its tip and the list of shortcuts show both.
 - At 900px and under the bar is the one from before, until lot 9: Talk, Ask, the tools without Vector path, then "…"
   with the rest. It takes the same list of tools and the same button.
 
@@ -418,7 +434,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - Names go first within what one request carries, and the thing always goes: with 12 frames picked and one more named,
   the tag says "11 of 12 frames".
 - "Past conversations", in "+" and in the list of `/`, closes the line, which keeps its words, and opens Agent on that
-  list, also from a folded column or from Settings.
+  list, also from a folded column or from Design.
 - A picture is pasted, let go over the line, or chosen from "+". What is wrong with one is one line, in the words of
   Agent. A text pasted with a picture stays a text.
 - The tag names what will change: the element as Layers names it, the frame, "3 frames", "12 of 15 frames" past what one
@@ -433,7 +449,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - It keeps its side while it fits there, and goes back to a better one once that one has 24px to spare. So it does not
   shake at a limit.
 - While it is open, the small bar of an element and the size under what is picked are hidden. When it stands above the
-  bar, the chip of a review, the cards of the agents and the notices go up over it. The menus of "+" and of
+  bar, the line of a tool, the cards of the agents and the notices go up over it. The menus of "+" and of
   the model open on the side away from the thing, one at a time.
 - **A menu of the line stays 8px from it** as the camera moves, and changes side with 24px to spare, as the line does.
   Spread `useBesideMenu()` (`src/hooks/use-beside-menu.ts`) on its content, a `PopoverContent` or a
@@ -478,11 +494,12 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   a column, it takes 8px of air from it. On a frame that is turned, a push towards the element goes along its side, or
   the bar goes to its other side, so that it does not cover it. Under a head or the top of the window it goes below the element, and when the
   element fills the view it stays at the top of the view.
-- The bar of the text, the code and the box of a comment on an element stand at the same place, by the same rule.
+- The bar of the text and the code stand at the same place, by the same rule. The window of a comment stands beside
+  the thing ([The window for two words](#the-window-for-two-words)).
 - When the element is out of the view, all of it goes with it.
-- The Comment tool opens its box with one click, also on a frame that is a picture of itself because it is tiny on the
-  screen. The click waits for the document of the frame, then asks it what is there. Another tool, Esc or another frame
-  ends the wait.
+- A click with Mark opens its window also on a frame that is a picture of itself because it is tiny on the screen: the
+  comment is then on the frame, at the point one clicked. On a frame with its document, the window opens once the
+  document has said what is there. Another tool, Esc, another click or the frame deleted end the wait.
 
 ## Marks over the frames
 
@@ -500,6 +517,10 @@ The rules are in [interface.md, What is picked](design/interface.md#what-is-pick
   the colour for the page: that is where its line falls.
 - A line that crosses several frames (a guide, the box one drags, the magnets of a frame) takes the colour for
   the page. The magnets of an element take the colour for that element, until a copy of it leaves its frame.
+- `DashedLine` is the dashed line, 4 on and 3 off: a hidden frame, the frame one measures to, the size at the start of a
+  pull. That last one (`StartSize`) can lie over the thing itself, and has there the colour for the thing's own background.
+- `LockedTip` is drawn in screen px in the label layer. It stays in the room between the columns when the corner of its
+  frame is out of it.
 
 - In Prototype mode what is picked has a yellow square of 9px in the middle of its right side, its 1px black edge
   included, and one can grab 14px there. The line one pulls from it is yellow, 3px, with a 1px black edge on each side and
@@ -514,11 +535,29 @@ The rules are in [interface.md, What is picked](design/interface.md#what-is-pick
   agent had left it, with its round corners. All of it turns with the frame, as the squares of the frame do; the label
   stays level.
 - Where a square meets a corner or an edge of the frame, or the pin of a comment, the square is on top and is caught on
-  its own 11px; all round it, the corner, the edge and the pin are. A pin that is open is over the squares.
+  its own 11px; all round it, the corner, the edge and the pin are. A pin that is open is over the squares. So the
+  squares are drawn in the layer of the pins, which is over every frame (`src/components/PinLayer.ts`).
+- With Select a press on a square pulls it. It first puts away the thread or the window for two words that is open, and
+  gives the keyboard to the canvas. The tip of a pin waits while the pointer is on a square. With the pen there is no
+  square, and a stroke starts there as anywhere.
 
 - Where an agent would like it: a cyan square of the same size on its path, a dashed outline of the thing there, and the
   label "Time 16:00 ?". It cannot be pulled and lies under one's own square, which is still caught. The label goes while the one
   of one's own square shows.
+
+- **What an open comment is about has the same line** (`AboutLines.tsx`), as long as its window or its thread is open:
+  each thing, twelve at most, or the frame for the whole page, an image and a shape alone on the canvas. It has no
+  squares and no tag, and takes no click. A comment off every frame, a drawing over nothing and a thing that has left
+  the page have none.
+- For a move, a dashed line of 1px, 4 on and 3 off, is where the thing goes: as wide as the thing beside it, in the
+  middle of the space between two things, or between the first or the last one and the edge of what holds them. It is
+  on the edge itself when there is no space, and gone once the thing is there.
+- With the pointer on another thing, that one has its line and its black tag beside it. After a click with Mark the
+  line is round the whole thing, the button and not its label.
+- `useOpenAbout` (`src/lib/openAbout.ts`) makes the list from the `targets` of the comment, and it is the only thing to
+  change for one more line. The document of the frame says where the things are, once and then when one has moved
+  (`frameAboutRuntime.ts`): nothing that moves costs nothing. A thing without an id is found by its path as long as its
+  tag and its words are its own. While the comment is open its frame stays a page, on the screen, also from afar.
 
 ## Who is there
 
@@ -540,12 +579,140 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   them and stops. The border goes round the canvas between the columns, and the tab hangs lower when it
   would run into an island or the head of the column.
 
+## One tool to click and to draw
+
+- Mark is for who can comment. Over the frames and the page its pointer is a yellow pencil (`cursor-mark` in
+  `src/styles.css`), its tip at the point one marks. Over a pin, a window, a ruler or a column it is the pointer of that.
+- **How far a press goes says what it is**, in px of the screen at every zoom: under 4px it is a click, from 4px a stroke,
+  also when it comes back to its start. A finger has 8px, a pen has the 4px of a mouse. A press that stays still where a
+  stroke would join the last drawing is a dot of it, the one of an "i". `markPress` (`src/lib/tools.ts`) is the only
+  place that tells the three apart, and `joinsMark` the only one that knows the 1.4 s and the 90px.
+- **A click is on what is under it** (`placeOfClick`, `src/lib/commentMove.ts`): the thing, the frame for its ground or
+  its name, or the point of the page. It works on a locked frame, and on one with no document, where it is on the frame. The
+  name under the pointer puts a line round the whole frame.
+- **It picks nothing**: what is picked, the settings and the list at the right stay as they are. It closes the window
+  that is open and opens its own. No ink shows before a press is a stroke.
+- Space, the middle button and two fingers move the page, and a right click opens its menu: none of them leaves a dot. A
+  press on a button in the line over a frame, on a ruler or on the small bar of a thing is theirs.
+- Mark moves no pin: a press on one opens it, and a stroke may start there. Select drags it.
+- In the small bar of a thing, Comment is for who can comment and opens the same window. **Ask is for who can edit**: it
+  opens the line that asks beside the thing, or Ask on a phone, and leaves no comment.
+
+## What one draws
+
+- With the pen on, the bar keeps its tools, with Mark pressed, at every width. There is no other bar.
+- Ink (`CanvasInk.tsx`) is `WHO_COLOR` of who signed it: yellow for you, pink for somebody else, whatever colour a
+  mark had before. It shows while one draws it, while its thread or its window is open, and while its pin or its
+  row in the list is under the pointer or has the focus of the keyboard (`src/lib/pointedComment.ts`). At any other
+  time the page shows the designs and the pins alone, with the pen on too. A finger opens the thread, which shows it.
+- It is 6px wide with round ends, 6 on the screen when one zooms out, and has no edge and no shadow. An arrow is
+  a stroke from before: nothing draws one any more. Its head grows with its line.
+- On something light it multiplies, so one reads the words under it. On something dark, or when nobody can tell (a
+  picture, a gradient, a frame shown as a picture, an old mark), it is plain. Each stroke keeps what it lies on:
+  `light`, `dark` or `page`, read when it is drawn (`src/lib/inkGround.ts`). `page` is the colour of the page for
+  whoever looks: the theme, or the page's own.
+- A stroke that meets several frames is plain as soon as one of them is dark or unknown. When all are light and it
+  crosses the page, it is `page`.
+- All the ink is in two elements straight in `.world`, one that multiplies and one that is plain (`InkSheets`): in
+  the layer of the pins, which has a `z-index`, there is nothing to multiply with. The pins lie over both.
+- It follows its frame when the frame is moved, turned, hidden or sent to another page, also while somebody drags
+  it, and so does its pin (`shared/commentPlace.ts`). It is where one drew when the frame was turned already. What
+  was drawn off every frame stays in its place. When the frame is deleted, the ink and the pin leave the page, the
+  list and the count, and they come back with it after ⌘Z.
+
+## Pins and threads
+
+- **One pin for every comment**, clicked or drawn (`CommentPins.tsx`): 24px, round but for its bottom left corner
+  (`pin-shape`), a 1px black edge, one letter, on the colour of who wrote it. It has no number, no colour of an
+  intent, and one size at every zoom. A mark from before that was green or blue says "Keep" or "Idea" before its words.
+- The pin of a click is on its point, and can be dragged. The pin of a drawing is off the top right corner of its
+  ink, and moves only with its frame.
+- All the pins are one layer over the frames: no edge of a frame cuts one, and no frame covers one. In the page
+  they come before the frames, in the order of the list; the newest is painted on top, and the one under the pointer
+  or with the focus over all but the squares of the sliders. So two at one place are two stops of Tab. The columns, the bar and the head stay over them.
+  The small bar of an element is drawn in that layer too, over every pin, so that no pin takes its presses
+  (`OverPins`).
+- They stay when Mark is put away. ⇧C hides and shows them. While Mark is on they always show.
+- **A pin is a button.** With nothing picked, Tab goes from one to the next, and the view goes to one that is out
+  of sight. Enter opens it. Its name is who wrote it, the words, and how many answers.
+- Its tip is the shared `Tooltip`: who and when, for somebody else's; the words; how many answers. A comment without
+  words gives what it is about and what the ink says of it: "Small line, goes away". `wordsOf` (`src/lib/aboutComment.ts`) is the one place that finds them, for the pin,
+  the tip and the list.
+- **The tip never hides what one drew.** The tip of a click is under its pin, in its middle. The tip of a drawing is
+  under its ink, else beside it or over it, between the two columns, under the head and over the bar. When every side is
+  too small, it goes where the least ink is under it (`placeTip`, `src/lib/tipPlace.ts`). It follows the camera.
+- **The edge of a pin is one black pixel.** Each pin falls on whole pixels of the screen once the canvas is still
+  (`pin-point` in `src/styles.css`, `src/lib/wholePixels.ts`). While the camera moves nothing is written for it.
+- With the Hand, Space or the middle button, a press on a pin moves the view, and with the pen a stroke may start
+  on one. A press that stays still opens it, but not with Space.
+- An agent on it is a cyan ring that pulses; one that stopped is "!" on danger.
+- **A mark that was never sent** (`OnlyYou.tsx`) is on the page of its author alone, with the pin of any comment. Its
+  tip, its row in the list and its thread say "Only you see this". The row and the thread have Share, outlined, and the
+  bin. It has no Solve, no field to answer and no link, its words do not open again, and "Ask an agent" does not count
+  it.
+- **A click opens its thread** (`ThreadWindow.tsx`), one at a time: 340px, the surface, the corners and the place of the
+  window for two words (`useWindowPlace`), beside the pin and never over it. At its head, the thing, "in" and its
+  frame, Solve, the link and a cross. Then the messages, with what an agent does with them. At its foot, one field:
+  Enter sends, Shift and Enter starts a line.
+- What does not go stays in the field, under "Not sent. It may be solved already." and "Try again". What one typed
+  and did not send waits in its thread until the tab closes.
+- A click on one's own first words opens the window for two words on them, until somebody answers or an agent has them.
+- Who can only look has no Solve, and reads "You can read here. To reply, ask …" with the owner's name in place of
+  the field.
+- Esc puts one thing away at a time: the slider in the hand, which goes back to its value, or the field that asks for
+  one when it has the keyboard; the stroke under the pen, the list of names, then the window for two words, the
+  thread or the line that asks, the tool, then what is picked. The focus goes back to the pin, or to the row the
+  thread was opened from.
+- **The thread, the window for two words and the line that asks are never open together**: they stand at the same
+  place, and the one that opens closes the other. What was not sent is kept. Words that nobody has, neither the server nor
+  the browser, keep their window, and no line opens. When a save fails after its window closed, the window comes back once the line is closed.
+
+## The window for two words
+
+One window for what one drew and what one clicked, at every width until DIA-153: `MarkWindow.tsx`.
+
+- It is 304px wide, `glass-strong` with corners of 12 and the shadow of a menu, in the px of the screen. At its head, on one line,
+  the name of the thing in 500, then what the ink says of it in soft ink ("Small line goes away", `ThingLine.tsx`), and
+  the bin. When the ink says nothing of it, "in" and its frame come instead, if there is room for the whole of it. When
+  the line is too long the name is cut first, down to four letters, and "goes away" never. A thing whose frame did not
+  answer has its name in Layers (`src/lib/thingName.ts`). Under it, one field of 36px that grows to six lines. At its foot, in 13px, whether the server has
+  the words.
+- It stands beside the thing, then under it, then over it (`src/lib/windowPlace.ts`), 12px away: never on what was drawn or on
+  its pin, and whole in the room between the columns and over the bar. It keeps its side while it grows, and
+  follows its thing when the view moves. It goes over the cards of the agents, never under one, unless
+  it would then hide its thing. When nothing is free it takes the corner that hides the least ink.
+- "Saved" with a tick is the answer of the server, never the click. It goes at the first key. **"Saved on this computer"**
+  has the same tick and the same soft ink: the browser has it and the server does not. It says "Saved on this phone" at
+  900px and under. With a network it waits two seconds, so that a normal save never shows it; without one it comes at once.
+- What the server refuses has a danger edge, "Not saved" in danger with the reason, and "Try again" in black where that can
+  help. It holds nobody: the window closes, and one draws on. Only when the browser itself cannot keep it (its room is full,
+  or off) does the window wait: no other thing can be drawn or clicked, and a press brings the keyboard back to the field.
+  Its foot says both reasons then: "Not saved. The server does not answer, and this browser cannot keep it.", or "The server
+  did not take it, …" when it answers and cannot save.
+- Enter, Esc, ⌘↵ and a press elsewhere close it, and the tool stays. Tab goes round the field, the bin and "Try again".
+  Esc closes the list of names first. After it, the keyboard is the canvas's.
+- For 1.4 s after a stroke the pen goes through it, except on its field and its bin, so that a second stroke can join.
+- While a comment is on its way, the layer of the pins draws its pin (`data-click-pin`, `data-drawn-pin`).
+
+### What the server does not have yet
+
+- Its pin is a pin like the others, and a button (`data-unsent`): its name ends with "Saved on this computer", it opens the
+  window, and it cannot be dragged. Refused, it is "!" on danger, as one that an agent left. When its frame is gone it stays
+  where it was put on the page.
+- In the list it has its row (`UnsentRow`), with the author, the words, and under them `UnsentLine`: the same words as the
+  window, or "Not saved." and why. New words on a comment that the server has show in its own row and in its thread.
+- `OnlineButton` is a `Button` that needs the network: Solve, Send of an answer, Send of a request to an agent. Without
+  it, it is off and its tip says "No connection". It keeps the focus (`aria-disabled`), so the keyboard and a reader hear why.
+- "Log out" with comments that are only here asks with a `ConfirmDialog`: how many, "Stay", which has the focus, and "Log
+  out" with its words in danger. Home shows a `Callout`, once, for a canvas that is closed since (`ClosedCanvases`), with
+  the words to copy.
+
 ## The line over a frame
 
 The rules are in [interface.md, Statuses](design/interface.md#statuses).
 
 - `FrameTitle` draws it all, in this order: the name, the lock, the marks of a synced and of a GitHub frame, LIVE,
-  the words of an agent, the counts of a review, who is in the frame, what the checks found, then the status.
+  the words of an agent, who is in the frame, what the checks found, then the status.
 - `StatusShape` is the shape, 12px: `ring`, `disc`, `half`, `tick` or `square`. `statusLook()`
   (`FrameApproval.tsx`) picks it: the five default statuses keep theirs, a status that a workspace made has the
   one of its category in its own colour. `FrameStatusMark` adds the name for a screen reader, and who and when
@@ -553,10 +720,10 @@ The rules are in [interface.md, Statuses](design/interface.md#statuses).
 - While an agent draws, its `Tag` stands in place of the shape: "Diazo, 3 of 5". In Layers the shape stays, after
   the name of the agent.
 - On a page with its own colour (`data-page-colour`, set by the Stage), the words and the shapes take `--trace`,
-  the colours of a workspace and `--fix` too. Tags and counts keep theirs.
+  the colours of a workspace and `--fix` too. Tags keep theirs.
 - On a frame that is small on the screen, things leave in one order (`TITLE_LEVEL`, `src/lib/titleFit.ts`): the
-  name is cut, each word becomes its `RowMark`, then the marks of the source go, the lock, the count to keep and
-  the count of ideas. The shape never goes. A new thing on the line takes its place there with `titlePart()`.
+  name is cut, each word becomes its `RowMark`, then the marks of the source go, and the lock.
+  The shape never goes. A new thing on the line takes its place there with `titlePart()`.
 - Under 8%, a frame that shows less than 26px wide or 22px tall has no line at all (`hasTitleLine()`), so that no name
   lies on another frame. Layers has its name.
 - What the checks found shows while the pointer or the focus is on the frame, and only in the room that is left.
@@ -600,8 +767,8 @@ step.
   step. Controls: Settings -> Appearance and
   the account menu.
 - Words and marks on an ink or a danger fill are `text-on-ink`, never `text-white`, so they flip with the
-  theme. Words on yellow, cyan or pink are `text-on-mark`, black in both themes. Figures on the three marks
-  of a review are `text-on-review`, words on a tag `text-on-tag`, words on a distance `text-on-trace`, and words
+  theme. Words on yellow, cyan or pink are `text-on-mark`, black in both themes. Words on a tag are
+  `text-on-tag`, words on a distance `text-on-trace`, and words
   on the blue labels of a prototype `text-on-overlay`. `text-white` is
   for dark overlays, which stay dark in both themes.
 - `Switch`, `Checkbox` and the dot of a live frame hold 3:1 on their fill in both themes, in the contrast test.
@@ -822,7 +989,8 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   the foot, but one placed before a `ModalSpacer` keeps its size at the left. A `Tooltip` is white on black in
   both themes, 24px tall, with its key in grey and no cap. A `Toast` is white on black too, 36px tall, with a dot
   (`tone`: white for done, cyan for an agent, light red for a failure) and at most one word to click, in 500,
-  underlined in white (`ToastAction`). Both take their colours from the `on-black` utility, which turns the ink
+  underlined in white (`ToastAction`). `pushNotice(words, { action })` gives it that word: such a notice stays ten
+  seconds, and as long as the pointer or the keyboard is on it, and the first Tab on the page goes to the word. Both take their colours from the `on-black` utility, which turns the ink
   tokens over for what is inside. A `Toast` shows over an open sheet or dialog, and pressing it does not close
   them. What a phone's sheet opens with a field in it unfolds inside the sheet (`PagesFoot`, `CodeLinkSection`):
   a `Popover` would sit outside it, and could not be typed in. The command palette is a `Modal` around `Command`:

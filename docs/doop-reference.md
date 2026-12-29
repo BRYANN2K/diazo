@@ -263,14 +263,13 @@ Changing the HTML or frame dimensions moves a signed-off screen to **Ready for r
 between pages keeps the status. Copies start as drafts. A sign-off checks the frame revision so a
 concurrent edit cannot accidentally be approved, and waits for live design streams to finish.
 
-Review ink moves statuses on its own, never to sign-off. Sending a review moves each frame with a
-red (fix) mark to **Changes requested**. Resolving the last open mark on a frame in a draft status
-moves it to **Ready for review**. Nothing moves a frame to Approved but a person, or an agent a
+Drawing on a frame or writing about it never moves its status. Solving the last open comment of a frame
+in **Changes requested**, drawn or left by a click, moves it to **Ready for review**. Nothing moves a frame to Approved but a person, or an agent a
 person asked.
 
 Agents read `status`, `statusCategory`, `approvalStatus` (`draft`, `ready_for_dev`,
 `needs_review`) and `approval` attribution in `get_canvas` and `get_frame`; `get_canvas` also lists
-the canvas's `frameStatuses`, and `get_review` lists each marked frame's status and open marks.
+the canvas's `frameStatuses`, and `get_review` lists the status and the open comments of each frame it is about.
 Call `get_canvas({ canvas_id, status: "approved" })` (a status id, name or category) or
 `get_canvas({ canvas_id, approval_status: "ready_for_dev" })` to find approved screens, then
 re-read `get_frame` before implementing. `set_frame_approval({ frame_id, status })` sets a status,
@@ -416,16 +415,16 @@ the operator or the desktop app provides them:
   backend that Plus/Pro/Business plans include. Tokens live in `model_accounts` and never reach a
   browser.
 - **OpenAI API key** — pay-as-you-go on the user's own OpenAI account, no subscription involved.
-- **OpenRouter API key** — one key for a curated multi-vendor roster: Kimi, Qwen, GLM, DeepSeek,
-  MiniMax, MiMo and Gemini Flash (the menu lives in
-  [`shared/modelMenu.ts`](../shared/modelMenu.ts)). Models without image input still work, in a
+- **OpenRouter API key** — one key for the models of many makers: every one that OpenRouter
+  lists for that key and that can use tools. The menu opens on the current model of a few makers, and
+  its search finds the others. Models without image input still work, in a
   degraded mode: the agent skips screenshot review, verifies through the frame HTML instead, and
   the picker labels them "no visual review".
 - **Gemini API key** — Google's Gemini models through their OpenAI-compatible endpoint, plus Nano
   Banana image generation.
-- **DeepSeek API key** — DeepSeek V4.1 Flash (with vision) and V4 Pro (text-only for now) on the
-  user's own platform.deepseek.com account.
-- **Kimi API key** — Moonshot's Kimi K3 models, all with vision, on the user's own
+- **DeepSeek API key** — the models DeepSeek lists, on the user's own platform.deepseek.com
+  account.
+- **Kimi API key** — Moonshot's Kimi K models, on the user's own
   platform.moonshot.ai account. A key from Moonshot's China platform needs an operator to point
   `KIMI_CHAT_URL` at `https://api.moonshot.cn/v1/chat/completions`.
 - **Kimi Code plan** — a Kimi membership (Plus and up) through a key from the Kimi Code console,
@@ -440,14 +439,15 @@ the operator or the desktop app provides them:
   local Claude Code login (`claude -p`), with a per-run scoped MCP token. Once switched on it takes
   precedence over connected accounts while the app is online. Setup: [`desktop/README.md`](../desktop/README.md#local-claude-cli).
 
-The ChatGPT, OpenAI, Claude and Gemini kinds get their model menu from the provider's own
+Every kind gets its model menu from the provider's own
 catalog, asked with that account's credential when the picker opens (`server/modelCatalog.ts`,
 `GET /api/model-account/models`): the Codex backend's catalog for a ChatGPT subscription (the
 same list the Codex CLI reads, asked as `CHATGPT_CODEX_CLIENT_VERSION`), OpenAI's and
-Anthropic's `/v1/models`, Gemini's `/v1beta/models`. A newly released model is on the menu
+Anthropic's `/v1/models`, Gemini's `/v1beta/models`, OpenRouter's `/models/user`, DeepSeek's and
+Kimi's `/models`. A newly released model is on the menu
 without an upgrade, and nothing the account cannot run is. If the provider does not answer, the
-menu keeps the last list it gave and says so. OpenRouter, DeepSeek, Kimi and Kimi Code stay on
-their curated rosters, whose hand-checked vision flags are what the run relies on. DeepSeek and Kimi return their reasoning as `reasoning_content`
+menu keeps the last list it gave and says so. OpenRouter, DeepSeek and Kimi also say which models see
+images and which efforts each takes, and the run goes by that. DeepSeek and Kimi return their reasoning as `reasoning_content`
 and refuse a tool-calling conversation that leaves it out, so the transport keeps it in the run's
 history and sends it back on every turn.
 
@@ -987,10 +987,11 @@ caretaker, point an agent at `get_feedback` — a non-blocking fetch-and-claim d
 
 ### Element comments through MCP
 
-Call `get_comments({ canvas_id })` to read the canvas's retained element comments and replies
-(up to 100 entries, newest first). Each entry includes its ID, frame ID, author, text, timestamp,
+Call `get_comments({ canvas_id })` to read the canvas's comments and replies, newest first: every
+open thread and the newest 100 comments, each thread whole. Each entry includes its ID, frame ID, author, text, timestamp,
 CSS selector, HTML snippet, and any claim, failure, or resolution metadata. Replies carry a
-`parentId` pointing to their root comment.
+`parentId` pointing to their root comment. `unfinished: true` means that its author is still writing:
+the words may change, and nobody was asked yet.
 
 Pass `frame_id` to read only comments on a frame belonging to that canvas, or
 `include_resolved: false` to exclude resolved entries. Resolved entries are included by default

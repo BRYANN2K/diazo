@@ -1,6 +1,7 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
 import type { Canvas, ElementComment, Frame } from '../shared/types'
-import { frameAtPoint, resolveCommentDrop } from '../src/lib/commentMove'
+import { frameAtPoint, placeOfClick, resolveCommentDrop } from '../src/lib/commentMove'
 import { sameCommentAnchor, elementCommentPosition } from '../shared/comments'
 
 /** Dropping a comment pin: which frame is under it, what it re-anchors to. */
@@ -55,6 +56,11 @@ describe('frameAtPoint', () => {
 
 describe('resolveCommentDrop', () => {
   const noElement = async () => null
+  const wholePage = (frameId: string) => ({
+    ...{ frameId, kind: 'element', relation: 'points', selector: 'body', tag: 'body' },
+    bbox: { x: 0, y: 0, width: 200, height: 100 },
+    facts: { does: 'page', frame: frameId },
+  })
 
   it('pins a turned frame in its own axes', async () => {
     const turned = { ...canvas, frames: [frame('turned', 0, 0, { rotation: 90 })] }
@@ -96,17 +102,18 @@ describe('resolveCommentDrop', () => {
 
   it('anchors to the frame as a whole, at the point, when nothing is under it', async () => {
     expect(await resolveCommentDrop(canvas, 'first', { x: 150, y: 75 }, noElement)).toEqual({
-      frameId: 'over',
-      snippet: '',
-      x: 50,
-      y: 25,
+      ...{ frameId: 'over', snippet: '', x: 50, y: 25 },
+      targets: [wholePage('over')],
     })
     /* a runtime answering with the body is the same as no element */
     const onBody = await resolveCommentDrop(canvas, 'first', { x: 10, y: 10 }, async () => ({
       selector: 'body',
       snippet: '',
     }))
-    expect(onBody).toEqual({ frameId: 'under', snippet: '', x: 10, y: 10 })
+    expect(onBody).toEqual({ frameId: 'under', snippet: '', x: 10, y: 10, targets: [wholePage('under')] })
+    /* a frame that does not answer says nothing of what is there */
+    const silent = await resolveCommentDrop(canvas, 'first', { x: 10, y: 10 }, async () => undefined)
+    expect(silent).toEqual({ frameId: 'under', snippet: '', x: 10, y: 10 })
   })
 
   it('anchors to the canvas off every frame', async () => {
@@ -191,5 +198,38 @@ describe('elementCommentPosition', () => {
       x: 100,
       y: 50,
     })
+  })
+})
+
+describe('placeOfClick', () => {
+  const canvasWith = (...frames: Frame[]) => ({ ...canvas, frames })
+
+  it('is on the frame at the point when it has no document that answers', async () => {
+    /* no frame of this test has a document */
+    expect(await placeOfClick(canvas, 'first', { x: 150, y: 80 })).toMatchObject({
+      pageId: 'first',
+      frameId: 'over',
+      selector: 'body',
+      snippet: '',
+      x: 50,
+      y: 30,
+      elementOrigin: { x: 50, y: 30 },
+    })
+  })
+
+  it('is on a locked frame as on any other, and on the canvas beside them', async () => {
+    const locked = canvasWith(frame('held', 0, 0, { locked: true }))
+    expect(await placeOfClick(locked, 'first', { x: 20, y: 20 })).toMatchObject({ frameId: 'held', x: 20, y: 20 })
+    expect(await placeOfClick(locked, 'first', { x: 500, y: 20 })).toEqual({ pageId: 'first', x: 500, y: 20 })
+  })
+
+  it('is on the whole frame from its name, just inside its corner, or at its middle when it is small', async () => {
+    const at = async (one: Frame) => {
+      const { frameId, x, y } = await placeOfClick(canvasWith(one), 'first', { x: 400, y: -10 }, one.id)
+      return [frameId, x, y]
+    }
+    expect(await at(frame('wide', 0, 0))).toEqual(['wide', 12, 12])
+    expect(await at(frame('turned', 0, 0, { rotation: 30 }))).toEqual(['turned', 12, 12])
+    expect(await at(frame('tiny', 0, 0, { width: 16, height: 10 }))).toEqual(['tiny', 8, 5])
   })
 })

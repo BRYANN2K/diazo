@@ -7,6 +7,7 @@ import { api } from '../../lib/api'
 import { currentWords, stepRows, stoppedBy } from '../../lib/askRun'
 import { askBlocks, leadRun, type AskSection } from '../../lib/askThreads'
 import { useClock } from '../../lib/clock'
+import { failureWords } from '../../lib/failureWords'
 import { goToElement, goToFrame } from '../../lib/goTo'
 import { useT } from '../../lib/i18n'
 import { answerRun } from '../../lib/runAnswer'
@@ -215,9 +216,10 @@ function AgentTurn({ lines }: { lines: readonly ChatMessage[] }) {
  *  plan are the summary it was proposed with, which the plan shows as it is
  *  now. */
 function AgentLine({ line }: { line: ChatMessage }) {
+  const t = useT()
   return (
     <div data-ask-line={line.id} className="min-w-0">
-      {line.plan ? <AskPlan message={line} plan={line.plan} /> : <AskProse text={line.text} />}
+      {line.plan ? <AskPlan message={line} plan={line.plan} /> : <AskProse text={failureWords(line.text, t)} />}
     </div>
   )
 }
@@ -362,7 +364,7 @@ function AgentAnswer({
       {closing && <AgentLine line={closing} />}
       {failed && (
         <p data-ask-failure="" className="m-0 text-body break-words text-danger">
-          {failed}
+          {failureWords(failed, t)}
         </p>
       )}
       {question && runId && (

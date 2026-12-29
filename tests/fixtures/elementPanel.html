@@ -11,6 +11,7 @@
       import { createRoot } from 'react-dom/client'
       import { FrameView } from '/src/components/FrameView.tsx'
       import { RightColumn } from '/src/components/editor/RightColumn.tsx'
+      import { CommentPins } from '/src/components/CommentPins.tsx'
       import { FrameLabelLayer } from '/src/components/FrameLabelLayer.ts'
       import { layoutZoomFor } from '/src/lib/layoutZoom.ts'
       import { TooltipProvider } from '/src/components/ui/tooltip.tsx'
@@ -24,7 +25,7 @@
       window.commentPositionStore = useStore
       /* `dest`, which holds the element marked `s`, with the CSS it takes from `source` */
       window.carryStyles = (source, selector, dest) => withCarriedCss(dest, carriedCss(source, selector, 's'), 's')
-      /* a canvas opens on Agent, and this page shows the other tab */
+      /* the tab that this page shows, whatever a canvas opens on */
       useStore.getState().setRightTab('settings')
       window.elementPanelHarness = {
         /* one frame, or several stacked in order (later ones on top) */
@@ -82,6 +83,7 @@
           React.createElement(
             'div',
             { className: 'world', style: { zoom: k, transform: `scale(${zoom / k})`, transformOrigin: '0 0' } },
+            React.createElement(CommentPins),
             React.createElement(
               FrameLabelLayer.Provider,
               { value: labelLayer },

@@ -169,19 +169,30 @@ async function askForTwoMore({ rig }: Words): Promise<void> {
 
 /** An agent of this person writes the frame with other values and its reasons: two questions wait. */
 async function askAbout(person: Words['person'], frame: string): Promise<void> {
-  const key = (await (await person.client.post('/api/agent-keys', { name: 'drawer' })).json()) as { secret: string }
   const args = { frame_id: frame, html: ASKED, agent_name: PERSON }
+  expect(await agentCalls(person, 'set_frame_html', args)).toContain('waits for an answer')
+}
+
+/** The one key of their agents: an account has a few at most. */
+let agentKey = ''
+
+/** One call of an agent that this person connected. */
+async function agentCalls(person: Words['person'], tool: string, args: Record<string, unknown>): Promise<string> {
+  agentKey ||= ((await (await person.client.post('/api/agent-keys', { name: 'drawer' })).json()) as { secret: string })
+    .secret
   const res = await person.client.req('/mcp', {
     method: 'POST',
-    headers: { Accept: 'application/json, text/event-stream', Authorization: `Bearer ${key.secret}` },
+    headers: { Accept: 'application/json, text/event-stream', Authorization: `Bearer ${agentKey}` },
     body: JSON.stringify({
       jsonrpc: '2.0',
       id: 1,
       method: 'tools/call',
-      params: { name: 'set_frame_html', arguments: args },
+      params: { name: tool, arguments: args },
     }),
   })
-  expect(await res.text()).toContain('waits for an answer')
+  const said = await res.text()
+  expect(said).not.toContain('"isError":true')
+  return said
 }
 
 /** The numbers of the group, and which of them are cut. */
@@ -395,6 +406,29 @@ const SCREENS: Record<string, Screen> = {
       return page
     },
   },
+  /* on a canvas where one agent drew the page and another only passed. The menu has one width: the most room
+     beside it, then the least */
+  'the agents to ask for the comments': {
+    views: [WIDE, ...NARROW.slice(-1)],
+    focus: true,
+    async open(visit, words) {
+      const board = await RunBoard.open(words.person.client, ASKING)
+      const on = { canvas_id: board.canvasId, agent_name: 'Claude Code' }
+      await agentCalls(words.person, 'set_status', { ...on, status: QUESTION })
+      await agentCalls(words.person, 'create_frame', { ...on, name: FRAME, html: '<h1>Boats</h1>' })
+      await agentCalls(words.person, 'set_status', { ...on, agent_name: PERSON, status: QUESTION })
+      /* their work is over: no card above the bar */
+      await agentCalls(words.person, 'set_status', { ...on, status: '' })
+      await agentCalls(words.person, 'set_status', { ...on, agent_name: PERSON, status: '' })
+      const [frame] = await board.frames()
+      const note = { selector: 'h1', x: 5, y: 5, text: REMARK }
+      for (let i = 0; i < 2; i++) await board.client.post(`/api/frames/${frame!.id}/comments`, note)
+      const page = await openInColumn(await words.openCanvas(visit, '', board, ASKING), 'comments')
+      await page.locator('[data-ask-an-agent="2"]').click()
+      await page.waitForFunction(() => document.querySelectorAll('[data-ask-agent]').length === 3)
+      return page
+    },
+  },
   'the settings of a frame': {
     views: [...COLUMN, PHONE],
     async open(visit, words) {
@@ -530,12 +564,12 @@ const SCREENS: Record<string, Screen> = {
       return page
     },
   },
-  'the hint of a review, columns open': {
+  'the line of Mark, columns open': {
     views: [MIDDLE, ...COLUMN],
     async open(visit, words) {
       const page = await words.openCanvas(visit)
       await page.keyboard.press('m')
-      await page.waitForSelector('[data-review-hint]')
+      await page.waitForSelector('[data-tool-line="mark"]')
       return page
     },
   },

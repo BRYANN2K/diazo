@@ -10,10 +10,8 @@ import tseslint from 'typescript-eslint'
 const LEGACY_CHROME = [
   /* the canvas editor and its panels */
   'src/pages/CanvasPage.tsx',
-  'src/components/CanvasComments.tsx',
   'src/components/CanvasDrawing.tsx',
   'src/components/CodePanel.tsx',
-  'src/components/CommentPopovers.tsx',
   'src/components/CommentsPanel.tsx',
   'src/components/Cursors.tsx',
   'src/components/DesktopTabs.tsx',

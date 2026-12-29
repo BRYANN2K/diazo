@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DESKTOP_AWAY_REASON } from '../shared/localAgent'
 import type { Run, RunEvent, RunState } from '../shared/runs'
 import type { Canvas, Presence } from '../shared/types'
 import { aPlan, told } from './askRows'
@@ -267,6 +268,8 @@ describe('a card', () => {
     const error = 'Diazo hit a snag before finishing. Retry when you are ready.'
     await hear(run('w', 'failed', at, { endedAt: at + 182_000, error }))
     expect(meta('failed')).toBe('Diazo · hit a snag · 3:02')
+    await hear(run('w', 'failed', at, { endedAt: at + 182_000, error: DESKTOP_AWAY_REASON }))
+    expect(meta('failed')).toBe('Diazo · The desktop app stopped responding · 3:02')
     await press(dismiss('failed'))
     await wait(CARD_LEAVES_MS)
     expect(card('failed')).toBeNull()

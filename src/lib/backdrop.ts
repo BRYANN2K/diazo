@@ -1,4 +1,5 @@
-import { backgroundTone } from '../../shared/pageBackground'
+import { PAGE_BACKGROUND_RE, backgroundTone } from '../../shared/pageBackground'
+import type { InkGround } from '../../shared/reviewInk'
 import type { ResolvedTheme } from './theme'
 
 /**
@@ -25,7 +26,7 @@ interface Box {
 /** Whether the four sides of the line round an element fall on the page: it
  *  covers its whole frame, or goes past it on every side. With one side inside
  *  the frame, the element is on the background of its parent like any other. */
-function coversFrame(box: Box, frame: { width: number; height: number }): boolean {
+export function coversFrame(box: Box, frame: { width: number; height: number }): boolean {
   return box.x <= 0 && box.y <= 0 && box.x + box.width >= frame.width && box.y + box.height >= frame.height
 }
 
@@ -49,4 +50,11 @@ export function backdropTone(
   if (backdrop === OPEN && seeThrough) return undefined
   if (!backdrop || backdrop === OPEN) return 'light'
   return backgroundTone(backdrop)
+}
+
+/** What ink lies on, from what a frame answered. Undefined when it cannot be
+ *  known: ink there hides what is under it, and is never lost on it. */
+export function inkGround(backdrop: unknown, seeThrough: boolean | undefined): InkGround | undefined {
+  if (backdrop === OPEN) return seeThrough ? 'page' : 'light'
+  return typeof backdrop === 'string' && PAGE_BACKGROUND_RE.test(backdrop) ? backgroundTone(backdrop) : undefined
 }

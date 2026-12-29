@@ -95,7 +95,7 @@ describe.skipIf(!findBrowserPath())('a list in the right column', { timeout: 60_
     await nextFrames(page)
     return held
   }
-  /** Nothing picked, the tab Settings, no list: where each row starts from. */
+  /** Nothing picked, the tab Design, no list: where each row starts from. */
   async function start(state: Record<string, unknown> = {}) {
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
     /* a flight of the camera, as N starts one, would move the view that is set below */
@@ -253,7 +253,7 @@ describe.skipIf(!findBrowserPath())('a list in the right column', { timeout: 60_
         [
           'a comment left on a frame',
           async () => {
-            await press('c')
+            await press('m')
             await page.mouse.click(ONE.x, ONE.y)
             await page.waitForSelector('[data-comment-ui] textarea')
             await shows('comments')
@@ -263,10 +263,10 @@ describe.skipIf(!findBrowserPath())('a list in the right column', { timeout: 60_
         ],
         [
           'a pin of the canvas',
-          () =>
-            page.$eval('[data-comment-ui] > [data-who] button, [data-comment-ui] > [data-who]', (el) =>
-              (el as HTMLElement).click(),
-            ),
+          async () => {
+            await page.click('[data-comment-pin][aria-label*="Warmer"]')
+            await page.waitForSelector('[data-comment-popover]')
+          },
           'comments',
         ],
       ]
@@ -412,9 +412,9 @@ describe.skipIf(!findBrowserPath())('a list in the right column', { timeout: 60_
       await comments()
       await page.reload()
       await page.waitForSelector(COLUMN)
-      /* a list is forgotten, and so is the tab: a canvas opens on Agent */
+      /* a list is forgotten, and so is the tab: a canvas opens on Design */
       await page.evaluate((frames) => window.canvasPageHarness.seed(frames), FRAMES)
-      await shows('agent')
+      await shows('page')
     })
 
     it('keeps what was typed and chosen, and forgets it once sent away', async () => {

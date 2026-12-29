@@ -9,6 +9,129 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- Claude Code, Devin and Grok go on working while the window of the desktop app is hidden, in the Dock or under another
+  app. Before, their runs failed after a while. The app does not need an update: the server brings it.
+- When the desktop app is gone, the card says so: "The desktop app stopped responding. Open it, then retry." When Claude
+  Code says why it failed, the card gives its reason in one sentence, without a key or the path of a file.
+- The settings at the right are now called Design. It is the first of the two tabs, before Agent, and the one a canvas opens
+  on, so the settings of what you pick are in view at once. A canvas that you start with a prompt on Home still opens on
+  Agent, the first time.
+- Hold ⌥ to measure: the frame you measure to has a dashed line, and each distance is closed at both ends.
+- Drag a frame: when it lines up with another one, the distance to the nearest is written, on each side.
+- Resize a frame or an element: the size it had stays as a dashed line until you let go. Esc now puts a frame back too.
+- Drag a guide: its position is written against the ruler, and a line above the bar says how to remove it.
+- Point at a locked frame: it says how to unlock it.
+- A group (⌘G) and a frame made of a selection (⌥⌘G) get a box that surrounds what they hold, also when it is placed
+  freely. Nothing moves, and ungrouping leaves each thing where you see it. When no such box is possible, Diazo says so and
+  changes nothing.
+- Pull a corner of a new group of freely placed things, and what it holds grows and shrinks with it. The size of the
+  letters stays. Groups made before keep what they do today.
+- "Ask an agent", at the head of the Comments list, gives the open comments that nobody has to the agent you choose: the
+  one that drew the page, Diazo, or another agent that has worked on this canvas. The menu says who is here now, when
+  each of the others was last here, and who connected it. It is for who can edit, on a computer.
+- "Copy for another agent", in the same menu, copies a text to paste to any agent, with the link, the comments and what to
+  call. It holds no key and asks nobody.
+- OpenRouter, DeepSeek, Kimi and Kimi Code show the models they really have for your key, as soon as they list them. Only
+  models that can use tools are there. Whether one sees images and its efforts come from the provider too.
+- OpenRouter opens on the current model of a few makers, and the search finds the hundreds of others. In Settings, a list
+  of more than 12 models opens on a few too, with the same search.
+- The server can ask one agent, Diazo or yours by its name, to do some open comments. That agent alone is told, and nobody
+  else takes them. For Diazo it costs one task, however many comments; for your own agent nothing.
+- Your own agent hears of it in the result of the next tool it calls on the canvas. `diazo wait` wakes for it at once, also
+  in a version you have already, and `diazo wait --agent "Claude Code"` wakes for that agent alone.
+- The `review.sent` webhook leaves again, once for each of these asks, with the name of the agent in `review.agent`.
+- Retry on a comment that your own agent could not finish asks that agent again, and costs nothing. Before, it went to Diazo.
+- Draw and write without a network. The window and the list say "Saved on this computer", you go on, and nothing asks you
+  to wait. A closed tab, a reload or a crash loses nothing. When the network is back each comment leaves on its own, once,
+  in the order you made them, from any page. Whoever you named is told then.
+- What the server refuses stays on the page with its words, and says why. When you can no longer open the canvas, Home says
+  so with the words to copy.
+- "Log out" says how many comments are only on this computer before it deletes them. If your session ends by itself they
+  wait for you, and nobody else sees them.
+- Solve, an answer and a request to an agent need the network. Without it their buttons are off and say "No connection".
+- One tool to comment, Mark, with two keys, M and C. Click a thing, the ground or the name of a frame, or the canvas, and
+  a window opens for two words. Drag, and you draw. The Comment tool is gone from the bar, also on a phone, where a tap
+  clicks and a finger that moves draws. Two fingers move the canvas.
+- A click with Mark picks nothing: what you had picked, its settings and the list at the right stay as they were. It
+  also works on a frame that is shown as a picture or has nothing in it yet.
+- The pointer of Mark is a yellow pencil. The line above the bar says when what you left is saved.
+- Shift no longer draws an arrow. The arrows already there stay, and agents still read them. Draw a line from one
+  frame to another to link the two.
+- With Mark, a press on a pin opens it, and dragging from one draws. To move a pin, take Select.
+- Ask, over a thing you picked, opens the line that asks beside it. It no longer leaves a comment, so
+  `diazo wait` does not wake for it. A comment that names @Diazo still does.
+- Open a comment and a thin line is round what it is about: the button, the card, each of several things, or the frame
+  for the whole page. When it says that something moves, a dashed line shows where it goes. The lines follow the page
+  while it is edited, moved or turned, and go when you close the comment.
+- What you draw or click says what it shows, in a few words: "Small line, goes away", "Card, moves to the top", "Start
+  free, opens Pricing". The window for two words says it over the field. The list, the thread and the pin say it when
+  nobody wrote a word. Each person reads it in their language, and a new name in Layers does not change it.
+- An agent reads the same in English, with what it means: "Small line, Landing Hero. Struck: take it away". A comment
+  made before this change goes by the name of its thing, as it did.
+- Draw on an element whose `data-doop-id` was written by hand, like `hero-title`, and an agent finds its code, also for
+  a drawing made before. It read that the element was gone. When several elements have, or had, the same id, the
+  agent gets the one you drew on, or reads that nothing says which one it is, and never the code of another.
+- Tell your agent "take my comments on Landing Hero" and it can. It reads the open comments, drawn or left by a click, in
+  words, in pictures and with the code each one touches, and takes only those you named: yours, those of
+  somebody else, of a frame, of a page, a list, or all of them. Reading takes nothing. A comment that another agent has is left to it.
+  A comment that an agent took has its ring, and goes to Memory once solved.
+- For who wrote prompts or scripts around `get_review`: without a `review_id` it reads the open comments now, `review` is
+  null, and `claim` without anything that says which comments takes nothing. A review sent before is read by its id.
+- Every comment is one round pin with the letter of its author, whether it was drawn or left by a click: yellow for
+  you, pink for somebody else, cyan for an agent. The pins stay on the page when you put Mark away, and Shift+C hides
+  them. No frame covers one and no edge cuts one.
+- What you drew shows when you look at it: point at its pin or at its line in the list, or open it. At any other time
+  the page shows the designs alone, with the pen on too.
+- Point at a pin to read its words, who wrote them and how many answers there are. Click it to open its thread, which
+  has Solve, a link and one field to answer. Enter sends. What does not go stays in the field, with Try again.
+- A drawing follows its frame when the frame is moved, turned, hidden or sent to another page. Before, the ink stayed
+  behind. Drawings made before this change follow it too.
+- Tab goes from pin to pin when nothing is picked, Enter opens one and Esc closes it. The view goes to a pin that is
+  out of sight. Esc puts one thing away at a time: the thread, then the tool, then what is picked.
+- If you can only look, a thread says whom to ask when you want to answer.
+- The numbers and the colours of old reviews are gone from the page and the list, with the notes beside the frames and
+  the counts beside their names. A mark that was green or blue says "Keep" or "Idea" before its words.
+- Undo the deletion of a frame and its comments come back with it: every thread, open or solved, what was drawn over
+  it, and the links to them. While the frame is deleted, none of them is on the page, in the list or in a count, and
+  agents do not get them. Nobody is told again. If a comment had asked an agent and none had begun, its task is given
+  back when the frame is deleted, and the comment comes back stopped, with Retry. The older versions of the frame do not come back.
+- After a stroke, or a click, one small window opens beside the thing, with one field for two
+  words. There is nothing to press: what you type is saved one second after your last key, and "Saved" says so once the
+  server has it. Enter, Esc or a click elsewhere closes it, and Shift+Enter starts a new line. Type @ to name a person
+  or an agent.
+- That window, a thread and the line that asks beside what you picked open one at a time. What you did not send is kept.
+- A stroke without words stays. A click where you wrote nothing leaves nothing.
+- The bin deletes a comment, drawn or clicked, and Undo in the notice brings the same one back. Nobody is told again.
+- When your words cannot be saved, the window stays open with them, says why and tries again. You can also try yourself,
+  or give them up with the bin. Before you leave with words that are not saved, you are asked.
+- "Saved" is a promise now: the server says it once its database has the comment, and says that it could not when the
+  database refuses. A comment whose thing left the frame meanwhile stays on the frame, and keeps what the thing said.
+- Your own words, on a drawing or a click, open in the same window again when you click them, until somebody answers or
+  an agent has them. A comment left by a click before this change stays as it is.
+- Esc closes the window and keeps Mark, where it put the tool away before. Esc once more puts it away.
+- The words of a comment can have 10,000 letters. The window counts the last ones, and never cuts them.
+- A comment that names an agent is always saved. If you cannot edit the canvas, the name is only a word and no
+  agent is asked. If you have no task left, the comment stays, no agent is asked, and the page tells you.
+- What you draw with Mark is a wide highlighter: on something light you read the words under it. On something dark
+  it stays plain, so that you see it, and so does what was drawn before.
+- What you draw with Mark is a comment as soon as you lift the pen. Everybody sees it, there is nothing to send,
+  and no agent starts by itself. Strokes drawn close together are one comment. Write its words after: a
+  person or a role you name with @ is told then. Change them or delete the drawing until somebody answers or an
+  agent has it.
+- The bar of a review is gone, with its three colours, its eraser, Send and the keys 1, 2 and 3, and so is the card of
+  a review that is not sent. With the pen on you keep the tools. Ink is yellow when you drew it, and pink when somebody else did.
+- Solving the last open comment of a frame in Changes requested puts it in Ready for review, whether it was
+  drawn or left by a click. Drawing and writing never change a status.
+- A mark that you drew in a review and never sent stays yours. Only you see it, on the page and in the list, with
+  "Only you see this". Share it and it is an open comment like any other: nobody is told and no agent starts. Or
+  delete it, with Undo. One at a time. Nobody else gets it, and no agent reads it. A review already sent stays as it
+  is, and the agent that has it can finish.
+- If a tab was open before this change, reload it: what you draw there is saved but does not show, and its Send
+  asks nobody. `diazo wait` does not wake for a comment that names no role.
+- An open comment stays until somebody solves it, with all its answers, however many came after it. Before, a canvas
+  showed its newest hundred comments, and an older one went even when it was open. An old one that is still open
+  comes back when the server starts. If it had asked an agent and none took it, it reads as stopped, with Retry:
+  nothing starts by itself.
 - The place where an agent will draw next has a dashed line and still grey blocks, under the agent's name and
   "Works here next". It no longer looks as if the agent were drawing there already.
 - In Ask, a Stop, a Go design, a Retry or a change to a plan that does not go through says so beside its button,
@@ -74,7 +197,7 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   words, the code, the link, and "…" for the menu of a right click. Ask opens the line right beside the thing and leaves no
   comment. It stays between the two columns on a computer, and while you write only the bar of the text is there.
 - In Prototype mode you pull a yellow square from what you picked to another frame, and its link is yellow too.
-- With the Comment tool, one click opens the box on a frame that is tiny on the screen. It took two.
+- One click on a frame that is tiny on the screen opens the window of a comment. It took two.
 - "Edit text" opens the text of a box that has a `<style>` before it. It opened nothing.
 - With the keyboard inside the page of a frame, its title line says what the checks found, as it does under the pointer.
 - Signing up asks for the name that people will see.
@@ -87,8 +210,7 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   version, draw in it or move it to another page now stays on your screen, and your next edit keeps it. The same goes
   for a layer that could not be moved: only a frame that nobody else changed goes back to how it was.
 - In Share, somebody who came by the link sees the people on a canvas by name and face, each on one line.
-- A canvas always opens on Agent, the first of the two tabs at the right. Settings is the tab beside it, one press away.
-  Your browser no longer remembers the tab, only whether the column is folded.
+- Your browser no longer remembers which of the two tabs at the right was open, only whether the column is folded.
 - What you ask right beside a thing shows in Agent as soon as it is sent: your words, then the agent at work. When you
   are writing something in Agent, its conversation stays.
 - The canvas zooms out to 2% on a computer. A page with twelve wide frames side by side is whole when it opens, and with
@@ -110,11 +232,11 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - "Skills", beside the "+" of the line, opens the list of your skills. Each one says when to use it, and "New skill" makes
   one without leaving your words.
 - Until you have opened that line once, picking something shows its key above the bar.
-- Nothing covers that line any more: with a thing low on the page, the cards of the agents, the chip of a review and the
-  line of a tool leave it its place.
+- Nothing covers that line any more: with a thing low on the page, the cards of the agents and the line of a tool
+  leave it its place.
 - A file that is not an image says so when you attach it to a request. It was left out without a word.
 - The bar at the bottom of the editor holds the tools and nothing else, on a computer: Select, Hand, Mark, then Frame,
-  Rectangle, Circle, Vector path, Text, then Comment and Prototype mode. If you can only comment it has four of them, and
+  Rectangle, Circle, Vector path, Text, then Prototype mode. If you can only comment it has the first three, and
   if you can only read, Select and Hand.
 - Ask is the black button at the end of the bar, with its key on yellow. It is outlined while the agent waits for your
   yes in the tab Agent, so that one button at a time asks for a click.

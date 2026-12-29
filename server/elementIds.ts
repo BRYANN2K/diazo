@@ -122,6 +122,118 @@ function resolve(doc: Tree.Document, selector: string): Element | undefined {
 /** The element a selector names in a parsed document, for callers that hold the tree. */
 export const resolveElement = resolve
 
+/** What a comment kept of its thing. */
+export interface ThingRef {
+  elementId?: string
+  /** the path of an old comment: whatever stands there now must still look like it */
+  selector?: string
+  tag?: string
+  text?: string
+  /** for a drawing: the frame is still the one that was drawn on. A click does not say */
+  isUnchanged?: boolean
+  /** whether it had its id for itself: see `MarkTarget` */
+  idWas?: 'own' | 'shared'
+}
+
+/** The start of what is written in an element. */
+export function startOfText(el: Element, most: number): string {
+  let text = ''
+  const stack: Tree.ChildNode[] = [...el.childNodes].reverse()
+  for (let node = stack.pop(); node && text.length < most * 4; node = stack.pop()) {
+    if ('value' in node) text += node.value
+    else if (isElement(node) && node.tagName !== 'script' && node.tagName !== 'style')
+      stack.push(...[...node.childNodes].reverse())
+  }
+  return text.replace(/\s+/g, ' ').trim().slice(0, most)
+}
+
+/** Whether what stands at an old path is still the thing: the same tag, and the same
+ *  first words, whatever their case, since the browser read them as they show. */
+export function looksLike(el: Element, thing: ThingRef): boolean {
+  if (thing.tag && thing.tag.toLowerCase() !== el.tagName.toLowerCase()) return false
+  if (!thing.text || attr(el, 'alt') === thing.text || attr(el, 'aria-label') === thing.text) return true
+  const bare = (words: string) => words.replace(/\s+/g, '').toLowerCase()
+  return bare(startOfText(el, 200)).startsWith(bare(thing.text).slice(0, 40))
+}
+
+/** Every element with an id, whoever wrote it. */
+const holdersOf = (doc: Tree.Document, id: string | undefined) =>
+  [...walk(doc)].filter((el) => attr(el, ELEMENT_ID_ATTR)?.trim() === id)
+
+/** The element that has an id, whoever wrote it: `newElementId` or a hand. Several may have
+ *  the same. For a drawing it is then the only one that looks like its thing, in the frame
+ *  that was drawn on: after an edit, one that looks the same may be another. */
+export function holderOf(doc: Tree.Document, id: string, thing: ThingRef): Element | 'several' | undefined {
+  const holders = holdersOf(doc, id)
+  if (thing.idWas === 'shared' && holders.length) return 'several'
+  if (holders.length < 2 || thing.isUnchanged === undefined) return holders[0]
+  const alike = thing.isUnchanged ? holders.filter((el) => looksLike(el, thing)) : []
+  return alike.length === 1 ? alike[0] : 'several'
+}
+
+/** What `idAt` finds: `alike` is how many elements with the id look like the thing, itself too. */
+interface IdAtPath {
+  id: string
+  isShared: boolean
+  alike: number
+}
+
+/** The id of the element at a path, when it looks like this thing, and whether others have it. */
+export function idAt(html: string, selector: string, thing: ThingRef): IdAtPath | undefined {
+  const doc = parseDocument(html)
+  const at = resolve(doc, selector)
+  const id = at && looksLike(at, thing) ? attr(at, ELEMENT_ID_ATTR)?.trim() : undefined
+  if (!id) return undefined
+  const holders = holdersOf(doc, id)
+  return { id, isShared: holders.length > 1, alike: holders.filter((el) => looksLike(el, thing)).length }
+}
+
+/** The ids that several elements have. Read on every write of a frame, so its HTML is parsed
+ *  only when the text of an id is there twice, which may also be in a script. */
+export function sharedIdsIn(html: string): Set<string> {
+  const seen = new Set<string>()
+  const twice = new Set<string>()
+  for (const [, double, single, bare] of html.matchAll(ID_IN_TEXT)) {
+    const id = (double ?? single ?? bare ?? '').trim()
+    if (id) (seen.has(id) ? twice : seen).add(id)
+  }
+  if (!twice.size) return twice
+  const count = idCounter(html)
+  return new Set([...twice].filter((id) => count(id) > 1))
+}
+
+const ID_IN_TEXT = /data-doop-id\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi
+
+/** How many elements have an id in this HTML, which is read once, when it is first asked. */
+export function idCounter(html: string): (id: string) => number {
+  let doc: Tree.Document | undefined
+  return (id) => holdersOf((doc ??= parseDocument(html)), id).length
+}
+
+/** Whether the element that has the id of a drawing now is the one that was drawn on, by
+ *  what the frame held around that time, and last what it holds now. An id that several had
+ *  says nothing once the others are gone. Without a trace of the drawn one, a word written
+ *  by hand is believed only on something that looks the same. */
+export function hadOwnId(designs: readonly string[], id: string, thing: ThingRef): boolean {
+  const holders = designs.map((html) => holdersOf(parseDocument(html), id))
+  if (holders.some((some) => some.length > 1)) return false
+  return isElementId(id) || holders.some(([el]) => !!el && looksLike(el, thing))
+}
+
+/** The id of the element a selector names, whoever wrote it, and whether a thing with that
+ *  id is this element. Read before a stamp takes the place of the id. */
+export function readHolder(html: string, selector: string) {
+  const doc = parseDocument(html)
+  const el = resolve(doc, selector)
+  const id = el && attr(el, ELEMENT_ID_ATTR)?.trim()
+  if (!id) return undefined
+  const isIt = (thing: ThingRef): boolean | 'unknown' => {
+    const holder = holderOf(doc, id, thing)
+    return holder === 'several' ? 'unknown' : holder === el
+  }
+  return { id, isIt }
+}
+
 function parseDocument(html: string): Tree.Document {
   return parse(html, { sourceCodeLocationInfo: true })
 }
@@ -140,6 +252,8 @@ export interface Stamped {
 }
 
 export interface StampOptions {
+  /** the element shares its id with others: it takes one of its own, whatever that id is */
+  isShared?: boolean
   /** the id to write, when the element has none; a fresh one by default */
   id?: string
   /** the live element's outerHTML excerpt (the runtime's probe snippet): the
@@ -188,6 +302,19 @@ function matchesSnippet(el: Element, snippet: string): boolean {
   return snippet.endsWith('...') || textOf(live) === textOf(el)
 }
 
+/** Whether something else stands at the path of an element now. A path that leads
+ *  nowhere is not that: a script may make the element. */
+export function isAnotherElement(html: string, selector: string, like: string): boolean {
+  const el = resolve(parseDocument(html), selector)
+  return !!el && !matchesSnippet(el, like)
+}
+
+/** The tag and the words of an element, read in its excerpt, which may be cut short. */
+export function describeSnippet(snippet: string): { tag: string; text: string } | undefined {
+  const tag = /^\s*<([a-z][^\s/>]*)/i.exec(snippet)?.[1]
+  return tag ? { tag: tag.toLowerCase(), text: textOf(parseFragment(snippet.replace(/\.{3}$/, ''))) } : undefined
+}
+
 /** Give the element a selector names a stable id: the one it carries, or a
  *  fresh one written into its start tag. Undefined when the selector does
  *  not resolve in this HTML (the live document had drifted, or a script made
@@ -201,7 +328,7 @@ export function stampElementId(html: string, selector: string, opts: StampOption
   if (!el) return undefined
   if (opts.like !== undefined && !matchesSnippet(el, opts.like)) return undefined
   const existing = attr(el, ELEMENT_ID_ATTR)
-  if (isElementId(existing)) return { html, id: existing }
+  if (isElementId(existing) && !opts.isShared) return { html, id: existing }
   const tag = el.sourceCodeLocation?.startTag
   if (!tag) return undefined
   const id = opts.id ?? newElementId()

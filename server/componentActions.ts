@@ -32,6 +32,7 @@ import {
   alignParts,
   attrOf,
   compactDocument,
+  compactWithPlaces,
   detachedMarkup,
   elementCount,
   findAllMarked,
@@ -271,6 +272,20 @@ export function componentDetail(canvas: Canvas, def: ComponentDef) {
 /** A frame's HTML the way agents read it. */
 export function compactFrameHtml(frame: Frame): string {
   return withoutSetBy(compactDocument(frame.html, contextFor(frame.canvasId)))
+}
+
+/** The same, and where a piece of the frame's own HTML is in it. */
+export function compactFrameWithPlaces(frame: Frame) {
+  const { html, placeOf } = compactWithPlaces(frame.html, contextFor(frame.canvasId))
+  /* who set a slider is taken out of its opening tag, so a place moves by what is cut before it */
+  const moved = (offset: number) => withoutSetBy(html.slice(0, offset)).length
+  return {
+    html: withoutSetBy(html),
+    placeOf(from: number, to: number) {
+      const { start, end, isInstance } = placeOf(from, to)
+      return { start: moved(start), end: moved(end), isInstance }
+    },
+  }
 }
 
 /** Every instance in a frame: what each is, its props, what it overrides. */

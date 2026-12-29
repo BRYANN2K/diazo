@@ -485,6 +485,8 @@ export const comments = pgTable(
        its strokes, colour and bounds (world and frame px), what it is about
        and the review it belongs to */
     ink: jsonb('ink').$type<MarkInk>(),
+    /* the intent of an old review's mark, or what is kept of a comment whose words
+       may change: who was told (server/commentLife.ts, `toNote`) */
     intent: text('intent'),
     targets: jsonb('targets').$type<MarkTarget[]>(),
     refs: jsonb('refs').$type<MarkRef[]>(),
@@ -830,7 +832,9 @@ export const modelAccounts = pgTable(
     /** OpenAI reasoning effort this user picked; null = the server default */
     reasoningEffort: text('reasoning_effort'),
     /** a custom provider (kind `custom:<id>`): its name, API type, base URL,
-     *  models and options (shared/customProvider.ts); null on every other kind */
+     *  models and options (shared/customProvider.ts). On OpenRouter, DeepSeek
+     *  and Kimi: what the provider last said of its models
+     *  (shared/knownModels.ts). Null on every other kind */
     custom: jsonb('custom'),
     /** a custom provider's extra request headers, as JSON; they can carry a
      *  credential, so they are sealed like the key */

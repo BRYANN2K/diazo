@@ -3,7 +3,9 @@ import { Client as McpClient } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { Client, startServer, type Server } from './harness.ts'
 import { page, RunBoard } from './runRig.ts'
+import type { AgentRun } from '../shared/outsideAgents.ts'
 import type { Run, RunPage } from '../shared/runs.ts'
+import type { Canvas } from '../shared/types.ts'
 
 /**
  * Outside agents over the REAL server (docs/runs.md, Outside agents): an
@@ -14,22 +16,29 @@ import type { Run, RunPage } from '../shared/runs.ts'
  */
 
 let server: Server
+let secret: string
 let owner: Client
 let agent: McpClient
 let canvasId: string
 const AGENT = 'Claude Code'
 
-beforeAll(async () => {
-  server = await startServer({ RESIDENT_TASK_LIMIT: '25' })
-  owner = await new Client(server).signUp('external-owner@test.dev', 'Owner')
-  canvasId = (await (await owner.post('/api/canvases', { name: 'Outside agents' })).json()).id
-  const { secret } = await (await owner.post('/api/agent-keys', { name: 'Outside agent' })).json()
-  agent = new McpClient({ name: 'external-runs-http', version: '1.0.0' })
-  await agent.connect(
+/** One session of an agent, on the owner's key. */
+async function connect(): Promise<McpClient> {
+  const client = new McpClient({ name: 'external-runs-http', version: '1.0.0' })
+  await client.connect(
     new StreamableHTTPClientTransport(new URL('/mcp', server.base), {
       requestInit: { headers: { Authorization: `Bearer ${secret}` } },
     }),
   )
+  return client
+}
+
+beforeAll(async () => {
+  server = await startServer({ RESIDENT_TASK_LIMIT: '25' })
+  owner = await new Client(server).signUp('external-owner@test.dev', 'Owner')
+  canvasId = (await (await owner.post('/api/canvases', { name: 'Outside agents' })).json()).id
+  secret = (await (await owner.post('/api/agent-keys', { name: 'Outside agent' })).json()).secret
+  agent = await connect()
 }, 70_000)
 
 afterAll(async () => {
@@ -37,8 +46,8 @@ afterAll(async () => {
   server?.stop()
 })
 
-async function call(name: string, args: Record<string, unknown>) {
-  const result = (await agent.callTool({ name, arguments: { agent_name: AGENT, ...args } })) as {
+async function call(name: string, args: Record<string, unknown>, session = agent) {
+  const result = (await session.callTool({ name, arguments: { agent_name: AGENT, ...args } })) as {
     isError?: boolean
     content: { type: string; text?: string }[]
   }
@@ -121,5 +130,141 @@ describe('an external run over the real server', () => {
     expect((await runs()).find((r) => r.id === run.id)?.state).toBe('stopped')
     const next = await call('set_status', { canvas_id: canvasId, status: '' })
     expect(next.texts.some((t) => t.startsWith(`RUN STOPPED: run ${run.id}`))).toBe(true)
+  })
+})
+
+describe('comments a person asks an outside agent for', () => {
+  const ask = async (board: RunBoard, agent: string, ids: string[]) =>
+    expect((await owner.post(`/api/canvases/${board.canvasId}/asks`, { agent, commentIds: ids })).status).toBe(200)
+  const told = ({ texts }: { texts: string[] }) => texts.filter((text) => text.startsWith('ASKED OF YOU'))
+
+  it('are told once, whatever the tool, and once more after a restart', async () => {
+    const board = await RunBoard.open(owner, 'Asked outside')
+    const on = { canvas_id: board.canvasId }
+    const home = await board.addFrame('Home')
+    const clicked = { selector: 'h1', x: 5, y: 5, text: 'Bigger' }
+    const first = (await (await owner.post(`/api/frames/${home.id}/comments`, clicked)).json()) as { id: string }
+    const second = await board.comment('Darker')
+    await ask(board, 'claude code', [first.id, second.id])
+
+    /* no name, and another name, hear nothing */
+    expect(told(await call('get_canvas', { ...on, agent_name: undefined }))).toEqual([])
+    expect(told(await call('set_status', { ...on, agent_name: 'Codex', status: 'Looking' }))).toEqual([])
+    /* two sessions of the same agent: the first one that calls, with a tool that only reads */
+    const other = await connect()
+    const [note] = told(await call('check_frame', { frame_id: home.id }))
+    expect(note).toContain('“Owner” asks you to do 2 comments on “Home” and the canvas itself')
+    expect(told(await call('check_frame', { frame_id: home.id }, other))).toEqual([])
+    await other.close()
+
+    server.stop({ keepData: true })
+    await server.stopped
+    server = await startServer({ RESIDENT_TASK_LIMIT: '25' }, server.dataDir)
+    agent = await connect()
+    const [again] = told(await call('set_status', { ...on, status: 'Back' }))
+    expect(again).toBe(note)
+    expect(told(await call('set_status', { ...on, status: 'Back' }))).toEqual([])
+
+    /* the call it names takes them, and after that a restart says nothing */
+    const args = JSON.parse(/get_review\((\{.*?\})\)/.exec(again!)![1]!) as Record<string, unknown>
+    const taken = JSON.parse((await call('get_review', { ...args, include_images: false })).texts[0]!)
+    expect(taken).toMatchObject({ review: { agent: 'claude code', author: 'Owner' } })
+    expect(taken.marks.map((m: { status: string }) => m.status)).toEqual(['claimed', 'claimed'])
+  }, 70_000)
+
+  it('are left by every other agent, which hears who was asked', async () => {
+    const board = await RunBoard.open(owner, 'Kept for one')
+    const on = { canvas_id: board.canvasId, agent_name: 'Codex' }
+    const [kept, free] = [await board.comment('Bigger'), await board.comment('Darker')]
+    await ask(board, AGENT, [kept.id])
+    const refusal = 'Error: “Claude Code” was asked for this comment. Leave it.'
+    for (const [tool, more] of [
+      ['resolve_comment', {}],
+      ['reply_to_comment', { text: 'Mine' }],
+    ] as const) {
+      const answer = await call(tool, { ...on, comment_id: kept.id, ...more })
+      expect([answer.isError, answer.texts[0]]).toEqual([true, refusal])
+    }
+    const all = await call('get_review', { ...on, claim_all: true, include_images: false })
+    const read = JSON.parse(all.texts[0]!) as {
+      marks: { commentId: string }[]
+      withAnotherAgent: { commentId: string; asked?: string }[]
+      reviews: { id: string; agent?: string; waiting?: number }[]
+    }
+    expect(read.marks.map((m) => m.commentId)).toEqual([free.id])
+    expect(read.withAnotherAgent).toMatchObject([{ commentId: kept.id, asked: AGENT }])
+    expect(read.reviews).toMatchObject([{ agent: AGENT, waiting: 1 }])
+    const byId = await call('get_review', {
+      ...on,
+      review_id: read.reviews[0]!.id,
+      claim: true,
+      include_images: false,
+    })
+    expect(byId.texts.join('\n')).toContain('“Claude Code” was asked for it. Leave it.')
+    expect(await board.commentNow(kept.id)).not.toHaveProperty('claimedBy')
+    /* a person can always answer and solve */
+    expect((await owner.post(`/api/comments/${kept.id}/replies`, { text: 'Thanks' })).status).toBe(200)
+    expect((await owner.post(`/api/comments/${kept.id}/resolve`)).status).toBe(200)
+  })
+})
+
+describe('the outside agents of a canvas, for the menu that asks one', () => {
+  const agents = async (reader: Client, board: RunBoard) => {
+    const res = await reader.get(`/api/canvases/${board.canvasId}/outside-agents`)
+    if (!res.ok) return res.status
+    return ((await res.json()) as { runs: AgentRun[] }).runs.map((run) => [run.agent, run.owner.name, run.frameIds])
+  }
+
+  it('are read from every run, also after a restart, and by editors alone', async () => {
+    const board = await RunBoard.open(owner, 'Who was here')
+    const on = { canvas_id: board.canvasId }
+    const home = await board.addFrame('Home')
+    const edit = { frame_id: home.id, old_str: '<h1>Home</h1>', new_str: '<h1>Tiers</h1>' }
+    for (const name of ['Codex', 'Claude Code']) await call('set_status', { ...on, agent_name: name, status: 'Here' })
+    expect((await call('edit_frame_html', edit)).isError).toBe(false)
+    const all = [
+      ['Claude Code', 'Owner', [home.id]],
+      ['Codex', 'Owner', []],
+    ]
+    await expect.poll(() => agents(owner, board)).toEqual(all)
+
+    server.stop({ keepData: true })
+    await server.stopped
+    server = await startServer({ RESIDENT_TASK_LIMIT: '25' }, server.dataDir)
+    agent = await connect()
+    expect(await agents(owner, board)).toEqual(all)
+
+    const other = await new Client(server).signUp('external-reader@test.dev', 'Reader')
+    for (const [linkAccess, seen] of [
+      ['edit', all],
+      ['comment', 403],
+      ['view', 403],
+    ] as const) {
+      await owner.patch(`/api/canvases/${board.canvasId}`, { linkAccess })
+      expect(await agents(other, board), linkAccess).toEqual(seen)
+    }
+    expect(await agents(new Client(server), board)).toBe(401)
+  }, 70_000)
+
+  it('cannot be asked for a comment somebody still writes, and the room hears when it is finished', async () => {
+    const board = await RunBoard.open(owner, 'Being written')
+    const { pages } = (await (await owner.get(`/api/canvases/${board.canvasId}`)).json()) as Canvas
+    const room = await owner.room(board.canvasId)
+    const lists = () => room.messages.flatMap((m) => (m.type === 'comments:unfinished' ? [m.ids] : []))
+    const place = { pageId: pages![0]!.id, x: 1, y: 1 }
+    const made = await owner.post(`/api/canvases/${board.canvasId}/comments`, {
+      ...place,
+      text: 'Big',
+      done: false,
+    })
+    const { id } = (await made.json()) as { id: string }
+    await expect.poll(lists).toEqual([[id]])
+    /* somebody who comes now reads it at once */
+    const later = await owner.room(board.canvasId)
+    expect(later.messages.find((m) => m.type === 'init')).toMatchObject({ unfinishedComments: [id] })
+    later.close()
+    expect((await owner.patch(`/api/comments/${id}/mark`, { note: 'Bigger', done: true })).status).toBe(200)
+    await expect.poll(lists).toEqual([[id], []])
+    room.close()
   })
 })

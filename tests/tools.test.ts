@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { TOOLS, resolvePointerAction, toolForKey, type PointerContext } from '../src/lib/tools'
+import { TOOLS, markPress, resolvePointerAction, toolForKey, type PointerContext } from '../src/lib/tools'
 
 /**
  * The bottom toolbar's tools decide what a pointer-down means. Select is the
- * canvas as it always was; Hand pans wherever the press lands; Comment turns
- * a press on a frame into a comment on the element under it and a press on
- * empty canvas into a comment pinned to that point. The space bar is a
- * temporary Hand in every tool.
+ * canvas as it always was; Hand pans wherever the press lands; Mark has every
+ * press, and how far it goes says whether it was a click, a stroke or a dot.
+ * The space bar is a temporary Hand in every tool.
  */
 
 const mouse = (over: Partial<PointerContext>): PointerContext => ({
@@ -35,12 +34,10 @@ describe('resolvePointerAction', () => {
     expect(resolvePointerAction(mouse({ tool: 'zoom', target: 'background', pointerType: 'touch' }))).toBe('zoom')
   })
 
-  it('Comment: a press on a frame starts an element comment, one on the background a canvas comment', () => {
-    expect(resolvePointerAction(mouse({ tool: 'comment', target: 'frame' }))).toBe('comment')
-    expect(resolvePointerAction(mouse({ tool: 'comment', target: 'background' }))).toBe('comment-canvas')
-    expect(resolvePointerAction(mouse({ tool: 'comment', target: 'background', pointerType: 'pen' }))).toBe(
-      'comment-canvas',
-    )
+  it('Mark: has the press wherever it lands, of a mouse, a pen and a finger', () => {
+    for (const target of ['frame', 'background'] as const)
+      for (const pointerType of ['mouse', 'pen', 'touch'])
+        expect(resolvePointerAction(mouse({ tool: 'mark', target, pointerType }))).toBe('mark')
   })
 
   it('space held is a temporary Hand in every tool', () => {
@@ -60,11 +57,6 @@ describe('resolvePointerAction', () => {
   it('a finger on the background pans (phones have no space bar), on a frame it drags', () => {
     expect(resolvePointerAction(mouse({ pointerType: 'touch', target: 'background' }))).toBe('pan')
     expect(resolvePointerAction(mouse({ pointerType: 'touch', target: 'frame' }))).toBe('frame-drag')
-    /* the Comment tool is the exception: a tap is how a phone places a canvas
-       comment, and the stage pans a finger that moves on its own */
-    expect(resolvePointerAction(mouse({ tool: 'comment', pointerType: 'touch', target: 'background' }))).toBe(
-      'comment-canvas',
-    )
   })
 
   it('drawing tools draw on both frames and background, including touch and pen', () => {
@@ -77,11 +69,29 @@ describe('resolvePointerAction', () => {
   })
 })
 
+describe('markPress', () => {
+  const press = (reach: number, pointerType = 'mouse', joins = false) => markPress({ reach, pointerType, joins })
+
+  it('is a click under 4px, and a stroke from there, for a mouse and a pen', () => {
+    for (const pointerType of ['mouse', 'pen'])
+      expect([0, 3.9, 4, 200].map((reach) => press(reach, pointerType))).toEqual(['click', 'click', 'stroke', 'stroke'])
+  })
+
+  it('gives a finger 8px', () => {
+    expect([0, 4, 7.9, 8].map((reach) => press(reach, 'touch'))).toEqual(['click', 'click', 'click', 'stroke'])
+  })
+
+  it('is a dot of the drawing that a stroke would join there', () => {
+    expect([0, 3.9, 4].map((reach) => press(reach, 'mouse', true))).toEqual(['dot', 'dot', 'stroke'])
+    expect([7.9, 8].map((reach) => press(reach, 'touch', true))).toEqual(['dot', 'stroke'])
+  })
+})
+
 describe('toolForKey', () => {
-  it('maps V / H / C to their tools, either case', () => {
+  it('maps V / H / Z to their tools, either case, and M and C both to Mark', () => {
     expect(toolForKey('v')).toBe('select')
     expect(toolForKey('H')).toBe('hand')
-    expect(toolForKey('c')).toBe('comment')
+    expect(['m', 'M', 'c', 'C'].map(toolForKey)).toEqual(['mark', 'mark', 'mark', 'mark'])
     expect(toolForKey('z')).toBe('zoom')
   })
 
@@ -92,6 +102,7 @@ describe('toolForKey', () => {
 
   it('maps the drawing shortcuts without conflicts', () => {
     expect(['f', 'R', 'o', 'P', 't'].map(toolForKey)).toEqual(['frame', 'rectangle', 'circle', 'path', 'text'])
-    expect(new Set(TOOLS.map((t) => t.key)).size).toBe(TOOLS.length)
+    const keys = TOOLS.flatMap((t) => t.keys)
+    expect(new Set(keys).size).toBe(keys.length)
   })
 })

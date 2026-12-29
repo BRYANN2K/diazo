@@ -22,6 +22,8 @@ import type { FrameCodeInput, FrameCodePreview } from '../../shared/frameCode'
 import type { ImageDescriptionMode, ImageDescriptionPreference } from '../../shared/imageDescriptions'
 import type { CardRouteChoice } from '../../shared/cardRoute'
 import type { RunListPage, RunListQuery } from '../../shared/runList'
+import type { AskAnswer } from '../../shared/asks'
+import type { AgentRun } from '../../shared/outsideAgents'
 import type { AgentRunners, LocalRunnerProvider, RunnerPick, RunnerProvider } from '../../shared/agentRunner'
 import type { CanvasFindResult } from '../../shared/canvasFind'
 import type {
@@ -39,7 +41,8 @@ import type {
   RuleFinding,
   ItemSuggestion,
 } from '../../shared/library'
-import type { InkStroke, MarkColor, MarkIntent, MarkRef, MarkTarget, Review } from '../../shared/reviewInk'
+import type { TurnedRect } from '../../shared/frameRotation'
+import type { InkStroke, MarkRef, MarkTarget } from '../../shared/reviewInk'
 import type { RulePresetName } from '../../shared/libraryRules'
 import type { DuplicateMatch } from '../../shared/libraryProvenance'
 import type { CurationEdit, CurationJobView, CurationPlanView, CurationSample } from '../../shared/libraryCuration'
@@ -71,6 +74,7 @@ import type {
 import type { Automation, AutomationRun, AutomationTrigger, Schedule, Step } from '../../shared/automations'
 import type { BillingInterval, Plan } from '../../shared/billing'
 import type { LinkAccess } from '../../shared/canvasRole'
+import { ACCOUNT_HEADER } from '../../shared/accountHeader'
 import type { CommentAnchorInput } from '../../shared/comments'
 import type { ComponentCode, ComponentDef, ComponentProp, PartOverride } from '../../shared/components'
 
@@ -329,6 +333,8 @@ export interface AgentModelOption {
   blurb: string
   /** false = the model cannot see screenshots; runs skip visual review */
   vision?: boolean
+  /** one of the few a long list opens on */
+  recommended?: boolean
 }
 
 /** What a desktop's poll is answered. */
@@ -382,8 +388,7 @@ export interface ModelAccounts {
   default?: RunnerProvider
   /** false when the server has switched the ChatGPT flow off */
   chatgptEnabled: boolean
-  /** the lists that need no provider: the rosters of OpenRouter, DeepSeek and
-   *  Kimi, and each connected custom provider's own */
+  /** the lists that need no provider: each connected custom provider's own */
   menus: Partial<Record<ModelAccountKind, AgentModelOption[]>>
   /** false when the server has switched custom providers off */
   customProviders?: boolean
@@ -472,16 +477,22 @@ export function errorMessage(err: unknown, fallback: string): string {
   return fallback
 }
 
-/** A mark as the Mark tool posts it: world strokes, the frame under it, and what the hit-test found. */
-export interface MarkPost {
+/** A drawing as the Mark tool posts it: world strokes, the frame under it as the pen saw it, and what the hit-test found. */
+export interface DrawingPost {
+  /** chosen by the browser: the same one again is the same comment */
+  id: string
   pageId: string
-  color: MarkColor
   strokes: InkStroke[]
   frameId?: string
-  intent?: MarkIntent
-  targets?: MarkTarget[]
-  refs?: MarkRef[]
+  frame?: TurnedRect & { updatedAt: number }
+  targets: MarkTarget[]
+  refs: MarkRef[]
+  /** the excerpt of the first thing under the ink */
+  snippet?: string
+  /** its words may still change; the ones it has go with it */
+  done?: false
   note?: string
+  mentions?: readonly string[]
 }
 
 export async function req<T>(url: string, init?: RequestInit): Promise<T> {
@@ -492,6 +503,11 @@ export async function req<T>(url: string, init?: RequestInit): Promise<T> {
   if (!res.ok) throw new ApiError(res.status, await res.text())
   return res.json()
 }
+
+const ofAccount = (account: string | null) => ({
+  'Content-Type': 'application/json',
+  ...(account ? { [ACCOUNT_HEADER]: account } : {}),
+})
 
 export const api = {
   listWebhooks: () => req<WebhookInfo[]>('/api/webhooks'),
@@ -1092,34 +1108,19 @@ export const api = {
     req(`/api/canvases/${canvasId}/cards/${cardId}/retry`, { method: 'POST' }),
   stopCard: (canvasId: string, cardId: string) =>
     req(`/api/canvases/${canvasId}/cards/${cardId}/stop`, { method: 'POST' }),
-  /** x/y: where the comment was left, in frame design px */
-  /** a comment on an element (its positional selector, which the server turns into a stamped
-   *  data-doop-id, or the id it already carries) or, with neither, on the frame at the point */
-  addComment: (
-    frameId: string,
-    input: {
-      selector?: string
-      elementId?: string
-      snippet: string
-      text: string
-      x: number
-      y: number
-      elementOrigin?: { x: number; y: number }
-      /** the people picked from the @ list, for names several share */
-      mentions?: string[]
-    },
-  ) => req<ElementComment>(`/api/frames/${frameId}/comments`, { method: 'POST', body: JSON.stringify(input) }),
+  /* The comments one writes (src/lib/keptComments.ts). Each request says whose it is: the
+     server does not take it for whoever else is signed in by then. With `outlive` it goes
+     on when its page is closed. */
+  /** a comment drawn, or left on a thing, a frame or a point of the page. The same id again
+   *  is the same comment */
+  makeComment: (path: string, body: string, account: string | null, outlive: boolean) =>
+    req<ElementComment>(path, { method: 'POST', body, keepalive: outlive, headers: ofAccount(account) }),
   /** the stable id of the element a positional selector names, stamped into the frame if needed */
   ensureElementId: (frameId: string, selector: string, snippet?: string) =>
     req<{ elementId: string }>(`/api/frames/${frameId}/element-id`, {
       method: 'POST',
       body: JSON.stringify({ selector, ...(snippet ? { snippet } : {}) }),
     }),
-  /** a comment pinned to a point on the canvas (world coordinates on a page) rather than to an element */
-  addCanvasComment: (
-    canvasId: string,
-    input: { pageId: string; x: number; y: number; text: string; mentions?: string[] },
-  ) => req(`/api/canvases/${canvasId}/comments`, { method: 'POST', body: JSON.stringify(input) }),
   /** `mentions`: the people picked from the @ list, for names several share */
   replyComment: (commentId: string, text: string, mentions: string[] = []) =>
     req(`/api/comments/${commentId}/replies`, { method: 'POST', body: JSON.stringify({ text, mentions }) }),
@@ -1130,14 +1131,36 @@ export const api = {
   moveComment: (commentId: string, anchor: CommentAnchorInput) =>
     req<ElementComment>(`/api/comments/${commentId}/anchor`, { method: 'PATCH', body: JSON.stringify(anchor) }),
   retryComment: (commentId: string) => req(`/api/comments/${commentId}/retry`, { method: 'POST' }),
-  /* Review Ink (shared/reviewInk.ts): a draft mark, its edits, and sending the review */
-  addMark: (canvasId: string, input: MarkPost) =>
-    req<ElementComment>(`/api/canvases/${canvasId}/marks`, { method: 'POST', body: JSON.stringify(input) }),
-  updateMark: (markId: string, patch: { note?: string; intent?: MarkIntent }) =>
-    req<ElementComment>(`/api/comments/${markId}/mark`, { method: 'PATCH', body: JSON.stringify(patch) }),
-  deleteMark: (markId: string) => req<{ ok: boolean }>(`/api/comments/${markId}/mark`, { method: 'DELETE' }),
-  sendReview: (canvasId: string, reviewId: string) =>
-    req<Review>(`/api/canvases/${canvasId}/reviews/${reviewId}/send`, { method: 'POST' }),
+  /** ask one agent, by its name, to do these comments; the answer says which it has */
+  askAgent: (canvasId: string, agent: string, commentIds: readonly string[]) =>
+    req<AskAnswer>(`/api/canvases/${canvasId}/asks`, { method: 'POST', body: JSON.stringify({ agent, commentIds }) }),
+  /** the runs that say which outside agents have worked here; an editor's */
+  outsideAgents: (canvasId: string) => req<{ runs: AgentRun[] }>(`/api/canvases/${canvasId}/outside-agents`),
+  /** new words for one's own comment, drawn or clicked, and whether they are finished; that alone without `note` */
+  rewordComment: (
+    id: string,
+    words: { note?: string; done: boolean; mentions?: readonly string[] },
+    account: string | null,
+    outlive = false,
+  ) =>
+    req<ElementComment>(`/api/comments/${id}/mark`, {
+      method: 'PATCH',
+      body: JSON.stringify(words),
+      keepalive: outlive,
+      headers: ofAccount(account),
+    }),
+  deleteComment: (id: string, account: string | null, outlive = false) =>
+    req<{ ok: boolean }>(`/api/comments/${id}/mark`, {
+      method: 'DELETE',
+      keepalive: outlive,
+      headers: ofAccount(account),
+    }),
+  /** a mark of one's own that was never sent, made an open comment for everybody */
+  shareComment: (id: string, account: string | null) =>
+    req<ElementComment>(`/api/comments/${id}/share`, { method: 'POST', headers: ofAccount(account) }),
+  /** undo of that, within a few minutes */
+  restoreComment: (id: string, account: string | null) =>
+    req<ElementComment>(`/api/comments/${id}/restore`, { method: 'POST', headers: ofAccount(account) }),
   retryTaskFeedback: (feedbackId: string) => req(`/api/feedback/${feedbackId}/retry`, { method: 'POST' }),
   /* the canvas chat: humans and the resident agent talk the next design over here */
   listChat: (canvasId: string) => req<ChatMessage[]>(`/api/canvases/${canvasId}/chat`),

@@ -19,6 +19,7 @@ const KEY = `${LINE} [data-slot="tag"]`
 const HOW = `${LINE} [data-tool-how]`
 const SAID = '[data-tool-said]'
 const TOOLS = [
+  ['m', 'Mark', 'M'],
   ['f', 'Frame', 'F'],
   ['r', 'Rectangle', 'R'],
   ['o', 'Circle', 'O'],
@@ -87,9 +88,9 @@ describe.skipIf(!findBrowserPath())('the line of a tool', { timeout: 30_000 }, (
     expect(high).toEqual([])
   })
 
-  it('has none for Select, Hand, Comment and Mark, and goes with ⌘.', async () => {
+  it('has none for Select and Hand, and goes with ⌘.', async () => {
     await head.open()
-    for (const key of ['v', 'h', 'c', 'm'] as const) {
+    for (const key of ['v', 'h'] as const) {
       await page.keyboard.press(key)
       await nextFrames(page)
       expect(await page.$(LINE), key).toBeNull()
@@ -171,6 +172,37 @@ describe.skipIf(!findBrowserPath())('the line of a tool', { timeout: 30_000 }, (
         }
       },
     )
+
+    it.each(['en', 'pt-BR'])('has the two sentences of Mark whole, the long one on two rows, in %s', async (locale) => {
+      /* the server has what one draws */
+      head = headOf(page, (path) => (path.endsWith('/marks') ? { id: 'drawn', canvasId: 'c', text: '' } : undefined))
+      await head.open({ width: 901, storage: { 'doop-locale': locale, ...storage } })
+      await page.keyboard.press('m')
+      await entered(page, LINE)
+      const measure = async () => {
+        const [line, bar] = [await boxOf(page, LINE), await boxOf(page, BAR)]
+        const how = await page.$eval(HOW, (el) => ({
+          isWhole: el.scrollWidth <= el.clientWidth,
+          high: el.clientHeight,
+        }))
+        const left = (await boxOf(page, '[data-layers-panel]')).right
+        const right = (await boxOf(page, '[data-right-column]')).left
+        expect(line.left - left).toBeGreaterThanOrEqual(8)
+        expect(right - line.right).toBeGreaterThanOrEqual(8)
+        expect(bar.top - line.bottom).toBe(12)
+        /* 6px over and under one row or two of 18 */
+        expect(line.bottom - line.top).toBe(Math.max(32, how.high + 12))
+        return how
+      }
+      const first = await words(page, HOW)
+      expect((await measure()).isWhole).toBe(true)
+      await page.mouse.move(420, 700)
+      await page.mouse.down()
+      await page.mouse.move(520, 700, { steps: 4 })
+      await page.mouse.up()
+      await page.waitForFunction((how, was) => document.querySelector(how)!.textContent !== was, {}, HOW, first)
+      expect(await measure()).toEqual({ isWhole: true, high: 36 })
+    })
   })
 
   it('has every sentence whole at 1440px, in both languages', async () => {

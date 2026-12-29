@@ -8,9 +8,9 @@ const REACH_PX = 12
 /** half of the square itself */
 const SQUARE_PX = 5.5
 
-/* Where a square meets a corner of its frame or the pin of a comment, the square is on
-   top and is caught on its own 11px. All round it, the corner and the pin are. */
-const BESIDE = '[data-frame-resize-handle], [data-frame-rotate-handle], [data-comment-pin="closed"]'
+/* Where a square meets a corner of its frame or the closed pin of a comment, the square is
+   on top and is caught on its own 11px. All round it, the corner and the pin are. */
+const BESIDE = '[data-frame-resize-handle], [data-frame-rotate-handle], [data-comment-pin][aria-expanded="false"]'
 
 /** How far from its middle a square is caught on this element; 0 where something of the editor covers it. */
 function reachOn(target: EventTarget | null): number {

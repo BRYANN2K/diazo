@@ -381,9 +381,9 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
   })
 
   it('preserves canvas comments and lets comment pins interrupt drawing without creating a shape', async () => {
-    await page.keyboard.press('c')
+    await page.keyboard.press('m')
     await page.mouse.click(220, 200)
-    await page.waitForSelector('textarea[placeholder="Leave a comment here…"]')
+    await page.waitForSelector('[data-comment-ui] textarea')
     expect(await page.$eval('.stage', (el) => getComputedStyle(el).cursor)).toContain('url(')
     await page.keyboard.press('Escape')
     await page.evaluate(() =>
@@ -401,9 +401,10 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
         },
       ]),
     )
+    await page.waitForSelector('[data-comment-pin][aria-label="Alice: Keep this"]')
     await page.click('[aria-label="Rectangle"]')
-    await page.click('[title="Alice: Keep this"]')
-    const reply = 'textarea[placeholder="Reply… (@diazo to ask the agent)"]'
+    await page.click('[data-comment-pin][aria-label="Alice: Keep this"]')
+    const reply = '[data-comment-popover] textarea'
     await page.waitForSelector(reply)
     await page.click(reply)
     await page.keyboard.type('Reply text')
@@ -413,7 +414,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     await pickVectorPath()
     await page.mouse.click(800, 200)
     await page.mouse.click(900, 220)
-    await page.click('[title="Alice: Keep this"]')
+    await page.click('[data-comment-pin][aria-label="Alice: Keep this"]')
     await page.waitForSelector(reply)
     await page.click(reply)
     await page.keyboard.press('Enter')
@@ -421,7 +422,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     expect(saved).toHaveLength(0)
   })
 
-  it('comments on a frame as a whole where the Comment tool finds no element', async () => {
+  it('comments on a frame as a whole where Mark finds no element', async () => {
     await seedFrames([
       {
         id: 'plain',
@@ -441,12 +442,12 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     const handle = await page.waitForSelector('iframe[title="Plain"]')
     const text = (await (await (await handle!.contentFrame())!.waitForSelector('#a'))!.boundingBox())!
     const box = (await handle!.boundingBox())!
-    await page.keyboard.press('c')
+    await page.keyboard.press('m')
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
-    await page.waitForSelector('textarea[placeholder="Leave a comment on this frame…"]')
+    await page.waitForSelector('[data-comment-ui] textarea')
     /* the whole frame is never an element pick: ⌫ deletes the pick, and `body` would empty the frame */
     expect(await page.evaluate(() => window.drawingHarness.state().selectedElement)).toBeNull()
-    /* the composer opens at the click, and the posted point is the click in design px (zoom 2) */
+    /* the window opens beside the pin, 13px from the click, and the posted point is the click in design px (zoom 2) */
     const composer = (await (await page.$('[data-comment-ui] textarea'))!.boundingBox())!
     expect(Math.abs(composer.x - (box.x + box.width / 2))).toBeLessThan(40)
     const posted = page.waitForRequest((req) => req.url().endsWith('/api/frames/plain/comments'))
@@ -470,17 +471,19 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
         },
       ]),
     )
-    const pinHandle = (await page.waitForSelector('[title="Alice: Whole frame"]'))!
+    const pinHandle = (await page.waitForSelector('[data-comment-pin][aria-label="Alice: Whole frame"]'))!
     /* the pin's entrance animation owns its transform until it ends */
     await pinHandle.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
     const pin = (await pinHandle.boundingBox())!
     expect(Math.abs(pin.x + pin.width / 2 - (box.x + box.width / 2))).toBeLessThan(3)
     expect(Math.abs(pin.y + pin.height / 2 - (box.y + box.height / 2))).toBeLessThan(3)
     await page.keyboard.press('Escape')
-    await page.keyboard.press('c')
+    await page.keyboard.press('m')
     await page.mouse.click(text.x + 10, text.y + text.height / 2)
-    await page.waitForSelector('textarea[placeholder="Leave a comment on this element…"]')
-    expect(await page.evaluate(() => window.drawingHarness.state().selectedElement?.selector)).toBe('#a')
+    await page.waitForSelector('[data-comment-ui] textarea')
+    /* a click picks nothing, neither the thing nor its frame */
+    const { selectedElement, selectedIds } = await page.evaluate(() => window.drawingHarness.state())
+    expect([selectedElement, selectedIds]).toEqual([null, []])
   })
 
   it("comments on a frame filled by its layers from the frame's name", async () => {
@@ -501,14 +504,14 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
       },
     ])
     await page.waitForSelector('iframe[title="Full"]')
-    await page.keyboard.press('c')
+    await page.keyboard.press('m')
     const title = (await (await page.waitForSelector('[data-frame-title]'))!.boundingBox())!
     /* hovering the name outlines the whole frame */
     await page.mouse.move(title.x + 4, title.y + title.height / 2)
     await page.waitForSelector('[data-frame-comment-hover]')
     await page.mouse.down()
     await page.mouse.up()
-    await page.waitForSelector('textarea[placeholder="Leave a comment on this frame…"]')
+    await page.waitForSelector('[data-comment-ui] textarea')
     expect(await page.evaluate(() => window.drawingHarness.state().selectedElement)).toBeNull()
     const posted = page.waitForRequest((req) => req.url().endsWith('/api/frames/full/comments'))
     await page.keyboard.type('The whole hero')
@@ -555,7 +558,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     }
     await page.evaluate((c) => window.drawingHarness.comments([c]), onElement)
     const pinBox = async () => {
-      const pin = (await page.waitForSelector('[title="Alice: Move me"]'))!
+      const pin = (await page.waitForSelector('[data-comment-pin][aria-label="Alice: Move me"]'))!
       await pin.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
       return (await pin.boundingBox())!
     }
@@ -569,7 +572,9 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     await page.mouse.down()
     await page.mouse.move(box.x + box.width + 100, box.y + 100, { steps: 6 })
     await page.waitForSelector('[data-comment-drag]')
-    expect(await page.$eval('[title="Alice: Move me"]', (el) => getComputedStyle(el).opacity)).toBe('0')
+    expect(
+      await page.$eval('[data-comment-pin][aria-label="Alice: Move me"]', (el) => getComputedStyle(el).opacity),
+    ).toBe('0')
     const ghost = (await (await page.$('[data-comment-drag]'))!.boundingBox())!
     expect(Math.abs(ghost.x + ghost.width / 2 - (box.x + box.width + 100))).toBeLessThan(3)
     expect(Math.abs(ghost.y + ghost.height / 2 - (box.y + 100))).toBeLessThan(3)
@@ -582,7 +587,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     expect(Math.abs(Number(commentMoves[0]!.x) - 480)).toBeLessThan(2)
     expect(Math.abs(Number(commentMoves[0]!.y) - 80)).toBeLessThan(2)
     /* no thread opened from the release */
-    expect(await page.$('textarea[placeholder="Reply… (@diazo to ask the agent)"]')).toBeNull()
+    expect(await page.$('[data-comment-popover] textarea')).toBeNull()
     /* the room says where it went: a canvas pin now */
     const onCanvas = {
       ...onElement,
@@ -632,7 +637,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
 
     /* a click still opens the thread, and Esc mid-drag puts the pin back without a move */
     await page.mouse.click(pin.x + pin.width / 2, pin.y + pin.height / 2)
-    await page.waitForSelector('textarea[placeholder="Reply… (@diazo to ask the agent)"]')
+    await page.waitForSelector('[data-comment-popover] textarea')
     await page.keyboard.press('Escape')
     await page.mouse.move(pin.x + pin.width / 2, pin.y + pin.height / 2)
     await page.mouse.down()
@@ -642,15 +647,15 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     await page.waitForFunction(() => !document.querySelector('[data-comment-drag]'))
     await page.mouse.up()
     expect(commentMoves).toHaveLength(3)
-    expect(await page.$eval('[title="Alice: Move me"]', (el) => getComputedStyle(el).opacity)).toBe('1')
+    expect(
+      await page.$eval('[data-comment-pin][aria-label="Alice: Move me"]', (el) => getComputedStyle(el).opacity),
+    ).toBe('1')
     /* the cancelled gesture leaves nothing behind: the next click opens the
        thread, and Escape (no longer swallowed) closes it again */
     await page.mouse.click(pin.x + pin.width / 2, pin.y + pin.height / 2)
-    await page.waitForSelector('textarea[placeholder="Reply… (@diazo to ask the agent)"]')
+    await page.waitForSelector('[data-comment-popover] textarea')
     await page.keyboard.press('Escape')
-    await page.waitForFunction(
-      () => !document.querySelector('textarea[placeholder="Reply… (@diazo to ask the agent)"]'),
-    )
+    await page.waitForFunction(() => !document.querySelector('[data-comment-popover] textarea'))
 
     /* ⇧C mid-drag hides the pins, but the one in hand finishes its move and
        leaves no ghost behind; ⇧C again brings the pins back */
@@ -667,9 +672,9 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     await page.mouse.up()
     await page.waitForFunction(() => !document.querySelector('[data-comment-drag]'))
     expect(commentMoves).toHaveLength(4)
-    await page.waitForFunction(() => !document.querySelector('[title="Alice: Move me"]'))
+    await page.waitForFunction(() => !document.querySelector('[data-comment-pin][aria-label="Alice: Move me"]'))
     await toggleComments()
-    await page.waitForSelector('[title="Alice: Move me"]')
+    await page.waitForSelector('[data-comment-pin][aria-label="Alice: Move me"]')
   })
 
   it('pivots a ctrl+wheel zoom on the pointer, wherever the stage sits', async () => {

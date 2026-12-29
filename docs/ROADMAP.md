@@ -9,7 +9,7 @@ The states: **now**, someone is on it; **next**, it comes after that; **later**,
 
 ## The new interface
 
-Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, the layers and the assets stand at the left. The chat is at the right, with the settings in the tab beside it. The bar holds only the tools. The rules, the colours and the measures are in [design/interface.md](design/interface.md).
+Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, the layers and the assets stand at the left. The settings are at the right, in the tab Design, with the chat in the tab beside it. The bar holds only the tools. The rules, the colours and the measures are in [design/interface.md](design/interface.md).
 
 | Issue     | Outcome                                                                | State |
 | --------- | ---------------------------------------------------------------------- | ----- |
@@ -33,9 +33,27 @@ Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, the laye
 | [DIA-100] | The bar at the bottom holds the tools and nothing else.                | now   |
 | [DIA-101] | A line above the bar says how a tool works.                            | now   |
 | [DIA-129] | The line beside a thing takes lists and pictures, and keeps its words. | now   |
+| [DIA-130] | A comment stays until somebody solves it, with all its answers.        | now   |
+| [DIA-131] | What you draw is a comment at once, with nothing to send.              | now   |
+| [DIA-132] | You read the words under what you draw, as under a highlighter.        | now   |
+| [DIA-133] | Whoever a comment names hears of it once, with its finished words.     | now   |
+| [DIA-134] | Write two words where one drew, and nothing more.                      | now   |
+| [DIA-135] | A deleted frame comes back with its comments.                          | now   |
+| [DIA-136] | Every comment is a pin, and its ink shows when one looks at it.        | now   |
+| [DIA-137] | The code has one way to show a comment.                                | now   |
+| [DIA-138] | An agent reads the comments in words, in pictures and in code.         | now   |
+| [DIA-139] | The program knows in a few words what a stroke means.                  | now   |
+| [DIA-140] | A click or a stroke says in a few words what it shows.                 | now   |
+| [DIA-141] | A thin line shows what an open comment is about, on the page.          | now   |
+| [DIA-142] | One tool, Mark, to click a thing or to draw on it.                     | now   |
+| [DIA-151] | One draws without a network, and the comments leave when it is back.   | now   |
+| [DIA-168] | One agent is asked to do some comments, and that one only is told.     | now   |
+| [DIA-74]  | One chooses the agent that does the open comments, from their list.    | now   |
+| [DIA-176] | The program knows what a sketch is made of: a photo, a line.           | now   |
+| [DIA-177] | A comment that arrives late is taken once, and in its place.           | now   |
 | [DIA-180] | A canvas opens on the agent, and shows a page of twelve wide frames.   | now   |
 
-The first eight are the look, the others the shell of the editor. Each half is tried on `staging` before the next one starts.
+The first eight are the look, the next twelve the shell of the editor. [DIA-130] to [DIA-142], with [DIA-151], [DIA-168], [DIA-74], [DIA-176] and [DIA-177], are the first steps of the new Mark, where a stroke is a comment at once. Each half is tried on `staging` before the next one starts.
 
 The first piece of the sliders is under way. An agent leaves a few of them in its drawing, and the hand says how much.
 
@@ -152,6 +170,7 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 [DIA-32]: https://linear.app/bryann2k/issue/DIA-32
 [DIA-33]: https://linear.app/bryann2k/issue/DIA-33
 [DIA-34]: https://linear.app/bryann2k/issue/DIA-34
+[DIA-74]: https://linear.app/bryann2k/issue/DIA-74
 [DIA-83]: https://linear.app/bryann2k/issue/DIA-83
 [DIA-84]: https://linear.app/bryann2k/issue/DIA-84
 [DIA-85]: https://linear.app/bryann2k/issue/DIA-85
@@ -173,6 +192,20 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 [DIA-101]: https://linear.app/bryann2k/issue/DIA-101
 [DIA-128]: https://linear.app/bryann2k/issue/DIA-128
 [DIA-129]: https://linear.app/bryann2k/issue/DIA-129
+[DIA-130]: https://linear.app/bryann2k/issue/DIA-130
+[DIA-131]: https://linear.app/bryann2k/issue/DIA-131
+[DIA-132]: https://linear.app/bryann2k/issue/DIA-132
+[DIA-133]: https://linear.app/bryann2k/issue/DIA-133
+[DIA-134]: https://linear.app/bryann2k/issue/DIA-134
+[DIA-135]: https://linear.app/bryann2k/issue/DIA-135
+[DIA-136]: https://linear.app/bryann2k/issue/DIA-136
+[DIA-137]: https://linear.app/bryann2k/issue/DIA-137
+[DIA-138]: https://linear.app/bryann2k/issue/DIA-138
+[DIA-139]: https://linear.app/bryann2k/issue/DIA-139
+[DIA-140]: https://linear.app/bryann2k/issue/DIA-140
+[DIA-141]: https://linear.app/bryann2k/issue/DIA-141
+[DIA-142]: https://linear.app/bryann2k/issue/DIA-142
+[DIA-151]: https://linear.app/bryann2k/issue/DIA-151
 [DIA-154]: https://linear.app/bryann2k/issue/DIA-154
 [DIA-155]: https://linear.app/bryann2k/issue/DIA-155
 [DIA-156]: https://linear.app/bryann2k/issue/DIA-156
@@ -185,4 +218,7 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 [DIA-163]: https://linear.app/bryann2k/issue/DIA-163
 [DIA-164]: https://linear.app/bryann2k/issue/DIA-164
 [DIA-165]: https://linear.app/bryann2k/issue/DIA-165
+[DIA-168]: https://linear.app/bryann2k/issue/DIA-168
+[DIA-176]: https://linear.app/bryann2k/issue/DIA-176
+[DIA-177]: https://linear.app/bryann2k/issue/DIA-177
 [DIA-180]: https://linear.app/bryann2k/issue/DIA-180

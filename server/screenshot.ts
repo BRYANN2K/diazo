@@ -545,6 +545,44 @@ export function renderFrame(
   )
 }
 
+/** A box in the px of its frame. */
+export interface FrameBox {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+/** The same picture, and where these elements are in it. One that is not there, or that
+ *  shows nothing, has no box. */
+export function renderFrameWithBoxes(
+  frame: Frame,
+  scale: number,
+  selectors: readonly string[],
+  opts: RenderOptions = {},
+): Promise<{ png: Buffer; boxes: Map<string, FrameBox> }> {
+  return renderer.withPage(
+    'rendering the frame',
+    RENDER_TIMEOUT_MS,
+    async (page) => {
+      await loadFrameInto(page, frame)
+      const png = await screenshotOn(page, frame, scale, opts)
+      const boxes = new Map<string, FrameBox>()
+      for (const selector of selectors) {
+        const rect = await layerRect(page, selector).catch((error: unknown) => {
+          if (error instanceof LayerNotFoundError) return undefined
+          throw error
+        })
+        if (!rect || rect.right <= rect.left || rect.bottom <= rect.top) continue
+        const { left: x, top: y } = rect
+        boxes.set(selector, { x, y, width: rect.right - x, height: rect.bottom - y })
+      }
+      return { png, boxes }
+    },
+    { priority: opts.priority },
+  )
+}
+
 async function screenshotOn(page: Page, frame: Frame, scale: number, opts: RenderOptions): Promise<Buffer> {
   const width = Math.max(1, Math.round(frame.width))
   const fullHeight = Math.max(1, Math.round(frame.height))

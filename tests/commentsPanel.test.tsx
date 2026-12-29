@@ -1,17 +1,33 @@
 // @vitest-environment happy-dom
-import { act } from 'react'
+import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { Canvas, ElementComment } from '../shared/types'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { MarkTarget } from '../shared/reviewInk'
+import type { AgentRun } from '../shared/outsideAgents'
+import type { Run } from '../shared/runs'
+import type { Canvas, ElementComment, Presence } from '../shared/types'
 
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
 vi.mock('../src/lib/auth', () => ({ authClient: { useSession: () => ({ data: null }) } }))
-vi.mock('../src/components/TeamAllowance', () => ({ isResidentLimit: () => false }))
+vi.mock('../src/components/TeamAllowance', () => ({
+  isResidentLimit: (err: { body?: { error?: string } }) => err.body?.error === 'resident_limit',
+  useAllowance: () => ({ allowance: undefined }),
+}))
 
 const { CommentsPanel } = await import('../src/components/CommentsPanel')
+const { RightListPanel } = await import('../src/components/ask/AskPanel')
+const { useAsking } = await import('../src/lib/askAgent')
+const { ApiError } = await import('../src/lib/api')
 const { useStore } = await import('../src/lib/store')
+const { setLocale } = await import('../src/lib/i18n')
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+/** The list with its filter, which the head of the list keeps. */
+function Panel() {
+  const [filter, setFilter] = useState<'open' | 'resolved'>('open')
+  return <CommentsPanel filter={filter} onFilter={setFilter} />
+}
 
 let container: HTMLDivElement
 let root: Root
@@ -51,7 +67,7 @@ it.each(['frame', 'canvas'])('reads resolved %s replies in chronological order',
       { ...comment, id: 'early', parentId: 'root', from: 'Ada', text: 'Please make it larger', at: 2 },
     ],
   })
-  act(() => root.render(<CommentsPanel />))
+  act(() => root.render(<Panel />))
   const resolved = [...container.querySelectorAll('button')].find((el) => el.textContent?.startsWith('Resolved'))!
   act(() => resolved.click())
   expect(container.textContent).toContain('Review the heading')
@@ -85,7 +101,7 @@ it('picks a person to @mention from the reply field and highlights mentions', as
     activePageId: 'p',
     comments: [{ id: 'k', canvasId: 'c2', frameId: 'f', from: 'Bob', text: 'Ping @Ada Lovelace', at: 1, snippet: '' }],
   })
-  await act(async () => root.render(<CommentsPanel />))
+  await act(async () => root.render(<Panel />))
   const mention = [...container.querySelectorAll('[data-mention]')].map((el) => el.textContent)
   expect(mention).toContain('@Ada Lovelace')
 
@@ -120,7 +136,7 @@ it('offers a comment-only visitor people, not agents, and closes the list on blu
     activePageId: 'p',
     comments: [{ id: 'k', canvasId: 'c3', frameId: 'f', from: 'Bob', text: 'Hi', at: 1, snippet: '' }],
   })
-  await act(async () => root.render(<CommentsPanel />))
+  await act(async () => root.render(<Panel />))
   const input = container.querySelector('input')!
   const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
   act(() => {
@@ -152,7 +168,7 @@ it('sends only the latest pick of a shared name, and forgets picks once the repl
     activePageId: 'p',
     comments: [{ id: 'k', canvasId: 'c4', frameId: 'f', from: 'Bob', text: 'Hi', at: 1, snippet: '' }],
   })
-  await act(async () => root.render(<CommentsPanel />))
+  await act(async () => root.render(<Panel />))
   const input = container.querySelector('input')!
   const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
   const type = (text: string) =>
@@ -181,4 +197,356 @@ it('sends only the latest pick of a shared name, and forgets picks once the repl
   key('Enter')
   await settle()
   expect(reply).toHaveBeenLastCalledWith('k', expect.any(String), [])
+})
+
+it('says what the ink shows when nobody wrote a word, and at once in another language', async () => {
+  const bbox = { x: 0, y: 0, width: 90, height: 18 }
+  const target = { kind: 'element' as const, relation: 'crosses' as const, frameId: 'f', elementId: 'gone00', bbox }
+  const struck: ElementComment & { targets: MarkTarget[] } = {
+    ...{ id: 'k', canvasId: 'c5', from: 'Bob', text: '', at: 1, snippet: '' },
+    ink: { strokes: [], bbox, frameId: 'f' },
+    targets: [{ ...target, facts: { does: 'strike', thing: { kind: 'smallLine' }, frame: 'Hero' } }],
+  }
+  useStore.setState({
+    canvas: {
+      id: 'c5',
+      pages: [{ id: 'p', name: 'Page' }],
+      frames: [{ id: 'f', pageId: 'p', name: 'Hero', html: '<body></body>' }],
+    } as Canvas,
+    activePageId: 'p',
+    comments: [struck],
+  })
+  await act(async () => root.render(<Panel />))
+  expect(container.textContent).toContain('Small line, goes away')
+  await act(async () => setLocale('pt-BR'))
+  expect(container.textContent).toContain('Texto pequeno, para remover')
+  await act(async () => setLocale('en'))
+  expect(container.textContent).toContain('Small line, goes away')
+})
+
+/* ---- who does the open comments (DIA-74) ---- */
+
+describe('"Ask an agent", at the head of the list', () => {
+  const NOW = new Date('2026-12-27T15:00:00').getTime()
+  const HOUR = 3_600_000
+  const frames = ['hero', 'pricing', 'about'].map((id) => ({ id, pageId: 'p', name: id }))
+  const note = (id: string, frameId: string | undefined, patch: Partial<ElementComment> = {}): ElementComment => ({
+    ...{ id, canvasId: 'c9', from: 'Noé', fromUserId: 'noe', text: id, at: 1, snippet: '' },
+    ...(frameId ? { frameId } : { pageId: 'p', x: 1, y: 1 }),
+    ...patch,
+  })
+  const run = (agent: string, at: number, patch: Partial<Run> = {}): AgentRun => ({
+    ...{ kind: 'external', agent, state: 'done', owner: { userId: 'ines', name: 'Inès' }, frameIds: [] },
+    ...{ createdAt: at, endedAt: at },
+    ...patch,
+  })
+  const here = (name: string): Presence => ({
+    ...{ clientId: `agent:${name}`, name, color: '#000', kind: 'agent', owner: 'Inès' },
+  })
+  const THREE = [note('a', 'hero', { at: 3 }), note('b', 'hero', { at: 2 }), note('c', undefined)]
+
+  let asked: ReturnType<typeof vi.fn>
+  let copied: ReturnType<typeof vi.fn>
+  const connect = vi.fn()
+
+  /** The list of an editor, in the column, with what the server knows of the agents. */
+  async function show({
+    comments = THREE,
+    runs = [],
+    presences = [],
+    ...state
+  }: { comments?: ElementComment[]; runs?: AgentRun[]; presences?: Presence[]; [key: string]: unknown } = {}) {
+    const { api } = await import('../src/lib/api')
+    vi.spyOn(api, 'outsideAgents').mockResolvedValue({ runs })
+    useStore.setState({
+      ...{ canvas: { id: 'c9', role: 'edit', pages: [{ id: 'p', name: 'Page' }], frames } as unknown as Canvas },
+      ...{ activePageId: 'p', comments, unfinishedComments: [], runs: [], notice: null, limitWall: false },
+      presences: Object.fromEntries(presences.map((one) => [one.clientId, one])),
+      ...state,
+    })
+    await act(async () =>
+      root.render(<RightListPanel list="comments" canvasId="c9" onClose={() => {}} onConnect={connect} />),
+    )
+  }
+  const button = () => container.querySelector<HTMLButtonElement>('[data-ask-an-agent]')
+  const key = (el: Element, name: string) =>
+    act(async () => void el.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })))
+  const open = () => key(button()!, 'Enter')
+  const title = () => document.querySelector('[data-ask-title]')?.textContent
+  const row = (name: string) =>
+    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent!.startsWith(name))!
+  const choose = (name: string) => act(async () => row(name).click())
+  /** Each agent: its name, what is under it, when it was here, and whether its square is cyan. */
+  const rows = () =>
+    [...document.querySelectorAll('[data-ask-agent]')].map((el) => [
+      ...[...el.querySelectorAll('[title]')].map((line) => line.textContent),
+      el.querySelector('[data-ask-when]')?.textContent ?? '',
+      el.querySelector('[data-here]')!.getAttribute('data-here') === 'true' ? 'here' : 'away',
+    ])
+  /** every notice there was, the one on the screen last */
+  let notices: string[]
+  let stopReading: () => void
+  const told = () => notices
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+    const { api } = await import('../src/lib/api')
+    asked = vi.spyOn(api, 'askAgent').mockResolvedValue({ asked: ['a', 'b', 'c'], notFree: [] }) as never
+    copied = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined) as never
+    notices = []
+    stopReading = useStore.subscribe((now, before) => {
+      if (now.notice && now.notice !== before.notice) notices.push(now.notice.text)
+    })
+    useAsking.setState({ agent: null })
+    connect.mockClear()
+  })
+  afterEach(() => {
+    stopReading()
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it('lists who drew the page, Diazo, then the others: those here first, then the last one here', async () => {
+    await show({
+      runs: [
+        run('Claude Code', NOW - 9 * HOUR, { frameIds: ['hero'] }),
+        run('Cursor', NOW - 2 * HOUR, { frameIds: ['pricing'] }),
+        run('Codex', NOW - 24 * HOUR),
+        run('Old one', NOW - 9 * 24 * HOUR),
+        /* the newest on that frame, but Diazo's: its roles are never outside agents */
+        run('Diazo', NOW - HOUR, { kind: 'chat', frameIds: ['hero'] }),
+        run('Accessibility', NOW - HOUR, { frameIds: ['hero'] }),
+      ],
+      presences: [here('OpenCode')],
+    })
+    await open()
+    expect(title()).toBe('Who does these 3')
+    expect(rows()).toEqual([
+      ['Claude Code', 'Drew this page', '9h ago', 'away'],
+      ['Diazo', 'Starts right away', '', 'here'],
+      ['OpenCode', 'Connected by Inès', 'here now', 'here'],
+      ['Cursor', 'Connected by Inès', '2h ago', 'away'],
+      ['Codex', 'Connected by Inès', 'yesterday', 'away'],
+      ['Old one', 'Connected by Inès', 'Dec 18', 'away'],
+    ])
+    expect(row('Connect an agent').textContent).toBe('Connect an agentMCP')
+  })
+
+  it('has no "Drew this page" when no outside agent did, and one line for a name in other capitals', async () => {
+    await show({
+      runs: [
+        run('Claude Code', NOW - HOUR, { frameIds: ['pricing'], owner: { userId: 'u', name: 'Ann' } }),
+        run('claude code', NOW - 2 * HOUR),
+        run('Codex', NOW - 3 * HOUR, { frameIds: ['about'] }),
+      ],
+    })
+    await open()
+    expect(rows().map(([name, hint]) => [name, hint])).toEqual([
+      ['Diazo', 'Starts right away'],
+      ['Claude Code', 'Connected by Ann, Inès'],
+      ['Codex', 'Connected by Inès'],
+    ])
+  })
+
+  it('has Diazo alone when no agent was ever connected, and says which ones can be', async () => {
+    await show()
+    await open()
+    expect(rows()).toEqual([['Diazo', 'Starts right away', '', 'here']])
+    expect(row('Connect an agent').textContent).toBe('Connect an agentClaude Code, Codex, CursorMCP')
+    await choose('Connect an agent')
+    expect(connect).toHaveBeenCalledOnce()
+    expect(asked).not.toHaveBeenCalled()
+  })
+
+  it('counts and sends the same comments: free, finished, of this list, or stopped on', async () => {
+    await show({
+      comments: [
+        note('free', 'hero'),
+        note('stopped', 'hero', { forAgent: true, failedAt: 5 }),
+        note('waiting', 'hero', { forAgent: true, targetAgent: 'Codex' }),
+        note('taken', 'hero', { claimedBy: 'Codex', claimedAt: 2 }),
+        note('writing', 'hero'),
+        note('solved', 'hero', { resolvedAt: 3 }),
+        note('called', 'hero'),
+        note('answer', 'hero', { parentId: 'called', forAgent: true, targetAgent: 'Diazo' }),
+        note('elsewhere', undefined, { pageId: 'other' }),
+        note('gone', 'deleted'),
+      ],
+      unfinishedComments: ['writing'],
+    })
+    await open()
+    expect(title()).toBe('Who does these 2')
+    await choose('Diazo')
+    expect(asked).toHaveBeenCalledExactlyOnceWith('c9', 'Diazo', ['free', 'stopped'])
+  })
+
+  it('follows what happens while it is open, and moves no row', async () => {
+    await show({ runs: [run('Claude Code', NOW - HOUR, { frameIds: ['hero'] }), run('Codex', NOW - 2 * HOUR)] })
+    await open()
+    const before = rows().map(([name]) => name)
+    await act(async () => useStore.setState({ presences: { x: here('Codex'), y: here('Aider') } }))
+    expect(rows().map(([name]) => name)).toEqual([...before, 'Aider'])
+    expect(rows().find(([name]) => name === 'Codex')).toEqual(['Codex', 'Connected by Inès', 'here now', 'here'])
+    const change = (comments: ElementComment[]) => act(async () => useStore.setState({ comments }))
+    await change([THREE[0]!, note('new', undefined)])
+    expect(title()).toBe('Who does these 2')
+    await change([THREE[0]!])
+    expect(title()).toBe('Who does this one')
+    await change([])
+    expect(title()).toBe('Every open comment already has an agent')
+    expect(row('Diazo').getAttribute('aria-disabled')).toBe('true')
+    expect(row('Copy for another agent').getAttribute('aria-disabled')).toBe('true')
+    expect(row('Connect an agent').getAttribute('aria-disabled')).toBeNull()
+    await change([THREE[2]!])
+    await choose('Claude Code')
+    expect(asked).toHaveBeenCalledExactlyOnceWith('c9', 'Claude Code', ['c'])
+  })
+
+  it.each([
+    ['en', ['a', 'b', 'c'], 0, '3 comments asked.'],
+    ['en', ['a'], 0, '1 comment asked.'],
+    ['en', ['a', 'b'], 1, '2 comments asked. 1 was no longer free.'],
+    ['en', ['a'], 2, '1 comment asked. 2 were no longer free.'],
+    ['en', [], 1, 'Nobody was asked. It was no longer free.'],
+    ['en', [], 3, 'Nobody was asked. None was free any more.'],
+    ['pt-BR', ['a', 'b'], 1, '2 comentários pedidos. 1 não estava mais livre.'],
+    ['pt-BR', [], 3, 'Nada foi pedido. Nenhum estava mais livre.'],
+  ] as const)('says in %s what became of %j, with %i no longer free', async (locale, done, lost, notice) => {
+    asked.mockResolvedValue({
+      asked: [...done],
+      notFree: Array.from({ length: lost }, () => ({ id: 'x', why: 'taken' })),
+    })
+    await act(async () => setLocale(locale))
+    await show()
+    await open()
+    await choose('Diazo')
+    expect(told()).toEqual([notice])
+    await act(async () => setLocale('en'))
+  })
+
+  it('opens the wall alone when no task is left, and says once that a request failed', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    asked.mockRejectedValueOnce(new ApiError(403, JSON.stringify({ error: 'resident_limit', used: 5, limit: 5 })))
+    await show()
+    await open()
+    await choose('Diazo')
+    expect([useStore.getState().limitWall, told()]).toEqual([true, []])
+    useStore.setState({ limitWall: false })
+    asked.mockRejectedValueOnce(new TypeError('no network'))
+    await open()
+    await choose('Diazo')
+    expect([useStore.getState().limitWall, told()]).toEqual([false, ['The agent could not be asked. Try again.']])
+    await open()
+    await choose('Diazo')
+    expect(told().at(-1)).toBe('3 comments asked.')
+  })
+
+  it('makes one request at a time, and says whom it asks meanwhile', async () => {
+    let answer!: (value: unknown) => void
+    asked.mockReturnValue(new Promise((done) => (answer = done)))
+    await show()
+    await open()
+    const diazo = row('Diazo')
+    await act(async () => {
+      diazo.click()
+      diazo.click()
+    })
+    expect(asked).toHaveBeenCalledOnce()
+    const reason = () => document.getElementById(button()!.getAttribute('aria-describedby')!)?.textContent
+    expect([button()!.getAttribute('aria-disabled'), reason()]).toEqual(['true', 'Asking Diazo…'])
+    await open()
+    expect(title()).toBeUndefined()
+    await act(async () => answer({ asked: ['a', 'b', 'c'], notFree: [] }))
+    expect(button()!.getAttribute('aria-disabled')).toBeNull()
+  })
+
+  it('is off when every comment has an agent, says why, and opens nothing', async () => {
+    await show({ comments: [note('taken', 'hero', { claimedBy: 'Codex' })] })
+    const reason = () => document.getElementById(button()!.getAttribute('aria-describedby')!)?.textContent
+    expect(button()!.disabled).toBe(false)
+    expect([button()!.getAttribute('aria-disabled'), reason()]).toEqual([
+      'true',
+      'Every open comment already has an agent',
+    ])
+    await open()
+    expect(title()).toBeUndefined()
+    /* the list shows the solved ones: an open one is free, but it is not in the list */
+    await show()
+    const part = (name: string) =>
+      [...container.querySelectorAll('button')].find((el) => el.textContent?.startsWith(name))!
+    await act(async () => part('Resolved').click())
+    expect(reason()).toBe('Show the open comments to ask an agent')
+    /* the canvas keeps the filter */
+    await act(async () => part('Open').click())
+    expect(button()!.getAttribute('aria-disabled')).toBeNull()
+  })
+
+  it('asks nobody without a network, and says so, on its button and in its open menu', async () => {
+    const { setConnection } = await import('../src/lib/connection')
+    const reason = () => document.getElementById(button()!.getAttribute('aria-describedby')!)?.textContent
+    await show()
+    await open()
+    try {
+      await act(async () => setConnection({ browser: false }))
+      expect(title()).toBe('No connection')
+      await choose('Diazo')
+      expect(asked).not.toHaveBeenCalled()
+      await key(row('Diazo'), 'Escape')
+      expect([button()!.getAttribute('aria-disabled'), reason()]).toEqual(['true', 'No connection'])
+      await open()
+      expect(title()).toBeUndefined()
+    } finally {
+      await act(async () => setConnection({ browser: true }))
+    }
+    await open()
+    expect(title()).toBe('Who does these 3')
+  })
+
+  it('leaves out a comment until the server has its last words', async () => {
+    const { api } = await import('../src/lib/api')
+    const { finish, keepComment, writeWords } = await import('../src/lib/keptComments')
+    let save!: (comment: ElementComment) => void
+    vi.spyOn(api, 'rewordComment').mockReturnValue(new Promise((done) => (save = done)))
+    await show()
+    const kept = keepComment(THREE[0]!, 'p')
+    await act(async () => {
+      writeWords(kept, 'Bigger')
+      finish(kept)
+    })
+    await open()
+    expect(title()).toBe('Who does these 2')
+    await act(async () => save({ ...THREE[0]!, text: 'Bigger' }))
+    await expect.poll(title).toBe('Who does these 3')
+  })
+
+  it('copies the link, the ids and what to call, for any number of them, and asks nobody', async () => {
+    const many = Array.from({ length: 150 }, (_, at) => note(`id${at}`, 'hero', { text: 'secret words', at: 200 - at }))
+    await show({ comments: many })
+    await open()
+    await choose('Copy for another agent')
+    const [link, ids, call, ...rest] = (copied.mock.calls[0]![0] as string).split('\n')
+    expect(link).toBe(`${location.origin}/c/c9`)
+    expect(ids!.split(', ')).toEqual(many.map(({ id }) => id))
+    expect(call).toContain('get_review({ canvas_id: "c9", comment_ids: […], claim: true, agent_name: "…" })')
+    expect(call).toContain('20 of these ids at a time')
+    expect(rest).toEqual([])
+    expect(copied.mock.calls[0]![0]).not.toMatch(/secret|Noé|dpk_/)
+    expect(asked).not.toHaveBeenCalled()
+    copied.mockRejectedValue(new Error('refused'))
+    /* a menu that closes gives the keyboard back a moment later: that would close the next one */
+    await expect.poll(() => document.activeElement).toBe(button())
+    await open()
+    await choose('Copy for another agent')
+    expect(told()).toEqual(['Copied. Paste it to your agent.', 'Couldn’t copy it. Please try again.'])
+  })
+
+  it('is an editor’s, and its menu closes with the right to edit', async () => {
+    for (const role of ['comment', 'view'] as const) {
+      await show()
+      await open()
+      expect(title()).toBe('Who does these 3')
+      await act(async () => useStore.getState().setRole(role))
+      expect([button(), title()], role).toEqual([null, undefined])
+    }
+  })
 })

@@ -9,7 +9,7 @@ export const panels = {
   tabLayers: 'Layers',
   tabAssets: 'Assets',
   tabsLabel: 'Left column',
-  tabSettings: 'Settings',
+  tabDesign: 'Design',
   tabAgent: 'Agent',
   /* the name of the tab while its square is there */
   tabAgentWaits: 'Agent, a run waits for an answer',

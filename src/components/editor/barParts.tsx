@@ -1,5 +1,5 @@
-/* The bar's shared measures: the tools, the bar of a phone and Review Ink's are
-   the same 44px with the same buttons. */
+/* The bar's shared measures: the tools and the bar of a phone are the same 44px with
+   the same buttons. */
 
 /** A 36px button of the bar, corners of 8 (32px wide on a phone, so the row fits):
  *  the icon at 18px, a tooltip with its key. */

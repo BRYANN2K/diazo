@@ -98,7 +98,7 @@ it('gives the author of a comment the face of who they are', () => {
       comment('4', 'Diazo'),
     ],
   })
-  show(<CommentsPanel />)
+  show(<CommentsPanel filter="open" onFilter={() => {}} />)
   const faces = [...container.querySelectorAll<HTMLElement>('[data-slot="avatar"]')]
   expect(Object.fromEntries(faces.map((face) => [face.textContent, face.dataset.who]))).toEqual({
     MO: 'you',

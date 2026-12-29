@@ -3,6 +3,9 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../server/db/persist.ts', () => ({
+  saveComment: () => {},
+  saveCommentNow: async () => {},
+  saveFrameNow: async () => {},
   saveCanvas: () => {},
   saveFrame: () => {},
   saveActivity: () => {},
@@ -14,7 +17,7 @@ vi.mock('../server/db/persist.ts', () => ({
 
 import { buildMcpServer } from '../server/mcp.ts'
 import { store } from '../server/store.ts'
-import { takeComponentIssues } from '../server/actions.ts'
+import { addElementComment, createFrame, takeComponentIssues } from '../server/actions.ts'
 import { findComponent } from '../server/componentActions.ts'
 import { unloadHtml } from '../server/frameHtml.ts'
 
@@ -121,6 +124,44 @@ describe('an agent working with components', () => {
     expect(html.match(/ data-doop-instance=/g)).toHaveLength(20)
     /* the other nineteen did not change, down to their ids */
     expect(html).toContain(/data-doop-id="[a-z0-9]{6}"/.exec(full)![0])
+  })
+
+  it('gets the use of a component as the code of a comment inside it, and can edit that', async () => {
+    const canvas = newCanvas()
+    await button(canvas.id)
+    const body = '<h1>Plans</h1>\n<doop-use component="Button" label="Buy"></doop-use>\n<p id="after">Later</p>'
+    /* made by a person: one an agent makes plays first, and takes no comment on an element meanwhile */
+    const ann = { name: 'Ann', kind: 'user' as const, color: '#000' }
+    const made = (name: string, html: string) =>
+      createFrame(canvas.id, { name, html: `<!doctype html><html><head></head><body>${html}</body></html>` }, ann)!.id
+    const frameId = made('Screen', body)
+    const long = made('Long', `<section>${'word <b>word</b> '.repeat(200)}</section>`)
+    const at = { x: 1, y: 1, text: 'Bigger' }
+    for (const selector of ['button', '#after']) await addElementComment(frameId, { selector, ...at }, 'Ann', OWNER)
+    await addElementComment(long, { selector: 'section', ...at }, 'Ann', OWNER)
+    const { content } = (await client.callTool({
+      name: 'get_review',
+      arguments: { canvas_id: canvas.id, include_images: false },
+    })) as { content: Array<{ text: string }> }
+    const words = content[1]!.text
+    const codes = [...words.matchAll(/```html\n([\s\S]*?)\n```/g)].map((m) => m[1]!)
+    expect(words).toContain('Code of the component that holds it, line 2 of')
+    expect(codes[0]).toMatch(/^<doop-use component="Button" [^>]*label="Buy"[^>]*><\/doop-use>$/)
+    expect(codes[1]).toMatch(/^<p id="after"[^>]*>Later<\/p>$/)
+    const { data } = await call('get_frame', { frame_id: frameId })
+    const [use = '', after = '', cut = ''] = codes
+    for (const code of [use, after]) expect(data.html).toContain(code)
+    for (const [old_str, new_str] of [
+      [use, use.replace('Buy', 'Buy it')],
+      [after, after.replace('Later', 'Soon')],
+    ])
+      expect((await call('edit_frame_html', { frame_id: frameId, old_str, new_str })).isError).toBe(false)
+    expect(store.getFrame(frameId)!.html).toMatch(/Buy it[\s\S]*Soon/)
+    /* one that is cut goes through too */
+    expect(cut.length).toBeLessThanOrEqual(2_000)
+    const edit = { frame_id: long, old_str: cut, new_str: cut.replace('word', 'first') }
+    expect((await call('edit_frame_html', edit)).isError).toBe(false)
+    expect(store.getFrame(long)!.html).toContain('first <b>word</b>')
   })
 
   it('edits beside a slider, and gives back the slider as it was written', async () => {

@@ -1,10 +1,13 @@
+import { FRAME_ABOUT_RUNTIME } from './frameAboutRuntime'
 import { FRAME_CANVAS_RUNTIME } from './frameCanvasRuntime'
 import { FRAME_REPLAY_RUNTIME } from './frameReplayRuntime'
 import { FRAME_DROP_RUNTIME } from './frameDropRuntime'
 import { FRAME_PROTO_RUNTIME } from './frameProtoRuntime'
 import { FRAME_TUNE_RUNTIME } from './frameTuneRuntime'
 import { FRAME_GRIP_RUNTIME } from './frameGripRuntime'
+import { FRAME_GROUP_RUNTIME } from './frameGroupRuntime'
 import { FRAME_TEXT_RUNTIME } from './frameTextRuntime'
+import { FRAME_THINGS_RUNTIME } from './frameThingsRuntime'
 import { CANVAS_MOD_CHORDS } from './keys'
 import { SLOP_COLLECTOR_SOURCE } from '../../shared/slopCollect'
 
@@ -46,6 +49,9 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
   ${FRAME_PROTO_RUNTIME}
   ${FRAME_TUNE_RUNTIME}
   ${FRAME_GRIP_RUNTIME}
+  ${FRAME_THINGS_RUNTIME}
+  ${FRAME_ABOUT_RUNTIME}
+  ${FRAME_GROUP_RUNTIME}
   ${SLOP_COLLECTOR_SOURCE}
   /* horizontal overscroll inside a frame must not chain to the parent page,
      where the browser turns it into a history back/forward swipe. Adopted
@@ -189,7 +195,9 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       if (target) {
         styleEdit.original = target.style.cssText
         styleEdit.touched = {}
+        styleEdit.held = heldBy(target)
         previewStyle(target, styleEdit.styles)
+        if (styleEdit.held) followGesture(target)
       }
     }
   }
@@ -295,7 +303,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
   /* tell the parent which element is selected for editing, so it can anchor
      the element toolbar (comment etc.) to it */
   function activeInfo() {
-    return activeEl ? hitInfo(activeEl) : null
+    return activeEl ? pickInfo(activeEl) : null
   }
 
   function postActive() {
@@ -780,12 +788,25 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
      document's own canvas, null when a picture or a filter hides the answer */
   function backdropFrom(node) {
     for (; node && node.nodeType === 1; node = node.parentElement) {
-      var cs = getComputedStyle(node)
-      if (cs.backgroundImage !== 'none' || cs.filter !== 'none' || (cs.backdropFilter || 'none') !== 'none') return null
-      var colour = opaqueColour(cs.backgroundColor)
-      if (colour) return colour
+      var paint = paintOf(node)
+      if (paint !== undefined) return paint
     }
     return 'open'
+  }
+
+  /* what one element paints behind what it holds; undefined when it lets it through */
+  function paintOf(node) {
+    var cs = getComputedStyle(node)
+    if (cs.backgroundImage !== 'none' || cs.filter !== 'none' || (cs.backdropFilter || 'none') !== 'none') return null
+    return opaqueColour(cs.backgroundColor) || undefined
+  }
+
+  /* what the pen lies on at a point; a picture has no colour one can know */
+  function groundAt(x, y) {
+    var el = document.elementFromPoint(x, y)
+    /* the colour of the body goes on under it, down to the end of the frame */
+    if (!el || el === document.documentElement) el = document.body
+    return el instanceof SVGElement || /^(IMG|VIDEO|CANVAS|IFRAME|OBJECT|EMBED)$/.test(el.tagName) ? null : backdropFrom(el)
   }
 
   /* the element's rendered box before its own turn: what the selection
@@ -974,51 +995,10 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     return null
   }
 
-  /* Review Ink: the elements a mark's ink may be about, measured in design
-     px. Every visible element whose box meets the ink's area, in document
-     order, each with the index of its nearest listed ancestor; the parent
-     hit-tests them (shared/reviewInk.ts). Reads only: ink never writes the
-     document. */
-  function inkElements(box) {
-    var out = []
-    var index = new Map()
-    var skip = { SCRIPT: 1, STYLE: 1, HEAD: 1, META: 1, LINK: 1, TITLE: 1, BR: 1, NOSCRIPT: 1, TEMPLATE: 1 }
-    var all = document.body ? document.body.querySelectorAll('*') : []
-    var bx = box && typeof box.x === 'number' ? box : null
-    var sx = window.scrollX || 0
-    var sy = window.scrollY || 0
-    for (var i = 0; i < all.length && out.length < 1500; i++) {
-      var el = all[i]
-      if (skip[el.tagName]) continue
-      var r = el.getBoundingClientRect()
-      if (!(r.width > 0) || !(r.height > 0)) continue
-      var x = r.left + sx
-      var y = r.top + sy
-      if (bx && (x + r.width < bx.x || x > bx.x + bx.width || y + r.height < bx.y || y > bx.y + bx.height)) continue
-      var cs = getComputedStyle(el)
-      if (cs.visibility === 'hidden' || cs.display === 'none' || cs.opacity === '0') continue
-      var parentIndex = -1
-      for (var p = el.parentElement; p; p = p.parentElement) {
-        if (index.has(p)) { parentIndex = index.get(p); break }
-      }
-      index.set(el, out.length)
-      var words = typeof el.innerText === 'string' ? el.innerText : el.textContent
-      out.push({
-        parent: parentIndex,
-        elementId: el.getAttribute('data-doop-id') || undefined,
-        selector: cssPath(el),
-        tag: el.tagName.toLowerCase(),
-        text: (words || el.getAttribute('alt') || el.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().slice(0, 80),
-        box: { x: x, y: y, width: r.width, height: r.height }
-      })
-    }
-    return out
-  }
-
   function probe(x, y) {
     var el = elementAt(x, y)
     if (el) el = el.closest('[data-doop-drawing]') || el
-    return el ? hitInfo(el) : null
+    return el ? pickInfo(el, x, y) : null
   }
 
   /* Right-click can reach a lock so the menu can unlock it. SVGs are one
@@ -1027,7 +1007,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     var el = document.elementFromPoint(x, y)
     if (!el || el === document.body || el === document.documentElement) return null
     el = el.closest('[data-doop-locked]') || el.closest('[data-doop-drawing]') || el.closest('svg') || el
-    return hitInfo(el)
+    return pickInfo(el, x, y)
   }
 
   function moveHit(x, y, selected) {
@@ -1037,7 +1017,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     if (picked) el = picked
     while (el && el !== document.body && el !== document.documentElement) {
       if (elementGeometry(el).enabled) {
-        var info = hitInfo(el)
+        var info = pickInfo(el, x, y)
         info.snapRects = snapRects(el)
         return info
       }
@@ -1052,7 +1032,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     var el = null
     try { el = selector ? document.querySelector(selector) : null } catch (e) { /* bad selector */ }
     if (!el || el === document.documentElement || el === document.body) return null
-    return hitInfo(el)
+    return pickInfo(el)
   }
 
   function hoverInfo(el) {
@@ -1123,7 +1103,43 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
      edited document then goes to the parent through the usual save path. */
   function notifyFrameUpdated() {
     parent.postMessage({ type: 'doop:frame-updated' }, '*')
+    thingsMoved()
   }
+
+  /* ---- the things that have a comment ----
+     The page names them once and hears where they are; then again each time one
+     has moved, whatever moved it: an edit, a font, a picture, the size of the
+     frame, a script. What the open comment is about is told in the same way
+     (frameAboutRuntime.ts). A timer and not a frame of animation, which a browser
+     stops in a frame that is out of sight. */
+  var things = {}, thingsSaid = '', thingsTimer = null
+  function tellThings() {
+    var at = {}
+    Object.keys(things).forEach(function (id) {
+      var thing = null
+      try { thing = document.querySelector(things[id]) } catch (e) { /* bad selector -> null */ }
+      var box = thing && designRect(thing)
+      at[id] = box ? { x: box.x, y: box.y } : null
+    })
+    var said = JSON.stringify(at)
+    if (said === thingsSaid) return
+    thingsSaid = said
+    parent.postMessage({ type: 'doop:things-at', at: at }, '*')
+  }
+  function thingsMoved() {
+    if (thingsTimer !== null || (!about && !Object.keys(things).length)) return
+    thingsTimer = setTimeout(function () {
+      thingsTimer = null
+      tellThings()
+      tellAbout()
+    }, 40)
+  }
+  new MutationObserver(thingsMoved).observe(document, { subtree: true, childList: true, attributes: true, characterData: true })
+  new ResizeObserver(thingsMoved).observe(document.documentElement)
+  window.addEventListener('resize', thingsMoved)
+  document.addEventListener('scroll', thingsMoved, true)
+  document.addEventListener('transitionend', thingsMoved, true)
+  document.addEventListener('animationend', thingsMoved, true)
   document.fonts.addEventListener('loadingdone', notifyFrameUpdated)
   /* A linked sheet can declare unused faces without loading any font files.
      Capture its non-bubbling load event, including links added by later renders. */
@@ -1373,6 +1389,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       geometry: elementGeometry(el),
       scale: renderScale(el, designRect(el)),
       box: renderedBox(el, designRect(el)),
+      ground: /^(IMG|VIDEO|CANVAS|IFRAME|OBJECT|EMBED)$/.test(el.tagName) ? null : backdropFrom(el),
       position: cs.position,
       display: cs.display,
       flexDirection: cs.flexDirection,
@@ -1588,7 +1605,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       postEdited()
     }
     styleEdit = { selector: selector, original: el.style.cssText, styles: {}, touched: {}, runs: [], created: [], renamed: [],
-      followers: gestureFollowers(el, followers) }
+      followers: gestureFollowers(el, followers), held: heldBy(el) }
     return true
   }
   function endStyleEdit(selector, cancel) {
@@ -1604,6 +1621,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
         else follower.el.setAttribute('style', follower.original)
         settleGeometry(follower.el)
       })
+      if (edit.held) restoreHeld(edit.held)
       var original = document.createElement('div').style
       original.cssText = edit.original
       for (var name in edit.touched) {
@@ -1624,6 +1642,20 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       postTextState()
     } else if (Object.keys(edit.touched).length || edit.runs.length || edit.created.length || edit.renamed.length) postEdited(true)
     return true
+  }
+  /* A group of freely placed elements takes what it holds along with its size. A side one does
+     not pull is the one from before: the last move can have made it larger, for a text. */
+  function followGesture(el) {
+    var original = document.createElement('div').style
+    original.cssText = styleEdit.original
+    ;['width', 'height'].forEach(function (axis) {
+      if (axis in styleEdit.styles) return
+      var value = original.getPropertyValue(axis)
+      if (value) el.style.setProperty(axis, value, original.getPropertyPriority(axis))
+      else el.style.removeProperty(axis)
+      styleEdit.touched[axis] = true
+    })
+    followSize(styleEdit.held)
   }
   function applyStyle(selector, styles, uniformText) {
     var el = styleTarget(selector)
@@ -1668,10 +1700,13 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     if (styleEdit && styleEdit.selector === selector) {
       Object.assign(styleEdit.styles, styles)
       previewStyle(el, styles)
+      if (styleEdit.held && ('width' in styleEdit.styles || 'height' in styleEdit.styles)) followGesture(el)
       if (!el.getAttribute('style')) el.removeAttribute('style')
       return true
     }
+    var held = 'width' in styles || 'height' in styles ? heldBy(el) : null
     patchStyle(el, styles)
+    if (held) followSize(held)
     if (!el.getAttribute('style')) el.removeAttribute('style')
     /* a slider fires many of these a second — one save once it settles */
     if (styleTimer) clearTimeout(styleTimer)
@@ -1762,6 +1797,12 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       }).map(function (p) { return editGeometry(p.selector, { kind: 'nudge', dx: d.dx, dy: d.dy }) })
       parent.postMessage({ type: 'doop:nudge-result', reqId: d.reqId, ok: moved.indexOf(true) !== -1 }, '*')
     }
+    if (d.type === 'doop:group-plan' && Array.isArray(d.selectors)) {
+      parent.postMessage({ type: 'doop:group-plan-result', reqId: d.reqId, plan: planGroup(d.selectors, d.layout) }, '*')
+    }
+    if (d.type === 'doop:ungroup-plan' && Array.isArray(d.selectors)) {
+      parent.postMessage({ type: 'doop:ungroup-plan-result', reqId: d.reqId, styles: planUngroup(d.selectors) }, '*')
+    }
     if (d.type === 'doop:geometry') {
       var changed = editGeometry(d.selector, d.edit)
       parent.postMessage({ type: 'doop:geometry-result', reqId: d.reqId, ok: changed, info: changed ? inspect(d.selector) : null }, '*')
@@ -1851,7 +1892,10 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       parent.postMessage({ type: 'doop:lock-result', reqId: d.reqId, ok: !!lockEl }, '*')
     }
     if (d.type === 'doop:ink-elements') {
-      parent.postMessage({ type: 'doop:ink-elements-result', reqId: d.reqId, elements: inkElements(d.box) }, '*')
+      parent.postMessage({ type: 'doop:ink-elements-result', reqId: d.reqId, elements: inkElements(d.box, d.ends), ground: backdropFrom(document.body) }, '*')
+    }
+    if (d.type === 'doop:ink-ground') {
+      parent.postMessage({ type: 'doop:ink-ground-result', reqId: d.reqId, ground: groundAt(d.x, d.y) }, '*')
     }
     if (d.type === 'doop:probe') {
       parent.postMessage({ type: 'doop:probe-result', reqId: d.reqId, hit: probe(d.x, d.y) }, '*')
@@ -1919,6 +1963,12 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
         answer(null)
       }
     }
+    if (d.type === 'doop:things' && d.things && typeof d.things === 'object') {
+      things = d.things
+      thingsSaid = ''
+      tellThings()
+    }
+    if (d.type === 'doop:about') askAbout(d.about, d.key)
     if (d.type === 'doop:locate') {
       var found = null
       try {
@@ -1932,6 +1982,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
         rotation: canSize ? ownRotation(target) || 0 : 0,
         box: target && found ? renderedBox(target, found) : null,
         backdrop: target ? backdropFrom(target.parentElement) : null,
+        about: target && d.about ? thingsAround(target) : undefined,
       }, '*')
     }
   })

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react'
 import { canEditOpenCanvas, roleOf, toolAllowed, useStore, type AskView } from '../../lib/store'
-import { useOpenThreadCount } from '../../lib/comments'
+import { useOpenThreadCount } from '../../hooks/use-open-threads'
 import { TOOLS, type Tool } from '../../lib/tools'
 import { ACTIONS } from '../../lib/actions/registry'
 import { useAgentAsksYes } from '../../lib/asksYes'
@@ -59,17 +59,16 @@ import {
   ZoomInIcon,
 } from '../ui/icons'
 import { AskWords, askKey } from './AskWords'
-import { ReviewBar } from './ReviewBar'
 import { ToolStrip } from './ToolStrip'
 import { BarSeparator, askPill, barButton, barSurface, toolsSurface } from './barParts'
 
 /* The tools of the bar, in its groups: what one points and marks with, what one draws
-   with, what one says. One list for a computer and a phone, and what follows tells the
-   two apart. The held Zoom is in the menu of the zoom, and in the "…" of a phone. */
+   with, and the switches, which have no tool. One list for a computer and a phone, and what
+   follows tells the two apart. The held Zoom is in the menu of the zoom, and in the "…" of a phone. */
 const TOOL_GROUPS: readonly (readonly Tool[])[] = [
   ['select', 'hand', 'mark'],
   ['frame', 'rectangle', 'circle', 'path', 'text'],
-  ['comment'],
+  [],
 ]
 
 const TOOL_ICONS: Partial<Record<Tool, ReactNode>> = {
@@ -81,17 +80,24 @@ const TOOL_ICONS: Partial<Record<Tool, ReactNode>> = {
   circle: <CircleIcon />,
   path: <VectorPathIcon />,
   text: <TextIcon />,
-  comment: <CommentIcon />,
 }
 
 const toolMeta = (id: Tool) => TOOLS.find((entry) => entry.id === id)!
 
-/** The label of a tooltip, with the key that does the same in a cap. */
-export function ShortcutLabel({ label, keys }: { label: string; keys?: string }) {
+/** The label of a tooltip, with each key that does the same in a cap. */
+export function ShortcutLabel({ label, keys = [] }: { label: string; keys?: string | readonly string[] }) {
   return (
     <span className="flex items-center gap-2">
       {label}
-      {keys && <Kbd className="-mr-1 bg-fill-2">{keys}</Kbd>}
+      {!!keys.length && (
+        <span className="-mr-1 flex gap-1">
+          {[keys].flat().map((key) => (
+            <Kbd key={key} className="bg-fill-2">
+              {key}
+            </Kbd>
+          ))}
+        </span>
+      )}
     </span>
   )
 }
@@ -124,29 +130,27 @@ interface EditorBarProps {
 /**
  * The one bar of the editor, centred at the bottom. On a computer it holds the tools
  * and Ask, and nothing else: everything around the canvas is in the two columns, the
- * head and the main menu. A phone has its own, with Talk and "…". While the Mark tool
- * is on it becomes Review Ink's bar. Tools a role cannot use are left out.
+ * head and the main menu. A phone has its own, with Talk and "…". Tools a role cannot
+ * use are left out.
  */
 export function EditorBar(props: EditorBarProps) {
-  const marking = useStore((s) => s.tool === 'mark')
   const phone = useIsMobile()
-  /* outlives Mark, so the tools come back scrolled as they were */
+  /* outlives a window as narrow as a phone, so the tools come back scrolled as they were */
   const scrolledRef = useRef(0)
-  if (marking) return <ReviewBar className={props.className} />
   return phone ? <PhoneBar {...props} /> : <ToolsBar {...props} scrolledRef={scrolledRef} />
 }
 
-/** One tool: its name and its key under the pointer. */
+/** One tool: its name and its keys under the pointer. */
 function BarTool({ id }: { id: Tool }) {
   const t = useT()
   const on = useStore((s) => s.tool === id)
   const setTool = useStore((s) => s.setTool)
-  const { label, key } = toolMeta(id)
+  const { label, keys } = toolMeta(id)
   return (
-    <Tooltip label={<ShortcutLabel label={t(label)} keys={key} />} side="top">
+    <Tooltip label={<ShortcutLabel label={t(label)} keys={keys} />} side="top">
       <ToolbarButton
         aria-label={t(label)}
-        aria-keyshortcuts={key}
+        aria-keyshortcuts={keys.join(' ')}
         aria-pressed={on}
         data-tool={id}
         className={barButton}
@@ -440,11 +444,11 @@ function MoreMenu({
         {canEdit && (
           <MoreToggle
             aria-label={t(pen.label)}
-            aria-keyshortcuts={pen.key}
+            aria-keyshortcuts={pen.keys[0]}
             data-tool="path"
             icon={<VectorPathIcon />}
             label={t(pen.label)}
-            keys={pen.key}
+            keys={pen.keys[0]}
             checked={tool === 'path'}
             onSelect={() => toggleTool('path')}
           />
@@ -452,7 +456,7 @@ function MoreMenu({
         <MoreToggle
           icon={<ZoomInIcon />}
           label={t('editor.zoomTool')}
-          keys={zoom.key}
+          keys={zoom.keys[0]}
           checked={tool === 'zoom'}
           onSelect={() => toggleTool('zoom')}
         />

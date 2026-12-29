@@ -20,8 +20,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs'
 
 /**
  * The one column at the right of the editor, on a computer, under the head that
- * stays (RightHead). Somebody who can edit has two tabs in it, the conversation
- * with the agent and the settings, and no cross: the button of the head folds it.
+ * stays (RightHead). Somebody who can edit has two tabs in it, Design with the
+ * settings and Agent with the conversation, and no cross: the button of the head folds it.
  * The comments, Memory and Usage are lists that take the place of the two tabs, one
  * at a time, with a name and a cross. Somebody who cannot edit has no tabs, but one
  * thing with a name and a cross: the comments, or the conversation.
@@ -33,6 +33,7 @@ export function RightColumn({
   hidden = false,
   shown,
   agent,
+  onConnect,
 }: {
   canvasId: string
   place: EditorShell['rightColumn']
@@ -42,6 +43,8 @@ export function RightColumn({
   shown: RightTab | RightList
   /** the conversation and its other views */
   agent: ReactNode
+  /** opens Connect AI, from the comments */
+  onConnect: () => void
 }) {
   const t = useT()
   const view = useRightView()
@@ -58,7 +61,7 @@ export function RightColumn({
       style={{ ...place, paddingTop: HEAD_H }}
     >
       {tab && <RightTabs tab={tab} inView={!list} agent={agent} />}
-      {list && <RightListPanel key={list} list={list} canvasId={canvasId} onClose={closeRight} />}
+      {list && <RightListPanel key={list} list={list} canvasId={canvasId} onClose={closeRight} onConnect={onConnect} />}
       {!canEdit && !list && (
         /* it takes the focus itself when a key opens it */
         <section
@@ -105,19 +108,9 @@ function RightTabs({
         onKeyDown={keepAskKeys}
         onClick={leaveTabAfterPress}
       >
+        <TabsTrigger value="settings">{t('panels.tabDesign')}</TabsTrigger>
         <AgentTab />
-        <TabsTrigger value="settings">{t('panels.tabSettings')}</TabsTrigger>
       </TabsList>
-      <TabsContent
-        value="agent"
-        forceMount
-        tabIndex={-1}
-        data-right-panel=""
-        className="flex min-h-0 flex-col data-[state=inactive]:hidden"
-        onKeyDown={keepAskKeys}
-      >
-        {asked && agent}
-      </TabsContent>
       <TabsContent
         value="settings"
         forceMount
@@ -130,6 +123,16 @@ function RightTabs({
           <Settings shown={shown === 'settings'} />
         </Activity>
       </TabsContent>
+      <TabsContent
+        value="agent"
+        forceMount
+        tabIndex={-1}
+        data-right-panel=""
+        className="flex min-h-0 flex-col data-[state=inactive]:hidden"
+        onKeyDown={keepAskKeys}
+      >
+        {asked && agent}
+      </TabsContent>
     </Tabs>
   )
 }
@@ -141,13 +144,7 @@ function AgentTab() {
   const stand = useStore((s) => agentsStand(s.runs))
   const name = stand && t(stand === 'needs_input' ? 'panels.tabAgentWaits' : 'panels.tabAgentWorks')
   return (
-    <TabsTrigger
-      value="agent"
-      data-agents={stand ?? ''}
-      /* the room of the square, so that the other tab holds still as it comes and goes */
-      className={stand ? undefined : 'mr-4'}
-      {...(name ? { 'aria-label': name } : {})}
-    >
+    <TabsTrigger value="agent" data-agents={stand ?? ''} {...(name ? { 'aria-label': name } : {})}>
       {t('panels.tabAgent')}
       {stand && <RowMark who={stand === 'needs_input' ? 'you' : 'agent'} />}
     </TabsTrigger>

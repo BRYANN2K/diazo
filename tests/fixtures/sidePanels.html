@@ -17,7 +17,7 @@
       import { useStore } from '/src/lib/store.ts'
       import '/src/styles.css'
 
-      /* a canvas opens on Agent, and this page shows the other tab */
+      /* the tab that this page shows, whatever a canvas opens on */
       useStore.getState().setRightTab('settings')
       window.sidePanels = {
         seed: (frames, pages) => {

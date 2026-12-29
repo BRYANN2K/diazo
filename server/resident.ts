@@ -105,8 +105,11 @@ import {
 import * as library from './referenceLibrary.ts'
 import { canvasPages, framePageId, pageFrames } from '../shared/pages.ts'
 import { pageList } from './pageTools.ts'
+import { isWholeFrame, shownToAgent } from '../shared/commentFacts.ts'
+import { commentBox, commentPlace } from '../shared/commentPlace.ts'
 import { isCanvasComment, isFrameComment } from '../shared/comments.ts'
-import { isMark, type MarkComment } from '../shared/reviewInk.ts'
+import { WHAT_IT_ASKS, whatWasDrawn } from '../shared/markWords.ts'
+import { isMark, type MarkComment, type MarkTarget } from '../shared/reviewInk.ts'
 import { websiteAccessErrorMessage } from './websiteAccess.ts'
 import { runRepoCards } from './githubRecon.ts'
 import { loopError, runLoop, skipped, STOPPED, wordsOf, type LoopHost, type LoopJob } from './agentLoop.ts'
@@ -431,9 +434,11 @@ interface RunState {
   planProposed?: boolean
 }
 
-/** Who a review run is for: the person behind its first comment or feedback. */
+/** Who a review run is for: the person who asked for its first comment, or left its first feedback. */
 function reviewOwner(comments: readonly ElementComment[], feedback: readonly TaskFeedback[]): RunOwner {
-  const first = comments[0] ?? feedback[0]
+  const [comment] = comments
+  if (comment) return actions.requesterOf(comment)
+  const [first] = feedback
   if (!first) return { name: '' }
   return { ...(first.fromUserId ? { userId: first.fromUserId } : {}), name: first.from }
 }
@@ -465,10 +470,12 @@ export { createFrameInput, placeBeside, type FramePlacement } from './tools/plac
 export { replyInThread }
 export { tokenWritesIn } from './tools/tokens.ts'
 
-/** The page a comment's work belongs on, and the point it was pinned to
- *  when it is a canvas comment. A reply inherits its root's anchor, so the
+/** The page a comment's work belongs on, and the point it is pinned to when it is a
+ *  canvas comment, or a drawing: where its ink is now. A reply inherits its root's anchor, so the
  *  first claimed comment decides for the run. */
 export function placementFor(comment: ElementComment, canvas: Canvas | undefined): FramePlacement | undefined {
+  const drawn = comment.ink && canvas ? commentPlace(canvas, comment) : null
+  if (drawn) return { pageId: drawn.pageId, near: drawn.point }
   if (isCanvasComment(comment)) return { pageId: comment.pageId, near: { x: comment.x, y: comment.y } }
   const frame = comment.frameId ? store.getFrame(comment.frameId) : undefined
   return frame && canvas ? { pageId: framePageId(canvas, frame) } : undefined
@@ -563,7 +570,7 @@ export function describeCommentAnchor(c: ElementComment, canvas: Canvas | undefi
   if (isMark(c)) return describeMark(c)
   if (!isCanvasComment(c)) {
     const fname = (c.frameId && store.getFrame(c.frameId)?.name) || 'unknown frame'
-    if (isFrameComment(c)) {
+    if (isFrameComment(c) && !c.snippet) {
       return `on frame ${c.frameId} "${fname}" as a whole at (${Math.round(c.x)}, ${Math.round(c.y)}) in the frame, not one element`
     }
     if (c.elementId === undefined) {
@@ -577,7 +584,12 @@ export function describeCommentAnchor(c: ElementComment, canvas: Canvas | undefi
   return `on the canvas at (${Math.round(c.x)}, ${Math.round(c.y)}) on page "${pageName ?? c.pageId}" — not pinned to any element${nearText}`
 }
 
-/** A Review Ink mark, for the kickoff: what the ink is over, by element. */
+function whichElement({ elementId, selector }: MarkTarget): string {
+  if (elementId) return `the element with data-doop-id="${elementId}"`
+  return selector ? `the element at ${selector}` : 'an element that is no longer in the frame:'
+}
+
+/** A drawing, or the mark of a review, for the kickoff: what the ink is over, by element. */
 function describeMark(m: MarkComment): string {
   const frame = m.ink.frameId ? store.getFrame(m.ink.frameId) : undefined
   const where = frame ? `on frame ${frame.id} "${frame.name}"` : 'on the canvas, over no frame'
@@ -585,20 +597,23 @@ function describeMark(m: MarkComment): string {
   const targets = (m.targets ?? []).map((t) =>
     t.kind === 'image-region'
       ? `  - an image region at (${t.bbox.x}, ${t.bbox.y}) ${t.bbox.width}×${t.bbox.height}`
-      : `  - ${t.relation} ${t.elementId ? `the element with data-doop-id="${t.elementId}"` : `the element at ${t.selector}`} <${t.tag}>${t.text ? ` "${t.text}"` : ''}`,
+      : isWholeFrame(t)
+        ? `  - ${t.relation} frame ${t.frameId} as a whole`
+        : `  - ${t.relation} ${whichElement(t)} <${t.tag}>${t.text ? ` "${t.text}"` : ''}`,
   )
+  const seen = m.snippet ? [`  element HTML at drawing time: ${m.snippet}`] : []
   const refs = (m.refs ?? []).map((r) => `  - a stroke reaches frame ${r.frameId} (reference)`)
-  const b = m.ink.localBbox ?? m.ink.bbox
-  const intent = {
-    fix: 'fix (red ink)',
-    keep: 'keep, do not regress (green ink)',
-    idea: 'idea or question (blue ink): reply before changing',
-  }[m.intent]
+  const b = commentBox(m, frame)!
+  const what = shownToAgent(m) ?? whatWasDrawn(m, (id) => store.getFrame(id)?.name)
+  const asks = m.intent
+    ? `, it asks: ${WHAT_IT_ASKS[m.intent]}${m.intent === 'idea' ? ', reply before changing' : ''}`
+    : ''
   return [
-    `a review mark ${where}${changed ? ' (the frame changed since)' : ''}, intent ${intent}, ${m.ink.strokes.map((s) => s.kind).join(' + ')} strokes`,
+    `${m.intent ? 'a review mark' : 'a drawing'} ${where}${changed ? ' (the frame changed since)' : ''}: ${what}${asks}`,
     ...targets,
+    ...seen,
     ...refs,
-    `  the ink spans (${Math.round(b.x)}, ${Math.round(b.y)}) ${Math.round(b.width)}×${Math.round(b.height)} ${frame ? 'in the frame' : 'on the canvas'}`,
+    `  the ink spans (${b.x}, ${b.y}) ${b.width}×${b.height} ${frame ? 'in the frame' : 'on the canvas'}`,
   ].join('\n')
 }
 
@@ -863,7 +878,7 @@ function designSession(claim: DesignClaim, saved?: SavedSession): Session {
         /* the requesting person, only when the whole batch provably comes
            from them — payerId is whose account pays, not who asked */
         ...requesterFields([
-          ...comments.map((c) => c.fromUserId),
+          ...comments.map((c) => actions.requesterOf(c).userId),
           ...claimed.map((c) => c.fromUserId),
           ...claim.cards.map((c) => c.queuedByUserId),
           ...(drawing ? [drawing.fromUserId] : []),
@@ -1249,7 +1264,7 @@ function designSession(claim: DesignClaim, saved?: SavedSession): Session {
       return undefined
     },
 
-    async settle({ end, turns: turnsUsed, summary: closing, error }) {
+    async settle({ end, turns: turnsUsed, summary: closing, error, reason: known }) {
       const finished = end === 'finished'
       const refused = end === 'refused'
       const crashed = end === 'crashed'
@@ -1337,7 +1352,7 @@ function designSession(claim: DesignClaim, saved?: SavedSession): Session {
         } else if (refused) {
           reason = `${role.name} could not take this request. Retry when you are ready.`
         } else if (crashed) {
-          reason = `${role.name} hit a snag before finishing. Retry when you are ready.`
+          reason = known ?? `${role.name} hit a snag before finishing. Retry when you are ready.`
         } else if (exhausted) {
           reason = `${role.name} ran out of turns before finishing. Retry when you are ready.`
         } else {
@@ -1471,11 +1486,17 @@ async function runHarness(
     await session.settle({ end: 'crashed', turns: 0, summary: '', error: loopError(err) })
     return
   }
-  await session.turn({ content: [{ type: 'text', text: result.text }] })
+  /* a known reason is told once, as the failure, and not as the agent's words too */
+  if (!result.reason) await session.turn({ content: [{ type: 'text', text: result.text }] })
   for (const usage of result.usage ?? []) await session.turn({ content: [], usage })
   if (session.over()) return
   if (!result.success && job.kind === 'design') actions.agentSummary(job.canvasId, session.actor, result.text)
-  await session.settle({ end: result.success ? 'finished' : 'crashed', turns: 0, summary: result.text.trim() })
+  await session.settle({
+    end: result.success ? 'finished' : 'crashed',
+    turns: 0,
+    summary: result.text.trim(),
+    ...(result.reason ? { reason: result.reason } : {}),
+  })
 }
 
 /**
@@ -1515,10 +1536,12 @@ async function runAgent(
   if (!picked.userId && RESIDENT_TASK_LIMIT <= 0) {
     const waitingAsk = work.design ? actions.waitingDesignAsk(work.design) : undefined
     if (waitingAsk) refuseAsk(waitingAsk, actor, NO_ACCOUNT)
+    for (const c of actions.takeAgentCommentsFor(canvasId, role.name, payer, runnerFilter, work.ask))
+      actions.failComment(c.id, NO_ACCOUNT)
+    /* the rest of what this person asked for has its own turn */
+    if (work.ask) return 'ran'
     for (const f of actions.takeFeedbackFor(canvasId, role.name, payer, runnerFilter))
       actions.failTaskFeedback(f.id, NO_ACCOUNT)
-    for (const c of actions.takeAgentCommentsFor(canvasId, role.name, payer, runnerFilter))
-      actions.failComment(c.id, NO_ACCOUNT)
     for (const c of actions.takeQueuedCardsFor(canvasId, role.name, payer, runnerFilter)) failUnpaidCard(canvasId, c)
     stalled.add(key)
     return 'no-model'
@@ -1527,13 +1550,16 @@ async function runAgent(
      Claiming happens before the try so an agent with nothing to do never
      shows up in presence. */
   /* an ask that draws is worked alone: its question and its closing words
-     belong to its own thread */
+     belong to its own thread. So is an ask on comments: Diazo does those, and no others */
   const drawing = work.design ? await takeLeasedDesignAsk(work.design, role.name, queueRunner) : undefined
-  const alone = work.design !== undefined
+  const alone = work.design !== undefined || work.ask !== undefined
   const allCards = alone ? [] : await takeLeasedCards(canvasId, role.name, payer, runnerFilter, queueRunner)
   const claimed = alone ? [] : actions.takeFeedbackFor(canvasId, role.name, payer, runnerFilter)
-  const comments = alone ? [] : actions.takeAgentCommentsFor(canvasId, role.name, payer, runnerFilter)
+  const comments =
+    alone && !work.ask ? [] : actions.takeAgentCommentsFor(canvasId, role.name, payer, runnerFilter, work.ask)
   if (claimed.length === 0 && comments.length === 0 && allCards.length === 0 && !drawing) {
+    /* its comments were solved or deleted meanwhile: the ask is not there any more */
+    if (work.ask) return 'ran'
     /* nothing actually claimable for this payer — do not re-pick them */
     stalled.add(key)
     return 'no-model'
@@ -1627,6 +1653,8 @@ interface WaitingWork {
   pick?: RunnerPick
   card?: AgentTask
   ask?: ChatMessage
+  /** the ask whose comments it is for, by id: those alone, and no feedback */
+  commentAsk?: string
 }
 
 function waitingWork(run: Run): WaitingWork | undefined {
@@ -1644,7 +1672,7 @@ function waitingWork(run: Run): WaitingWork | undefined {
   }
   /* the comments of its own person only: it runs with their rights */
   const review = runs.isReviewRun(run) ? actions.nextReview(canvasId, role.name, run.owner.userId ?? '') : undefined
-  return review && { role, payer: review.payer, pick: review.runner }
+  return review && { role, payer: review.payer, pick: review.runner, commentAsk: review.ask }
 }
 
 export type ClaimedRun =
@@ -1665,7 +1693,7 @@ export async function claimRun(runId: string, here: boolean): Promise<ClaimedRun
   }
   const work = run?.state === 'queued' ? waitingWork(run) : undefined
   if (!run || !work) return nothing()
-  const { role, payer, pick, card, ask } = work
+  const { role, payer, pick, card, ask, commentAsk } = work
   const { canvasId } = run
   const payerId = payer || store.getCanvas(canvasId)?.ownerId
   const picked = await pickModel(payerId, pick)
@@ -1681,8 +1709,8 @@ export async function claimRun(runId: string, here: boolean): Promise<ClaimedRun
   const asks =
     ask && !ask.design ? actions.takeChatAsksFor(canvasId, role.name, payer, connection, new Set([ask.id])) : []
   const alone = !card && !ask
-  const comments = alone ? actions.takeAgentCommentsFor(canvasId, role.name, payer, connection) : []
-  const feedback = alone ? actions.takeFeedbackFor(canvasId, role.name, payer, connection) : []
+  const comments = alone ? actions.takeAgentCommentsFor(canvasId, role.name, payer, connection, commentAsk) : []
+  const feedback = alone && !commentAsk ? actions.takeFeedbackFor(canvasId, role.name, payer, connection) : []
   if (!cards.length && !drawing && !asks.length && !comments.length && !feedback.length) return nothing()
   if (alone) runs.moveRun(run.id, 'running')
 
@@ -2541,7 +2569,7 @@ function chatSession(claim: ChatClaim, saved?: SavedSession): Session {
 
     next: () => Promise.resolve(undefined),
 
-    async settle({ end, turns, summary, error }) {
+    async settle({ end, turns, summary, error, reason: known }) {
       const finished = end === 'finished'
       const refused = end === 'refused'
       const crashed = end === 'crashed'
@@ -2556,7 +2584,7 @@ function chatSession(claim: ChatClaim, saved?: SavedSession): Session {
       const reason = refused
         ? `${role.name} could not take that ask. Retry when you are ready.`
         : crashed
-          ? `${role.name} hit a snag before finishing. Retry when you are ready.`
+          ? (known ?? `${role.name} hit a snag before finishing. Retry when you are ready.`)
           : `${role.name} ran out of turns before finishing. Retry when you are ready.`
       /* threads the agent already spoke in (a plan, a question) get no second
      message; the rest get the closing words, or why there are none */
@@ -2660,9 +2688,10 @@ export function settleComments(
       const posted = replyInThread(canvasId, c.id, words, actor, runState)
       if (!posted.ok) console.warn(`[resident] could not reply in thread ${rootId}: ${posted.error}`)
     }
-    if (outcome.ok)
-      actions.resolveComment(c.id, actor.name, { user: { id: c.fromUserId ?? '', name: c.from }, agent: actor })
-    else actions.failComment(c.id, outcome.reason)
+    if (outcome.ok) {
+      const { userId = '', name } = actions.requesterOf(c)
+      actions.resolveComment(c.id, actor.name, { user: { id: userId, name }, agent: actor })
+    } else actions.failComment(c.id, outcome.reason)
   }
 }
 
