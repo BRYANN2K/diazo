@@ -29,7 +29,8 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   suggestions and slash commands in a menu under it, and Import in
   its "+" menu. Below it, Recent with All / Owned by me / Shared with me. The app rail is a slim
   icon column; workspaces moved into a switcher over the page, Integrations and the agents list
-  into the account menu.
+  into the account menu. An address nobody knows says that there is nothing there, signed in or not, with a
+  button back to one's canvases; Help & docs opens the README until Diazo has a help page.
 - **Editor shell** — one column at the left has two tabs, Layers (the pages, then the layers) and Assets
   (components, tokens, libraries), and at its head the Diazo mark's menu (Home, Settings, help and shortcuts), the canvas name, the page switcher and the button
   that closes it. The head stays when the column closes, and nothing on the page moves. An island at the top

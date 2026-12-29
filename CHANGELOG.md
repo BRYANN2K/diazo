@@ -9,6 +9,8 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- Help & docs opens the README of Diazo, and an address that does not exist says so, with a button back to your
+  canvases. Both opened Home, without a word.
 - Leaving an automation with changes that are not saved asks first: save and leave, leave without them, or stay.
   Closing or reloading the tab brings the browser's own question.
 - "Ask an agent", at the head of the Comments list, gives the open comments that nobody has to the agent you choose: the

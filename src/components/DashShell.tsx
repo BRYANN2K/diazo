@@ -24,7 +24,7 @@ import {
   DropdownMenuTrigger,
 } from './ui/dropdown-menu'
 import { DesktopIcon, HelpIcon, LogOutIcon, SettingsIcon, ShieldIcon, WebIcon } from './ui/icons'
-import { DOWNLOAD_URL, WEBSITE_URL } from '../lib/siteLinks'
+import { DOWNLOAD_URL, HELP_URL, WEBSITE_URL } from '../lib/siteLinks'
 import { unsentCount } from '../lib/keptComments'
 import { logOut } from '../lib/logOut'
 import { useStore } from '../lib/store'
@@ -117,7 +117,7 @@ export function AccountMenu({
             </DropdownMenuItem>
           )}
           <DropdownMenuItem asChild>
-            <a href="/docs" target="_blank" rel="noopener noreferrer">
+            <a href={HELP_URL} target="_blank" rel="noopener noreferrer">
               <HelpIcon size="rail" /> {t('shell.helpDocs')}
             </a>
           </DropdownMenuItem>
