@@ -3,7 +3,14 @@ import { Client as McpClient } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { PGlite } from '@electric-sql/pglite'
 import path from 'node:path'
-import { playsDisconnected, playsOneThing, playsSilence, playsStop, type AskRunRig } from './askRunScenario.ts'
+import {
+  playsDisconnected,
+  playsNotDone,
+  playsOneThing,
+  playsSilence,
+  playsStop,
+  type AskRunRig,
+} from './askRunScenario.ts'
 import { Client, startServer, type Server } from './harness.ts'
 import type { Run } from '../shared/runs.ts'
 
@@ -68,6 +75,8 @@ async function restart(between?: string) {
 const rig = (): AskRunRig => ({ owner, name: 'Owner', base: () => server.base, restart })
 
 it('an ask on comments is one run, and a person stops it after the first comment', () => playsStop(rig()), 60_000)
+
+it('one that the agent did not do leaves the ask, and one may ask for it again', () => playsNotDone(rig()), 120_000)
 
 it('an agent has one thing in hand, and the end of its card says that an ask waits', () => playsOneThing(rig()), 60_000)
 

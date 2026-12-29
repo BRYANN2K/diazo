@@ -563,6 +563,10 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   the list and in the thread, for who can edit. Diazo starts at once, for one task of the person who presses, and the other
   agent reads who has it when it comes back. After ten minutes the run says that the agent has not looked yet and for how long
   the comments have waited, or at once that it was disconnected when its connection is taken away, with "Connect it again".
+- **An agent says that it did not do a comment** — when the change is not possible here, Diazo or an outside agent ends the
+  comment with a reason (`not_done` of `resolve_comment`). The reason is its answer in the thread, and the comment stays
+  open, out of its ask. The list says "Claude Code did not do it" with the last answer of that agent, and "Say it again"
+  opens the thread with its name in the field, for who can edit.
 - **Frame statuses and the review loop** — a workspace lists its own frame statuses, each in a
   fixed category (draft, review, approved, done); the defaults are Draft, Changes requested,
   Ready for review, Approved and Implemented, and old `ready_for_dev` / `needs_review` data reads

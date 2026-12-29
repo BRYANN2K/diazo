@@ -151,6 +151,9 @@ function PinSquare({ is, at, isDrawn, isOpen }: { is: WorkState; at: Point; isDr
 
 const keyAt = (id: string, { x, y }: { x?: number; y?: number }) => `${id}@${x},${y}`
 
+const howAsked = ({ from, byKeyboard, naming }: NonNullable<ReturnType<typeof useStore.getState>['threadRequest']>) =>
+  from ? { from, byKeyboard, ...(naming ? { naming } : {}) } : {}
+
 /** A link, or a row of the list, asks for a thread. It opens once its page shows. */
 function useRequestedThread() {
   const requested = useStore((s) => s.threadRequest)
@@ -159,8 +162,7 @@ function useRequestedThread() {
     if (!requested || !isHere) return
     const s = useStore.getState()
     s.clearThreadRequest()
-    if (s.comments.some((c) => c.id === requested.id && !c.resolvedAt))
-      openThread(requested.id, requested.from ? { from: requested.from, byKeyboard: requested.byKeyboard } : {})
+    if (s.comments.some((c) => c.id === requested.id && !c.resolvedAt)) openThread(requested.id, howAsked(requested))
   }, [requested, isHere])
 }
 

@@ -6,7 +6,7 @@ import { dropNotes } from '../externalRuns.ts'
 import { recordAgentFeedback } from '../agentFeedback.ts'
 import { beforesKept } from '../runFrames.ts'
 import { isAskedOfAnother, isResident, isSameAgent, keptFor } from '../../shared/asks.ts'
-import { isTaken, wasAsked } from '../../shared/comments.ts'
+import { MAX_NOT_DONE, isTaken, wasAsked } from '../../shared/comments.ts'
 import { quoted } from '../../shared/markWords.ts'
 import { resolveMentions, withoutAgentMentions, type Mentionable } from '../../shared/personMentions.ts'
 import {
@@ -75,6 +75,8 @@ function commentOn(ctx: ToolContext, canvasId: string, commentId: string): Eleme
   return found && found.canvasId === canvasId ? found : noComment(ctx, commentId)
 }
 
+const NAMESAKE_HAS_IT = 'An agent of your name, which works for another account, has this comment. Leave it.'
+
 /** The refusal for a comment that an ask keeps for somebody else (shared/asks.ts), or that a
  *  person asked for once more, or opened again, since this run took it. */
 function keptForAnother(ctx: ToolContext, found: ElementComment, agent: string): ToolFailure | undefined {
@@ -82,7 +84,7 @@ function keptForAnother(ctx: ToolContext, found: ElementComment, agent: string):
   if (isAskedOfAnother(root, agent))
     return failure(`${quoted(keptFor(root) ?? '')} was asked for this comment. Leave it.`)
   if (ctx.surface !== 'resident' && ctx.userId && actions.isWithNamesake(root, { name: agent, account: ctx.userId }))
-    return failure('An agent of your name, which works for another account, has this comment. Leave it.')
+    return failure(NAMESAKE_HAS_IT)
   if (!ctx.run?.hasLost(root.id)) return undefined
   if (ctx.run.threads.awaitingThreads.has(root.id))
     return failure('You asked a question in this thread. Leave it to the person, and go on with the next comment.')
@@ -157,6 +159,70 @@ async function mcpReply(
   const result = prettyJson(reply)
   ctx.notes.feedback(result, canvas.id, actor)
   return result
+}
+
+/** Why an agent did not do a comment, or what is wrong with what it gave as a reason. */
+function reasonOf(given: string): { reason: string } | ToolFailure {
+  const reason = given.trim()
+  if (!/[\p{L}\p{N}]/u.test(reason))
+    return failure(
+      'not_done is the reason, in words: say why the change is not possible here. To solve the comment, leave not_done out.',
+    )
+  if (reason.length > MAX_NOT_DONE)
+    return failure(
+      `not_done has ${reason.length} characters, and ${MAX_NOT_DONE} at most: a sentence or two. Nothing was changed.`,
+    )
+  return { reason }
+}
+
+/** What the agent reads when it cannot end this comment without doing it. */
+function whyItStays(ctx: ToolContext, stays: actions.StaysAsItIs, agent: string): ToolFailure {
+  if (stays === 'solved') return failure('This comment is solved already. Nothing was changed.')
+  if (stays === 'gone') return failure('This comment is not on the canvas any more, or its frame is gone.')
+  if (stays === 'free')
+    return failure(
+      `You do not have this comment, so you cannot end it.${ctx.surface === 'resident' ? '' : ' Take it first, with get_review and claim.'}`,
+    )
+  return failure(isSameAgent(stays.with, agent) ? NAMESAKE_HAS_IT : `${quoted(stays.with)} has this comment. Leave it.`)
+}
+
+/** The agent did not do a comment that it has: why goes in the thread, and the comment stays open. */
+async function endNotDone(
+  ctx: ToolContext,
+  canvas: Canvas,
+  found: ElementComment,
+  { agent, given }: { agent: string; given: string },
+): Promise<ToolOutcome> {
+  const said = reasonOf(given)
+  if (isFailure(said)) return said
+  const people = await commentPeople(canvas, threadAuthorIds(found))
+  const actor = ctx.actor(agent)
+  /* read after the wait: a person may have stopped it, or asked somebody else, meanwhile */
+  const now = commentOn(ctx, canvas.id, found.id)
+  if (isFailure(now)) return now
+  const refused = keptForAnother(ctx, now, actor.name) ?? stoppedBefore(ctx, now, actor.name)
+  if (refused) return refused
+  const reason = withoutAgentMentions(said.reason, people).trim()
+  const isDiazo = ctx.surface === 'resident'
+  const left = actions.leaveNotDone(
+    now.id,
+    { name: actor.name, ...(isDiazo ? { isDiazo } : ctx.userId ? { account: ctx.userId } : {}) },
+    { reason, mentions: resolveMentions(reason, { people }) },
+  )
+  if ('stays' in left) return whyItStays(ctx, left.stays, actor.name)
+  ctx.arrive(canvas.id, agent)
+  ctx.run?.threads.repliedThreads.add(now.parentId ?? now.id)
+  if (isDiazo)
+    return textReply('not done: the reason is in the thread, and the comment stays open. Go on with the next one.')
+  const reply = prettyJson({
+    ok: true,
+    id: now.parentId ?? now.id,
+    notDone: true,
+    ...(left.answer ? { answerId: left.answer.id } : { alreadyNotDone: true }),
+    note: 'The comment stays open, and you do not have it any more. Go on with the next one.',
+  })
+  ctx.notes.feedback(reply, canvas.id, actor)
+  return reply
 }
 
 /** report_issue and share_feedback: both go to the Diazo team, never to the canvas. */
@@ -271,7 +337,7 @@ export const COMMENT_TOOLS: ToolDefinition[] = [
     name: 'resolve_comment',
     title: 'Resolve a comment',
     description:
-      'Resolve an element-comment thread on a canvas, marking the request addressed. Resolving a root comment closes its whole thread; resolving a reply closes only that reply. When an agent was asked for the thread, resolving it also records the exchange as a design decision in the canvas Memory (plain human-to-human notes are not). Like every mutating tool, the result also carries any pending task feedback addressed to you; get_feedback is for polling it on its own.',
+      'Resolve an element-comment thread on a canvas, marking the request addressed. Resolving a root comment closes its whole thread; resolving a reply closes only that reply. When a change is not possible here, end the comment with not_done instead. When an agent was asked for the thread, resolving it also records the exchange as a design decision in the canvas Memory (plain human-to-human notes are not). Like every mutating tool, the result also carries any pending task feedback addressed to you; get_feedback is for polling it on its own.',
     residentNote:
       'In a run: close each comment you were asked for as soon as it is done, before you begin the next. Say what you changed with reply_to_comment first: a closed thread takes no more words. Nothing closes it for you.',
     access: 'comment',
@@ -279,13 +345,20 @@ export const COMMENT_TOOLS: ToolDefinition[] = [
     input: {
       canvas_id: z.string(),
       comment_id: z.string().describe('The root comment or a reply (from get_comments)'),
+      not_done: z
+        .string()
+        .optional()
+        .describe(
+          'Only for a comment you took and cannot do here: why, in a sentence or two. It is your answer in the thread, and the comment stays open. Never for a question: ask with reply_to_comment.',
+        ),
       agent_name: agentName,
     },
-    async handler(ctx, { canvas_id, comment_id, agent_name }) {
+    async handler(ctx, { canvas_id, comment_id, not_done, agent_name }) {
       const canvas = ctx.canvas(canvas_id)
       if (isFailure(canvas)) return canvas
       const found = commentOn(ctx, canvas.id, comment_id)
       if (isFailure(found)) return found
+      if (not_done !== undefined) return endNotDone(ctx, canvas, found, { agent: agent_name, given: not_done })
       const actor = ctx.actor(agent_name)
       const kept = keptForAnother(ctx, found, actor.name)
       if (kept) return kept

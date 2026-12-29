@@ -309,9 +309,12 @@ export function askGiven(run: Run, given: NonNullable<RunAsked['given']>) {
 }
 
 /** The comments of the ask changed. Its run follows, and ends once none is left to do. One of
- *  Diazo's ends with the session that works it, which still has words to say. */
-export function askFollowed(run: Run, work: readonly AskedWork[]) {
+ *  Diazo's ends with the session that works it, which still has words to say.
+ *  `notDone` is a comment that the agent just left, and that is out of the ask: a run that has
+ *  nothing else keeps it, to say what it was about, and is done all the same. */
+export function askFollowed(run: Run, inAsk: readonly AskedWork[], notDone?: ElementComment) {
   if (!run.asked || isWorkOver(run.state)) return
+  const work = notDone && !inAsk.length ? [{ comment: notDone, is: 'failed' as const }] : inAsk
   const isOver = !work.some(({ is }) => is === 'on' || is === 'next')
   const { given, ...asked } = run.asked
   /* it says who has them now once the last one is given, and not while it has others to do */
@@ -324,7 +327,7 @@ export function askFollowed(run: Run, work: readonly AskedWork[]) {
   if (isResident(run.agent) && run.state === 'running') return
   const solved = work.filter(({ is }) => is === 'done')
   const isItsWork = run.state === 'running' || solved.some(({ comment }) => isSameAgent(comment.resolvedBy, run.agent))
-  if (!solved.length || !isItsWork) {
+  if (!notDone && (!solved.length || !isItsWork)) {
     const reason = given ? `${given.by} gave its comments to ${given.to}.` : NOTHING_LEFT
     return void runs.moveRun(run.id, 'stopped', { reason })
   }

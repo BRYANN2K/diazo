@@ -687,8 +687,8 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   bin. It has no Solve, no field to answer and no link, its words do not open again, and "Ask an agent" does not count
   it.
 - **Who is on it is one square of 10px at the top right corner of its pin** (`AgentSquare`), 3px out of it: white when an
-  agent was asked, cyan when it is on it, danger when it did not finish. The pin keeps its letter and its colour. The squares
-  are drawn after every pin, so a neighbour hides none; only an open pin covers one. The name of the pin says it in words.
+  agent was asked, cyan when it is on it, danger when it did not finish, or did not do it. The pin keeps its letter and its
+  colour. The squares are drawn after every pin, so a neighbour hides none; only an open pin covers one. The name of the pin says it in words.
 - **An agent does its comments one at a time.** It is on the first one still open, in the order it took them, and the
   others are next. `agentWork()` (`shared/agentWork.ts`) is the one place that says so, for the pin, the list, the thread,
   the ink and the server. The ink of the one it is on shows for everybody, as long as it is on it and the pins are shown.
@@ -699,6 +699,10 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   had begun, both say "It went quiet." or "It was disconnected." instead.
 - **"Give it to Diazo"** (`GiveToDiazo`) is under that line while a comment waits for an outside agent, for who can edit: outlined,
   28px, never cut. When it goes, the keyboard goes to the thread, or to the row in the list.
+- **"Claude Code did not do it"** is in danger too, when the agent said so itself. In the list its last answer is under it,
+  three lines at most; in the thread that answer is among the messages, and the line does not repeat it. **"Say it again"**, for
+  who can edit, is an outlined button of 28px at the place of Retry. It opens the thread with "@Claude Code " in its field, before what one
+  had begun to write, and the keyboard is there. Nobody is asked until one sends.
 - **A run that nobody came for** (`NobodyCame`) has a white square, then "Claude Code has not looked yet" with the name in 500 and the
   rest in soft ink, "Your 3 comments have waited 24 minutes." in ink, and "Give them to Diazo". Disconnected, it says "Claude Code
   was disconnected", "Your 3 comments are still on the page.", and "Connect it again" stands first, for the one whose agent it was.

@@ -78,6 +78,7 @@ import {
   commentsOnCanvas,
   drawingLock,
   isCanvasComment,
+  isNotDone,
   isOnCanvas,
   isTaken,
   isWaiting,
@@ -1937,6 +1938,55 @@ export function failComment(commentId: string, reason: string): ElementComment |
   return undefined
 }
 
+/** How the agent that has a comment ends it without doing it. */
+export interface NotDone {
+  /** why, in the words of the agent. A person it names is told, as in any of its answers */
+  reason: string
+  mentions?: ResolvedMentions
+}
+
+/** Why an agent cannot end a comment this way. */
+export type StaysAsItIs = 'solved' | 'gone' | 'free' | { with: string }
+
+/**
+ * The agent that has a comment says that it did not do it. Its reason is an answer in the
+ * thread, and the comment is open, and out of its ask: the rest of the ask goes on. Said twice,
+ * it counts once. One step with nothing awaited, so that a Stop, a Solve or another ask comes
+ * before it or after it, and never in the middle.
+ */
+export function leaveNotDone(
+  commentId: string,
+  agent: OutsideAgent & { isDiazo?: boolean },
+  { reason, mentions }: NotDone,
+): { comment: ElementComment; answer?: ElementComment } | { stays: StaysAsItIs } {
+  const found = findComment(commentId)
+  const root = found?.parentId ? findComment(found.parentId) : found
+  if (!root) return { stays: 'gone' }
+  if (root.resolvedAt) return { stays: 'solved' }
+  /* a request from before an answer asked for its comment is on the answer itself */
+  const taken = commentThread(root).filter(isTaken)
+  /* an agent from outside may call itself Diazo: what Diazo took is not its own */
+  const isDiazos = (c: ElementComment) => isResident(c.claimedBy) && !takenFor.has(c.id)
+  const mine = taken.filter((c) => !isWithAnother(c, agent) && (agent.isDiazo || !isDiazos(c)))
+  if (!mine.length) {
+    if (isNotDone(root) && isSameAgent(root.claimedBy, agent.name)) return { comment: root }
+    return { stays: taken[0]?.claimedBy ? { with: taken[0].claimedBy } : 'free' }
+  }
+  const answer = replyToComment(root.id, reason, agent.name, agent.account, 'agent', mentions)
+  if (!answer) return { stays: 'gone' }
+  for (const comment of mine) {
+    comment.failedAt = Date.now()
+    delete comment.failureReason
+    delete comment.forAgent
+    comment.targetAgent = comment.claimedBy
+    takenFor.delete(comment.id)
+    leaveAsk(comment, comment)
+    persist.saveComment(comment)
+    broadcast(comment.canvasId, { type: 'comment', comment })
+  }
+  return { comment: mine[0]!, answer }
+}
+
 /** Start again on a comment whose words name a role of Diazo. Any other one is asked for
  *  again (server/commentAsks.ts, `retryAsk`). */
 export function retryComment(commentId: string, by: string): ElementComment | undefined {
@@ -2414,10 +2464,11 @@ export const startAskRun = (ask: Review, agent: string): Run =>
     ),
   )
 
-/** Something changed in the comments of an ask: its run says so, and ends with the last one. */
-function followAsk(askId: string) {
+/** Something changed in the comments of an ask: its run says so, and ends with the last one.
+ *  `notDone` is the one that its agent just left. */
+function followAsk(askId: string, notDone?: ElementComment) {
   const run = runOfAsk(askId)
-  if (run) runLifecycle.askFollowed(run, askedWork(commentsOfRun(run)))
+  if (run) runLifecycle.askFollowed(run, askedWork(commentsOfRun(run)), notDone)
 }
 
 /** Whether an outside agent holds the run of the ask this comment is in. */
@@ -2513,7 +2564,7 @@ function leaveDeletedFrame(comments: readonly ElementComment[]) {
     comment.failureReason = FRAME_WAS_GONE_REASON
     persist.saveComment(comment)
   }
-  asks.forEach(followAsk)
+  asks.forEach((id) => followAsk(id))
 }
 
 /* the account whose free task the request of a comment spent, by comment, until
@@ -2570,11 +2621,11 @@ function returnTask(payer: string | undefined) {
 }
 
 /** A comment goes out of the ask it is in, if it is in one: nobody keeps it for an agent. */
-function leaveAsk(comment: ElementComment) {
+function leaveAsk(comment: ElementComment, notDone?: ElementComment) {
   const askId = comment.reviewId
   if (!isAskId(askId)) return
   delete comment.reviewId
-  settleReview(askId)
+  settleReview(askId, notDone)
   returnTask(releaseAsk(askId))
 }
 
@@ -3051,7 +3102,7 @@ export function placeAsk(
     comment.forAgent = true
     comment.targetAgent = agent
   }
-  before.forEach(settleReview)
+  before.forEach((id) => settleReview(id))
   startAskRun(ask, agent)
   broadcast(canvasId, { type: 'review', review: ask })
   for (const comment of comments) broadcast(canvasId, { type: 'comment', comment })
@@ -3334,8 +3385,8 @@ function settleCommentedFrame(solved: ElementComment, by: StatusBy) {
 
 /** A sent review, or an ask, is done once every comment of it is resolved, those of a
  *  deleted frame included: they may come back. */
-function settleReview(reviewId: string) {
-  followAsk(reviewId)
+function settleReview(reviewId: string, notDone?: ElementComment) {
+  followAsk(reviewId, notDone)
   const review = findReview(reviewId)
   if (!review || review.status !== 'sent') return
   if (marksOf(review, allComments(review.canvasId)).some((m) => !m.resolvedAt)) return

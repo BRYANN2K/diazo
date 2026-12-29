@@ -5,7 +5,7 @@ import { giveTaskBack, type TaskLimit } from './commentTasks.ts'
 import { inOrder } from './inOrder.ts'
 import * as persist from './db/persist.ts'
 import { loggable } from './db/failure.ts'
-import { agentOn } from '../shared/comments.ts'
+import { agentOn, isNotDone } from '../shared/comments.ts'
 import { canBeGiven, isAskId, isResident, keptFor, newAskId, type AskAnswer, type NotFree } from '../shared/asks.ts'
 import { DEFAULT_ROLE_ID, roleName } from '../shared/agents.ts'
 import { commentPageId } from '../shared/commentPlace.ts'
@@ -181,11 +181,12 @@ function madeBefore(request: AskRequest): AskAnswer | undefined {
 /**
  * Retry of a comment that an ask keeps for an agent, or that an outside agent had: the same
  * agent is asked again, by the person who presses. Undefined for a role that the words of a
- * comment name, which `retryComment` starts again (server/actions.ts).
+ * comment name, which `retryComment` starts again (server/actions.ts). One that its agent did
+ * not do is out of every ask, so it is asked for again whoever the agent is.
  */
 export function retryAsk(canvas: Canvas, comment: ElementComment, by: AskRequest['by']): Promise<Outcome> | undefined {
   const agent = keptFor(comment) ?? agentOn(comment) ?? roleName(DEFAULT_ROLE_ID)
-  if (!isAskId(comment.reviewId) && isResident(agent)) return undefined
+  if (!isAskId(comment.reviewId) && !isNotDone(comment) && isResident(agent)) return undefined
   if (!comment.failedAt || comment.resolvedAt) return Promise.resolve({ asked: [], notFree: [] })
   return askAgent({ canvas, agent, commentIds: [comment.id], by, again: true })
 }

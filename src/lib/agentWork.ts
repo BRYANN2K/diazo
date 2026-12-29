@@ -30,6 +30,8 @@ export function workWords(work: AgentWork, t: Translate): string {
       return t('stage.agentNext')
     case 'failed':
       return t(neverBegan(work) ? 'stage.agentDidNotStart' : 'stage.agentDidNotFinish', { name })
+    case 'not-done':
+      return t('stage.agentDidNotDoIt', { name })
   }
 }
 

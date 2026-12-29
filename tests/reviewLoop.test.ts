@@ -667,6 +667,41 @@ describe('an ask over the real server', { timeout: 40_000 }, () => {
     expect(await spent(owner)).toBe(2)
   })
 
+  it('Diazo says that it did not do one: the run is done, for one task, and Retry of a page from before costs one more', async () => {
+    const { owner, board } = await open()
+    const [first, second] = [await board.comment('Use the photo'), await board.comment('Darker')]
+    const REASON = 'The photo is not on this canvas.'
+    const closes = (id: string): StubReply => ({
+      calls: [
+        { name: 'reply_to_comment', args: { comment_id: id, text: 'It is done.' } },
+        { name: 'resolve_comment', args: { comment_id: id } },
+      ],
+    })
+    const reminders: string[] = []
+    stub.says((turn) => {
+      if (turn.since.at(-1)?.startsWith('Still open')) reminders.push(turn.since.at(-1)!)
+      if (!turn.since.length)
+        return { calls: [{ name: 'resolve_comment', args: { comment_id: first.id, not_done: REASON } }] }
+      return turn.since.some((said) => said.includes('It is done') || said === 'resolved')
+        ? { text: 'One of the two is done.' }
+        : closes(second.id)
+    })
+    await asks(owner, board, 'Diazo', [first, second])
+    await expect.poll(() => reviewRuns(board), { timeout: 15_000 }).toMatchObject([{ state: 'done' }])
+    const left = (await board.commentNow(first.id))!
+    expect(left).toMatchObject({ claimedBy: 'Diazo', failedAt: expect.any(Number) })
+    expect(left.failureReason ?? left.reviewId ?? left.forAgent ?? left.resolvedAt).toBeUndefined()
+    expect((await board.thread(first.id)).filter((c) => c.parentId).map((c) => c.text)).toEqual([REASON])
+    expect((await board.commentNow(second.id))?.resolvedBy).toBe('Diazo')
+    expect(reminders).toEqual([])
+    expect(await spent(owner)).toBe(1)
+
+    stub.says((turn) => (turn.since.length ? { text: 'Done.' } : closes(first.id)))
+    expect((await owner.post(`/api/comments/${first.id}/retry`)).status).toBe(200)
+    await expect.poll(async () => (await board.commentNow(first.id))?.resolvedBy, { timeout: 15_000 }).toBe('Diazo')
+    expect(await spent(owner)).toBe(2)
+  })
+
   it('a person stops Diazo between two comments: what is solved stays, and nobody is asked for the other', async () => {
     const { owner, commenter, board } = await open()
     const [first, second] = [await board.comment('Bigger'), await board.comment('Darker')]

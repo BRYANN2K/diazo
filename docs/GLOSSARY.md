@@ -67,6 +67,9 @@ Code: `claimedBy` on `comments`, `claim` and `claim_all` of `get_review`, `isTak
 **Asked for.** Open comments that a person asked one agent to do, all at once: Diazo, or an outside agent by its name. Until they are solved nobody else takes them. They are one run of the person who asked.
 Code: a row of `reviews` whose id starts with `ask_`, `askAgent`, `whoHas`, `keptFor`. Avoid: assigned, sent, review (in the interface).
 
+**Did not do it.** What an agent says of a comment it had, with a reason, when the change is not possible here. The comment stays open, and one may ask again.
+Code: `not_done` of `resolve_comment`, `isNotDone`. Avoid: failed, refused, rejected. "Did not finish" is a run that ended by itself.
+
 **Pin.** What a comment is on the page: a round button with the letter of its author, on the thing it is about. A click opens its thread.
 Code: `CommentPins.tsx`, `shared/commentPlace.ts`. Avoid: badge, marker, bubble.
 

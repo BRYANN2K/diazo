@@ -9,7 +9,7 @@ import { MAX_EXCERPT, NOT_ON_THE_PAGE } from '../shared/pageThings.ts'
 import { aloneToAgent, factsIn, isWholeFrame } from '../shared/commentFacts.ts'
 import { isTogether, snippetsOf } from '../shared/commentThings.ts'
 import { keptFor } from '../shared/asks.ts'
-import { agentOn, isTaken } from '../shared/comments.ts'
+import { agentOn, isNotDone, isTaken } from '../shared/comments.ts'
 import { oneLine, quoted, whatWasDrawn, WHAT_IT_ASKS } from '../shared/markWords.ts'
 import { commentFrameId, isOnItsInk, type BriefEntry, type MarkTarget } from '../shared/reviewInk.ts'
 import { agentWords } from '../shared/strokeWords.ts'
@@ -168,7 +168,9 @@ function statusOf({ comment, isUnfinished }: ReadComment, another?: string): str
     ...(comment.resolvedAt ? ['  Solved already.'] : []),
     ...(another ? [`  ${another}. Leave it.`] : []),
     ...(comment.failedAt && !comment.resolvedAt
-      ? [`  ${agent} stopped before the end.${another ? '' : ' It can be taken again.'}`]
+      ? [
+          `  ${agent} ${isNotDone(comment) ? 'did not do it' : 'stopped before the end'}.${another ? '' : ' It can be taken again.'}`,
+        ]
       : []),
     ...(isUnfinished ? ['  Its author is still writing: the words may change.'] : []),
   ]
@@ -226,7 +228,9 @@ const UNNAMED =
 
 function whatWasTaken({ held, busy, left }: Exclude<Taking, 'unnamed' | undefined>): string[] {
   const has = held.length
-    ? [`You have ${count(held.length)} now. Close each one with resolve_comment when it is done.`]
+    ? [
+        `You have ${count(held.length)} now. Close each one with resolve_comment when it is done, or with not_done and why when it is not possible here.`,
+      ]
     : []
   if (!left.length) return has.length ? has : ['Nothing was taken: none of these was free.']
   if (!busy) return [...has, `${count(left.length)} more here, of another ask. Take them when this one is done.`]

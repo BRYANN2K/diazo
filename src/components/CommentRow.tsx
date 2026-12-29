@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import { canvasPages } from '../../shared/pages'
+import type { AgentWork } from '../../shared/agentWork'
 import type { Mentionable } from '../../shared/personMentions'
 import { commentFrameId } from '../../shared/reviewInk'
 import type { ElementComment } from '../../shared/types'
@@ -192,11 +193,22 @@ export function ThingAndFrame(of: Pick<CommentThreadGroup, 'root' | 'frame'>) {
  * not do, with Stop, then what became of its thing. Whatever else a
  * comment has to say of itself goes here, one component each.
  */
-function RowStanding({ root }: { root: ElementComment }) {
-  const work = useAgentWork().get(root.id)
+function RowStanding({
+  root,
+  work,
+  authors,
+  onSayAgain,
+}: {
+  root: ElementComment
+  work: AgentWork | undefined
+  authors: readonly Mentionable[]
+  onSayAgain: (from: HTMLElement) => void
+}) {
   return (
     <div data-row-standing="" className={cn('flex flex-col gap-2 pb-2 empty:hidden', UNDER)}>
-      <AskRunLine comment={root}>{work && <AgentLine work={work} />}</AskRunLine>
+      <AskRunLine comment={root}>
+        {work && <AgentLine work={work} authors={authors} onSayAgain={onSayAgain} />}
+      </AskRunLine>
       <GoneLine root={root} />
       <ChangedLine root={root} />
     </div>
@@ -271,10 +283,13 @@ export const OpenRow = memo(function OpenRow({ thread }: { thread: CommentThread
   const row = useRef<HTMLDivElement>(null)
   const solving = useAskAction(canComment && !root.resolvedAt)
   const last = replies.at(-1)
+  const work = useAgentWork().get(root.id)
+  /* why an agent did not do it is one of its answers, and its line has it already */
+  const isLastSaid = work?.is === 'not-done' && work.answer?.id === last?.id
 
-  function open(from: HTMLElement, byKeyboard: boolean) {
+  function open(from: HTMLElement, byKeyboard: boolean, naming?: string) {
     goToComment(root)
-    useStore.getState().requestOpenThread(root.id, { from, byKeyboard })
+    useStore.getState().requestOpenThread(root.id, { from, byKeyboard, naming })
   }
   function solve() {
     solving.act(() =>
@@ -300,14 +315,18 @@ export const OpenRow = memo(function OpenRow({ thread }: { thread: CommentThread
           <ThingAndFrame {...thread} />
         </LineWords>
       </CommentLine>
-      <RowStanding root={root} />
+      <RowStanding root={root} work={work} authors={authors} onSayAgain={(from) => open(from, true, work?.agent)} />
       {last && (
         <div className={cn('flex flex-col gap-2 pb-2', UNDER)}>
-          <div data-row-answer={last.id} className="cursor-pointer" onClick={pressAnswer}>
+          <div
+            data-row-answer={last.id}
+            className="flex cursor-pointer flex-col gap-1 empty:hidden"
+            onClick={pressAnswer}
+          >
             {replies.length > 1 && (
-              <div className="mb-1 text-caption text-ink-2">{t('stage.replies', { count: replies.length })}</div>
+              <div className="text-caption text-ink-2">{t('stage.replies', { count: replies.length })}</div>
             )}
-            <Answer answer={last} who={whoOf(last)} authors={authors} isClamped />
+            {!isLastSaid && <Answer answer={last} who={whoOf(last)} authors={authors} isClamped />}
           </div>
           {canComment && !root.onlyYou && (
             <RowReply

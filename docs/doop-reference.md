@@ -913,7 +913,7 @@ read-only / destructive / idempotent annotations; the server registers no MCP pr
 | `finish_card`            | Close a claimed card, done (with a summary; its frames then wait for a person to keep or revert) or failed (with the reason)                   |
 | `get_comments`           | Read element and canvas comments with their replies, optionally filtered by frame or resolution state, no claiming                             |
 | `reply_to_comment`       | Reply inside an element-comment thread; `@mention` of a resident role is metered like a browser comment                                        |
-| `resolve_comment`        | Resolve an element-comment thread; resolving an `@mention` thread records the exchange in canvas Memory                                        |
+| `resolve_comment`        | Resolve an element-comment thread, or end it with `not_done` and why; resolving an `@mention` thread records it in canvas Memory               |
 | `report_issue`           | Report a tool failure or missing capability to the instance admins                                                                             |
 | `share_feedback`         | Share suggestions and feedback with the instance admins                                                                                        |
 | **Design memory**        |                                                                                                                                                |
@@ -1001,7 +1001,8 @@ It does not claim task feedback or comments, or mark anything resolved.
 
 `reply_to_comment({ canvas_id, comment_id, text, agent_name })` adds a reply to a thread,
 inheriting the root's element anchor. `resolve_comment({ canvas_id, comment_id, agent_name })`
-closes it, and resolving an `@mention` thread also records the exchange in canvas Memory. Both
+closes it, and resolving an `@mention` thread also records the exchange in canvas Memory. With `not_done`, the reason, the
+agent that has the comment says that it did not do it: the reason is its answer, and the comment stays open. Both
 require the same canvas access as every other MCP tool. A reply whose text `@mentions` a resident
 role spends one resident task from the account's allowance — the same free-tier meter that a board
 card, an `@mention` comment, or task feedback consumes (`server/allowance.ts`); plain replies are

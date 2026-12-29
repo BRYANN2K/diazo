@@ -496,6 +496,8 @@ The loop, start to finish:
 4. Check: check_frame({ frame_id }) on each frame you changed, and fix what it reports
    (content past the frame's edge, text cut off by its box, overlapping text or controls).
 5. Resolve: resolve_comment(commentId) as soon as that comment is done, then the next one.
+   When the change is not possible here, end it with not_done: "why" instead. The reason is
+   your answer in the thread, the comment stays open, and you go on.
 
 - The number of a comment is the same in the JSON, in the words and on the pictures.
 - \`bbox\` is where the comment is now, in the px of the frame's HTML and picture, whatever the
@@ -518,7 +520,7 @@ The loop, start to finish:
   them one by one, a, b, c, each with its code, and \`targets\` has each with its own
   \`shows\`. Resolve the comment once all of them are done.
 - A comment you cannot read with confidence: ask with reply_to_comment(commentId) before
-  you change anything, and leave it open.
+  you change anything, and leave it open. That is a question, never a not_done.
 - A review is from before: marks sent together. get_review({ canvas_id, review_id }) reads
   one whole, and says what each mark asks for.
 

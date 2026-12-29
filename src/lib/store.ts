@@ -217,7 +217,7 @@ export interface State {
   /** a request to open the thread of this comment once its page shows: a link or a
    *  row of the list raises it, the pins consume it (src/components/CommentPins.tsx).
    *  `from` takes the focus back when the thread closes */
-  threadRequest: { id: string; at: number; from?: HTMLElement; byKeyboard?: boolean } | null
+  threadRequest: { id: string; at: number; from?: HTMLElement; byKeyboard?: boolean; naming?: string } | null
   /** when the Ask field was last asked to take the keyboard (⌘/) — a
    *  timestamp, so a field that mounts long after an old request does not
    *  grab it */
@@ -325,7 +325,7 @@ export interface State {
   /** glide the camera to the whole of a drawing, further out when it has to (drawingView.ts) */
   requestFlyToDrawing(box: InkBox): void
   /** open the pin of this comment thread on its frame (the Comments panel) */
-  requestOpenThread(commentId: string, by?: { from: HTMLElement; byKeyboard: boolean }): void
+  requestOpenThread(commentId: string, by?: { from: HTMLElement; byKeyboard: boolean; naming?: string }): void
   /** the owning frame has opened the thread */
   clearThreadRequest(): void
   /** put the keyboard in the Ask field (the page opens the panel on it first) */
