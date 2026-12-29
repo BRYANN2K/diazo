@@ -45,6 +45,21 @@ describe('a click', () => {
     expect(targets[0]!.facts).toMatchObject({ does: 'point', frame: 'Landing' })
   })
 
+  it('says the path beside the id, since several may have it', () => {
+    const on = (elementId: string) =>
+      clickedOn(frame, { ...hit, about: { ...about, things: [page, { ...button, elementId }, label] } }).targets[0]
+    expect(on('hero-title')).toMatchObject({ elementId: 'hero-title', selector: 'button' })
+    expect(on('cta000')).toMatchObject({ elementId: 'cta000', selector: 'button' })
+  })
+
+  it('says that others have the id, which only the document knows', () => {
+    const on = (more: object) =>
+      clickedOn(frame, { ...hit, about: { ...about, things: [page, { ...button, ...more }, label] } }).targets[0]
+    expect(on({ sharesId: true })).toMatchObject({ idWas: 'shared' })
+    expect(on({})).not.toHaveProperty('idWas')
+    expect(on({ sharesId: true, alike: 2 })).toMatchObject({ idWas: 'shared', alike: 2 })
+  })
+
   it('is on the whole page beside everything', () => {
     const { thing: found, targets } = clickedOn(frame, null)
     expect(found).toBeUndefined()

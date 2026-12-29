@@ -47,6 +47,9 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   nobody wrote a word. Each person reads it in their language, and a new name in Layers does not change it.
 - An agent reads the same in English, with what it means: "Small line, Landing Hero. Struck: take it away". A comment
   made before this change goes by the name of its thing, as it did.
+- Draw on an element whose `data-doop-id` was written by hand, like `hero-title`, and an agent finds its code, also for
+  a drawing made before. It read that the element was gone. When several elements have, or had, the same id, the
+  agent gets the one you drew on, or reads that nothing says which one it is, and never the code of another.
 - Tell your agent "take my comments on Landing Hero" and it can. It reads the open comments, drawn or left by a click, in
   words, in pictures and with the code each one touches, and takes only those you named: yours, those of
   somebody else, of a frame, of a page, a list, or all of them. Reading takes nothing. A comment that another agent has is left to it.

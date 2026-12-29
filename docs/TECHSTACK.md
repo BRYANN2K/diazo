@@ -1296,7 +1296,17 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   its facts (`shared/commentFacts.ts`), else by `whatWasDrawn` (`shared/markWords.ts`), for `get_review`,
   `get_comments` and Diazo. What people wrote stands on lines
   that start with ">", and code in a fence that it cannot close. The code is a piece of `compactFrameHtml`, found through
-  `compactWithPlaces`; a frame is parsed once per answer (500 KB: about 25 ms). Where a comment is comes from
+  `compactWithPlaces`; a frame is parsed once per answer (500 KB: about 25 ms).
+  An id written by hand counts as much as one of six letters (`holderOf`, `elementIds.ts`). Things under the ink that
+  share one, of either kind, each take their own as the drawing is saved (`tellApart`, `actions.ts`), but for an id that
+  a film moves. An older drawing on one of several gives code only while its frame is unchanged and one alone looks like
+  it. As a frame changes, `noteIds` writes on each drawing whether its thing had the id for itself (`idWas`): the last one
+  left with a shared id may be another, so it gives no code. A drawing may come after the change: made offline, brought
+  back by an undo, or kept for its author. So every write of a frame keeps which ids were on several things, and until
+  which version (`sharedIds.ts`, in memory), and `tellApart` and `keepVersion` ask it. The tab says too that it saw the
+  id on several things (`idWas`, `alike`), for a server that started again meanwhile and for a copy that a script of the
+  page made, which the HTML does not have. For a frame that changed before that was written, the history of the frame
+  says it (`withoutDoubt`, `designsAround`); it files no state inside a burst. Where a comment is comes from
   `shared/commentPlace.ts`: `commentPageId`, `inkOnFrame` and `commentBox`, in the px of the frame with its turn undone,
   as its HTML and its picture are. The page that is rendered for the pictures says where a clicked thing is now, as the
   frame does in the browser. `frameChanged` is for a new design (HTML or size): a new place, turn, page, name or status

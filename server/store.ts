@@ -12,6 +12,7 @@ import { remapFrameTargets } from '../shared/prototype.ts'
 import type { ComponentDef } from '../shared/components.ts'
 import { byStack, frontOf, stackOf } from '../shared/frameStack.ts'
 import { withKnownTrial, withLiveTrial } from '../shared/sliderTrial.ts'
+import { noteSharedIds } from './sharedIds.ts'
 import { htmlLoaded, setHtml, setHtmlMissHandler, unloadHtml, withHtml } from './frameHtml.ts'
 import type { DesignToken } from '../shared/designTokens.ts'
 import type {
@@ -1271,6 +1272,7 @@ class Store {
     const changed = (keys: readonly (keyof typeof patch)[]) =>
       keys.some((key) => patch[key] !== undefined && patch[key] !== frame[key])
     const written = changed(['html', 'name', 'width', 'height'])
+    if (changed(['html'])) noteSharedIds(frame)
     const moved = changed(['pageId', 'x', 'y'])
     /* a frame moved to another page lands in front there, as Figma does */
     if (patch.pageId !== undefined && patch.pageId !== frame.pageId && patch.z === undefined)

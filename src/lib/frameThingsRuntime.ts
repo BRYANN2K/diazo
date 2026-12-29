@@ -147,6 +147,29 @@ export const FRAME_THINGS_RUNTIME = `
       if (/\\S/.test(said)) return said
       return el.getAttribute('aria-label') || (/^(submit|reset|button)$/.test(el.type) ? el.value : '')
     }
+    /* the elements that have each id, which is read as the server reads it */
+    function idOf(el) { return (el.getAttribute('data-doop-id') || '').trim() }
+    var idsIn = once(function (doc) {
+      var all = new Map()
+      doc.querySelectorAll('[data-doop-id]').forEach(function (el) {
+        var id = idOf(el)
+        if (!id) return
+        if (!all.has(id)) all.set(id, [])
+        all.get(id).push(el)
+      })
+      return all
+    })
+    var bareWords = once(function (el) { return saidBy(el).replace(/\\s+/g, '').toLowerCase() })
+    /* when several have its id, how many look like it, itself too: the same tag, and the same
+       first words, as the server compares them */
+    function alikeOf(el) {
+      var same = idsIn(document).get(idOf(el)) || []
+      if (same.length < 2) return undefined
+      var start = bareWords(el).slice(0, 40)
+      return same.filter(function (other) {
+        return other.tagName === el.tagName && bareWords(other).indexOf(start) === 0
+      }).length
+    }
     /* parent: its index in the answer. words: also where each of its words is */
     function read(el, parent, words) {
       var cs = styleOf(el)
@@ -156,6 +179,8 @@ export const FRAME_THINGS_RUNTIME = `
       return {
         parent: parent,
         elementId: el.getAttribute('data-doop-id') || undefined,
+        sharesId: (idsIn(document).get(idOf(el)) || []).length > 1 || undefined,
+        alike: alikeOf(el),
         selector: cssPath(el),
         tag: tag,
         /* for the page it would be all of it */

@@ -1,7 +1,6 @@
 import { parse, type DefaultTreeAdapterTypes as Tree } from 'parse5'
 import { compactFrameWithPlaces } from './componentActions.ts'
-import { resolveElement } from './elementIds.ts'
-import { elementIdSelector } from '../shared/elementId.ts'
+import { holderOf, looksLike, resolveElement, startOfText, type ThingRef } from './elementIds.ts'
 import { isImageElementHtml } from '../shared/reviewInk.ts'
 import type { Frame } from '../shared/types.ts'
 
@@ -14,15 +13,6 @@ import type { Frame } from '../shared/types.ts'
 /** The most characters of code one comment gives. */
 export const MAX_CODE = 2_000
 
-/** What a comment kept of its thing. */
-export interface ThingRef {
-  elementId?: string
-  /** the path of an old comment: whatever stands there now must still look like it */
-  selector?: string
-  tag?: string
-  text?: string
-}
-
 export interface FoundThing {
   tag: string
   /** what is written in it, on one line, the start of it */
@@ -34,6 +24,8 @@ export interface FoundThing {
   /** nothing in it but words */
   isText: boolean
   code?: FoundCode
+  /** several elements have, or had, its id, and nothing says which one it is */
+  isOneOfSeveral?: true
 }
 
 export interface FoundCode {
@@ -52,27 +44,6 @@ export interface FoundCode {
 const isElement = (node: Tree.ChildNode): node is Tree.Element => 'tagName' in node
 const attr = (el: Tree.Element, name: string) => el.attrs.find((a) => a.name === name)?.value
 
-/** The start of what is written in an element. */
-function startOfText(el: Tree.Element, most: number): string {
-  let text = ''
-  const stack: Tree.ChildNode[] = [...el.childNodes].reverse()
-  for (let node = stack.pop(); node && text.length < most * 4; node = stack.pop()) {
-    if ('value' in node) text += node.value
-    else if (isElement(node) && node.tagName !== 'script' && node.tagName !== 'style')
-      stack.push(...[...node.childNodes].reverse())
-  }
-  return text.replace(/\s+/g, ' ').trim().slice(0, most)
-}
-
-/** Whether what stands at an old path is still the thing: the same tag, and the same
- *  first words, whatever their case, since the browser read them as they show. */
-function looksLike(el: Tree.Element, thing: ThingRef): boolean {
-  if (thing.tag && thing.tag.toLowerCase() !== el.tagName.toLowerCase()) return false
-  if (!thing.text || attr(el, 'alt') === thing.text || attr(el, 'aria-label') === thing.text) return true
-  const bare = (words: string) => words.replace(/\s+/g, '').toLowerCase()
-  return bare(startOfText(el, 200)).startsWith(bare(thing.text).slice(0, 40))
-}
-
 /** The start of a piece of HTML, with no tag, no comment and no letter cut in two. */
 export function cutHtml(html: string, most = MAX_CODE): string {
   if (html.length <= most) return html
@@ -89,6 +60,11 @@ function timesIn(html: string, piece: string): number {
   return times
 }
 
+/** What is known of a thing that nothing tells from another: what its comment kept. */
+export function oneOfSeveral({ tag = 'element', text = '' }: ThingRef): FoundThing {
+  return { tag, text, path: tag, isText: text !== '', isOneOfSeveral: true }
+}
+
 /** Find things in a frame, which is read once however many there are. One that is not
  *  in the frame any more is undefined. The picture somebody pasted is not code. */
 export function findThings(frame: Frame, things: readonly ThingRef[]): Array<FoundThing | undefined> {
@@ -96,7 +72,8 @@ export function findThings(frame: Frame, things: readonly ThingRef[]): Array<Fou
   const doc = parse(frame.html, { sourceCodeLocationInfo: true })
   const compact = compactFrameWithPlaces(frame)
   return things.map((thing) => {
-    const byId = thing.elementId ? resolveElement(doc, elementIdSelector(thing.elementId)) : undefined
+    const byId = thing.elementId ? holderOf(doc, thing.elementId, thing) : undefined
+    if (byId === 'several') return oneOfSeveral(thing)
     const atPath = !thing.elementId && thing.selector ? resolveElement(doc, thing.selector) : undefined
     const el = byId ?? (atPath && looksLike(atPath, thing) ? atPath : undefined)
     if (!el) return undefined

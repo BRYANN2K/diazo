@@ -113,7 +113,11 @@ function target(value: unknown, frameOf: FrameOf): MarkTarget | null {
     frameId: value.frameId,
     kind: value.kind,
     relation: value.relation,
-    ...(elementId ? { elementId } : selector ? { selector } : {}),
+    ...(elementId ? { elementId } : {}),
+    /* an id may be on several elements: the path says which one */
+    ...(selector ? { selector } : {}),
+    ...(value.idWas === 'shared' ? { idWas: value.idWas } : {}),
+    ...(finite(value.alike) ? { alike: value.alike } : {}),
     ...likeOf(value),
     bbox,
   }
@@ -173,7 +177,9 @@ export function parseClicked(targets: unknown, frame: MarkFrame): MarkTarget | u
   const frameOf: FrameOf = (id) => (id === frame.id ? frame : undefined)
   const first = target(sent, frameOf)
   if (!first || first.kind !== 'element') return undefined
-  const [clicked] = withFacts([{ ...first, relation: 'points' }], sent, frameOf, [])
+  /* only a drawing says that its id was shared */
+  const { idWas: _idWas, alike: _alike, ...thing } = first
+  const [clicked] = withFacts([{ ...thing, relation: 'points' }], sent, frameOf, [])
   const does = clicked?.facts?.does
   return does === 'point' || does === 'page' ? clicked : undefined
 }

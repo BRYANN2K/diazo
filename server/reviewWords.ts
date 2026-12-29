@@ -67,6 +67,10 @@ function fenced(html: string): string[] {
 function codeOf(read: ReadComment): string[] {
   const { entry, things } = read
   if (isLost(read)) return ['  It is not in the frame any more, so there is no code.']
+  if (things[0]?.isOneOfSeveral)
+    return [
+      '  Other elements have had its id, so nothing says which one it is now, and there is no code. Look at the picture.',
+    ]
   const code = things[0]?.code
   if (!code) return things.length ? ['  The browser makes this element: it is not in the code.'] : []
   const place = `line ${code.line} of the HTML of frame ${entry.frame}`
@@ -84,8 +88,10 @@ function codeOf(read: ReadComment): string[] {
 function alsoOn({ comment, things }: ReadComment): string[] {
   const elements = (comment.targets ?? []).filter((t) => t.kind === 'element' && !isWholeFrame(t))
   const rest = elements.slice(1).flatMap((target, i) => {
-    const code = things[i + 1]?.code
+    const found = things[i + 1]
     const name = target.text ? quoted(target.text) : oneLine(target.tag ?? 'element')
+    if (found?.isOneOfSeveral) return [`${name} one of several that have had its id`]
+    const code = found?.code
     return [`${name} ${code ? `line ${code.line}` : 'not in the code any more'}`]
   })
   return rest.length ? [`  Also: ${rest.join('; ')}.`] : []
