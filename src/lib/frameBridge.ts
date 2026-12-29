@@ -459,6 +459,46 @@ export async function computedStyles(
   return reply && reply.values && typeof reply.values === 'object' ? (reply.values as Record<string, string>) : null
 }
 
+/** Inline styles for one element of the saved document; a value may end in `!important`. */
+export interface ElementStyles {
+  selector: string
+  styles: Record<string, string>
+}
+
+/** The box that holds the picked elements with nothing moved on the screen, tried on the
+ *  live document (`frameGroupRuntime.ts`). */
+export type GroupPlan =
+  /** nothing is placed freely: the box is an ordinary one, in the flow of the page */
+  | { kind: 'flow' }
+  /** no box leaves the page as it is */
+  | { kind: 'none' }
+  | {
+      /** all of them placed freely, or some of them */
+      kind: 'free' | 'mixed'
+      /** where the box goes: in the place of its first element, or of its last */
+      at: 'first' | 'last'
+      style: string
+      styles: ElementStyles[]
+    }
+
+/** `layout` is what the box needs to lay out what follows in the page as its parent does;
+ *  null when no box can. Null when the frame is not mounted. */
+export async function planGroup(
+  frameId: string,
+  selectors: string[],
+  layout: string | null,
+): Promise<GroupPlan | null> {
+  const reply = await requestFrame(frameId, 'doop:group-plan', { selectors, layout })
+  return (reply?.plan as GroupPlan | undefined) ?? null
+}
+
+/** What each element of these boxes needs to stay where one sees it once its box is gone.
+ *  Null when the frame is not mounted, does not answer or no longer has them. */
+export async function planUngroup(frameId: string, selectors: string[]): Promise<ElementStyles[] | null> {
+  const reply = await requestFrame(frameId, 'doop:ungroup-plan', { selectors })
+  return (reply?.styles as ElementStyles[] | null | undefined) ?? null
+}
+
 /** ⌘Y: draw every mounted frame (and any frame mounted later, through
  *  `outlinesOn`) as outlines. Nothing is saved. */
 export function setOutlines(on: boolean) {

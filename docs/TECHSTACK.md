@@ -958,7 +958,12 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   (`patchFrames`) and layers through the runtime's `move` geometry edit; ⌘G / ⌥⌘G wrap sibling
   layers in a `div` (carrying a flex parent's flow; grid children are refused; a frame edited while
   its layout is read is left alone) and ⇧⌘G / ⌘⌫ unwrap (`groupElements` / `ungroupElements` in
-  `layers.ts`); ⇧A makes a box a flex container, or wraps the pick in one, turning the space between
+  `layers.ts`). Layers placed freely get a box that surrounds them: the frame tries it on the live
+  document in one go (`frameGroupRuntime.ts`), measures that nothing moved and nothing passes behind
+  another layer, puts everything back, and answers with the styles to save or with "none", which is
+  a notice and no change. Ungrouping asks it for the place of each layer in the parent, and of what those layers hold freely in the group's box; with no
+  answer, a notice and no change. Such a group
+  carries `data-doop-group`, and a resize gives what it holds the same growth, letters aside; ⇧A makes a box a flex container, or wraps the pick in one, turning the space between
   the layers into `gap` and dropping their flow margins so nothing moves; ⌥⌘C / ⌥⌘V copy and paste
   computed looks (`doop:computed`), text styles only between text layers; ⇧⌘V / ⇧⌘R paste over or
   replace the selection from the canvas clip (a frame goes only once all its replacements land; one

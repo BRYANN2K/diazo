@@ -20,6 +20,9 @@ import {
   computedStyles,
   editElementGeometry,
   inspectElement,
+  planGroup,
+  planUngroup,
+  settleFrames,
   styleElement,
   type ElementInfo,
   type GeometryEdit,
@@ -268,8 +271,16 @@ export function groupSelection(kind: 'group' | 'frame'): boolean {
   const p = pickedLayers()
   if (!p || p.standalone || p.frame.locked) return false
   if (p.selectors.some((s) => isLayerLocked(p.frame, s))) return false
-  void groupKeepingLayout(p, kind === 'group' ? t('actions.groupName') : t('actions.frameName'))
+  void groupKeepingLayout(kind === 'group' ? t('actions.groupName') : t('actions.frameName'))
   return true
+}
+
+/** The pick once what was just changed by hand is in the saved document, which the
+ *  live one, where places are measured, is ahead of for a moment. */
+async function settledPick(): Promise<Picked | null> {
+  await settleFrames()
+  const p = pickedLayers()
+  return p && !p.standalone && !p.frame.locked ? p : null
 }
 
 /** The frame as it is now, when it is still the document the pick was made
@@ -323,19 +334,27 @@ async function inheritedLayout(frameId: string, parent: string): Promise<string 
   ].join('; ')
 }
 
-async function groupKeepingLayout(p: Picked, name: string) {
+async function groupKeepingLayout(name: string) {
+  const p = await settledPick()
+  if (!p) return
   /* a root layer's box is the body, which the tree does not list */
   const parent = placeOf(buildLayerTree(p.frame.html), p.selectors[0]!)?.parent
   const style = await inheritedLayout(p.frame.id, parent?.selector ?? BODY_PATH)
-  if (style === null) {
-    notice(t('actions.groupGridFailed'))
+  const plan = await planGroup(p.frame.id, p.selectors, style === undefined ? '' : style)
+  /* no answer: nothing says that the page would stay as it is */
+  if (!plan || plan.kind === 'none' || (style === null && plan.kind === 'flow')) {
+    notice(t(style === null && plan ? 'actions.groupGridFailed' : 'actions.groupPlaceFailed'))
     return
   }
   /* the picked paths are positions: if the frame changed while its layout
      was read, they may name other layers now */
   const live = unchangedFrame(p.frame)
   if (!live) return
-  const grouped = groupElements(live.html, p.selectors, { name, style })
+  const grouped = groupElements(
+    live.html,
+    p.selectors,
+    plan.kind === 'flow' ? { name, style: style ?? undefined } : { ...plan, name, isFree: plan.kind === 'free' },
+  )
   if (!grouped) {
     notice(t('actions.groupFailed'))
     return
@@ -348,14 +367,25 @@ async function groupKeepingLayout(p: Picked, name: string) {
 export function ungroupSelection(): boolean {
   const p = pickedLayers()
   if (!p || p.standalone || p.frame.locked) return false
-  const freed = ungroupElements(p.frame.html, p.selectors)
-  if (!freed) {
-    notice(t('actions.ungroupFailed'))
-    return true
-  }
-  saveFrameHtml(p.frame, freed.html)
-  pickAfterRewrite(p.frame, freed.selectors)
+  if (!ungroupElements(p.frame.html, p.selectors)) notice(t('actions.ungroupFailed'))
+  else void ungroupInPlace()
   return true
+}
+
+async function ungroupInPlace() {
+  const p = await settledPick()
+  if (!p) return
+  const styles = await planUngroup(p.frame.id, p.selectors)
+  /* no answer: nothing says where each layer goes */
+  if (!styles) {
+    notice(t('actions.ungroupPlaceFailed'))
+    return
+  }
+  const live = unchangedFrame(p.frame)
+  const freed = live && ungroupElements(live.html, p.selectors, styles)
+  if (!freed) return
+  saveFrameHtml(live, freed.html)
+  pickAfterRewrite(live, freed.selectors)
 }
 
 /** Which way a run of boxes goes, and the space between the first two:

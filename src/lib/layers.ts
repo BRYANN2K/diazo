@@ -1,5 +1,6 @@
 import { COMPONENT_ATTR, INSTANCE_ATTR } from '../../shared/components'
 import { ELEMENT_ID_ATTR, newElementId } from '../../shared/elementId'
+import type { ElementStyles } from './frameBridge'
 import { withoutSliders } from './styleCarry'
 
 /**
@@ -862,17 +863,36 @@ export interface GroupOptions {
   style?: string
   /** inline styles each wrapped element takes on (auto layout drops their margins) */
   childStyle?: Record<string, string>
+  /** inline styles of single elements, in the wrapper or under it, which keep them where they are */
+  styles?: ElementStyles[]
+  /** where the wrapper goes: in the place of the first element, or after the last */
+  at?: 'first' | 'last'
+  /** what it holds is placed freely, and follows its size */
+  isFree?: boolean
+}
+
+/** On a group of freely placed elements: what it holds grows and shrinks with it. */
+const GROUP_ATTR = 'data-doop-group'
+
+const IMPORTANT = / !important$/
+
+/* the elements first: a wrapper that comes or goes changes the paths under it */
+function styleAll(doc: Document, styles: ElementStyles[]) {
+  const found = styles.map(({ selector, styles }) => ({ el: find(doc, selector) as HTMLElement | null, styles }))
+  for (const { el, styles } of found)
+    for (const [name, value] of Object.entries(styles))
+      el?.style.setProperty(name, value.replace(IMPORTANT, ''), IMPORTANT.test(value) ? 'important' : '')
 }
 
 /** The frame's HTML with the elements wrapped in one new `div`, placed where
  *  the first of them was, and the wrapper's path. The elements must share a
- *  parent (a group holds siblings); a wrapper in normal flow is static, so
- *  absolutely positioned children keep the box they were placed in. Null when
+ *  parent (a group holds siblings). Elements placed freely take their new
+ *  places from `styles` (frameGroupRuntime.ts). Null when
  *  they do not share one, sit in a table or list, or are locked. */
 export function groupElements(
   html: string,
   selectors: string[],
-  { name, style, childStyle }: GroupOptions,
+  { name, style, childStyle, styles = [], at = 'first', isFree }: GroupOptions,
 ): { html: string; selector: string } | null {
   const doc = parse(html)
   const found = findAll(doc, selectors)
@@ -885,8 +905,11 @@ export function groupElements(
   const svg = parent.namespaceURI === 'http://www.w3.org/2000/svg'
   const wrapper = svg ? doc.createElementNS(parent.namespaceURI, 'g') : doc.createElement('div')
   wrapper.setAttribute(NAME_ATTR, name)
+  if (isFree) wrapper.setAttribute(GROUP_ATTR, '')
   if (style && !svg) wrapper.setAttribute('style', style)
-  els[0]!.before(wrapper)
+  styleAll(doc, styles)
+  if (at === 'last') els.at(-1)!.after(wrapper)
+  else els[0]!.before(wrapper)
   for (const el of els) {
     wrapper.append(el)
     if (!childStyle || svg) continue
@@ -901,8 +924,12 @@ export function groupElements(
 /** The frame's HTML with each element swapped for its children, and the
  *  children's paths: the group goes, what it held stays where it was. Only
  *  boxes holding elements unwrap (text would lose the box that styled it);
- *  null when none of them can. */
-export function ungroupElements(html: string, selectors: string[]): { html: string; selectors: string[] } | null {
+ *  null when none of them can. `styles` keep in place what was placed in the group. */
+export function ungroupElements(
+  html: string,
+  selectors: string[],
+  styles: ElementStyles[] = [],
+): { html: string; selectors: string[] } | null {
   const doc = parse(html)
   const found = findAll(doc, selectors)
   if (!found?.length) return null
@@ -917,6 +944,7 @@ export function ungroupElements(html: string, selectors: string[]): { html: stri
       !(el.parentElement && UNWRAPPABLE_PARENTS.has(el.parentElement.tagName)),
   )
   if (!groups.length) return null
+  styleAll(doc, styles)
   const freed: Element[] = []
   for (const group of groups) {
     const children = [...group.children]

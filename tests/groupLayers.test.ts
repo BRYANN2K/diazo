@@ -44,6 +44,25 @@ describe('groupElements', () => {
     )
   })
 
+  it('gives freely placed layers their places in the box, whatever path the box changes', () => {
+    const at = (n: number) => `body:nth-of-type(1) > div:nth-of-type(${n})`
+    const grouped = groupElements(doc('<div>a</div><div>b</div><p>c</p><div>d</div>'), [at(1), at(3)], {
+      name: 'Group',
+      style: 'position: absolute',
+      isFree: true,
+      at: 'last',
+      styles: [
+        { selector: at(1), styles: { left: '0px' } },
+        { selector: at(3), styles: { left: '9px !important' } },
+      ],
+    })
+    expect(bodyOf(grouped!.html)).toBe(
+      '<div>b</div><p>c</p><div data-doop-name="Group" data-doop-group="" style="position: absolute">' +
+        '<div style="left: 0px;">a</div><div style="left: 9px !important;">d</div></div>',
+    )
+    expect(grouped!.selector).toBe(at(2))
+  })
+
   it('refuses layers in different boxes', () => {
     const html = doc('<div><p>a</p></div><p>b</p>')
     expect(
@@ -75,6 +94,16 @@ describe('ungroupElements', () => {
       'body:nth-of-type(1) > p:nth-of-type(1)',
       'body:nth-of-type(1) > p:nth-of-type(2)',
     ])
+  })
+
+  it('gives what a box held the places it has outside it', () => {
+    const box = 'body:nth-of-type(1) > div:nth-of-type(1)'
+    const freed = ungroupElements(
+      doc('<div><p>a</p></div>'),
+      [box],
+      [{ selector: `${box} > p:nth-of-type(1)`, styles: { top: '4px' } }],
+    )
+    expect(bodyOf(freed!.html)).toBe('<p style="top: 4px;">a</p>')
   })
 
   it('leaves a box with text of its own', () => {

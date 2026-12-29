@@ -9,6 +9,11 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- A group (⌘G) and a frame made of a selection (⌥⌘G) get a box that surrounds what they hold, also when it is placed
+  freely. Nothing moves, and ungrouping leaves each thing where you see it. When no such box is possible, Diazo says so and
+  changes nothing.
+- Pull a corner of a new group of freely placed things, and what it holds grows and shrinks with it. The size of the
+  letters stays. Groups made before keep what they do today.
 - "Ask an agent", at the head of the Comments list, gives the open comments that nobody has to the agent you choose: the
   one that drew the page, Diazo, or another agent that has worked on this canvas. The menu says who is here now, when
   each of the others was last here, and who connected it. It is for who can edit, on a computer.
