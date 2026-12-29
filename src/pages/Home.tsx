@@ -22,6 +22,7 @@ import { ShareModal } from '../components/ShareModal'
 import { CreateWorkspaceModal, MoveCanvasModal, UpgradeModal } from '../components/WorkspaceModals'
 import { posthog } from '../lib/posthog'
 import { useWhoIs } from '../lib/presence'
+import { openOnAgentOnce } from '../lib/rightTab'
 import { closeTab, openCanvasTab, pruneTabs } from '../lib/desktop'
 import { Avatar, AvatarStack } from '../components/ui/avatar'
 import { Button } from '../components/ui/button'
@@ -206,7 +207,7 @@ export function Home() {
   }
 
   /** The composer: a fresh canvas named after the brief, the brief queued as
-   *  its first card, and the canvas opened so the drafts stream in on-screen.
+   *  its first card, and the canvas opened on Agent so the drafts stream in on-screen.
    *  A card that will not queue (an allowance that ran out) still opens the
    *  canvas — the brief is not lost, the wall there explains. */
   async function promptCanvas(text: string, drafts: DraftCount) {
@@ -236,6 +237,7 @@ export function Home() {
           })
         }
       }
+      openOnAgentOnce(canvas.id)
       open(canvas.id, canvas.name)
     } catch (error) {
       const walled = paywalledWorkspace(error)

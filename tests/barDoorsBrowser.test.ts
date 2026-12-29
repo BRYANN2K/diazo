@@ -312,7 +312,7 @@ describe.skipIf(!findBrowserPath())('what left the bar', { timeout: 60_000 }, ()
       }),
     },
     {
-      what: 'Page settings: the tab Settings, with nothing picked',
+      what: 'Page settings: the tab Design, with nothing picked',
       roles: EDITOR,
       door: () => there(`${RIGHT} [role="tab"]`),
       works: async () => {

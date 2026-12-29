@@ -385,7 +385,7 @@ describe.skipIf(!findBrowserPath())('the bar of the tools', { timeout: 60_000 },
     const still = await places()
     /* wherever the plan cannot be seen */
     await head.set({ rightTab: 'settings' })
-    await isBlack('on Settings')
+    await isBlack('on Design')
     expect(await places()).toEqual(still)
     await head.set({ rightTab: 'agent' })
     await isOutlined('back on Agent')

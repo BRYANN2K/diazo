@@ -2,7 +2,6 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot.ts'
 import { entered } from './browser.ts'
-import { openSettings } from './doors.ts'
 import { EditorRig, openAgent, type EditorPerson } from './editorRig.ts'
 import { roundEnds } from './roundEnds.ts'
 import { RunBoard } from './runRig.ts'
@@ -40,8 +39,6 @@ describe.skipIf(!findBrowserPath())('the new shapes in the app', { timeout: 60_0
     const picked = viewport === WIDE
     const page = await visit(`/c/${board.canvasId}${picked ? `?frame=${frameId}` : ''}`, viewport)
     await page.waitForSelector('[data-editor-bar]')
-    /* a computer opens on Agent, which has a screen of its own below */
-    if (picked) await openSettings(page)
     await page.waitForSelector(picked ? '[data-frame-touched]' : '[data-frame-surface]')
     await still(page)
     return page

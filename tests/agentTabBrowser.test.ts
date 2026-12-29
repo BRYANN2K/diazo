@@ -80,8 +80,8 @@ const tabs = (page: Page) =>
       .filter((one) => one.checkVisibility())
       .map((one) => `${one.textContent}${one.getAttribute('aria-selected') === 'true' ? ' (open)' : ''}`),
   )
-const AGENT = ['Agent (open)', 'Settings']
-const SETTINGS = ['Agent', 'Settings (open)']
+const DESIGN = ['Design (open)', 'Agent']
+const AGENT = ['Design', 'Agent (open)']
 
 async function press(page: Page, key: KeyInput, ...held: KeyInput[]) {
   for (const one of held) await page.keyboard.down(one)
@@ -105,7 +105,12 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
     page.setDefaultTimeout(10_000)
   })
 
-  async function open({
+  /** On Agent, which this file is about: a canvas opens on Design, the tab before it. */
+  async function open(how: Parameters<typeof openAsItIs>[0] = {}) {
+    await openAsItIs(how)
+    await set({ rightTab: 'agent' })
+  }
+  async function openAsItIs({
     width = 1440,
     height = 900,
     storage = {} as Record<string, string>,
@@ -214,28 +219,28 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
   }
 
   describe('is one of two', () => {
-    it('Agent each time a canvas opens, whatever was open there, and no browser keeps the tab', async () => {
-      await open({ storage: { 'doop:right-tab': 'settings' } })
-      expect(await tabs(page)).toEqual(AGENT)
-      expect(await seen(page, FIELD)).toBe(true)
-      await choose('settings')
+    it('Design each time a canvas opens, whatever was open there, and no browser keeps the tab', async () => {
+      await openAsItIs({ storage: { 'doop:right-tab': 'agent' } })
+      expect(await tabs(page)).toEqual(DESIGN)
       expect(await seen(page, FIELD)).toBe(false)
+      await choose('agent')
+      expect(await seen(page, FIELD)).toBe(true)
       const stored = () => page.evaluate(() => localStorage.getItem('doop:right-tab'))
-      expect(await stored()).toBe('settings') // what an older version left: nobody reads it, nobody writes it
+      expect(await stored()).toBe('agent') // what an older version left: nobody reads it, nobody writes it
       await show()
-      expect(await tabs(page)).toEqual(AGENT)
+      expect(await tabs(page)).toEqual(DESIGN)
       /* the column itself is kept as it was left */
-      await choose('settings')
+      await choose('agent')
       await fold()
       await show()
       expect(await page.$(COLUMN)).toBeNull()
       await fold()
-      expect(await tabs(page)).toEqual(AGENT)
-      expect(await stored()).toBe('settings')
+      expect(await tabs(page)).toEqual(DESIGN)
+      expect(await stored()).toBe('agent')
     })
 
-    it('never Settings on the way in, and the keyboard is the canvas’s', async () => {
-      await open()
+    it('never Agent on the way in, and the keyboard is the canvas’s', async () => {
+      await openAsItIs()
       await page.evaluateOnNewDocument(() => {
         const seen = new Set<string>()
         Object.assign(window, { seen })
@@ -247,7 +252,9 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
         requestAnimationFrame(read)
       })
       await show()
-      expect(await page.evaluate(() => [...(window as unknown as { seen: Set<string> }).seen])).toEqual(['Agent, BODY'])
+      expect(await page.evaluate(() => [...(window as unknown as { seen: Set<string> }).seen])).toEqual([
+        'Design, BODY',
+      ])
       for (const [key, name] of [
         ['f', 'Frame'],
         ['t', 'Text'],
@@ -259,8 +266,9 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       }
       await press(page, '/')
       await page.waitForSelector('[data-ask-beside]')
+      expect(await tabs(page)).toEqual(DESIGN)
+      await choose('agent')
       expect(await page.$eval(FIELD, (el) => (el as HTMLTextAreaElement).value)).toBe('')
-      expect(await tabs(page)).toEqual(AGENT)
     })
 
     it('28px under the head, and changed with the arrows, which leave the canvas alone', async () => {
@@ -268,7 +276,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       await pickTitle('two')
       const before = await drawn()
       const [head, first, second] = await Promise.all(
-        ['[data-people-head]', tab('agent'), tab('settings')].map((at) =>
+        ['[data-people-head]', tab('settings'), tab('agent')].map((at) =>
           page.$eval(at, (el) => {
             const { top, bottom, left, right } = el.getBoundingClientRect()
             return { top, bottom, left, right }
@@ -278,13 +286,14 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       expect(first).toMatchObject({ top: head!.bottom, bottom: head!.bottom + 28, left: 1131 })
       expect(second!.top).toBe(first!.top)
       expect(second!.left).toBeGreaterThan(first!.right)
-      await page.focus(tab('agent'))
+      await choose('settings')
+      await page.focus(tab('settings'))
       await press(page, 'ArrowRight')
-      expect(await tabs(page)).toEqual(SETTINGS)
-      expect(await page.$eval(tab('settings'), (el) => el === document.activeElement)).toBe(true)
+      expect(await tabs(page)).toEqual(AGENT)
+      expect(await page.$eval(tab('agent'), (el) => el === document.activeElement)).toBe(true)
       for (const key of ['ArrowDown', 'ArrowUp', 'Backspace', 'Delete'] as const) await press(page, key)
       await press(page, 'Home')
-      expect(await tabs(page)).toEqual(AGENT)
+      expect(await tabs(page)).toEqual(DESIGN)
       expect(await drawn()).toEqual(before)
     })
 
@@ -292,7 +301,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       await open()
       await pickTitle('two')
       for (const [name, on] of [
-        ['settings', SETTINGS],
+        ['settings', DESIGN],
         ['agent', AGENT],
       ] as const) {
         await page.click(tab(name))
@@ -391,7 +400,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
           size: box ? [box.width, box.height] : null,
           name: el.getAttribute('aria-label') ?? el.textContent,
           word: words.getBoundingClientRect().left,
-          beside: el.nextElementSibling!.getBoundingClientRect().left,
+          beside: el.previousElementSibling!.getBoundingClientRect().left,
           live: !!el.closest('[aria-live], [role="status"], [role="alert"]'),
         }
       })
@@ -432,7 +441,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
           column: el.getBoundingClientRect().right,
           last: all[1]!.getBoundingClientRect().right,
           tops: new Set(all.map((one) => one.getBoundingClientRect().top)).size,
-          name: all[0]!.getAttribute('aria-label'),
+          name: all[1]!.getAttribute('aria-label'),
         }
       })
       expect(tops).toBe(1)
@@ -452,7 +461,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       expect(await tabs(page)).toEqual(AGENT)
       await choose('settings')
       await title('Two')
-      expect(await tabs(page)).toEqual(SETTINGS)
+      expect(await tabs(page)).toEqual(DESIGN)
       await title('One')
       await choose('agent')
       expect(await chips()).toEqual(['One'])
@@ -489,7 +498,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
   /* what is on the screen when a door is used */
   const FROM: Record<string, () => Promise<unknown>> = {
     'a folded column': () => set({ rightColumnOpen: false, rightList: null }),
-    Settings: () => set({ rightColumnOpen: true, rightTab: 'settings', rightList: null }),
+    Design: () => set({ rightColumnOpen: true, rightTab: 'settings', rightList: null }),
     'a list': () => set({ rightColumnOpen: true, rightTab: 'settings', rightList: { of: 'usage', folded: false } }),
   }
   describe.each(Object.keys(FROM))('from %s', (from) => {
@@ -583,7 +592,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       expect(await page.$('[data-run-card]')).toBeNull()
     })
 
-    it('is ticked in the View menu while in view, which goes back to Settings the second time', async () => {
+    it('is ticked in the View menu while in view, which goes back to Design the second time', async () => {
       await open()
       await FROM[from]!()
       let item = await fromMainMenu('Ask')
@@ -595,14 +604,14 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       expect(await item.evaluate((el) => el.getAttribute('aria-checked'))).toBe('true')
       await item.click()
       await page.waitForSelector(MENU, { hidden: true })
-      expect(await tabs(page)).toEqual(SETTINGS)
+      expect(await tabs(page)).toEqual(DESIGN)
 
       /* the same item in the menu of the desktop app */
       await FROM[from]!()
       await viewMenu('agents')
       expect(await tabs(page)).toEqual(AGENT)
       await viewMenu('agents')
-      expect(await tabs(page)).toEqual(SETTINGS)
+      expect(await tabs(page)).toEqual(DESIGN)
     })
   })
 
@@ -631,7 +640,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
     await page.focus('[data-layers-panel] [role="tree"]')
     await press(page, '/')
     expect(await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe('Search layers')
-    expect(await tabs(page)).toEqual(SETTINGS)
+    expect(await tabs(page)).toEqual(DESIGN)
   })
 
   it('names the row of L "Layers, assets", in the View menu and the palette', async () => {
@@ -649,7 +658,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
     ).toEqual(['Layers', 'Assets'])
   })
 
-  describe('gives way to Settings', () => {
+  describe('gives way to Design', () => {
     it('for Prototype mode, when an element is picked, and only then', async () => {
       await open()
       await pick('two')
@@ -659,7 +668,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       await switchPrototype(page)
       await pickTitle('two')
       await switchPrototype(page)
-      expect(await tabs(page)).toEqual(SETTINGS)
+      expect(await tabs(page)).toEqual(DESIGN)
       expect(
         await page.$eval(`${COLUMN} [role="tab"][aria-selected="true"][data-slot="panel-tab"]`, (el) => el.textContent),
       ).toBe('Prototype')
@@ -1264,7 +1273,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
   describe('out of view', () => {
     const draft = () => page.$eval(FIELD, (el) => (el as HTMLTextAreaElement).value)
 
-    it('keeps the words, the images and the model of the field, behind Settings and a folded column', async () => {
+    it('keeps the words, the images and the model of the field, behind Design and a folded column', async () => {
       await open()
       await choose('agent')
       await page.locator(FIELD).click()
@@ -1283,7 +1292,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       }
     })
 
-    it('keeps the place in a thread behind Settings and behind a list', async () => {
+    it('keeps the place in a thread behind Design and behind a list', async () => {
       await open()
       await read()
       const top = () => page.$eval(THREAD, (el) => el.parentElement!.scrollTop)
@@ -1340,7 +1349,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
     })
   })
 
-  describe('Settings out of view', () => {
+  describe('Design out of view', () => {
     const X = `${COLUMN} input[aria-label="Width"]`
 
     it('take the value that was typed, as when the focus leaves the field, by a click and by a key', async () => {
@@ -1399,7 +1408,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent of the right column', { timeo
       expect(await changes.evaluate((seen) => seen.count)).toBe(0)
       await choose('settings')
       expect(await place()).toBe(120)
-      expect(await tabs(page)).toEqual(SETTINGS)
+      expect(await tabs(page)).toEqual(DESIGN)
       /* what was picked meanwhile is what they show */
       await choose('agent')
       await pick('three')

@@ -6,6 +6,7 @@ import { nextFrames, pagePerTest } from './browser'
 import { canvasFrame, prepareCanvasPage, showCanvasPage } from './canvasPageFixture'
 import { openSettings } from './doors'
 import type { Run } from '../shared/runs'
+import { aRun } from './askRows'
 import { boxOf, FACES, FLOATING, HEAD, headOf } from './rightHeadRig'
 
 /* The one column at the right of the editor: the settings of what is picked, or the
@@ -22,7 +23,7 @@ const PAGES = [
   { id: 'c:page2', name: 'Flows' },
 ]
 const COLUMN = '[data-right-column]'
-/* what is under its two tabs, on the second one */
+/* what is under its two tabs, on the first one */
 const SETTINGS = `${COLUMN} [role="tabpanel"][id$="-content-settings"]`
 const LEFT = '[data-layers-panel]'
 const OPEN_PAGE = '[data-page-id="c:page1"] > button'
@@ -71,8 +72,6 @@ describe.skipIf(!findBrowserPath())('the right column', { timeout: 30_000 }, () 
     await head.open({ width, height, storage, frames: FRAMES })
     await head.canvas({ pages: PAGES }, FRAMES)
     await page.waitForSelector('[data-frame-title]')
-    /* a canvas opens on Agent, and this file is about the other tab */
-    if (await page.$(COLUMN)) await openSettings(page)
   }
   const shown = () =>
     page.evaluate(() => document.querySelector('[data-right-column]')?.getAttribute('data-right-column'))
@@ -133,12 +132,97 @@ describe.skipIf(!findBrowserPath())('the right column', { timeout: 30_000 }, () 
     for (const one of keys) await page.keyboard.up(one)
   }
   const pageSettings = async () => {
-    /* let go of what is picked, then the tab Settings: they have no door of their own */
+    /* let go of what is picked, then the tab Design: they have no door of their own */
     await head.set({ selectedId: null, selectedIds: [], selectedElement: null })
     if (!(await page.$(COLUMN))) await page.click(FOLD)
     await openSettings(page)
   }
   const focused = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
+
+  describe('what it opens on', () => {
+    const TABS = `${COLUMN} [role="tablist"]:first-of-type > [role="tab"]`
+    const tabs = () =>
+      page.$$eval(TABS, (all) =>
+        all.map((one) => `${one.textContent}${one.getAttribute('aria-selected') === 'true' ? ' (open)' : ''}`),
+      )
+
+    it.each([
+      ['English', {}, ['Design (open)', 'Agent']],
+      ['Portuguese', { 'doop-locale': 'pt-BR' }, ['Design (open)', 'Agente']],
+    ])('is Design, before Agent, on the settings of the page: %s', async (_, storage, expected) => {
+      await open(1440, storage)
+      expect(await tabs()).toEqual(expected)
+      expect(await shown()).toBe('page')
+      expect(await words()).toContain('Home')
+      /* the keyboard is the canvas's */
+      expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true)
+      await page.keyboard.press('r')
+      await expect.poll(() => state<string>('tool')).toBe('rectangle')
+      await page.keyboard.press('v')
+
+      /* a reload forgets that one left it on Agent */
+      await page.locator(`${TABS}:last-child`).click()
+      await shows('agent')
+      await showCanvasPage(page, FRAMES, '', 'stored')
+      expect(await tabs()).toEqual(expected)
+      expect(await shown()).toBe('page')
+    })
+
+    it('stays on the tab one is on, whatever one picks', async () => {
+      await open()
+      for (const kind of KINDS) {
+        await head.set({ selectedId: null, selectedIds: [], selectedElement: null })
+        await PICKS[kind]()
+        await shows(kind)
+      }
+      await page.locator(`${TABS}:last-child`).click()
+      for (const pick of [PICKS.frame, () => clickOn('title'), PICKS.frames, PICKS.page]) {
+        await pick()
+        await nextFrames(page)
+        expect(await shown()).toBe('agent')
+      }
+    })
+
+    it.each([
+      ['English', 'en'],
+      ['Portuguese', 'pt-BR'],
+    ])('holds both names and the square whole at 268px, and neither tab moves: %s', async (_, locale) => {
+      await open(901, { ...FLOATING, ...RULERS, 'doop-locale': locale })
+      expect((await boxOf(page, COLUMN)).right - (await boxOf(page, COLUMN)).left).toBe(268)
+      const read = () =>
+        page.$$eval(TABS, (all) =>
+          all.map((el) => {
+            const name = document.createRange()
+            name.selectNodeContents(el.firstChild!)
+            const { left, right } = name.getBoundingClientRect()
+            const box = el.getBoundingClientRect()
+            const mark = el.querySelector('[data-slot="row-mark"]')?.getBoundingClientRect()
+            return {
+              at: { left: box.left, top: box.top, name: left },
+              end: Math.max(right, mark?.right ?? 0),
+              box: box.right,
+              mark: mark ? [mark.width, mark.height] : null,
+              isCut: el.scrollWidth > el.clientWidth,
+            }
+          }),
+        )
+      const before = await read()
+      const column = await boxOf(page, COLUMN)
+      for (const runState of ['needs_input', 'running'] as const) {
+        await head.set({ runs: [aRun(runState)] })
+        const now = await read()
+        expect(now.map((tab) => tab.at)).toEqual(before.map((tab) => tab.at))
+        expect(now.map((tab) => tab.mark)).toEqual([null, [10, 10]])
+        for (const tab of now) {
+          expect(tab.isCut).toBe(false)
+          expect(tab.end).toBeLessThanOrEqual(tab.box)
+          expect(tab.box).toBeLessThanOrEqual(column.right - 10)
+        }
+      }
+      await head.set({ runs: [] })
+      expect(await read()).toEqual(before)
+    })
+  })
 
   describe('its place', () => {
     it.each(
@@ -250,7 +334,7 @@ describe.skipIf(!findBrowserPath())('the right column', { timeout: 30_000 }, () 
       await head.canvas({ id: 'other', pages: [{ id: 'o1', name: 'Other' }] }, [])
       expect(await shown()).toBeUndefined()
       await page.click(FOLD)
-      await shows('agent')
+      await shows('page')
       expect(await kept()).toBe('open')
     })
 
@@ -310,7 +394,7 @@ describe.skipIf(!findBrowserPath())('the right column', { timeout: 30_000 }, () 
       await prepareCanvasPage(page)
       await page.setViewport({ width: 1440, height: 900 })
       await showCanvasPage(page, FRAMES, '', 'stored')
-      await shows('agent')
+      await shows('page')
       await page.click(FOLD)
       await shows(undefined)
     })
@@ -941,7 +1025,7 @@ describe.skipIf(!findBrowserPath())('the right column', { timeout: 30_000 }, () 
       await page.keyboard.type('Ho')
       await page.keyboard.press('Escape')
       expect(await state('selectedIds')).toEqual(['one'])
-      await page.click(`${COLUMN} [role="tab"]`)
+      await page.click(`${COLUMN} [role="tab"][id$="-trigger-agent"]`)
       await page.click(`${COLUMN} textarea`)
       await page.keyboard.type('half a sentence')
       await page.keyboard.press('Escape')

@@ -36,7 +36,7 @@ async function runsOf(page: Page): Promise<void> {
   await nextFrames(page)
 }
 
-/** The settings at the right: a canvas opens on Agent, the tab before them. */
+/** The settings at the right, in the tab Design: the one a canvas opens on, wherever the test has been since. */
 export async function openSettings(page: Page): Promise<void> {
   const tab = `${COLUMN} [role="tab"][id$="-trigger-settings"]`
   await page.locator(tab).click()

@@ -210,10 +210,10 @@ describe.skipIf(!findBrowserPath())('the past conversations', { timeout: 60_000 
     await page.keyboard.type('Half')
     const from: [string, Record<string, unknown>][] = [
       ['a folded column', { rightColumnOpen: false, rightList: null }],
-      ['Settings', { rightColumnOpen: true, rightTab: 'settings', rightList: null }],
+      ['Design', { rightColumnOpen: true, rightTab: 'settings', rightList: null }],
       ['a list', { rightColumnOpen: true, rightTab: 'settings', rightList: { of: 'comments', folded: false } }],
       /* the list was left open behind Settings */
-      ['Settings, over the list', { rightColumnOpen: true, rightTab: 'settings', rightList: null, askView: 'past' }],
+      ['Design, over the list', { rightColumnOpen: true, rightTab: 'settings', rightList: null, askView: 'past' }],
     ]
     for (const [place, state] of from)
       for (const door of ['"+"', '`/`']) {
