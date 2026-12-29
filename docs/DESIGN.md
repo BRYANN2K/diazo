@@ -93,6 +93,9 @@ The rules are in [interface.md, Type](design/interface.md#type).
 - Every stack lists `'Doop Keys'` after its face: a 5 KB cut of Inter carrying only the key symbols
   (⌘ ⌥ ⇧ ⌃ ⌫ ↩ ⇥ ⎋, arrows), inlined in `src/styles.css`. A new symbol in a hint goes into its
   `unicode-range` and the subset (rebuild steps in `src/styles.css`).
+- A shortcut is written for the reader's system: `chordHint` for a command of the registry, and `MOD_KEY`,
+  `ALT_KEY` and `SHIFT_KEY` (`src/lib/keys.ts`) elsewhere. A sentence takes them as `{mod}` and `{shift}`.
+  `tests/shortcutWords.test.tsx` refuses a ⌘, ⌥ or ⇧ written by hand.
 - Rows and menu items stay 28px (30px on a phone), chips 28px, and labels never wrap (`whitespace-nowrap` +
   `truncate`). Numbers are `tabular-nums` everywhere (set on `body`), so figures have one width.
 - **The scale** has four sizes. The `--text-*` role tokens resolve onto them, and each carries its line height
@@ -213,6 +216,17 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - `editorShell()` (`src/lib/editorShell.ts`) is the only place for these measures: the columns, the room left, the
   bar's middle, the rulers' edges, the place of the notices. What aims at the middle of the view asks `stageMiddle()` or `stageRoom()`
   (`src/lib/stageRoom.ts`), never the middle of the window.
+- **A dialog outlives the panel it was opened from.** At 900px a column becomes a sheet, or the other way round. Each
+  one is inside `KeepsDialogs` (`src/components/ui/keeps-dialogs.tsx`): with a `Modal` or a `ConfirmDialog` open, the
+  old panel stays built, out of sight, until the dialog closes. A new dialog has nothing to do for that; a new column
+  or sheet goes inside one. After a change of side the keyboard goes back to the button that opened the dialog, or to
+  the canvas if that button is gone.
+- **A change of width never opens a sheet.** A sheet, a menu and a list close when the window crosses 900px, and do not
+  come back with it, with a dialog open or not: `closeSheets()`, given to `KeepsDialogs` as `onLeft`, runs before the
+  sheets are drawn again. A column does come back.
+- Folding a column ends its dialogs. Losing the right to edit ends those of the settings, of Memory and Usage, of the
+  agent and of the timeline, which leave with their place. Those of Assets stay, for a reader has Assets too: a token can
+  then only be read, and the server refuses what the sync or a confirm still asks.
 - The bar stands in the middle of the room between the two open columns, so it holds still when one closes. Where
   it does not fit there, it stands in the middle of the room there is, and its tools scroll. What stands
   on it is at most `--bar-room` wide, so nothing goes over a column. What it holds: [The bar](#the-bar).
@@ -1012,7 +1026,9 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   a label that needs more goes on a second line, and its key stays whole at the right, level with its middle. Off a
   Mac, ⌘ is written Ctrl+, so `tests/menuWidthsBrowser.test.ts` reads the dropdowns that carry keys as on both.
   The rows of a right-click menu are `ContextMenuRow`s: the glyph, the label, the chord, and `blocked`, the
-  reason a command cannot run, told in a tooltip.
+  reason a command cannot run, told in a tooltip. On a phone, where a finger opens no tooltip, the reason is in the
+  row, under its label (`MenuReason`, also for the `reason` of an `ActionRow`), and a menu taller than the screen
+  scrolls. A submenu there goes over its parent by the room that it lacks (`overParentOnPhone`), so that it is whole.
   `Disclosure` (`collapsible.tsx`) - the fold-away aside in place of a `<details>`: a label with a
   turning chevron, the body kept mounted while folded.
 - `RunRow`, `RunDetail`, `RunStateMark` (`src/components/runs/`) - an agent's work, told one way

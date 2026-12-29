@@ -8,7 +8,7 @@ import { canvasFrame, openCanvasPage } from './canvasPageFixture.ts'
    from the desktop app. The account menu's link is in accountMenu.test.tsx. */
 
 const README = 'https://github.com/BRYANN2K/diazo#readme'
-const MENU_BUTTON = '[data-top-island="left"] [aria-haspopup="menu"]'
+const MENU_BUTTON = '[data-canvas-title] [aria-haspopup="menu"]'
 
 type Opened = Window & { opened: unknown[][]; __TAURI__?: unknown }
 

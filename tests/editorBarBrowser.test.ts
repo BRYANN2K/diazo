@@ -431,8 +431,9 @@ describe.skipIf(!findBrowserPath())('the bar of the tools', { timeout: 60_000 },
     expect(await page.$eval('[data-editor-more]', (el) => el.getAttribute('data-lit'))).toBe('')
     await page.click('[data-editor-more]')
     await page.waitForSelector(MENU)
+    /* the label alone: a row that is off has its reason under it */
     const rows = await page.$$eval(`${MENU} [role^="menuitem"]`, (els) =>
-      els.map((el) => el.querySelector('.flex-1')!.textContent),
+      els.map((el) => el.querySelector('.flex-1')!.firstChild!.textContent),
     )
     expect(rows).toEqual([
       ...['Undo', 'Redo', 'Vector path', 'Zoom (hold Z)', 'Prototype mode'],

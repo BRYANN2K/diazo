@@ -58,7 +58,7 @@ export const library = {
   newLibrary: 'Nova biblioteca',
   emptyTitle: 'Ainda não há biblioteca de design',
   emptyDescription:
-    'Uma biblioteca é um canvas cujos frames viram itens que você busca pelo ⌘F, navega aqui e insere em qualquer frame.',
+    'Uma biblioteca é um canvas cujos frames viram itens que você busca pelo {mod}F, navega aqui e insere em qualquer frame.',
   emptyAction: 'Transformar um canvas em biblioteca',
   pickCanvasTitle: 'Qual canvas?',
   pickCanvasLede: 'Os frames dele viram os itens da biblioteca. Nada nele é alterado.',
@@ -225,7 +225,7 @@ export const library = {
   updateAvailable: 'Há uma versão mais nova na biblioteca (revisão {rev}).',
   updateTitle: 'Trocar este bloco pela versão mais nova da biblioteca?',
   updateDescription:
-    'O bloco é copiado de novo do seu item, no mesmo lugar. As mudanças feitas nele aqui se perdem. ⌘Z desfaz.',
+    'O bloco é copiado de novo do seu item, no mesmo lugar. As mudanças feitas nele aqui se perdem. {mod}Z desfaz.',
   promote: 'Promover a componente',
   /* organizar vários canvases numa biblioteca com IA */
   curateOpen: 'Organizar com IA…',

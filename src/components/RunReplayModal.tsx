@@ -7,6 +7,7 @@ import { keepEscape } from '../lib/keys'
 import { useStore } from '../lib/store'
 import { timeAgo } from '../lib/time'
 import { useT } from '../lib/i18n'
+import { MOD_KEY } from '../lib/keys'
 import { FailureLine } from './FailureLine'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -50,7 +51,7 @@ export function RunReplayModal({ canvasId, runId, onClose }: { canvasId: string;
       for (const { frame } of result.restored) state.refreshFrame(frame)
       recordServerChange(result.restored, result.deleted)
       const count = result.restored.length + result.deleted.length
-      state.pushNotice(count > 0 ? t('replay.rollbackDone', { count }) : t('replay.rollbackNothing'))
+      state.pushNotice(count > 0 ? t('replay.rollbackDone', { count, mod: MOD_KEY }) : t('replay.rollbackNothing'))
       onClose()
     } catch (err) {
       setBusy(false)

@@ -9,6 +9,12 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- A dialog that is open stays open when the window becomes narrow or wide, across the 900px where the editor changes
+  its layout. What you typed, what was on its way and its place in the text are still there. No panel opens by itself
+  when the window changes width.
+- On a phone, "Getting started" can be read and opened: it is under the name of the canvas, no longer behind it. A
+  menu row that is off says why in the row, and a long menu scrolls. On Windows and Linux, every shortcut is written
+  with Ctrl, Alt and Shift, also in a sentence.
 - Help & docs opens the README of Diazo, and an address that does not exist says so, with a button back to your
   canvases. Both opened Home, without a word.
 - Leaving an automation with changes that are not saved asks first: save and leave, leave without them, or stay.

@@ -76,7 +76,8 @@ describe.skipIf(!findBrowserPath())('the dropdowns that carry keys', { timeout: 
     const page = await open(locale, platform)
     const problems: string[] = []
 
-    /** Notes what is wrong with an open menu, and gives back its rows on more than one line. */
+    /** Notes what is wrong with an open menu, and gives back its rows on more than one line. A row
+     *  that is off says why under its label on a phone, on lines of its own (MenuReason). */
     async function read(menu: string, selector: string, own: number, most = own) {
       await entered(page, selector)
       const width = await page.$eval(selector, (el) => (el as HTMLElement).offsetWidth)
@@ -84,7 +85,7 @@ describe.skipIf(!findBrowserPath())('the dropdowns that carry keys', { timeout: 
       problems.push(...(await cutWords(page, [FRAME.name])).map((problem) => `${menu}: ${problem}`))
       return page.$$eval(`${selector} [role^="menuitem"]`, (rows) =>
         rows
-          .filter((row) => row.getBoundingClientRect().height > 28)
+          .filter((row) => !row.matches('[data-menu-reason]') && row.getBoundingClientRect().height > 28)
           .map((row) => {
             const words = document.createRange()
             words.selectNode(row.firstChild!)

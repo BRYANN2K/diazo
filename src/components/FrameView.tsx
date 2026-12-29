@@ -9,7 +9,7 @@ import { useAskBeside } from '../lib/askBeside'
 import { layerAt, layerName } from '../lib/layers'
 import { backdropTone, type Backdrop } from '../lib/backdrop'
 import { usePaper } from '../lib/paper'
-import { MOD_KEY } from '../lib/keys'
+import { MOD_KEY, SHIFT_KEY } from '../lib/keys'
 import { drawingDropFrame, moveDrawing, type DrawingHit } from '../lib/drawingMove'
 import { useElementMove } from './ElementMove'
 import { FrameLabelLayer } from './FrameLabelLayer'
@@ -245,7 +245,7 @@ function HiddenFramePlace({ frame }: { frame: Frame }) {
             onClick={() => setFrameHidden(frame, false)}
           >
             {t('stage.showFrame')}
-            <Kbd className="bg-transparent">{`${MOD_KEY}⇧H`}</Kbd>
+            <Kbd className="bg-transparent">{`${MOD_KEY}${SHIFT_KEY}H`}</Kbd>
           </Button>
         )}
       </div>

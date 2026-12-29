@@ -9,7 +9,7 @@ import { cutWith, writeCanvasClipboard } from '../lib/canvasClipboard'
 import { hasFrameClip, pasteFrameCentered } from '../lib/frameClipboard'
 import { deleteLayer, duplicateLayer, setLayerHidden, setLayerLocked, shiftLayer } from '../lib/layerEdits'
 import { buildLayerTree, elementHtml, findLayer, isElementHidden, isElementLocked, layerName } from '../lib/layers'
-import { MOD_KEY } from '../lib/keys'
+import { ALT_KEY, MOD_KEY, SHIFT_KEY } from '../lib/keys'
 import { canEditOpenCanvas, useStore } from '../lib/store'
 import { useT } from '../lib/i18n'
 import { changeInstance, componentContextOf, goToMain, promptMakeComponent } from '../lib/components'
@@ -174,7 +174,7 @@ export function ElementMenuItems({ frame, selector, hit, onRename, onExport }: E
           <ContextMenuRow
             icon={hidden ? <EyeIcon /> : <EyeClosedIcon />}
             label={hidden ? t('stage.show') : t('stage.hide')}
-            keys={`${MOD_KEY}⇧H`}
+            keys={`${MOD_KEY}${SHIFT_KEY}H`}
             blocked={frameLocked}
             onSelect={() => setLayerHidden(frame, selector, !hidden)}
           />
@@ -183,7 +183,7 @@ export function ElementMenuItems({ frame, selector, hit, onRename, onExport }: E
             <ContextMenuRow
               icon={<ComponentIcon />}
               label={t('components.create')}
-              keys={`${MOD_KEY}⌥K`}
+              keys={`${MOD_KEY}${ALT_KEY}K`}
               blocked={elementLocked}
               onSelect={() => promptMakeComponent(frame, selector)}
             />
@@ -255,21 +255,21 @@ export function ElementMenuItems({ frame, selector, hit, onRename, onExport }: E
           <ContextMenuRow
             icon={<ChevronUpIcon />}
             label={t('stage.moveUp')}
-            keys="⌥↑"
+            keys={`${ALT_KEY}↑`}
             blocked={elementLocked}
             onSelect={() => shiftLayer(frame, selector, -1)}
           />
           <ContextMenuRow
             icon={<ChevronDownIcon />}
             label={t('stage.moveDown')}
-            keys="⌥↓"
+            keys={`${ALT_KEY}↓`}
             blocked={elementLocked}
             onSelect={() => shiftLayer(frame, selector, 1)}
           />
           <ContextMenuRow
             icon={ownLock ? <LockOpenIcon /> : <LockIcon />}
             label={ownLock ? t('stage.unlock') : t('stage.lock')}
-            keys={`${MOD_KEY}⇧L`}
+            keys={`${MOD_KEY}${SHIFT_KEY}L`}
             blocked={frameLocked}
             onSelect={() => setLayerLocked(frame, selector, !ownLock)}
           />
