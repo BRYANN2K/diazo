@@ -13,6 +13,9 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   app. Before, their runs failed after a while. The app does not need an update: the server brings it.
 - When the desktop app is gone, the card says so: "The desktop app stopped responding. Open it, then retry." When Claude
   Code says why it failed, the card gives its reason in one sentence, without a key or the path of a file.
+- When Claude Code on your computer stops at its limit of turns, the card and the conversation say so, as they do with a
+  connected account: "Diazo ran out of turns before finishing. Retry when you are ready." What it drew stays. Before, they
+  said that Diazo hit a snag. This needs the next version of the desktop app. The sentence is in Portuguese too.
 - The settings at the right are now called Design. It is the first of the two tabs, before Agent, and the one a canvas opens
   on, so the settings of what you pick are in view at once. A canvas that you start with a prompt on Home still opens on
   Agent, the first time.

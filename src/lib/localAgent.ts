@@ -4,6 +4,7 @@ import { useStore } from './store'
 import { catalogSender } from './catalogSender'
 import { steadyInterval } from './steadyInterval'
 import {
+  CLAUDE_OUT_OF_TURNS,
   claudeCatalog,
   type ClaudeCatalogModel,
   type ClaudeRunOutput,
@@ -130,9 +131,10 @@ export function startLocalAgent(userId: string): () => void {
     useLocalAgent.setState({ running: true, progress: '', error: '' })
     let result: LocalAgentResult
     try {
-      const { cliUsage, ...output } = await invokeClaude<ClaudeRunOutput>('claude_run', { userId, job })
+      const { cliUsage, subtype, ...output } = await invokeClaude<ClaudeRunOutput>('claude_run', { userId, job })
       const usage = fromClaudeCliResult(cliUsage, job.model)
-      result = usage.length > 0 ? { ...output, usage } : output
+      const outOfTurns = !output.success && subtype === CLAUDE_OUT_OF_TURNS
+      result = { ...output, ...(usage.length > 0 ? { usage } : {}), ...(outOfTurns ? { outOfTurns } : {}) }
     } catch (error) {
       result = { success: false, text: String(error) }
     }

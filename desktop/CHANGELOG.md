@@ -9,6 +9,7 @@
 
 ### Bug Fixes
 
+* **desktop:** pass on how a Claude Code run ended, so a card says that it ran out of turns and no longer that it hit a snag
 * **desktop:** pass on every Devin model — the list was cut at 400 lines, inside the pairs of models (Fusion), and the ten families listed after them never reached the menu
 * **desktop:** grant the page the `acp_*` commands it invokes — Connect on a Devin or Grok desktop agent was refused by the shell and looked dead
 

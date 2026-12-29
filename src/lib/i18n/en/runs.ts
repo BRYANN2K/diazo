@@ -164,4 +164,5 @@ export const runs = {
   cardStopped: 'stopped',
   cardStoppedBy: 'stopped by {name}',
   desktopAway: 'The desktop app stopped responding. Open it, then retry.',
+  outOfTurns: '{agent} ran out of turns before finishing. Retry when you are ready.',
 } as const

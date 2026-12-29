@@ -117,8 +117,11 @@ Status: current, updated 2026-12-27
   time. A run lives for 90 s after the last sign of its desktop, a poll or a tool call, whether it waits or is at work.
   Then it fails with `DESKTOP_AWAY_REASON`, which the browser translates (`src/lib/failureWords.ts`). A run goes to one
   device only, which gets it back at each poll. What Claude Code says of a failure goes through `cliFailure`
-  (`server/cliFailure.ts`): one sentence, without keys, addresses and paths. Tests: `localAgentRuns.test.ts`,
-  `hiddenWindowPolls.test.ts`, `cliFailure.test.ts`.
+  (`server/cliFailure.ts`): one sentence, without keys, addresses and paths. A run that it stops at `--max-turns` has no
+  text. The shell passes on the `subtype` of its last event (`run_result` in claude.rs), the page turns
+  `error_max_turns` into `outOfTurns`, and the run settles `exhausted`, as on a connected account. The sentence is in
+  `shared/outOfTurns.ts`, and the browser translates it too. A shell from before `subtype` still ends on "hit a snag".
+  Tests: `localAgentRuns.test.ts`, `hiddenWindowPolls.test.ts`, `cliFailure.test.ts`, `outOfTurns.test.ts`.
 - Local ACP agents (`shared/acpAgent.ts`, `server/acpAgentPreferences.ts`,
   `desktop/src-tauri/src/acp.rs`, `src/lib/acpAgent.ts`, `src/components/LocalAcpAgent.tsx`): the
   Devin CLI (`devin acp`) and the Grok CLI (`grok agent stdio`) run on the person's desktop as the

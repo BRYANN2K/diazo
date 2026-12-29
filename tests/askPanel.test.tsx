@@ -55,6 +55,7 @@ const { ApiError } = await import('../src/lib/api')
 const { AskPanel } = await import('../src/components/ask/AskPanel')
 const { setLocale } = await import('../src/lib/i18n')
 const { DESKTOP_AWAY_REASON } = await import('../shared/localAgent')
+const { outOfTurnsReason } = await import('../shared/outOfTurns')
 const { useAskField } = await import('../src/lib/askField')
 const { useYeses } = await import('../src/lib/asksYes')
 const { useStore } = await import('../src/lib/store')
@@ -532,16 +533,22 @@ describe('an ask at work', () => {
     expect(calls.retryChatAsk).not.toHaveBeenCalled()
   })
 
-  it('says that the desktop app is gone in the reader’s language, once', async () => {
-    const chat = [{ ...ASK, failedAt: 2, failureReason: DESKTOP_AWAY_REASON }, told('m1', DESKTOP_AWAY_REASON, 2)]
-    await open({ chat, runs: [aRun('failed', { error: DESKTOP_AWAY_REASON, endedAt: 2 })], thread: 'q1' })
-    expect(find('[data-ask-failure]')?.textContent).toBe(DESKTOP_AWAY_REASON)
+  it.each([
+    ['the desktop app is gone', DESKTOP_AWAY_REASON, 'O app de desktop parou de responder. Abra-o e tente de novo.'],
+    [
+      'it ran out of turns',
+      outOfTurnsReason('Diazo'),
+      'Diazo ficou sem turnos antes de terminar. Tente de novo quando quiser.',
+    ],
+  ])('says that %s in the reader’s language, once', async (_what, reason, words) => {
+    const chat = [{ ...ASK, failedAt: 2, failureReason: reason }, told('m1', reason, 2)]
+    await open({ chat, runs: [aRun('failed', { error: reason, endedAt: 2 })], thread: 'q1' })
+    expect(find('[data-ask-failure]')?.textContent).toBe(reason)
     act(() => setLocale('pt-BR'))
     try {
-      const words = 'O app de desktop parou de responder. Abra-o e tente de novo.'
       expect(find('[data-ask-failure]')?.textContent).toBe(words)
       expect(text().split(words)).toHaveLength(2)
-      expect(text()).not.toContain(DESKTOP_AWAY_REASON)
+      expect(text()).not.toContain(reason)
     } finally {
       act(() => setLocale('en'))
     }
