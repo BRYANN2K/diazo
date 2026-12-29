@@ -514,6 +514,9 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   A click without words leaves nothing. The bin has an Undo that brings the same comment back.
   The name of an agent is only a word from somebody who cannot edit, and so is a role's when no task is left. Its author may change
   the words or delete the comment until somebody answers or an agent has it.
+- **A sketch** — draw a box where the page has nothing, then what goes in it. It is one comment, however long you wait
+  between two strokes while its window is open, and each stroke is saved as it comes. The window says "Looks like a photo, two
+  lines and a button.", and an agent reads that, with the size of the box and what is just above and just below it.
 - **One comment on several things** — while its window is open, Shift and a click adds a thing of the same frame, and a
   second one takes it out, twelve at most. It is still one comment, with a line round each thing, and an agent reads
   them all.

@@ -647,6 +647,19 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   was drawn off every frame stays in its place. When the frame is deleted, the ink and the pin leave the page, the
   list and the count, and they come back with it after ⌘Z.
 
+### A sketch
+
+- A closed stroke where the page has nothing is a sketch: no text, picture, button or field with its middle in it. The section
+  or the card that holds all of it does not count. Off every frame, on an image, or on a page that did not answer, it is a drawing.
+- Its window says "Sketch", then "in" and its frame. Under the field, in 13px soft ink, what it looks like, which changes as one
+  draws: "Looks like a photo, two lines and a button." When nobody can tell, there is no such line. It is about no thing, so
+  no line stands round what holds it.
+- **While its window is open, a stroke that starts in its box or less than 24px from it, on the screen, joins it**, however long
+  one waits. A stroke that starts anywhere else closes the window and begins another comment. So does one that the server does
+  not take, since somebody answered or an agent has it: it goes to a comment of its own, and nothing is lost.
+- A press that stays still in the box is a dot for 1.4 s after a stroke, then nothing. A dot is no part of the sentence. Beside the box it is a click. Shift and a
+  click adds no thing to a sketch.
+
 ## Pins and threads
 
 - **One pin for every comment**, clicked or drawn (`CommentPins.tsx`): 24px, round but for its bottom left corner

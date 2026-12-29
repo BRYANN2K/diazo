@@ -104,6 +104,13 @@ describe('the box', () => {
 })
 
 describe('the shapes', () => {
+  it('count no dot: a press that stayed still takes nothing from the others', () => {
+    for (const { strokes, zoom, parts } of sketches) {
+      const { x, y } = strokes[0]!.points[0]!
+      expect(sketchParts([...strokes, pen([x + 5, y + 5])], LIMIT / zoom)).toEqual(parts)
+    }
+  })
+
   it.each<[string, InkStroke, SketchKind | undefined]>([
     ['a square', rect(100, 50, 60, 60), 'photo'],
     ['a round made twice', round(100, 100, 30, 2), 'photo'],

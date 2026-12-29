@@ -112,6 +112,11 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   in a version you have already, and `diazo wait --agent "Claude Code"` wakes for that agent alone.
 - The `review.sent` webhook leaves again, once for each of these asks, with the name of the agent in `review.agent`.
 - Retry on a comment that your own agent could not finish asks that agent again, and costs nothing. Before, it went to Diazo.
+- Draw a sketch where the page has nothing yet: a box, then what goes in it. It is one comment. While its window is open,
+  each stroke that starts in the box, or close to it, joins it, however long you wait. Each one is saved as it comes.
+- The window says what a sketch looks like: "Looks like a photo, two lines and a button." The pin, the list and the thread
+  say it in short when you wrote no word.
+- An agent reads what a sketch looks like, its size in the frame, and what is just above and just below it.
 - Draw and write without a network. The window and the list say "Saved on this computer", you go on, and nothing asks you
   to wait. A closed tab, a reload or a crash loses nothing. When the network is back each comment leaves on its own, once,
   in the order you made them, from any page. Whoever you named is told then.

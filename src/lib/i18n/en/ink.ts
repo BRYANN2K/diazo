@@ -1,6 +1,8 @@
 /** What one draws with the Mark tool, and the window for two words (src/components/MarkWindow.tsx). */
 export const ink = {
   drawing: 'Drawing',
+  /* what one draws where the page has nothing yet */
+  sketch: 'Sketch',
   /* the window for two words, on what one drew or clicked */
   window: 'Write on it',
   inFrame: 'in {name}',

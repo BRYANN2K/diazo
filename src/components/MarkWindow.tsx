@@ -1,18 +1,22 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from 'react'
 import { factsIn } from '../../shared/commentFacts'
 import { drawingLock, MAX_WORDS } from '../../shared/comments'
+import { personSketch } from '../../shared/sketchWords'
+import { IS_MAC } from '../lib/actions/chords'
 import { aboutFacts } from '../lib/aboutComment'
-import { commentToAddTo } from '../lib/addThing'
+import { commentToAddTo, OWN_PRESS } from '../lib/addThing'
 import { authClient } from '../lib/auth'
 import { useAskBeside } from '../lib/askBeside'
 import { hasWords } from '../lib/commentWords'
 import { useNoConnection } from '../lib/connection'
+import { isSketchOpen } from '../lib/joinSketch'
 import { useLocale, useT } from '../lib/i18n'
 import {
   binComment,
   frameOf,
   giveUp,
   inkOf,
+  isKeptSketch,
   keptView,
   mayTryAgain,
   placeOfKept,
@@ -119,7 +123,7 @@ function OpenWindow({ kept, stage }: { kept: Kept; stage: RefObject<HTMLElement 
       const isOnStage = !!stage.current?.contains(target)
       if (isPan && isOnStage) return
       /* the pen says itself whether its stroke joins this one (CanvasInk.tsx) */
-      if (useMarkWindow.getState().joining && s.tool === 'mark' && isOnStage) return
+      if (s.tool === 'mark' && isOnStage && (useMarkWindow.getState().joining || isPenOnSketch(e))) return
       if (commentToAddTo(e)) return
       closeWindow()
     }
@@ -239,6 +243,7 @@ function OpenWindow({ kept, stage }: { kept: Kept; stage: RefObject<HTMLElement 
         </ControlScale>
         {mentions.list}
       </div>
+      <LooksLike kept={kept} />
       <Foot
         kept={kept}
         picked={mentions.picked(text)}
@@ -253,6 +258,12 @@ function OpenWindow({ kept, stage }: { kept: Kept; stage: RefObject<HTMLElement 
     </div>
   )
 }
+
+/** A press that the pen looks at while a sketch is open: the pen closes the window when it is
+ *  not for the sketch. A second finger moves the page. */
+const isPenOnSketch = (e: PointerEvent) =>
+  isSketchOpen() &&
+  (!e.isPrimary || (e.button === 0 && !(IS_MAC && e.ctrlKey) && !(e.target as Element).closest(OWN_PRESS)))
 
 /** After the window the keyboard is the canvas's. */
 function toCanvas() {
@@ -301,6 +312,7 @@ function WordsField({
 
 /** What one drew or clicked: its name, then what the ink says of it. */
 function KeptThing({ kept }: { kept: Kept }) {
+  const t = useT()
   const canvas = useStore((s) => s.canvas)
   const { comment, place } = kept
   /* another window of the same person may add a thing */
@@ -309,7 +321,9 @@ function KeptThing({ kept }: { kept: Kept }) {
   const { locale } = useLocale()
   const frameId = frameOf(kept)
   const facts = factsIn(targets)
-  if (facts) return <ThingLine {...aboutFacts(facts, canvas?.frames.find((f) => f.id === frameId)?.name, locale)} />
+  const frame = canvas?.frames.find((f) => f.id === frameId)?.name
+  if (isKeptSketch(kept)) return <ThingLine name={t('ink.sketch')} {...(frame ? { frame } : {})} />
+  if (facts) return <ThingLine {...aboutFacts(facts, frame, locale)} />
   const target = targets?.[0]
   const named = canvas
     ? thingName(canvas, {
@@ -321,6 +335,19 @@ function KeptThing({ kept }: { kept: Kept }) {
       })
     : {}
   return <ThingLine {...named} />
+}
+
+/** What a sketch looks like, as one draws it. Nothing when nobody can tell. */
+function LooksLike({ kept }: { kept: Kept }) {
+  const { locale } = useLocale()
+  const sketch = isKeptSketch(kept) ? inkOf(kept)?.sketch : undefined
+  const words = sketch && personSketch(sketch, locale)
+  /* one region that stays, so that a screen reader hears each change */
+  return (
+    <p aria-live="polite" data-sketch-words="" className={words ? 'text-label text-ink-2' : 'sr-only'}>
+      {words?.sentence}
+    </p>
+  )
 }
 
 /** Whether the server has the words, and why not. */

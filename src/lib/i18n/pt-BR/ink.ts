@@ -2,6 +2,7 @@ import type { Catalog } from '..'
 
 export const ink: Catalog['ink'] = {
   drawing: 'Desenho',
+  sketch: 'Esboço',
   window: 'Escreva sobre isto',
   inFrame: 'em {name}',
   noteLabel: 'Seu texto',

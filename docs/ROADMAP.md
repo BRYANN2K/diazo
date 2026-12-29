@@ -54,6 +54,7 @@ Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, the laye
 | [DIA-168] | One agent is asked to do some comments, and that one only is told.     | now   |
 | [DIA-74]  | One chooses the agent that does the open comments, from their list.    | now   |
 | [DIA-166] | One comment is about several things, added with Shift and a click.     | now   |
+| [DIA-150] | A sketch is one comment, which says what it looks like.                | now   |
 | [DIA-167] | One opens a solved comment again, and a link to one says it is solved. | now   |
 | [DIA-169] | A name in a comment is a tag, in the colour of who it is.              | now   |
 | [DIA-176] | The program knows what a sketch is made of: a photo, a line.           | now   |
@@ -61,7 +62,7 @@ Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, the laye
 | [DIA-178] | A comment says who changed its thing since, with Solve beside it.      | now   |
 | [DIA-180] | A canvas opens on the agent, and shows a page of twelve wide frames.   | now   |
 
-The first eight are the look, the next twelve the shell of the editor. [DIA-130] to [DIA-145], with [DIA-151], [DIA-152], [DIA-166], [DIA-167], [DIA-168], [DIA-169], [DIA-74], [DIA-176], [DIA-177] and [DIA-178], are the first steps of the new Mark, where a stroke is a comment at once. Each half is tried on `staging` before the next one starts.
+The first eight are the look, the next twelve the shell of the editor. [DIA-130] to [DIA-145], with [DIA-150], [DIA-151], [DIA-152], [DIA-166], [DIA-167], [DIA-168], [DIA-169], [DIA-74], [DIA-176], [DIA-177] and [DIA-178], are the first steps of the new Mark, where a stroke is a comment at once. Each half is tried on `staging` before the next one starts.
 
 The first piece of the sliders is under way. An agent leaves a few of them in its drawing, and the hand says how much.
 
@@ -179,6 +180,7 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 [DIA-33]: https://linear.app/bryann2k/issue/DIA-33
 [DIA-34]: https://linear.app/bryann2k/issue/DIA-34
 [DIA-74]: https://linear.app/bryann2k/issue/DIA-74
+[DIA-150]: https://linear.app/bryann2k/issue/DIA-150
 [DIA-166]: https://linear.app/bryann2k/issue/DIA-166
 [DIA-83]: https://linear.app/bryann2k/issue/DIA-83
 [DIA-84]: https://linear.app/bryann2k/issue/DIA-84

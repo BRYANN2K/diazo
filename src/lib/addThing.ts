@@ -3,7 +3,7 @@ import type { MarkTarget } from '../../shared/reviewInk'
 import { canvasPages } from '../../shared/pages'
 import { IS_MAC } from './actions/chords'
 import { clientToWorld, frameAtPoint, placeOfClick, type Point } from './commentMove'
-import { frameOf, mayChange, toggleThing, useKept, type ClickPlace, type Kept } from './keptComments'
+import { frameOf, isKeptSketch, mayChange, toggleThing, useKept, type ClickPlace, type Kept } from './keptComments'
 import { setFull, writtenComment } from './markWindow'
 import { useStore } from './store'
 
@@ -38,7 +38,8 @@ export function commentToAddTo(e: Press): Kept | null {
   const pin = target.closest<HTMLElement>('[data-comment-pin]')?.dataset.commentPin
   if (pin && pin !== kept?.queue.view().id) return null
   const on = kept && frameOf(kept)
-  if (!kept || !on) return null
+  /* a sketch is about no thing */
+  if (!kept || !on || isKeptSketch(kept)) return null
   const pageId = activePageId ?? canvasPages(canvas)[0]!.id
   const under = nameUnder(target) ?? frameAtPoint(canvas, pageId, clientToWorld(e.clientX, e.clientY))?.id
   return under === on ? kept : null
@@ -70,5 +71,6 @@ async function add(kept: Kept, at: Point, named: string | undefined) {
   const thing = clickedThing(place)
   const isHere = useKept.getState().list.some((row) => row.kept === kept && !row.gone)
   if (!thing || !isHere || place.frameId !== frameOf(kept) || !mayChange(kept)) return
+  if (isKeptSketch(kept)) return
   setFull(toggleThing(kept, thing) === 'full')
 }

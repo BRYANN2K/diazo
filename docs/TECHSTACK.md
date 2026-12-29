@@ -1632,10 +1632,27 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
     thumbnail or screenshot has the line. `useFrameLods` prefers these frames, so that they stay documents on the
     screen. Tests: `openAbout.test.ts`, `markWindowBrowser.test.ts`.
   - Tests: `strokeWordsBrowser.test.ts`, `frameThings.test.ts`, `aboutComment.test.ts`, `reviewTools.test.ts`.
-- What a sketch is made of is found the same way in `shared/sketchWords.ts`, which nothing calls until
-  DIA-150: `readSketch` counts the photos, the lines and the buttons in the largest closed stroke,
+- What a sketch is made of is found the same way in `shared/sketchWords.ts`: `readSketch` counts the photos, the lines and the buttons in the largest closed stroke,
   `personSketch` and `agentSketch` say it, and `parseSketch` reads facts from anybody. When one stroke is
   something else, there are no parts. Tests: `sketchWords.test.ts`, on `tests/fixtures/sketchWords.json`.
+- A sketch is a drawing with `ink.sketch` and no target (`shared/sketch.ts`; `isSketch` is the one place that says it). No
+  migration: `ink` is JSON.
+  - `beginsSketch` says it once, when the frame has answered what is under the first strokes. Then it stays one. Its box is in
+    its strokes, never saved beside them: `sketchBox`, the largest closed stroke, in the px of the frame. So it grows only
+    with a larger closed stroke, and the browser, the server and an agent have the same.
+  - `sketchToJoin` (`src/lib/joinSketch.ts`) says which stroke joins the open one: less than `SKETCH_GAP_PX` (24) from the box
+    on the screen. What a press that stays still does there is in `markPress`.
+  - Its parts are read again with each stroke. So is what is just above and just below it (`placeOnPage`): the page is asked for
+    all it has at the width of the box, whatever its height. A `fixed` thing has no place there. What was read with the last
+    stroke stays when the page changes, and `frameChanged` says that it did.
+  - The queue knows how many strokes its author drew and how many the server has (`draw`, in `commentQueue.ts`). A save sends
+    all of them in `ink`, on `PATCH /api/comments/:id/mark`. The server keeps the saved ones as they are and puts the new ones after
+    (`server/sketchInk.ts`, `saveStrokes` in `server/commentWrites.ts`), so a request that comes twice adds nothing. What it
+    refuses for good begins another comment in the browser (`takeBack` in `keptComments.ts`).
+  - `sketchBrief` (`server/sketchBrief.ts`) is what an agent reads of one, the same in `get_review`, in `get_comments` and in
+    what the resident agent is told (`describeCommentAnchor`).
+  - Tests: `sketch.test.ts`, `sketchInk.test.ts`, `commentQueue.test.ts`, `offlineMarks.test.ts`, `sketchHttp.test.ts`,
+    `reviewTools.test.ts`, `markSketchBrowser.test.ts`.
 - An ask (`shared/asks.ts`, `server/commentAsks.ts`): a person asks one agent for some open comments. `askAgent` makes one
   and `whoHas` reads who has a comment (`actions.standingOf` on the server); a new screen or route goes through these
   two. It is a row of `reviews`, told apart by `isAskId`, with no column of its own. `persist.saveAsk` writes it with its

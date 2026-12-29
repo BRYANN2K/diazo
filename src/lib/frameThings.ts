@@ -85,6 +85,7 @@ function thingIn(value: unknown): FrameThing | null {
     ...(value.picture === true ? { picture: true } : {}),
     ...(value.sharesId === true ? { sharesId: true } : {}),
     ...(isNumber(value.alike) ? { alike: value.alike } : {}),
+    ...(value.fixed === true ? { fixed: true } : {}),
   }
 }
 

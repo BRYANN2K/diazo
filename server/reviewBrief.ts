@@ -4,6 +4,7 @@ import type { Choice } from './commentChoice.ts'
 import { findThings, oneOfSeveral, type FoundThing } from './frameCode.ts'
 import type { ThingRef } from './elementIds.ts'
 import { thingOf, type ReadComment } from './reviewWords.ts'
+import { sketchForAgent } from './sketchBrief.ts'
 import { store } from './store.ts'
 import { renderFrame, renderFrameWithBoxes, type FrameBox } from './screenshot.ts'
 import { renderedHeight } from './renderLimits.ts'
@@ -283,6 +284,7 @@ export function answerJson(canvas: Canvas, reads: readonly ReadComment[], choice
       ...shown(comment),
       ...(isGone ? { thing: NOT_ON_THE_PAGE } : {}),
       ...changedSince(comment),
+      ...sketchForAgent(comment, entry.frame ? store.getFrame(entry.frame) : undefined),
       ...(isUnfinished ? { unfinished: true } : {}),
     })),
     frames: frameStatuses(canvas.id, reads),

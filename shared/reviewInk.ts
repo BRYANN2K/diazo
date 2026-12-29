@@ -13,6 +13,7 @@
 import { frameDesignPoint, type TurnedRect } from './frameRotation.ts'
 import { isAskId } from './asks.ts'
 import type { MovePlace } from './commentFacts.ts'
+import type { Sketch } from './sketch.ts'
 import type { StrokeFacts } from './strokeWords.ts'
 import type { ElementComment } from './types.ts'
 
@@ -103,6 +104,8 @@ export interface MarkInk {
   /** how far the frame was turned when `local` was worked out, 0 included. Absent on
    *  a drawing from before December 2026, whose `local` left the turn out */
   turn?: number
+  /** it is a sketch of something that is not on the page yet (shared/sketch.ts) */
+  sketch?: Sketch
 }
 
 export type TargetRelation = 'encloses' | 'crosses' | 'points'
