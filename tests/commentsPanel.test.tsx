@@ -734,3 +734,146 @@ describe('"Ask an agent", at the head of the list', () => {
     }
   })
 })
+
+/* ---- the thing of a comment that left its page ---- */
+
+const GONE = '[data-gone-thing]'
+const BUTTON = '<button data-doop-id="door01">Start</button>'
+const LONG = 'Start your free trial of every feature today, with no card and no end date at all'
+
+/** One canvas with one comment on a button, and what is in its page now. */
+function comment({
+  html = '<p>Only words</p>',
+  on = {},
+  state = {},
+  role,
+}: {
+  html?: string
+  on?: Partial<ElementComment>
+  state?: object
+  role?: 'comment' | 'view'
+}) {
+  useStore.setState({
+    canvas: {
+      id: 'gone',
+      ...(role ? { role } : {}),
+      pages: [{ id: 'p', name: 'Page' }],
+      frames: [{ id: 'f', pageId: 'p', name: 'Hero', html, x: 0, y: 0, width: 400, height: 300 }],
+    } as Canvas,
+    activePageId: 'p',
+    streams: {},
+    comments: [
+      {
+        id: 'k',
+        canvasId: 'gone',
+        frameId: 'f',
+        elementId: 'door01',
+        from: 'Bob',
+        text: 'Quieter',
+        at: 1,
+        x: 5,
+        y: 5,
+        snippet: BUTTON,
+        ...on,
+      },
+    ],
+    ...state,
+  })
+}
+const setHtml = (html: string, more: object = {}) =>
+  act(() => {
+    const canvas = useStore.getState().canvas!
+    useStore.setState({ canvas: { ...canvas, frames: [{ ...canvas.frames[0]!, html, ...more }] } })
+  })
+const goneLine = () => container.querySelector<HTMLElement>(GONE)
+const target = (over: Partial<MarkTarget>): MarkTarget => ({
+  frameId: 'f',
+  kind: 'element',
+  relation: 'points',
+  bbox: { x: 0, y: 0, width: 10, height: 10 },
+  ...over,
+})
+
+it('says that the thing of a comment left, with its name, and takes it back with the thing', async () => {
+  comment({ html: BUTTON })
+  await act(async () => root.render(<Panel />))
+  expect(goneLine()).toBeNull()
+  setHtml('<p>Only words</p>')
+  expect(goneLine()!.textContent).toBe('Start, not here any morePoint at it again')
+  setHtml(BUTTON)
+  expect(goneLine()).toBeNull()
+  /* hidden in Layers is not gone, and a style that hides it neither */
+  setHtml('<button data-doop-id="door01" data-doop-hidden hidden style="display:none">Start</button>')
+  expect(goneLine()).toBeNull()
+})
+
+it('has the name that the facts of the comment kept, as before its thing left', async () => {
+  const facts = { does: 'point', thing: { kind: 'button' } }
+  comment({ on: { targets: [target({ elementId: 'door01', tag: 'button', facts } as never)] } })
+  await act(async () => root.render(<Panel />))
+  expect(goneLine()!.textContent).toBe('Button, not here any morePoint at it again')
+})
+
+it('says nothing while the page is written, not loaded, or the comment is with an agent', async () => {
+  comment({})
+  await act(async () => root.render(<Panel />))
+  expect(goneLine()).not.toBeNull()
+  act(() => useStore.setState({ streams: { f: { html: '', agent: 'Diazo' } } as never }))
+  expect(goneLine()).toBeNull()
+  act(() => useStore.setState({ streams: {} }))
+  expect(goneLine()).not.toBeNull()
+  setHtml('', { htmlDeferred: true })
+  expect(goneLine()).toBeNull()
+  setHtml('<p>Only words</p>', { htmlDeferred: undefined })
+  expect(goneLine()).not.toBeNull()
+  const [k] = useStore.getState().comments
+  act(() => useStore.setState({ comments: [{ ...k!, claimedAt: 2, claimedBy: 'Diazo' }] }))
+  expect(goneLine()).toBeNull()
+  act(() => useStore.setState({ comments: [{ ...k!, claimedAt: 2, claimedBy: 'Diazo', failedAt: 3 }] }))
+  expect(goneLine()).not.toBeNull()
+})
+
+it('says it of several things when none is left, and never of a whole frame, an image or a sketch', async () => {
+  const two = [target({ elementId: 'door01', tag: 'button' }), target({ elementId: 'title1', tag: 'h1' })]
+  const ink = { color: 'red', strokes: [], frameId: 'f' } as unknown as ElementComment['ink']
+  const drawn = { frameId: undefined, elementId: undefined, ink }
+  comment({ html: '<h1 data-doop-id="title1">Hi</h1>', on: { targets: two } })
+  await act(async () => root.render(<Panel />))
+  expect(goneLine()).toBeNull()
+  setHtml('<p>Only words</p>')
+  expect(goneLine()).not.toBeNull()
+  act(() => comment({ on: { ...drawn, targets: two } }))
+  expect(goneLine()).not.toBeNull()
+  for (const on of [
+    { elementId: undefined, snippet: '' },
+    { elementId: undefined, snippet: '', targets: [target({ kind: 'image-region' })] },
+    { ...drawn, snippet: '' },
+    { frameId: undefined, elementId: undefined, snippet: '', pageId: 'p' },
+  ]) {
+    act(() => comment({ on }))
+    expect(goneLine(), JSON.stringify(on)).toBeNull()
+  }
+})
+
+it('lets who can comment point at it again, and who can look read the line alone', async () => {
+  comment({ role: 'comment' })
+  await act(async () => root.render(<Panel />))
+  expect(goneLine()!.querySelector('button')!.textContent).toBe('Point at it again')
+  act(() => comment({ role: 'view' }))
+  expect(goneLine()!.textContent).toBe('Start, not here any more')
+  expect(goneLine()!.querySelector('button')).toBeNull()
+})
+
+it('says it in Portuguese, whole, whatever the name', async () => {
+  comment({ on: { snippet: `<h1>${LONG}</h1>` } })
+  act(() => setLocale('pt-BR'))
+  try {
+    await act(async () => root.render(<Panel />))
+    const [name, said] = goneLine()!.querySelector('span')!.children
+    expect(name!.textContent!.length).toBeGreaterThan(20)
+    expect(said!.textContent).toBe(', não está mais aqui')
+    expect(goneLine()!.querySelector('button')!.textContent).toBe('Apontar de novo')
+  } finally {
+    act(() => setLocale('en'))
+  }
+})

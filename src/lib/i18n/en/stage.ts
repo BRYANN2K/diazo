@@ -10,6 +10,7 @@ export const stage = {
   /* the line of a tool above the bar (src/components/editor/ToolLine.tsx) */
   howMark: 'Click a thing, or draw on it.',
   howMarkSaved: 'It is saved. Draw the next one, or stop here.',
+  howPointAgain: 'Click the thing this comment is about. Esc leaves it as it is.',
   howNames: 'Type a name. Enter picks the grey line, Esc closes the list.',
   howFrame: 'Click for 640 × 480, or drag for your own size.',
   howRectangle: 'Drag to draw, Shift for a square. A click leaves 120 × 120, in the frame or on the empty canvas.',
@@ -235,6 +236,11 @@ export const stage = {
   pinWho: '{name}, {when}',
   thread: 'Comment by {name}',
   solve: 'Solve',
+  /** after the name of the thing: "Button, not here any more" */
+  goneThing: ', not here any more',
+  goneNameless: 'Not here any more',
+  pointAgain: 'Point at it again',
+  notPointed: 'The comment could not be moved.',
   send: 'Send',
   replyLabel: 'Your reply',
   replyAskAgents: 'Reply, or @ to ask an agent',

@@ -28,6 +28,7 @@ import {
 import { openWindow } from '../lib/markWindow'
 import { authClient } from '../lib/auth'
 import { AgentLine } from './AgentLine'
+import { GoneLine } from './GoneLine'
 import { OnlineButton } from './OnlineButton'
 import { OnlyYou } from './OnlyYou'
 import { OpenAgainButton } from './OpenAgainButton'
@@ -351,6 +352,7 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
         </ContextMenuContent>
       </ContextMenu>
       {work && <AgentLine work={work} className="py-1 pr-1.5 pl-[28px]" />}
+      <GoneLine root={root} className="pt-0.5 pr-1.5 pb-1 pl-[28px]" />
       {resolved && thread.replies.length > 0 && (
         <Disclosure
           label={t('stage.replies', { count: thread.replies.length })}

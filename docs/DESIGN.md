@@ -671,6 +671,16 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   it": the list opens in the tab of the solved ones, and the line is on `bg-sub` until the next press. A link to one that is
   gone says "This comment is not here any more." A guest, who has no list, reads the notice without "Show it".
 - A click on one's own first words opens the window for two words on them, until somebody answers or an agent has them.
+- **A thing that left the page** (`GoneLine.tsx`): "Button, not here any more" in soft ink, then "Point at it again", outlined,
+  28px, under the words of the comment in the list and in the thread. The name alone ends in "…". Who can only look has the
+  sentence without the button. It says nothing while an agent writes the page or has the comment, and goes with nothing to
+  press when the thing is back. A thing that is hidden has not left.
+- Its pin stays where one had clicked, at its ink for a drawing, or at the top left corner of the frame without a point.
+  There, the pins stand side by side. While an agent writes the page, no pin moves.
+- "Point at it again" closes the thread, goes to the frame and takes the pencil. The line above the bar says "Click the thing
+  this comment is about. Esc leaves it as it is." The next click on a thing moves the comment to it, and the tool one had
+  comes back. A click on nothing and a press that moves do nothing. A drawing put on another thing has the pin of a
+  click, and its ink shows no more.
 - Who can only look has no Solve, and reads "You can read here. To reply, ask …" with the owner's name in place of
   the field.
 - Esc puts one thing away at a time: the slider in the hand, which goes back to its value, or the field that asks for

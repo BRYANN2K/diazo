@@ -9,6 +9,12 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- A comment says when its thing left the page: "Button, not here any more", in the list and in its thread. Its pin stays
+  where you had clicked. When the thing comes back, after ⌘Z or an older version, the line goes by itself.
+- "Point at it again", beside it, moves the comment to the thing you click next, with its words and its answers. Esc leaves
+  it as it is.
+- An agent that writes a page whole and leaves out the ids of its things no longer loses the comments on them. The server
+  finds each thing again before the page is saved, when there is no doubt which one it is.
 - See who is on a comment. A small square at the corner of its pin is white when an agent was asked, cyan when it is on it and
   red when it did not finish. The list and the thread say it in one line: "Waiting for Claude Code", "Claude Code is on it",
   "Next". The ring and the "!" of before are gone.

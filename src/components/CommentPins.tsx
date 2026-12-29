@@ -10,6 +10,7 @@ import {
 } from 'react'
 import type { WorkState } from '../../shared/agentWork'
 import { canvasPages } from '../../shared/pages'
+import { isOnItsInk } from '../../shared/reviewInk'
 import type { ElementComment } from '../../shared/types'
 import { saidByColour, wordsOf } from '../lib/aboutComment'
 import { useAgentWork, workName } from '../lib/agentWork'
@@ -72,6 +73,8 @@ export function CommentPins({ layer }: { layer?: Ref<HTMLDivElement> }) {
   const openId = useOpenThread((s) => s.id)
   const draggedId = useStore((s) => s.commentDrag?.id)
   const byFrame = useThings((s) => s.byFrame)
+  /* a page that is written moves no pin, and may have lost a thing when it is over */
+  const streams = useStore((s) => s.streams)
   const whoOf = useWhoWrote()
   const work = useAgentWork()
   const t = useT()
@@ -83,7 +86,7 @@ export function CommentPins({ layer }: { layer?: Ref<HTMLDivElement> }) {
       const place = placeOf(canvas, root, byFrame)
       return place && !place.hidden ? [{ root, replies, at: place.point }] : []
     })
-  }, [canvas, comments, pageId, byFrame, openId])
+  }, [canvas, comments, pageId, byFrame, openId, streams]) // eslint-disable-line react-hooks/exhaustive-deps -- placeOf reads them
   useRequestedThread()
   /* the pin being dragged stays: the drag is its own */
   const shown = pins.filter(({ root }) => isShown || root.id === openId || root.id === draggedId)
@@ -101,7 +104,7 @@ export function CommentPins({ layer }: { layer?: Ref<HTMLDivElement> }) {
         return (
           <Pin
             /* one that was put elsewhere lands there */
-            key={root.ink ? root.id : keyAt(root.id, root)}
+            key={isOnItsInk(root) ? root.id : keyAt(root.id, root)}
             root={root}
             answers={replies.length}
             agentSays={itsWork && workName(itsWork, t)}
@@ -120,7 +123,7 @@ export function CommentPins({ layer }: { layer?: Ref<HTMLDivElement> }) {
         return (
           itsWork &&
           root.id !== draggedId && (
-            <PinSquare key={root.id} is={itsWork.is} at={at} isDrawn={!!root.ink} isOpen={root.id === openId} />
+            <PinSquare key={root.id} is={itsWork.is} at={at} isDrawn={isOnItsInk(root)} isOpen={root.id === openId} />
           )
         )
       })}
@@ -220,7 +223,7 @@ const Pin = memo(function Pin({ root, answers, agentSays, who, x, y, rank, isOpe
               aria-expanded={isOpen}
               className={cn(
                 FACE,
-                root.ink ? OFF_CORNER : ON_POINT,
+                isOnItsInk(root) ? OFF_CORNER : ON_POINT,
                 'pointer-events-auto touch-none animate-[pin-pop_450ms_var(--spring-pop)_both]',
                 isDragged && 'opacity-0',
                 isRefused && 'text-body text-on-ink',
@@ -277,7 +280,7 @@ function bringToView({ x, y }: Point) {
  *  pin, whose ghost rides the pointer; on release the thread is on whatever is under
  *  it (src/lib/commentMove.ts), and Esc puts it back. */
 function usePinPress(root: ElementComment, isOpen: boolean, isUnsent: boolean) {
-  const canMove = useStore(canCommentOpenCanvas) && !root.ink && !isUnsent
+  const canMove = useStore(canCommentOpenCanvas) && !isOnItsInk(root) && !isUnsent
   /* a press under way, dropped when its pin goes: solved by somebody, hidden with ⇧C */
   const underWay = useRef<(() => void) | null>(null)
   const abandon = () => underWay.current?.()

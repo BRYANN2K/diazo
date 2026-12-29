@@ -51,6 +51,9 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
 - **Pins and threads** — every comment, clicked or drawn, is one round pin with the letter of its author, in one
   layer over the frames (`CommentPins.tsx`). What was drawn shows when one points at its pin or its row, or opens it,
   and follows its frame (`shared/commentPlace.ts`). A click opens the thread beside the pin (`ThreadWindow.tsx`).
+- **The thing of a comment left** — the list and the thread say it, and "Point at it again" puts the comment on another
+  thing (`GoneLine.tsx`, `src/lib/pointAgain.ts`). A page an agent writes whole keeps the ids of the things that have an
+  open comment (`server/keptThings.ts`).
 - **Comments without a network** — what one draws or writes is kept in the browser, per account and canvas, until the
   server has it (`src/lib/commentEntries.ts`, `src/lib/commentLine.ts`). It leaves once, in order, when the network is back.
 - **Abyss dialogs** — every dialog, sheet and confirm shares one language: a 15px title with

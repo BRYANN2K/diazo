@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { elementIdAt, hasElementId, stampElementId } from '../server/elementIds.ts'
+import { elementIdAt, excerptOf, hasElementId, stampElementId } from '../server/elementIds.ts'
 import { elementIdOf, elementIdSelector, isElementId, newElementId } from '../shared/elementId.ts'
 
 /**
@@ -51,6 +51,12 @@ describe('stampElementId', () => {
     expect(twice.html).toBe(once.html)
     /* and finds it back by its own selector */
     expect(stampElementId(once.html, elementIdSelector('first0'))?.id).toBe('first0')
+  })
+
+  it('finds an id that has spaces around it', () => {
+    const padded = '<p data-doop-id=" first0 ">One</p>'
+    expect(hasElementId(padded, 'first0')).toBe(true)
+    expect(excerptOf(padded, 'first0', 400)).toBe(padded)
   })
 
   it('resolves paths from an escaped id and self-closing tags', () => {

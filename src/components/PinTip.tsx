@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState } from 'react'
+import { isOnItsInk } from '../../shared/reviewInk'
 import type { ElementComment } from '../../shared/types'
 import { followView } from '../hooks/use-window-place'
 import { saidByColour, wordsOf } from '../lib/aboutComment'
@@ -35,7 +36,7 @@ export function PinTip({
   const canvas = useStore((s) => s.canvas)
   const said = saidByColour(root, t)
   /* a pin that one could take elsewhere stays where it is */
-  const isStuck = useNoConnection() && !root.ink && !unsent
+  const isStuck = useNoConnection() && !isOnItsInk(root) && !unsent
   const canComment = useStore(canCommentOpenCanvas)
   /* a state, because Radix puts the box on the page one render later */
   const [box, setBox] = useState<HTMLDivElement | null>(null)

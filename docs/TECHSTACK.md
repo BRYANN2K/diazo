@@ -1264,8 +1264,8 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
 - Comment anchors (`shared/comments.ts`): an element comment is `frameId` + `elementId` (the
   element's `data-doop-id`) + `snippet`; a frame comment is `frameId` + design-px `x`/`y` and no
   `elementId` (a click with Mark makes one on the frame's background, or from its name, which
-  outlines the whole frame on hover and pins the comment just inside its top-left corner); a canvas comment is `pageId` + world `x`/`y`. One whose element is gone keeps the
-  frame and snippet only and is listed without a pin. The browser still sends the runtime's
+  outlines the whole frame on hover and pins the comment just inside its top-left corner); a canvas comment is `pageId` + world `x`/`y`. One whose element is gone keeps all
+  it had, and its pin stands on its saved point, or at the corner of its frame without one (`placeOf`). The browser still sends the runtime's
   positional selector (plus `elementId` when the element already wears one, and always the
   point); the server stamps and stores the id. `FrameView` gives its frame the ids that have a
   comment (`doop:things`), and the frame answers where each is, then again when the page is edited, a font, a
@@ -1283,6 +1283,17 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   starts weeks later. That is in memory only: `writeComment` never writes it, the next start finds the row the
   same, and Retry makes it an ordinary request. While the server runs, a request goes on waiting however many
   comments follow. Tests: `comments.test.ts`, `commentWindow.test.ts`, `commentWindowBrowser.test.ts`.
+- Whether the thing of a comment left its page is never stored: `hasLeft` in `shared/pageThings.ts` reads it in the
+  HTML, for the server (`actions.hasThingLeft`) and the browser (`src/lib/goneThing.ts`). `readPage` reads a page once for
+  each state of it, forward only, so a page cut in the middle of a tag costs no more than another (`pageThings.test.ts`).
+  A page that is not loaded, or that an agent writes, says nothing. A comment on several things says it once none is left;
+  an agent also reads it of each one (`actions.whichLeft`), with the 400 characters of HTML that it had.
+- A page written without the ids of its things gets them back in `prepareWrite` (`keepIds` in `server/keptThings.ts`), for
+  the open comments alone. The thing has the same tag, attributes and words at the same place or, failing that, is the
+  only one like it. With a doubt there is no id, and no id is ever on two things. What each lost thing was is kept
+  in memory (500 at most), so it is lost when the server starts again. A page deeper than 1,000 levels or with
+  more than 200,000 elements is saved as it is written. Tests: `keptThings.test.ts`,
+  `goneThings.test.ts`, `commentsPanel.test.tsx`, `elementCommentPositionBrowser.test.ts`, `pointAgainBrowser.test.ts`.
 - Whether a comment is on the canvas now (`isOnCanvas` in `shared/comments.ts`, `commentsOnCanvas` for a list): one
   about a frame, clicked or drawn (`commentFrameId`), goes with its frame, and an answer goes with its root. Nothing is
   deleted. The server asks it in `actions.getComments` (the first message of a room, `get_comments`), `reviewMarks`
@@ -1602,7 +1613,8 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   at that world point, so a thread changes kind either way (element → canvas comment and back).
   `PATCH /api/comments/:id/anchor` (comment role; `CommentAnchorInput` in `shared/comments.ts`)
   re-anchors the root and its replies together and broadcasts each; a drop on the same anchor
-  sends nothing, Esc mid-drag puts the pin back. Tests: `commentMove.test.ts`,
+  sends nothing, Esc mid-drag puts the pin back. A drawing is refused while its thing is there and off every frame;
+  put on another thing, it has `ink` and `frameId` both (`isPointedAgain`) and is a click for whoever draws or reads it. Tests: `commentMove.test.ts`,
   `canvasCommentsRoute.test.ts`, `elementIds.test.ts`, the drag case in `drawingGeometryBrowser.test.ts`.
 - Components (`.workflow/specs/components.md`): a main is an element marked `data-doop-component`; an
   instance is full markup marked `data-doop-instance`, so frame consumers need no changes. Every
