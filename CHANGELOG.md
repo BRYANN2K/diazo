@@ -16,6 +16,16 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - The settings at the right are now called Design. It is the first of the two tabs, before Agent, and the one a canvas opens
   on, so the settings of what you pick are in view at once. A canvas that you start with a prompt on Home still opens on
   Agent, the first time.
+- Hold ⌥ to measure: the frame you measure to has a dashed line, and each distance is closed at both ends.
+- Drag a frame: when it lines up with another one, the distance to the nearest is written, on each side.
+- Resize a frame or an element: the size it had stays as a dashed line until you let go. Esc now puts a frame back too.
+- Drag a guide: its position is written against the ruler, and a line above the bar says how to remove it.
+- Point at a locked frame: it says how to unlock it.
+- A group (⌘G) and a frame made of a selection (⌥⌘G) get a box that surrounds what they hold, also when it is placed
+  freely. Nothing moves, and ungrouping leaves each thing where you see it. When no such box is possible, Diazo says so and
+  changes nothing.
+- Pull a corner of a new group of freely placed things, and what it holds grows and shrinks with it. The size of the
+  letters stays. Groups made before keep what they do today.
 - "Ask an agent", at the head of the Comments list, gives the open comments that nobody has to the agent you choose: the
   one that drew the page, Diazo, or another agent that has worked on this canvas. The menu says who is here now, when
   each of the others was last here, and who connected it. It is for who can edit, on a computer.

@@ -1,23 +1,17 @@
 import { useEffect, useState } from 'react'
 import { frameDesignPoint, rotatedBounds } from '../../shared/frameRotation'
 import type { Frame } from '../../shared/types'
-import { backdropTone } from '@/lib/backdrop'
+import { backdropTone, coversFrame } from '@/lib/backdrop'
 import { clientToWorld, frameAtPoint } from '@/lib/commentMove'
 import { isCanvasElement } from '@/lib/drawing'
 import { measureElement } from '@/lib/frameBridge'
-import {
-  formatDistance,
-  lineLength,
-  measureBetween,
-  type MeasureLine,
-  type Measurement,
-  type MeasureRect,
-} from '@/lib/measure'
+import { lineLength, measureBetween, type MeasureLine, type Measurement, type MeasureRect } from '@/lib/measure'
 import { measurePointer, useMeasureKey, type MeasurePointer } from '@/lib/measureKey'
 import { boundsOf } from '@/lib/rulers'
 import { pickedSelectors, useStore } from '@/lib/store'
 import type { ResolvedTheme } from '@/lib/theme'
-import { Tag } from './ui/tag'
+import { DashedLine } from './DashedLine'
+import { Distance } from './Distance'
 
 /* how far past its frame's edge a picked element's grips can be pointed at, in screen px */
 const GRIP_REACH = 12
@@ -28,8 +22,14 @@ interface Shown {
   /** the frame whose design px the measurement is in; the world's when null */
   within: Pick<Frame, 'x' | 'y' | 'width' | 'height' | 'rotation'> | null
   measurement: Measurement
+  /** the frame one measures to, which gets a dashed line */
+  to: Pick<Frame, 'x' | 'y' | 'width' | 'height' | 'rotation'> | null
   /** what it is drawn on, when that is not the page */
   backdrop?: ResolvedTheme
+}
+
+function placeOf({ x, y, width, height, rotation }: Pick<Frame, 'x' | 'y' | 'width' | 'height' | 'rotation'>) {
+  return { left: x, top: y, width, height, transform: rotation ? `rotate(${rotation}deg)` : undefined }
 }
 
 function frameBounds(frame: Frame): MeasureRect {
@@ -51,9 +51,11 @@ async function measureElementAt(world: { x: number; y: number }): Promise<Shown 
   const reply = await measureElement(frame.id, picked.selector, at, pickedSelectors(s))
   const selection = reply && boundsOf(reply.rects)
   if (!reply || !selection) return null
+  const target = reply.over ?? reply.parent
   return {
     within: frame,
-    measurement: measureBetween(selection, reply.over ?? reply.parent),
+    measurement: measureBetween(selection, target),
+    to: coversFrame(target, frame) ? frame : null,
     backdrop: backdropTone(reply.backdrop, {
       seeThrough: isCanvasElement(frame.html),
       box: selection,
@@ -69,7 +71,7 @@ function measureFramesAt(world: { x: number; y: number }): Shown | null {
   const over = frameAtPoint(s.canvas, s.activePageId, world)
   if (!over || s.selectedIds.includes(over.id)) return null
   const selection = boundsOf(s.canvas.frames.filter((f) => s.selectedIds.includes(f.id) && !f.hidden).map(frameBounds))
-  return selection && { within: null, measurement: measureBetween(selection, frameBounds(over)) }
+  return selection && { within: null, measurement: measureBetween(selection, frameBounds(over)), to: over }
 }
 
 function measureAt(pointer: MeasurePointer | null): Promise<Shown | null> | Shown | null {
@@ -78,38 +80,19 @@ function measureAt(pointer: MeasurePointer | null): Promise<Shown | null> | Show
   return useStore.getState().selectedElement ? measureElementAt(world) : measureFramesAt(world)
 }
 
-function Line({ line, dashed }: { line: MeasureLine; dashed?: boolean }) {
+/** The dashed extension of an edge that does not reach the line of a distance. */
+function Guide({ line }: { line: MeasureLine }) {
   const length = lineLength(line)
-  const stroke = dashed ? 'dashed' : 'solid'
   return (
     <div
-      data-measure-guide={dashed ? '' : undefined}
-      className="absolute border-trace"
+      data-measure-guide=""
+      className="absolute border-dashed border-trace"
       style={
         line.axis === 'x'
-          ? { left: line.from, top: line.at, width: length, borderTopWidth: HAIRLINE, borderTopStyle: stroke }
-          : { left: line.at, top: line.from, height: length, borderLeftWidth: HAIRLINE, borderLeftStyle: stroke }
+          ? { left: line.from, top: line.at, width: length, borderTopWidth: HAIRLINE }
+          : { left: line.at, top: line.from, height: length, borderLeftWidth: HAIRLINE }
       }
     />
-  )
-}
-
-function Label({ line, turned }: { line: MeasureLine; turned: number }) {
-  const middle = (line.from + line.to) / 2
-  return (
-    <Tag
-      tone="trace"
-      data-measure-distance={line.axis}
-      className="absolute"
-      style={{
-        left: line.axis === 'x' ? middle : line.at,
-        top: line.axis === 'x' ? line.at : middle,
-        /* screen px at every zoom, like the size badge, and upright in a turned frame */
-        transform: `translate(-50%, -50%) rotate(${-turned}deg) scale(calc(1 / var(--zoom, 1)))`,
-      }}
-    >
-      {formatDistance(lineLength(line))}
-    </Tag>
   )
 }
 
@@ -158,34 +141,28 @@ function Measuring() {
   }, [])
 
   if (!shown) return null
-  const { within, measurement, backdrop } = shown
+  const { within, measurement, to, backdrop } = shown
   return (
-    <div
-      data-measure=""
-      data-backdrop={backdrop}
-      className="pointer-events-none absolute z-10"
-      style={
-        within
-          ? {
-              left: within.x,
-              top: within.y,
-              width: within.width,
-              height: within.height,
-              transform: within.rotation ? `rotate(${within.rotation}deg)` : undefined,
-            }
-          : { left: 0, top: 0 }
-      }
-    >
-      {measurement.guides.map((line, i) => (
-        <Line key={`guide-${i}`} line={line} dashed />
-      ))}
-      {measurement.lines.map((line, i) => (
-        <Line key={`line-${i}`} line={line} />
-      ))}
-      {measurement.lines.map((line, i) => (
-        <Label key={`label-${i}`} line={line} turned={within?.rotation ?? 0} />
-      ))}
-    </div>
+    <>
+      {to && (
+        <div data-measure-to="" className="pointer-events-none absolute z-10" style={placeOf(to)}>
+          <DashedLine stroke="var(--trace)" gap="var(--trace-gap)" dash={[4, 3]} />
+        </div>
+      )}
+      <div
+        data-measure=""
+        data-backdrop={backdrop}
+        className="pointer-events-none absolute z-10"
+        style={within ? placeOf(within) : { left: 0, top: 0 }}
+      >
+        {measurement.guides.map((line, i) => (
+          <Guide key={`guide-${i}`} line={line} />
+        ))}
+        {measurement.lines.map((line, i) => (
+          <Distance key={`line-${i}`} line={line} turned={within?.rotation ?? 0} />
+        ))}
+      </div>
+    </>
   )
 }
 

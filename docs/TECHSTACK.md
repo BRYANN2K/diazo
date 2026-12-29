@@ -522,7 +522,7 @@ Status: current, updated 2026-12-27
   - Tests: `sliderGuard.test.ts`, `sliderQuestionBrowser.test.ts` (two accounts and an agent), and a part of
     `tuneGroup`, `sliderHistory` and `cutWordsRightBrowser`.
 - The black line above the bar is one at a time: `barLine()` (`src/lib/barLine.ts`) alone says which goes first. The tool
-  in hand, Mark too, the pull, the slider one asks for, the sliders one could pull, then what a commenter may do. A new line takes its place there, and in
+  in hand, Mark too, the guide one drags (`GuideLine`, from `useGuideDrag`), the pull, the slider one asks for, the sliders one could pull, then what a commenter may do. A new line takes its place there, and in
   `STANDS_ABOVE` of `use-notice-lift.ts`.
 - Sliders and components (`server/componentSliders.ts`): the stylesheet of a component made beside a slider holds the
   slider's value in a rule of its own, `:where(:root [data-doop-instance="…"])`, one for each variable.
@@ -975,7 +975,12 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   (`patchFrames`) and layers through the runtime's `move` geometry edit; ⌘G / ⌥⌘G wrap sibling
   layers in a `div` (carrying a flex parent's flow; grid children are refused; a frame edited while
   its layout is read is left alone) and ⇧⌘G / ⌘⌫ unwrap (`groupElements` / `ungroupElements` in
-  `layers.ts`); ⇧A makes a box a flex container, or wraps the pick in one, turning the space between
+  `layers.ts`). Layers placed freely get a box that surrounds them: the frame tries it on the live
+  document in one go (`frameGroupRuntime.ts`), measures that nothing moved and nothing passes behind
+  another layer, puts everything back, and answers with the styles to save or with "none", which is
+  a notice and no change. Ungrouping asks it for the place of each layer in the parent, and of what those layers hold freely in the group's box; with no
+  answer, a notice and no change. Such a group
+  carries `data-doop-group`, and a resize gives what it holds the same growth, letters aside; ⇧A makes a box a flex container, or wraps the pick in one, turning the space between
   the layers into `gap` and dropping their flow margins so nothing moves; ⌥⌘C / ⌥⌘V copy and paste
   computed looks (`doop:computed`), text styles only between text layers; ⇧⌘V / ⇧⌘R paste over or
   replace the selection from the canvas clip (a frame goes only once all its replacements land; one
@@ -1073,8 +1078,10 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   (`src/components/MeasureOverlay.tsx`, geometry in `src/lib/measure.ts`, key state in
   `src/lib/measureKey.ts`): from the selected frame or element to the frame, element or drawing
   under the pointer (`doop:measure` in the runtime, through `measureElement` in `frameBridge.ts`;
-  the parent when the pointer is over the selection itself), as black or white lines labelled
-  with their length. Boxes apart are measured across the gap, overlapping ones edge to matching edge. A
+  the parent when the pointer is over the selection itself), as black or white lines
+  closed by a short stroke at both ends, with their length beside them (`Distance.tsx`). A frame one measures to has a
+  dashed line, in place of its line under the pointer. The same `Distance` says how far a moved frame is from the
+  nearest one it lines up with, on each side (`alignedDistances` in `src/lib/snap.ts`). Boxes apart are measured across the gap, overlapping ones edge to matching edge. A
   pressed button (a drag owns ⌥) or a focused text field shows nothing. Tests:
   `measure.test.ts`, `measureBrowser.test.ts`.
 - ⌥-drag duplicates, as in Figma (it was ⌥⇧ before). On a frame (`FrameView` `startDrag`), the
@@ -1118,7 +1125,8 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   never its place). Deltas are measured from the computed size, so a content-box element keeps
   its padding, divided by the element's render scale, and re-anchored while a pinch owns the
   finger. Shift keeps the aspect ratio (letting go puts the other axis back); Esc, or the grips
-  leaving mid-drag, cancels. The runtime's hit info carries `sizable` and `locked`, so inline
+  leaving mid-drag, cancels. Until one lets go, the size at the start stays as a dashed line, for a frame too
+  (`StartSize.tsx`); Esc puts a frame back as well, and what is picked stays picked. Tests: `handMarksBrowser.test.ts`. The runtime's hit info carries `sizable` and `locked`, so inline
   text runs, rotated or skewed elements, locked layers, locked frames and every tool but Select get no
   grips. `tests/elementResize.test.ts` covers the geometry and `tests/elementResizeBrowser.test.ts`
   drags the grips in Chromium.

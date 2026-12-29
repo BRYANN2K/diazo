@@ -239,6 +239,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   approved. While the field that asks for a slider is open (`AskSliderLine`): what one types in 500, Enter on yellow, then
   "Diazo makes the slider, and tries it from one end to the other." `TuneLineSaid` says each to a screen reader once, and never the value. Two lines never stand
   there at once: `barLine()` (`src/lib/barLine.ts`) says which goes first, and the line of a tool, Mark's too, is before all.
+  `GuideLine` comes next: what one can do with the guide in the hand.
 - `AccessNote` says what one may do here, at the foot of the left column under the open tab, with no cross: a guest
   has Sign up in black and Sign in, somebody who can only look has two sentences. With the column closed a guest has
   it above the bar, and a viewer has "View only" in the head.
@@ -516,6 +517,10 @@ The rules are in [interface.md, What is picked](design/interface.md#what-is-pick
   the colour for the page: that is where its line falls.
 - A line that crosses several frames (a guide, the box one drags, the magnets of a frame) takes the colour for
   the page. The magnets of an element take the colour for that element, until a copy of it leaves its frame.
+- `DashedLine` is the dashed line, 4 on and 3 off: a hidden frame, the frame one measures to, the size at the start of a
+  pull. That last one (`StartSize`) can lie over the thing itself, and has there the colour for the thing's own background.
+- `LockedTip` is drawn in screen px in the label layer. It stays in the room between the columns when the corner of its
+  frame is out of it.
 
 - In Prototype mode what is picked has a yellow square of 9px in the middle of its right side, its 1px black edge
   included, and one can grab 14px there. The line one pulls from it is yellow, 3px, with a 1px black edge on each side and

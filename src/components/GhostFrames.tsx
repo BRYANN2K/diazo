@@ -4,7 +4,7 @@ import { useT } from '../lib/i18n'
 import { usePageCanvas } from '../lib/pages'
 import { cardsWaiting } from '../lib/runs'
 import { useStore } from '../lib/store'
-import { DashedLine } from './FrameView'
+import { DashedLine } from './DashedLine'
 import { Tag } from './ui/tag'
 
 /* the size and the gap a frame gets when its agent gives none (store.createFrame) */

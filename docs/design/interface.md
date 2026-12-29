@@ -171,9 +171,14 @@ Measures at 1440 by 900. On a phone (900px and under) the screens are 166 to 174
 - The squares are yellow when you picked it, cyan when an agent draws it, pink when another person picked it (043, 273). When several hold it, the squares are the agent's, then yours, then the other person's.
 - Your squares are what you pull. They show with Select, for somebody who can edit, on a thing that is not locked and whose text is not being edited. Everywhere else the line is alone (229). The squares of a frame that somebody else holds only say who: everybody sees them, and nobody pulls them.
 - Several things picked: each has its line. The box around them all, with its four squares, comes when it can resize the group (029).
+- A group of freely placed things has a box that surrounds them. Its line and squares go round what it holds, and pulling a corner makes what it holds grow and shrink with it. The size of the letters stays.
 - Under the pointer: the line alone. An element also has a black tag with its name in Layers (078).
 - The size is written under it, white on black, 12px.
 - What shows while one moves, measures or draws is black or white by the same rule: this page wins over 085 and 086, which draw the magnets in red. On the rulers, the stretch of what is picked is yellow (034).
+- A distance is a line with a short stroke at both ends and its number beside it. The frame one measures to with ⌥ has a dashed line (030). A frame that moves says how far the nearest one it lines up with is, on each side (232).
+- While one pulls a corner, the size at the start stays as a dashed line. Esc puts it back (232).
+- The place of a guide one drags is against the ruler that reads it, white on black, and a line above the bar says how to remove it (034).
+- A locked frame says how to unlock it, at its top right, while the pointer is on it (229). Somebody who cannot unlock it does not have these words.
 
 ## Who is here
 

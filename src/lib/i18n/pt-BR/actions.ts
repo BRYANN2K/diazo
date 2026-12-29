@@ -81,8 +81,11 @@ export const actions: Catalog['actions'] = {
   frameName: 'Frame',
   groupFailed: 'Só é possível agrupar camadas lado a lado na mesma caixa',
   groupGridFailed: 'Ainda não é possível agrupar camadas de um grid: elas perderiam suas posições',
+  groupPlaceFailed:
+    'Não é possível agrupar estas camadas: algo no frame sairia do lugar ou passaria para trás de outra camada',
   frameChanged: 'O frame mudou nesse meio-tempo. Escolha as camadas de novo e tente outra vez.',
   ungroupFailed: 'Nada a desagrupar: escolha uma caixa que contenha camadas',
+  ungroupPlaceFailed: 'Não é possível desagrupar estas camadas agora: o frame não responde. Tente outra vez.',
   addAutoLayout: 'Adicionar auto layout',
   removeAutoLayout: 'Remover auto layout',
   bringToFront: 'Trazer para a frente',
