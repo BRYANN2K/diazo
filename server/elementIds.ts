@@ -131,6 +131,8 @@ export interface ThingRef {
   text?: string
   /** for a drawing: the frame is still the one that was drawn on. A click does not say */
   isUnchanged?: boolean
+  /** whether it had its id for itself: see `MarkTarget` */
+  idWas?: 'own' | 'shared'
 }
 
 /** The start of what is written in an element. */
@@ -163,6 +165,7 @@ const holdersOf = (doc: Tree.Document, id: string | undefined) =>
  *  that was drawn on: after an edit, one that looks the same may be another. */
 export function holderOf(doc: Tree.Document, id: string, thing: ThingRef): Element | 'several' | undefined {
   const holders = holdersOf(doc, id)
+  if (thing.idWas === 'shared' && holders.length) return 'several'
   if (holders.length < 2 || thing.isUnchanged === undefined) return holders[0]
   const alike = thing.isUnchanged ? holders.filter((el) => looksLike(el, thing)) : []
   return alike.length === 1 ? alike[0] : 'several'
@@ -176,14 +179,34 @@ export function sharesItsId(html: string, selector: string, thing: ThingRef): bo
   return holders.length > 1 && !!at && holders.includes(at) && looksLike(at, thing)
 }
 
-/** Which of these things are the element a selector names, when somebody wrote its id by
- *  hand. A stamp takes the place of such an id. */
-export function byHandWrittenId<T extends ThingRef>(html: string, selector: string, things: readonly T[]): T[] {
+/** How many elements have an id in this HTML, which is read once, when it is first asked. */
+export function idCounter(html: string): (id: string) => number {
+  let doc: Tree.Document | undefined
+  return (id) => holdersOf((doc ??= parseDocument(html)), id).length
+}
+
+/** Whether the element that has the id of a drawing now is the one that was drawn on, by
+ *  what the frame held around that time, and last what it holds now. An id that several had
+ *  says nothing once the others are gone. Without a trace of the drawn one, a word written
+ *  by hand is believed only on something that looks the same. */
+export function hadOwnId(designs: readonly string[], id: string, thing: ThingRef): boolean {
+  const holders = designs.map((html) => holdersOf(parseDocument(html), id))
+  if (holders.some((some) => some.length > 1)) return false
+  return isElementId(id) || holders.some(([el]) => !!el && looksLike(el, thing))
+}
+
+/** The id of the element a selector names, whoever wrote it, and whether a thing with that
+ *  id is this element. Read before a stamp takes the place of the id. */
+export function readHolder(html: string, selector: string) {
   const doc = parseDocument(html)
   const el = resolve(doc, selector)
   const id = el && attr(el, ELEMENT_ID_ATTR)?.trim()
-  if (!id || isElementId(id)) return []
-  return things.filter((thing) => thing.elementId === id && holderOf(doc, id, thing) === el)
+  if (!id) return undefined
+  const isIt = (thing: ThingRef): boolean | 'unknown' => {
+    const holder = holderOf(doc, id, thing)
+    return holder === 'several' ? 'unknown' : holder === el
+  }
+  return { id, isIt }
 }
 
 function parseDocument(html: string): Tree.Document {
@@ -204,6 +227,8 @@ export interface Stamped {
 }
 
 export interface StampOptions {
+  /** the element shares its id with others: it takes one of its own, whatever that id is */
+  isShared?: boolean
   /** the id to write, when the element has none; a fresh one by default */
   id?: string
   /** the live element's outerHTML excerpt (the runtime's probe snippet): the
@@ -278,7 +303,7 @@ export function stampElementId(html: string, selector: string, opts: StampOption
   if (!el) return undefined
   if (opts.like !== undefined && !matchesSnippet(el, opts.like)) return undefined
   const existing = attr(el, ELEMENT_ID_ATTR)
-  if (isElementId(existing)) return { html, id: existing }
+  if (isElementId(existing) && !opts.isShared) return { html, id: existing }
   const tag = el.sourceCodeLocation?.startTag
   if (!tag) return undefined
   const id = opts.id ?? newElementId()

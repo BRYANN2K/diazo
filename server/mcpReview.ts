@@ -3,7 +3,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import * as actions from './actions.ts'
 import { chooseComments, isNarrowed, MAX_COMMENTS, type Asked, type Choice } from './commentChoice.ts'
 import * as externalRuns from './externalRuns.ts'
-import { answerJson, readableReview, readComments, reviewImages } from './reviewBrief.ts'
+import { answerJson, readableReview, readComments, reviewImages, withoutDoubt } from './reviewBrief.ts'
 import { answerWords, type ReadComment, type Taking } from './reviewWords.ts'
 import { store } from './store.ts'
 import { agentName } from './tools/reply.ts'
@@ -120,9 +120,10 @@ export function registerReviewTool(server: McpServer, ctx: ReviewToolContext): v
       }
       arrive(canvas_id, agent_name)
       const agent = name ? { name, ...(ownerId ? { account: ownerId } : {}) } : undefined
-      const { choice, reads, taking } = readAndTake(canvas, asked, { agent, review, wants })
-      /* written before the pictures, which take a while: what is told is what was taken */
-      const answer = answerJson(canvas, reads, choice, review)
+      const { choice, reads: taken, taking } = readAndTake(canvas, asked, { agent, review, wants })
+      /* written before what takes a while: what is told is what was taken */
+      const answer = answerJson(canvas, taken, choice, review)
+      const reads = await withoutDoubt(taken)
       const content: Block[] = [{ type: 'text', text: answerWords(reads, choice, taking) }]
       if (include_images && reads.length) {
         const { images, notes, places } = await reviewImages(canvas, reads, { isReview: review !== undefined })

@@ -12,6 +12,8 @@ import type { Canvas, ElementComment, Frame } from '../shared/types.ts'
    read and worked over MCP.
    Rendering is stubbed with a plain white PNG of the frame's size, so the
    pictures get_review returns are the overlay itself. */
+/** what a frame held around the time a drawing was made, as the database would say it */
+const history = vi.hoisted(() => ({ designs: [] as string[] }))
 vi.mock('../server/db/persist.ts', () => ({
   saveFrame: () => {},
   saveFrameNow: async () => {},
@@ -23,6 +25,8 @@ vi.mock('../server/db/persist.ts', () => ({
   readComment: async () => undefined,
   saveCommentNow: async () => {},
   moveDrawnVersion: () => {},
+  designsAround: async () => history.designs,
+  saveFrameVersion: () => {},
   isDeletedComment: () => false,
   saveReview: () => {},
   saveAsk: async () => [],
@@ -1256,7 +1260,7 @@ describe('the open comments, for an agent', () => {
 
   describe('a drawing on a thing whose id was written by hand', () => {
     const GONE = 'It is not in the frame any more'
-    const SEVERAL = 'Several elements of the frame have its id'
+    const SEVERAL = 'Other elements have had its id'
     const page = (...body: string[]) =>
       ['<!doctype html>', '<html>', '<body>', ...body, '</body>', '</html>'].join('\n')
     const TITLE = '<h1 data-doop-id="hero-title">Plan your week</h1>'
@@ -1284,7 +1288,10 @@ describe('the open comments, for an agent', () => {
         Object.assign(HOME, patch, { updatedAt: ++version }),
       )
     })
-    afterEach(() => void Object.assign(HOME, { html, updatedAt }))
+    afterEach(() => {
+      history.designs = []
+      Object.assign(HOME, { html, updatedAt })
+    })
 
     it('gives its name, its line and its code, as for a click', async () => {
       holds(TITLE)
@@ -1305,6 +1312,7 @@ describe('the open comments, for an agent', () => {
       const saved = loop('a', { targets: [title] })
       await withComments([saved], async (read) => expect(codes((await read()).words)).toEqual([TITLE]))
       const edited = TITLE.replace('Plan your week', 'Your week')
+      history.designs = [HOME.html]
       holds('<p>New</p>', edited)
       await withComments([saved], async (read) => {
         const { words: said } = await read()
@@ -1378,6 +1386,120 @@ describe('the open comments, for an agent', () => {
       holds(...TWINS)
       await refused(loop('b', { targets: [card('Buy')] }))
       await refused(loop('c', { targets: [card('Buy'), card('Buy')] }))
+    })
+
+    const refuses = async (comment: ElementComment) =>
+      withComments([comment], async (read) => {
+        const { words: said } = await read()
+        expect(said).toContain(SEVERAL)
+        expect(codes(said)).toEqual([])
+      })
+    const BRYAN = actions.resolveActor({ name: 'Bryan', kind: 'user' })
+    const clickOn = (selector: string, elementId: string, snippet: string) =>
+      actions.addElementComment('f1', { selector, elementId, snippet, x: 50, y: 70, text: 'Bigger' }, 'Ann', OWNER_ID)
+
+    it('never takes the last one that has a word of six letters for its id', async () => {
+      const free = '<p data-doop-id="button">Free</p>'
+      holds(free, '<p data-doop-id="button">Pro</p>')
+      const drawn = await draw({ ...LOOP, targets: [{ ...card('Pro', second), elementId: 'button' }] })
+      const own = `<p data-doop-id="${drawn.targets![0]!.elementId}">Pro</p>`
+      expect(HOME.html).toContain(`${free}\n${own}`)
+      expect(codes(await words())).toEqual([own])
+      holds(free)
+      const said = await words()
+      expect(said).toContain(GONE)
+      expect(codes(said)).toEqual([])
+    })
+
+    it('has no code for a drawing from before whose id was shared, whatever is left', async () => {
+      for (const id of ['card', 'button']) {
+        holds(`<p data-doop-id="${id}">Free</p>`, `<p data-doop-id="${id}">Pro</p>`)
+        const pro = loop('a', { targets: [{ ...card('Pro'), elementId: id }] })
+        history.designs = [HOME.html]
+        for (const left of [
+          `<p data-doop-id="${id}">Free</p>`,
+          `<h2 data-doop-id="${id}">Free</h2>`,
+          `<p data-doop-id="${id}">Pro</p>`,
+        ]) {
+          holds(left)
+          await refuses(pro)
+        }
+        holds('<p>Nothing</p>')
+        await withComments([pro], async (read) => expect((await read()).words).toContain(GONE))
+      }
+    })
+
+    it('has no code for one from before when the history does not know it and it looks like another', async () => {
+      holds('<p data-doop-id="card">Pro</p>')
+      const pro = loop('a', { targets: [card('Pro')] })
+      holds('<h2 data-doop-id="card">Free</h2>')
+      await refuses(pro)
+    })
+
+    it('notes whether an id was shared as the frame changes, however fast', async () => {
+      const edit = (...body: string[]) => actions.updateFrame('f1', { html: page(...body) }, BRYAN)
+      const drawnOn = async (id: string, text: string) =>
+        (await draw({ ...LOOP, targets: [{ ...card(text), elementId: id }] })).id
+      const read = async (id: string) =>
+        void (await withComments([actions.findComment(id)!], async (ask) => void (said = (await ask()).words)))
+      let said = ''
+      const cards = (id: string, ...texts: string[]) => texts.map((t) => `<p data-doop-id="${id}">${t}</p>`)
+      for (const id of ['card', 'button']) {
+        /* always alone: found whatever is written in it, twice in a row */
+        holds(...cards(id, 'Pro'))
+        const alone = await drawnOn(id, 'Pro')
+        edit(...cards(id, 'Team'))
+        edit(...cards(id, 'Everybody'))
+        await read(alone)
+        expect(codes(said)).toEqual(cards(id, 'Everybody'))
+        /* a twin came, then one of the two left */
+        edit(...cards(id, 'Everybody', 'New'))
+        edit(...cards(id, 'New'))
+        await read(alone)
+        expect(said).toContain(SEVERAL)
+        expect(codes(said)).toEqual([])
+        /* shared from the start, by a tab that says no path */
+        holds(...cards(id, 'Free', 'Pro'))
+        const shared = await drawnOn(id, 'Pro')
+        edit(...cards(id, 'Free'))
+        await read(shared)
+        expect(said).toContain(SEVERAL)
+        expect(codes(said)).toEqual([])
+      }
+    })
+
+    it('stays without code when a click gives one of them another id', async () => {
+      /* the frame is unchanged for a drawing when an element takes an id */
+      holds(...TWINS)
+      const either = loop('a', { targets: [card('Buy')] })
+      hydrate([either], [])
+      await clickOn('body > p:nth-of-type(1)', 'card', TWINS[0]!)
+      expect(HOME.html.match(/data-doop-id="card"/g)).toHaveLength(1)
+      await refuses(either)
+      /* the one it was on is deleted, then the other is clicked */
+      holds(...TWINS)
+      const gone = loop('b', { targets: [card('Buy')] })
+      history.designs = [HOME.html]
+      holds(TWINS[0]!)
+      hydrate([gone], [])
+      await clickOn('body > p', 'card', TWINS[0]!)
+      expect(HOME.html).not.toContain('"card"')
+      await refuses(gone)
+    })
+
+    it('leaves a click on the thing it was on, and an id that a film moves', async () => {
+      const pair = ['<p data-doop-id="button">Free</p>', '<p data-doop-id="button">Pro</p>']
+      const first = { ...card('Free', { selector: 'body:nth-of-type(1) > p:nth-of-type(1)' }), elementId: 'button' }
+      holds(...pair)
+      const clicked = (await clickOn('body > p', 'button', pair[0]!))!
+      const drawn = await draw({ ...LOOP, targets: [first] })
+      expect(drawn.targets![0]!.elementId).not.toBe('button')
+      expect(actions.findComment(clicked.id)).toMatchObject({ elementId: drawn.targets![0]!.elementId })
+      holds(...pair)
+      const track = { kind: 'element', frameId: 'f1', elementId: 'button' }
+      vi.spyOn(store, 'getCanvas').mockReturnValue({ ...BOARD, compositions: [{ tracks: [track] }] } as never)
+      expect((await draw({ ...LOOP, targets: [first] })).targets![0]!.elementId).toBe('button')
+      expect(HOME.html).toContain(pair.join('\n'))
     })
 
     it('changes nothing for an id of six letters', async () => {

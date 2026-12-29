@@ -1,3 +1,5 @@
+import { Client as McpClient } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Client, startServer, type Server } from './harness.ts'
 
@@ -63,6 +65,41 @@ describe('frame version history', () => {
     const res = await client.post(`/api/canvases/${canvasId}/frames`, { name, html, ...size })
     return (await res.json()) as { id: string; html: string; width: number; height: number }
   }
+
+  it('says to an agent when the id of a drawing was on several things, once the others are left', async () => {
+    const card = (words: string) => `<p data-doop-id="card">${words}</p>`
+    const page = (...cards: string[]) => `<!doctype html><html><body>${cards.map(card).join('')}</body></html>`
+    const key = (await (await client.post('/api/agent-keys', { name: 'reader' })).json()) as { secret: string }
+    const agent = new McpClient({ name: 'reader', version: '1.0.0' })
+    await agent.connect(
+      new StreamableHTTPClientTransport(new URL('/mcp', server.base), {
+        requestInit: { headers: { Authorization: `Bearer ${key.secret}` } },
+      }),
+    )
+    /** what an agent reads of a drawing on “Pro”, as a tab of before sends it, after an edit */
+    const readAfter = async (before: string, after: string) => {
+      const frame = await newFrame('shared', before)
+      const points = [0, 40, 80].map((x) => ({ x, y: 20 }))
+      const box = { x: 0, y: 0, width: 80, height: 40 }
+      const drawn = await client.post(`/api/canvases/${canvasId}/marks`, {
+        pageId: `${canvasId}:page1`,
+        frameId: frame.id,
+        strokes: [{ kind: 'pen', points }],
+        targets: [{ frameId: frame.id, kind: 'element', relation: 'crosses', elementId: 'card', tag: 'p', text: 'Pro', bbox: box }], // prettier-ignore
+      })
+      expect(drawn.status).toBeLessThan(300)
+      await client.patch(`/api/frames/${frame.id}`, { html: after })
+      const read = { canvas_id: canvasId, frame_id: frame.id, include_images: false }
+      const answer = await agent.callTool({ name: 'get_review', arguments: read })
+      return (answer.content as Array<{ text?: string }>)[1]!.text
+    }
+    const left = await readAfter(page('Free', 'Pro'), page('Free'))
+    expect(left).toContain('Other elements have had its id')
+    expect(left).not.toContain('```')
+    /* its words changed, and it always was alone */
+    expect(await readAfter(page('Pro'), page('Team'))).toContain(card('Team'))
+    await agent.close()
+  })
 
   it('files the design a replace overwrote, attributed to who wrote it', async () => {
     const frame = await newFrame('replace', DOC_A)

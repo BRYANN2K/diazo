@@ -24,7 +24,7 @@ export interface FoundThing {
   /** nothing in it but words */
   isText: boolean
   code?: FoundCode
-  /** several elements have its id, and nothing says which one it is */
+  /** several elements have, or had, its id, and nothing says which one it is */
   isOneOfSeveral?: true
 }
 
@@ -61,7 +61,7 @@ function timesIn(html: string, piece: string): number {
 }
 
 /** What is known of a thing that nothing tells from another: what its comment kept. */
-function oneOfSeveral({ tag = 'element', text = '' }: ThingRef): FoundThing {
+export function oneOfSeveral({ tag = 'element', text = '' }: ThingRef): FoundThing {
   return { tag, text, path: tag, isText: text !== '', isOneOfSeveral: true }
 }
 

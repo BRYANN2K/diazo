@@ -1,6 +1,6 @@
 import * as actions from './actions.ts'
 import type { Choice } from './commentChoice.ts'
-import { findThings, type FoundThing } from './frameCode.ts'
+import { findThings, oneOfSeveral, type FoundThing } from './frameCode.ts'
 import type { ThingRef } from './elementIds.ts'
 import { thingOf, type ReadComment } from './reviewWords.ts'
 import { store } from './store.ts'
@@ -199,6 +199,30 @@ export function readComments(canvas: Canvas, comments: readonly ElementComment[]
       isUnfinished: actions.isUnfinished(comment.id),
     }
   })
+}
+
+/** The same, without the code of a thing that may be another one. When a frame changed after
+ *  a drawing, the one element that has its id may be what is left of several: the history of
+ *  the frame says so. Apart from the reading, which waits for nothing. */
+export async function withoutDoubt(reads: readonly ReadComment[]): Promise<ReadComment[]> {
+  const seen = reads.map((read) => {
+    const frame = read.entry.frame && read.entry.frameChanged ? store.getFrame(read.entry.frame) : undefined
+    return { read, on: frame && { frameId: frame.id, html: frame.html, version: read.entry.frameVersion } }
+  })
+  return Promise.all(
+    seen.map(async ({ read, on }) => {
+      if (!on) return read
+      const targets = targetsIn(read.comment)
+      const things = await Promise.all(
+        read.things.map(async (thing, i) => {
+          const target = targets[i]
+          if (!thing || thing.isOneOfSeveral || !target) return thing
+          return (await actions.isStillItsThing(target, on)) ? thing : oneOfSeveral(target)
+        }),
+      )
+      return { ...read, things }
+    }),
+  )
 }
 
 const placeOf = (comment: ElementComment) => ({

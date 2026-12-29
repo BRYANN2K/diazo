@@ -68,7 +68,9 @@ function codeOf(read: ReadComment): string[] {
   const { entry, things } = read
   if (isLost(read)) return ['  It is not in the frame any more, so there is no code.']
   if (things[0]?.isOneOfSeveral)
-    return ['  Several elements of the frame have its id, so nothing says which code is its own. Look at the picture.']
+    return [
+      '  Other elements have had its id, so nothing says which one it is now, and there is no code. Look at the picture.',
+    ]
   const code = things[0]?.code
   if (!code) return things.length ? ['  The browser makes this element: it is not in the code.'] : []
   const place = `line ${code.line} of the HTML of frame ${entry.frame}`
@@ -88,7 +90,7 @@ function alsoOn({ comment, things }: ReadComment): string[] {
   const rest = elements.slice(1).flatMap((target, i) => {
     const found = things[i + 1]
     const name = target.text ? quoted(target.text) : oneLine(target.tag ?? 'element')
-    if (found?.isOneOfSeveral) return [`${name} one of several with the same id`]
+    if (found?.isOneOfSeveral) return [`${name} one of several that have had its id`]
     const code = found?.code
     return [`${name} ${code ? `line ${code.line}` : 'not in the code any more'}`]
   })

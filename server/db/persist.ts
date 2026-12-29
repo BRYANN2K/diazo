@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import { isResumable } from '../../shared/runs.ts'
 import path from 'node:path'
 import { nanoid } from 'nanoid'
-import { and, desc, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, isNotNull, lte, ne, sql } from 'drizzle-orm'
 import { unionAll } from 'drizzle-orm/pg-core'
 import { refusal } from './failure.ts'
 import { db } from './index.ts'
@@ -1121,6 +1121,32 @@ export async function listRunFrameIds(runId: string): Promise<{ frameId: string;
     .selectDistinct({ frameId: t.frameVersions.frameId, canvasId: t.frameVersions.canvasId })
     .from(t.frameVersions)
     .where(eq(t.frameVersions.runId, runId))
+}
+
+/* the date of a filed state is read just after the frame got its version */
+const FILED_WITHIN_MS = 500
+
+/** What a frame held around one of its versions: the last state filed before it, and the first after.
+ *  A state inside a burst is not filed, so neither may be the one of that version. */
+export async function designsAround(frameId: string, version: number): Promise<string[]> {
+  const at = version + FILED_WITHIN_MS
+  await pendingVersionWrites((id) => id === frameId)
+  const { frameVersions: v } = t
+  const [before, after] = await Promise.all([
+    db
+      .select({ html: v.html })
+      .from(v)
+      .where(and(eq(v.frameId, frameId), lte(v.savedAt, at)))
+      .orderBy(desc(v.savedAt))
+      .limit(1),
+    db
+      .select({ html: v.html })
+      .from(v)
+      .where(and(eq(v.frameId, frameId), gt(v.savedAt, at)))
+      .orderBy(asc(v.savedAt))
+      .limit(1),
+  ])
+  return [...before, ...after].map(({ html }) => html)
 }
 
 /** A run's activity lines, oldest first, with the canvas each was on. */

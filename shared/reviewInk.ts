@@ -122,6 +122,9 @@ export interface MarkTarget {
   tag?: string
   /** the element's text, collapsed, at most 80 characters */
   text?: string
+  /** whether the element had its id for itself, noted when its frame changes: the last one
+   *  that has a shared id may be another. Nothing for a frame that changed before this was noted */
+  idWas?: 'own' | 'shared'
   bbox: InkBox
   /** on the first target: what the ink or the click says (shared/commentFacts.ts) */
   facts?: StrokeFacts
