@@ -21,6 +21,7 @@ import {
 } from '../../shared/automations'
 import { api, ApiError, type IntegrationsStatus } from '../lib/api'
 import { navigate } from '../App'
+import { holdPage } from '../lib/navigate'
 import { posthog } from '../lib/posthog'
 import { FrameThumb } from '../components/FramePreview'
 import { TopBarTitle } from '../components/TopBar'
@@ -45,6 +46,7 @@ import { RoleMark } from '../components/RoleMark'
 import { useStripHeight } from '../components/ui/app-inset'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
+import { Modal, ModalActions, ModalLede, ModalTitle } from '../components/ui/modal'
 import { Textarea } from '../components/ui/textarea'
 import {
   Panel,
@@ -253,6 +255,43 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
   }
 
   const dirty = !!automation && !!draft && !sameDraft(draftOf(automation), draft)
+
+  /* what one would lose by leaving: the name is on its way by itself */
+  const unsaved = !!automation && !!draft && !sameDraft(draftOf(automation), { ...draft, name: automation.name })
+  const [asking, setAsking] = useState(false)
+  /* where the open question leads, and where the keyboard was before it */
+  const leaving = useRef<(() => void) | null>(null)
+  const focused = useRef<Element | null>(null)
+  useEffect(() => {
+    if (!unsaved) return
+    return holdPage((go) => {
+      /* one question at a time */
+      if (leaving.current) return
+      leaving.current = go
+      focused.current = document.activeElement
+      setAsking(true)
+    })
+  }, [unsaved])
+
+  function stay() {
+    leaving.current = null
+    setAsking(false)
+  }
+
+  function leave() {
+    const go = leaving.current
+    stay()
+    go?.()
+  }
+
+  async function saveAndLeave() {
+    const go = leaving.current
+    const saved = unsaved ? await save() : automation
+    /* Esc while it saved: one stays */
+    if (leaving.current !== go) return
+    if (saved) leave()
+    else stay()
+  }
 
   async function save(): Promise<Automation | undefined> {
     if (!draft || !automation || saving) return automation ?? undefined
@@ -599,6 +638,26 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
           </>
         )}
       </div>
+      {asking && (
+        <Modal
+          size="confirm"
+          onClose={stay}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            if (focused.current instanceof HTMLElement) focused.current.focus()
+          }}
+        >
+          <ModalTitle>{t('automations.leaveTitle')}</ModalTitle>
+          <ModalLede>{t('automations.leaveNote')}</ModalLede>
+          <ModalActions>
+            <Button onClick={stay}>{t('common.cancel')}</Button>
+            <Button onClick={leave}>{t('automations.leaveWithout')}</Button>
+            <Button variant="action" disabled={saving} onClick={() => void saveAndLeave()}>
+              {saving ? t('automations.saving') : t('automations.saveAndLeave')}
+            </Button>
+          </ModalActions>
+        </Modal>
+      )}
       {toast && <Toast>{toast}</Toast>}
     </div>
   )
