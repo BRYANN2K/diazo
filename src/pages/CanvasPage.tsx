@@ -3,6 +3,7 @@ import { DialogFamilyProvider, DialogFamilyTabs } from '../components/DialogFami
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { canEditOpenCanvas, roleOf, useStore, type AskView } from '../lib/store'
+import { useGuideDrag } from '../lib/guideDrag'
 import { toolTakesEscape } from '../lib/escapeTurn'
 import { MOD_KEY, isControlTarget, isTypingTarget } from '../lib/keys'
 import { enterSelection, exitSelection, selectSibling } from '../lib/selectionKeys'
@@ -25,7 +26,7 @@ import { navigate } from '../App'
 import { DiazoMark } from '../components/Logo'
 import { EditorTopBar } from '../components/editor/EditorTopBar'
 import { RightColumn } from '../components/editor/RightColumn'
-import { FIRST_RIGHT_TAB } from '../lib/rightTab'
+import { firstRightTab, FIRST_RIGHT_TAB, forgetPrompted } from '../lib/rightTab'
 import { rightShown, viewOfPicked } from '../lib/rightView'
 import { RightHead } from '../components/editor/RightHead'
 import { EditorBar } from '../components/editor/EditorBar'
@@ -45,7 +46,7 @@ import { LayersPanel } from '../components/LayersPanel'
 import { GettingStartedSheet } from '../components/GettingStarted'
 import { AccessBanner } from '../components/AccessBanner'
 import { AccessNote, AccessNoteSaid, useLimitedTo } from '../components/editor/AccessNote'
-import { CommentLine } from '../components/editor/ToolLine'
+import { CommentLine, GuideLine } from '../components/editor/ToolLine'
 import { AskSliderLine, TuneLine, TuneLineSaid } from '../components/editor/TuneLine'
 import { SliderAskSaid } from '../components/tune/TuneAsks'
 import { ShareModal } from '../components/ShareModal'
@@ -366,7 +367,10 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
 
   useEffect(() => {
     connect(canvasId, guest)
+    useStore.getState().setRightTab(firstRightTab(canvasId))
     return () => {
+      /* in development React takes the page down and puts it back where it is: one has not left */
+      if (location.pathname !== `/c/${canvasId}`) forgetPrompted(canvasId)
       disconnect()
       useStore.getState().setCanvas(null)
       useStore.getState().setPresences([])
@@ -374,7 +378,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
       useStore.getState().setCanvasForbidden(false)
       select(null)
       useStore.getState().setTool('select')
-      /* the next canvas opens on its conversation, not on this one's settings or Memory */
+      /* the next canvas opens on its settings, not on this one's conversation or Memory */
       useStore.getState().setAskView('ask')
       useStore.getState().setRightTab(FIRST_RIGHT_TAB)
       useStore.getState().setAskSheetOpen(false)
@@ -821,6 +825,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
   const [accessRead, setAccessRead] = useState(false)
   const limited = useLimitedTo(guest)
   const held = useSliderHand((s) => s.held)
+  const isGuiding = useGuideDrag((s) => s.drag !== null)
   const toPull = useSlidersToPull()
   const toAsk = useAskHint(lineFits && !uiHidden && !readOnly)
   /* the words in the field that asks for a slider, while it shows */
@@ -830,6 +835,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
   /* the one black line above the bar */
   const line = barLine({
     tool,
+    isGuiding,
     isPulling: !!held,
     isAsking: askedFor !== null,
     hasSliders: !!toPull,
@@ -1145,6 +1151,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
                 {tuneWords && <TuneLine words={tuneWords} />}
                 {line === 'ask' && askedFor !== null && <AskSliderLine words={askedFor} agent={SLIDER_AGENT} />}
                 {line === 'hint' && toAsk && <AskHint name={toAsk} />}
+                {line === 'guide' && <GuideLine />}
                 {line === 'comment' && <CommentLine onDismiss={() => setAccessRead(true)} />}
                 {!columnOpen && guest && <AccessNote place="bar" guest onSignUp={onSignUp} onSignIn={onSignIn} />}
                 {/* the place of the line that asks (AskBeside), 12px from the bar and from

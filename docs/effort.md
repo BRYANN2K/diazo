@@ -35,14 +35,17 @@ Status: current (Ask v2, phase 5), updated 2026-12-22
 | Grok (desktop)               | `--reasoning-effort`                | Grok 4.6 and later, and the CLI's default: low to xhigh. Grok 4.5: low to high. Grok 4.3: low, medium. Others: none                                                                  |
 | Devin (desktop)              | the model id's suffix (`swe-2-max`) | The variants `devin models` lists for that model. A Fusion, two models on one task: the first one's                                                                                  |
 | Gemini key                   | `reasoning_effort`                  | Gemini 2.5 and later: low to high; 4 Neon, 4 Hydrogen and Helium also xhigh; 3 Pro: low, high. Older: none                                                                           |
-| OpenRouter                   | `reasoning: { effort }`             | Each model's `supported_efforts` in OpenRouter's catalogue, written down per roster model                                                                                            |
-| DeepSeek, Kimi, Kimi Code    | `reasoning_effort`                  | low, high, max; Kimi's K2 models: none                                                                                                                                               |
+| OpenRouter                   | `reasoning: { effort }`             | Each model's `supported_efforts` in the list OpenRouter gives for the key: `null` there is any level, no `reasoning` is none                                                         |
+| DeepSeek, Kimi, Kimi Code    | `reasoning_effort`                  | What their lists say of each model: `effort.supported_levels` (DeepSeek), `think_efforts.valid_efforts` (Kimi), `reasoning.effort.valid` (Kimi Code). Nothing said: none             |
 | A custom provider            | `reasoning_effort`                  | Only what its model declares: `efforts` on the model in `POST /api/custom-providers` and `PUT /api/custom-providers/:kind`. Nothing declared: none. Settings has no field for it yet |
 | Gemini cloud pilot           | nothing                             | The Gemini CLI has no flag for it                                                                                                                                                    |
 
-A version newer than the ones listed keeps its family's current levels. An OpenRouter, DeepSeek or
-Kimi model that is not written down runs without an effort; `tests/effort.test.ts` fails when a
-roster model is missing.
+A version newer than the ones listed keeps its family's current levels.
+
+OpenRouter, DeepSeek and Kimi say the levels of each model, so none of theirs is written here. Their
+answer is kept in the account's row (`known`, `shared/knownModels.ts`) each time the list is asked for,
+and a run reads it there, in the worker too. A connection that never had an answer asks once, at its
+next run. With no answer, or for a model that is not in it, no effort is sent.
 
 ## The model menu
 
@@ -94,7 +97,7 @@ the date.
 - Gemini: [thinking](https://ai.google.dev/gemini-api/docs/thinking) and the
   [OpenAI-compatible endpoint](https://ai.google.dev/gemini-api/docs/openai).
 - OpenRouter: [reasoning tokens](https://openrouter.ai/docs/guides/best-practices/reasoning-tokens)
-  and [the catalogue](https://openrouter.ai/api/v1/models).
+  and [the list for a key](https://openrouter.ai/docs/api_reference/models).
 - DeepSeek: [thinking mode](https://api-docs.deepseek.com/guides/thinking_mode). Kimi:
   [reasoning effort](https://platform.kimi.ai/docs/guide/use-reasoning-effort). Kimi Code:
   [models](https://www.kimi.com/code/docs/en/kimi-code/models.html).

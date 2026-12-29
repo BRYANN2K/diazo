@@ -4,16 +4,18 @@ import { barLine } from '../src/lib/barLine'
 describe('the one line above the bar', () => {
   const all = {
     tool: 'select',
+    isGuiding: true,
     isPulling: true,
     isAsking: true,
     hasSliders: true,
     hasHint: true,
     isCommenter: true,
   } as const
-  it('is the tool in hand, then the pull, then what one asks for, then the sliders to pull, then the key that asks, then what a commenter may do', () => {
+  it('is the tool in hand, then the guide one drags, then the pull, then what one asks for, then the sliders to pull, then the key that asks, then what a commenter may do', () => {
     expect(barLine({ ...all, tool: 'text' })).toBe('tool')
-    expect(barLine(all)).toBe('pull')
-    const still = { ...all, isPulling: false }
+    expect(barLine(all)).toBe('guide')
+    expect(barLine({ ...all, isGuiding: false })).toBe('pull')
+    const still = { ...all, isGuiding: false, isPulling: false }
     expect(barLine(still)).toBe('ask')
     expect(barLine({ ...still, isAsking: false })).toBe('sliders')
     expect(barLine({ ...still, isAsking: false, hasSliders: false })).toBe('hint')

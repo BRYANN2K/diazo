@@ -32,6 +32,7 @@ import { markPending, type PendingMark } from './frameRuns'
 import type { Somebody } from './presence'
 import * as runSlice from './runs'
 import { clearComposerDraft, readComposerDraft, writeComposerDraft } from './composerDrafts'
+import type { MeasureLine } from './measure'
 import type { SnapGuide } from './snap'
 import { isDrawingTool, type Tool } from './tools'
 import { setOutlines } from './frameBridge'
@@ -137,7 +138,7 @@ export interface State {
    *  button last chose, kept by the browser. A role or a phone can keep the column away
    *  without changing this */
   rightColumnOpen: boolean
-  /** its open tab: Agent each time a canvas opens, then where one puts it */
+  /** its open tab: the first one each time a canvas opens (rightTab.ts), then where one puts it */
   rightTab: RightTab
   /** the list an editor has in place of the tabs. Folded, it waits behind the button
    *  of the column. Nothing of it is kept by the browser */
@@ -164,6 +165,8 @@ export interface State {
   viewport: Viewport
   /** live alignment guide lines while a frame drag is snapped to a neighbour */
   snapGuides: SnapGuide[]
+  /** how far a moving frame is from what it lines up with */
+  snapDistances: MeasureLine[]
   /** ⇧R — the rulers along the stage's top and left edges; the choice sticks */
   rulers: boolean
   /** the pixel grid, other people's cursors and the comment pins; the choice sticks */
@@ -367,7 +370,7 @@ export interface State {
   toggleUiHidden(): void
   setPrototypeMode(on: boolean): void
   setViewport(v: Viewport): void
-  setSnapGuides(guides: SnapGuide[]): void
+  setSnapGuides(guides: SnapGuide[], distances?: MeasureLine[]): void
   toggleRulers(): void
   toggleViewOption(name: ViewOption): void
   toggleOutlines(): void
@@ -522,6 +525,7 @@ export const useStore = create<State>((set, get) => ({
   prototypeMode: false,
   viewport: { x: 0, y: 0, zoom: 1 },
   snapGuides: [],
+  snapDistances: [],
   rulers: readRulers(),
   viewOptions: readViewOptions(),
   selectedGuideId: null,
@@ -565,6 +569,7 @@ export const useStore = create<State>((set, get) => ({
         ctxMenu: null,
         ...(opts?.keepFollow ? {} : UNFOLLOW),
         snapGuides: [],
+        snapDistances: [],
         selectedGuideId: null,
         viewport: { x: 0, y: 0, zoom: 1 },
       }
@@ -1024,8 +1029,8 @@ export const useStore = create<State>((set, get) => ({
   setViewport: (viewport) => set({ viewport, ...UNFOLLOW }),
   /* fires on every pointermove during a drag — skip the no-op transitions
      so unsnapped drags don't render the (empty) guide layer each frame */
-  setSnapGuides: (snapGuides) =>
-    set((s) => (snapGuides.length === 0 && s.snapGuides.length === 0 ? s : { snapGuides })),
+  setSnapGuides: (snapGuides, snapDistances = []) =>
+    set((s) => (snapGuides.length === 0 && s.snapGuides.length === 0 ? s : { snapGuides, snapDistances })),
   toggleRulers: () =>
     set((s) => {
       try {

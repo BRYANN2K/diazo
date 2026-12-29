@@ -5,6 +5,7 @@ import { FRAME_DROP_RUNTIME } from './frameDropRuntime'
 import { FRAME_PROTO_RUNTIME } from './frameProtoRuntime'
 import { FRAME_TUNE_RUNTIME } from './frameTuneRuntime'
 import { FRAME_GRIP_RUNTIME } from './frameGripRuntime'
+import { FRAME_GROUP_RUNTIME } from './frameGroupRuntime'
 import { FRAME_TEXT_RUNTIME } from './frameTextRuntime'
 import { FRAME_THINGS_RUNTIME } from './frameThingsRuntime'
 import { CANVAS_MOD_CHORDS } from './keys'
@@ -50,6 +51,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
   ${FRAME_GRIP_RUNTIME}
   ${FRAME_THINGS_RUNTIME}
   ${FRAME_ABOUT_RUNTIME}
+  ${FRAME_GROUP_RUNTIME}
   ${SLOP_COLLECTOR_SOURCE}
   /* horizontal overscroll inside a frame must not chain to the parent page,
      where the browser turns it into a history back/forward swipe. Adopted
@@ -193,7 +195,9 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       if (target) {
         styleEdit.original = target.style.cssText
         styleEdit.touched = {}
+        styleEdit.held = heldBy(target)
         previewStyle(target, styleEdit.styles)
+        if (styleEdit.held) followGesture(target)
       }
     }
     // So do the settings whose save has not left yet.
@@ -1402,6 +1406,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       geometry: elementGeometry(el),
       scale: renderScale(el, designRect(el)),
       box: renderedBox(el, designRect(el)),
+      ground: /^(IMG|VIDEO|CANVAS|IFRAME|OBJECT|EMBED)$/.test(el.tagName) ? null : backdropFrom(el),
       position: cs.position,
       display: cs.display,
       flexDirection: cs.flexDirection,
@@ -1618,7 +1623,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       postEdited()
     }
     styleEdit = { selector: selector, original: el.style.cssText, styles: {}, touched: {}, runs: [], created: [], renamed: [],
-      followers: gestureFollowers(el, followers) }
+      followers: gestureFollowers(el, followers), held: heldBy(el) }
     return true
   }
   function endStyleEdit(selector, cancel) {
@@ -1634,6 +1639,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
         else follower.el.setAttribute('style', follower.original)
         settleGeometry(follower.el)
       })
+      if (edit.held) restoreHeld(edit.held)
       var original = document.createElement('div').style
       original.cssText = edit.original
       for (var name in edit.touched) {
@@ -1654,6 +1660,20 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       postTextState()
     } else if (Object.keys(edit.touched).length || edit.runs.length || edit.created.length || edit.renamed.length) postEdited(true)
     return true
+  }
+  /* A group of freely placed elements takes what it holds along with its size. A side one does
+     not pull is the one from before: the last move can have made it larger, for a text. */
+  function followGesture(el) {
+    var original = document.createElement('div').style
+    original.cssText = styleEdit.original
+    ;['width', 'height'].forEach(function (axis) {
+      if (axis in styleEdit.styles) return
+      var value = original.getPropertyValue(axis)
+      if (value) el.style.setProperty(axis, value, original.getPropertyPriority(axis))
+      else el.style.removeProperty(axis)
+      styleEdit.touched[axis] = true
+    })
+    followSize(styleEdit.held)
   }
   function applyStyle(selector, styles, uniformText) {
     var el = styleTarget(selector)
@@ -1698,10 +1718,13 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     if (styleEdit && styleEdit.selector === selector) {
       Object.assign(styleEdit.styles, styles)
       previewStyle(el, styles)
+      if (styleEdit.held && ('width' in styleEdit.styles || 'height' in styleEdit.styles)) followGesture(el)
       if (!el.getAttribute('style')) el.removeAttribute('style')
       return true
     }
+    var held = 'width' in styles || 'height' in styles ? heldBy(el) : null
     patchStyle(el, styles)
+    if (held) followSize(held)
     if (!el.getAttribute('style')) el.removeAttribute('style')
     unsavedStyles.push({ selector: selector, styles: styles })
     /* a slider fires many of these a second — one save once it settles */
@@ -1792,6 +1815,12 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
         return !movable.some(function (other) { return other.el !== p.el && other.el.contains(p.el) })
       }).map(function (p) { return editGeometry(p.selector, { kind: 'nudge', dx: d.dx, dy: d.dy }) })
       parent.postMessage({ type: 'doop:nudge-result', reqId: d.reqId, ok: moved.indexOf(true) !== -1 }, '*')
+    }
+    if (d.type === 'doop:group-plan' && Array.isArray(d.selectors)) {
+      parent.postMessage({ type: 'doop:group-plan-result', reqId: d.reqId, plan: planGroup(d.selectors, d.layout) }, '*')
+    }
+    if (d.type === 'doop:ungroup-plan' && Array.isArray(d.selectors)) {
+      parent.postMessage({ type: 'doop:ungroup-plan-result', reqId: d.reqId, styles: planUngroup(d.selectors) }, '*')
     }
     if (d.type === 'doop:geometry') {
       var changed = editGeometry(d.selector, d.edit)

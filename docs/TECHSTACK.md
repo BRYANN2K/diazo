@@ -110,6 +110,15 @@ Status: current, updated 2026-12-27
   bound; Refresh asks again) and its `PATH` is given to every CLI process, since a GUI app's
   `/usr/bin:/bin` PATH lacks the `node` an npm install needs. Shells advertise this with
   `__DOOP_CLAUDE_CHOOSE__`.
+- The desktop's polls (`src/lib/localAgent.ts`, `src/lib/acpAgent.ts`): every 3 s, for Claude Code, Devin and Grok
+  alike, on the clock of a worker (`src/lib/steadyInterval.ts`), because Chromium slows the timers of a hidden page to
+  one call a minute. `server/localAgentRuns.ts` keeps two delays apart. A device holds its place for 30 s after a poll:
+  a reloaded page is a new device, stops the CLI the page before it left at work, and has the waiting runs after that
+  time. A run lives for 90 s after the last sign of its desktop, a poll or a tool call, whether it waits or is at work.
+  Then it fails with `DESKTOP_AWAY_REASON`, which the browser translates (`src/lib/failureWords.ts`). A run goes to one
+  device only, which gets it back at each poll. What Claude Code says of a failure goes through `cliFailure`
+  (`server/cliFailure.ts`): one sentence, without keys, addresses and paths. Tests: `localAgentRuns.test.ts`,
+  `hiddenWindowPolls.test.ts`, `cliFailure.test.ts`.
 - Local ACP agents (`shared/acpAgent.ts`, `server/acpAgentPreferences.ts`,
   `desktop/src-tauri/src/acp.rs`, `src/lib/acpAgent.ts`, `src/components/LocalAcpAgent.tsx`): the
   Devin CLI (`devin acp`) and the Grok CLI (`grok agent stdio`) run on the person's desktop as the
@@ -159,9 +168,17 @@ Status: current, updated 2026-12-27
   token as Codex CLI `CHATGPT_CODEX_CLIENT_VERSION`; the call refreshes the token first) have
   loaders, each with a family filter for reasoning chat models with tools, images and a 16k
   output window, which leaves out the names that move (`…-latest`) too; a picked id only has to be
-  shaped like the provider's, and the run is the final check. OpenRouter, DeepSeek, Kimi and Kimi
-  Code are not asked yet: they stay on the rosters of `shared/modelMenu.ts` (the run-time vision
-  check knows only the roster's flags).
+  shaped like the provider's, and the run is the final check.
+- OpenRouter (`/models/user`, the list for that key), DeepSeek, Kimi and Kimi Code (`/models`) are
+  asked beside their chat endpoint. They say what each model can do, so what takes no tools is left
+  out and whether a model sees images and its efforts are theirs. `askForModels`
+  (`server/modelAccounts.ts`) keeps these facts in the account's row (`model_accounts.custom`, as
+  `{ known }`), where a run reads them, in the worker too (`withKnownModels` asks once for a
+  connection that never had an answer). A pick must be in the list.
+- OpenRouter lists hundreds of models. Left out: the names that move (`~…-latest`, its routers), a
+  variant (`:free`…) beside its own model, and `:batch`. What the moving names point at says which
+  models are current: the newest of each maker is `recommended`, and the menus open on those.
+  Tests: `modelLists.test.ts`, `workerModelLists.test.ts`.
 - DeepSeek and Kimi keys (`deepseek-key`, `kimi-key`) and the Kimi Code plan (`kimi-code`, a
   Kimi membership's key, sent with a `Diazo/<version>` User-Agent as Kimi Code's terms require)
   run on the Chat Completions transport (`server/chatCompletionsAgent.ts`) against fixed URLs
@@ -505,7 +522,7 @@ Status: current, updated 2026-12-27
   - Tests: `sliderGuard.test.ts`, `sliderQuestionBrowser.test.ts` (two accounts and an agent), and a part of
     `tuneGroup`, `sliderHistory` and `cutWordsRightBrowser`.
 - The black line above the bar is one at a time: `barLine()` (`src/lib/barLine.ts`) alone says which goes first. The tool
-  in hand, Mark too, the pull, the slider one asks for, the sliders one could pull, then what a commenter may do. A new line takes its place there, and in
+  in hand, Mark too, the guide one drags (`GuideLine`, from `useGuideDrag`), the pull, the slider one asks for, the sliders one could pull, then what a commenter may do. A new line takes its place there, and in
   `STANDS_ABOVE` of `use-notice-lift.ts`.
 - Sliders and components (`server/componentSliders.ts`): the stylesheet of a component made beside a slider holds the
   slider's value in a rule of its own, `:where(:root [data-doop-instance="…"])`, one for each variable.
@@ -968,7 +985,12 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   (`patchFrames`) and layers through the runtime's `move` geometry edit; ⌘G / ⌥⌘G wrap sibling
   layers in a `div` (carrying a flex parent's flow; grid children are refused; a frame edited while
   its layout is read is left alone) and ⇧⌘G / ⌘⌫ unwrap (`groupElements` / `ungroupElements` in
-  `layers.ts`); ⇧A makes a box a flex container, or wraps the pick in one, turning the space between
+  `layers.ts`). Layers placed freely get a box that surrounds them: the frame tries it on the live
+  document in one go (`frameGroupRuntime.ts`), measures that nothing moved and nothing passes behind
+  another layer, puts everything back, and answers with the styles to save or with "none", which is
+  a notice and no change. Ungrouping asks it for the place of each layer in the parent, and of what those layers hold freely in the group's box; with no
+  answer, a notice and no change. Such a group
+  carries `data-doop-group`, and a resize gives what it holds the same growth, letters aside; ⇧A makes a box a flex container, or wraps the pick in one, turning the space between
   the layers into `gap` and dropping their flow margins so nothing moves; ⌥⌘C / ⌥⌘V copy and paste
   computed looks (`doop:computed`), text styles only between text layers; ⇧⌘V / ⇧⌘R paste over or
   replace the selection from the canvas clip (a frame goes only once all its replacements land; one
@@ -1079,8 +1101,10 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   (`src/components/MeasureOverlay.tsx`, geometry in `src/lib/measure.ts`, key state in
   `src/lib/measureKey.ts`): from the selected frame or element to the frame, element or drawing
   under the pointer (`doop:measure` in the runtime, through `measureElement` in `frameBridge.ts`;
-  the parent when the pointer is over the selection itself), as black or white lines labelled
-  with their length. Boxes apart are measured across the gap, overlapping ones edge to matching edge. A
+  the parent when the pointer is over the selection itself), as black or white lines
+  closed by a short stroke at both ends, with their length beside them (`Distance.tsx`). A frame one measures to has a
+  dashed line, in place of its line under the pointer. The same `Distance` says how far a moved frame is from the
+  nearest one it lines up with, on each side (`alignedDistances` in `src/lib/snap.ts`). Boxes apart are measured across the gap, overlapping ones edge to matching edge. A
   pressed button (a drag owns ⌥) or a focused text field shows nothing. Tests:
   `measure.test.ts`, `measureBrowser.test.ts`.
 - ⌥-drag duplicates, as in Figma (it was ⌥⇧ before). On a frame (`FrameView` `startDrag`), the
@@ -1124,7 +1148,8 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   never its place). Deltas are measured from the computed size, so a content-box element keeps
   its padding, divided by the element's render scale, and re-anchored while a pinch owns the
   finger. Shift keeps the aspect ratio (letting go puts the other axis back); Esc, or the grips
-  leaving mid-drag, cancels. The runtime's hit info carries `sizable` and `locked`, so inline
+  leaving mid-drag, cancels. Until one lets go, the size at the start stays as a dashed line, for a frame too
+  (`StartSize.tsx`); Esc puts a frame back as well, and what is picked stays picked. Tests: `handMarksBrowser.test.ts`. The runtime's hit info carries `sizable` and `locked`, so inline
   text runs, rotated or skewed elements, locked layers, locked frames and every tool but Select get no
   grips. `tests/elementResize.test.ts` covers the geometry and `tests/elementResizeBrowser.test.ts`
   drags the grips in Chromium.

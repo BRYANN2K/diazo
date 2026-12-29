@@ -4,6 +4,7 @@
  * them, so the two never disagree. What the server did not say is left out
  * rather than guessed.
  */
+import { failureWords } from './failureWords'
 import { formatCost } from '../../shared/agentRuns'
 import { roleByAgentName } from '../../shared/agents'
 import { isRunnerProvider, knownModelName, modelNameForId } from '../../shared/agentRunner'
@@ -109,15 +110,15 @@ export function frameWords(run: Run, names: FrameNames, t: Translate): string {
 /** Why it failed, for a line that already names its agent and has no room for
  *  advice: "Diazo hit a snag before finishing. Retry when you are ready." is
  *  "hit a snag" there. The run itself says the whole of it. */
-function whyFailed({ state, agent, error }: Run): string | undefined {
+function whyFailed({ state, agent, error }: Run, t: Translate): string | undefined {
   if (state !== 'failed' || !error) return undefined
-  const [first = ''] = error.trim().split(/(?: before finishing)?\.(?:\s|$)/, 1)
+  const [first = ''] = failureWords(error.trim(), t).split(/(?: before finishing)?\.(?:\s|$)/, 1)
   return first.startsWith(`${agent} `) ? first.slice(agent.length + 1) : first
 }
 
 /** The line under a row's title; a failed run says why. */
 export function aboutWords(run: Run, names: FrameNames, reader: Reader, t: Translate): string {
-  return join([agentWords(run, reader, t), frameWords(run, names, t), whyFailed(run)])
+  return join([agentWords(run, reader, t), frameWords(run, names, t), whyFailed(run, t)])
 }
 
 /** The move that brought the run where it is, when it is the one held. */
@@ -206,7 +207,7 @@ export function cardState(
     /* who may decide reads it on the button */
     needs_review: canEdit ? undefined : t('runs.cardReady'),
     done: outcomeWords(run, t) || t('runs.cardDone'),
-    failed: whyFailed(run) || t('runs.cardFailed'),
+    failed: whyFailed(run, t) || t('runs.cardFailed'),
     stopped: by ? t('runs.cardStoppedBy', { name: by }) : t('runs.cardStopped'),
   }
   return says[run.state]

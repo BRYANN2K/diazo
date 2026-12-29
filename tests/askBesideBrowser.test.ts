@@ -852,6 +852,7 @@ describe.skipIf(!findBrowserPath())('what the line is about', { timeout: 60_000 
       expect(await camera(), words).toEqual(still)
     }
 
+    await press(page, '/', mod)
     await sends('warmer, on Agent', 'agent data-ask-thread')
     await expect.poll(thread).toMatch(/warmer, on Agent.*done.*Done\./)
     /* what the agent makes then leaves the camera alone too */
@@ -862,7 +863,7 @@ describe.skipIf(!findBrowserPath())('what the line is about', { timeout: 60_000 
     expect(await camera()).toEqual(still)
 
     const WAYS: [string, () => Promise<unknown>][] = [
-      ['Settings', () => openSettings(page)],
+      ['Design', () => openSettings(page)],
       ['Runs', () => page.locator(`${COLUMN} [data-ask-runs]`).click()],
       ['one run', () => page.locator(`${COLUMN} [data-run-row]`).click()],
       ['the comments', () => page.locator('[data-head-comments]').click()],
@@ -897,6 +898,7 @@ describe.skipIf(!findBrowserPath())('what the line is about', { timeout: 60_000 
     })
     const field = `${COLUMN} [data-ask-field] textarea`
     const thread = () => page.$eval(`${COLUMN} [data-ask-thread]`, (el) => el.textContent)
+    await page.locator(`${COLUMN} [role="tab"][id$="-trigger-agent"]`).click()
     await page.type(field, 'from the field')
     await press(page, 'Enter')
     await expect.poll(() => !!first).toBe(true)

@@ -26,7 +26,7 @@ interface Box {
 /** Whether the four sides of the line round an element fall on the page: it
  *  covers its whole frame, or goes past it on every side. With one side inside
  *  the frame, the element is on the background of its parent like any other. */
-function coversFrame(box: Box, frame: { width: number; height: number }): boolean {
+export function coversFrame(box: Box, frame: { width: number; height: number }): boolean {
   return box.x <= 0 && box.y <= 0 && box.x + box.width >= frame.width && box.y + box.height >= frame.height
 }
 

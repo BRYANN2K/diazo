@@ -13,6 +13,7 @@ import { timeAgo } from '../lib/time'
 import { isComposingEnter, keepEscape } from '../lib/keys'
 import { pageThreads, threadState, type CommentThreadGroup, type ThreadState } from '../lib/comments'
 import { hasNoConnection, useNoConnection } from '../lib/connection'
+import { failureWords } from '../lib/failureWords'
 import {
   commentOf,
   forgetUnread,
@@ -325,7 +326,7 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
                   <span className="shrink-0 text-caption text-ink-faint">{timeAgo(reply.at)}</span>
                 </div>
                 <p className="whitespace-pre-wrap break-words">
-                  <MentionText text={reply.text} />
+                  <MentionText text={failureWords(reply.text, t)} />
                 </p>
               </li>
             ))}

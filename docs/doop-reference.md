@@ -415,16 +415,16 @@ the operator or the desktop app provides them:
   backend that Plus/Pro/Business plans include. Tokens live in `model_accounts` and never reach a
   browser.
 - **OpenAI API key** — pay-as-you-go on the user's own OpenAI account, no subscription involved.
-- **OpenRouter API key** — one key for a curated multi-vendor roster: Kimi, Qwen, GLM, DeepSeek,
-  MiniMax, MiMo and Gemini Flash (the menu lives in
-  [`shared/modelMenu.ts`](../shared/modelMenu.ts)). Models without image input still work, in a
+- **OpenRouter API key** — one key for the models of many makers: every one that OpenRouter
+  lists for that key and that can use tools. The menu opens on the current model of a few makers, and
+  its search finds the others. Models without image input still work, in a
   degraded mode: the agent skips screenshot review, verifies through the frame HTML instead, and
   the picker labels them "no visual review".
 - **Gemini API key** — Google's Gemini models through their OpenAI-compatible endpoint, plus Nano
   Banana image generation.
-- **DeepSeek API key** — DeepSeek V4.1 Flash (with vision) and V4 Pro (text-only for now) on the
-  user's own platform.deepseek.com account.
-- **Kimi API key** — Moonshot's Kimi K3 models, all with vision, on the user's own
+- **DeepSeek API key** — the models DeepSeek lists, on the user's own platform.deepseek.com
+  account.
+- **Kimi API key** — Moonshot's Kimi K models, on the user's own
   platform.moonshot.ai account. A key from Moonshot's China platform needs an operator to point
   `KIMI_CHAT_URL` at `https://api.moonshot.cn/v1/chat/completions`.
 - **Kimi Code plan** — a Kimi membership (Plus and up) through a key from the Kimi Code console,
@@ -439,14 +439,15 @@ the operator or the desktop app provides them:
   local Claude Code login (`claude -p`), with a per-run scoped MCP token. Once switched on it takes
   precedence over connected accounts while the app is online. Setup: [`desktop/README.md`](../desktop/README.md#local-claude-cli).
 
-The ChatGPT, OpenAI, Claude and Gemini kinds get their model menu from the provider's own
+Every kind gets its model menu from the provider's own
 catalog, asked with that account's credential when the picker opens (`server/modelCatalog.ts`,
 `GET /api/model-account/models`): the Codex backend's catalog for a ChatGPT subscription (the
 same list the Codex CLI reads, asked as `CHATGPT_CODEX_CLIENT_VERSION`), OpenAI's and
-Anthropic's `/v1/models`, Gemini's `/v1beta/models`. A newly released model is on the menu
+Anthropic's `/v1/models`, Gemini's `/v1beta/models`, OpenRouter's `/models/user`, DeepSeek's and
+Kimi's `/models`. A newly released model is on the menu
 without an upgrade, and nothing the account cannot run is. If the provider does not answer, the
-menu keeps the last list it gave and says so. OpenRouter, DeepSeek, Kimi and Kimi Code stay on
-their curated rosters, whose hand-checked vision flags are what the run relies on. DeepSeek and Kimi return their reasoning as `reasoning_content`
+menu keeps the last list it gave and says so. OpenRouter, DeepSeek and Kimi also say which models see
+images and which efforts each takes, and the run goes by that. DeepSeek and Kimi return their reasoning as `reasoning_content`
 and refuse a tool-calling conversation that leaves it out, so the transport keeps it in the run's
 history and sends it back on every turn.
 

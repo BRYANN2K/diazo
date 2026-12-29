@@ -59,7 +59,7 @@ export function isHideUiShortcut(e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctr
 }
 
 /** Esc in a field that keeps its value when one leaves it: the old value comes
- *  back. In the tab Settings the canvas then has the keyboard (leaveField.ts). One that only ends a composition is the IME's. */
+ *  back. In the tab Design the canvas then has the keyboard (leaveField.ts). One that only ends a composition is the IME's. */
 export function givesValueBack(e: { key: string; nativeEvent: { isComposing?: boolean } }): boolean {
   return e.key === 'Escape' && !e.nativeEvent.isComposing
 }
