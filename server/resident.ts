@@ -73,6 +73,7 @@ import type {
 import { canAsk, MAX_QUESTION_OPTIONS, questionChoices, type Run, type RunAsk, type RunOwner } from '../shared/runs.ts'
 import { MAX_CONTEXT_FRAMES, contextFrameIds, type AskContext } from '../shared/askContext.ts'
 import { chatThreadId, cleanChatPlan, MAX_CHAT_TEXT_CHARS } from '../shared/chat.ts'
+import { outOfTurnsReason } from '../shared/outOfTurns.ts'
 import { findInCanvas } from './canvasFind.ts'
 import { startRun, type SavedMeter } from './agentRuns.ts'
 import type { AgentRunOutcome } from '../shared/agentRuns.ts'
@@ -1354,7 +1355,7 @@ function designSession(claim: DesignClaim, saved?: SavedSession): Session {
         } else if (crashed) {
           reason = known ?? `${role.name} hit a snag before finishing. Retry when you are ready.`
         } else if (exhausted) {
-          reason = `${role.name} ran out of turns before finishing. Retry when you are ready.`
+          reason = outOfTurnsReason(role.name)
         } else {
           reason = `${role.name} finished without changing a frame or a token. Retry when you are ready.`
         }
@@ -1487,12 +1488,14 @@ async function runHarness(
     return
   }
   /* a known reason is told once, as the failure, and not as the agent's words too */
-  if (!result.reason) await session.turn({ content: [{ type: 'text', text: result.text }] })
+  const outOfTurns = !result.success && result.outOfTurns === true
+  if (!result.reason && !outOfTurns) await session.turn({ content: [{ type: 'text', text: result.text }] })
   for (const usage of result.usage ?? []) await session.turn({ content: [], usage })
   if (session.over()) return
-  if (!result.success && job.kind === 'design') actions.agentSummary(job.canvasId, session.actor, result.text)
+  if (!result.success && !outOfTurns && job.kind === 'design')
+    actions.agentSummary(job.canvasId, session.actor, result.text)
   await session.settle({
-    end: result.success ? 'finished' : 'crashed',
+    end: result.success ? 'finished' : outOfTurns ? 'exhausted' : 'crashed',
     turns: 0,
     summary: result.text.trim(),
     ...(result.reason ? { reason: result.reason } : {}),
@@ -2585,7 +2588,7 @@ function chatSession(claim: ChatClaim, saved?: SavedSession): Session {
         ? `${role.name} could not take that ask. Retry when you are ready.`
         : crashed
           ? (known ?? `${role.name} hit a snag before finishing. Retry when you are ready.`)
-          : `${role.name} ran out of turns before finishing. Retry when you are ready.`
+          : outOfTurnsReason(role.name)
       /* threads the agent already spoke in (a plan, a question) get no second
      message; the rest get the closing words, or why there are none */
       const closing = finished ? summary : reason

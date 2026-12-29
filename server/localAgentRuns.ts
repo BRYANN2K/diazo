@@ -266,7 +266,9 @@ const failed = (reason: string): LocalAgentResult => ({ success: false, text: re
  *  than this: they may name a file or hold a key. */
 function cliResult(result: LocalAgentResult): LocalAgentResult {
   if (result.success) return result
-  const { usage } = result
+  const { usage, outOfTurns } = result
+  /* nothing broke: the run settles as one of a connected account does there */
+  if (outOfTurns) return { success: false, text: '', outOfTurns, ...(usage ? { usage } : {}) }
   /* a desktop shell from before the short model names refuses them with a bare
      "Invalid model"; say what the person can do about it */
   const reason = /^invalid model$/i.test(result.text.trim())

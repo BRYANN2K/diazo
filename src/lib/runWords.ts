@@ -112,7 +112,7 @@ export function frameWords(run: Run, names: FrameNames, t: Translate): string {
  *  "hit a snag" there. The run itself says the whole of it. */
 function whyFailed({ state, agent, error }: Run, t: Translate): string | undefined {
   if (state !== 'failed' || !error) return undefined
-  const [first = ''] = failureWords(error.trim(), t).split(/(?: before finishing)?\.(?:\s|$)/, 1)
+  const [first = ''] = failureWords(error.trim(), t).split(/(?: before finishing| antes de terminar)?\.(?:\s|$)/, 1)
   return first.startsWith(`${agent} `) ? first.slice(agent.length + 1) : first
 }
 
