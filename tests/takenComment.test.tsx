@@ -2,6 +2,7 @@
 import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { outOfTurnsReason } from '../shared/outOfTurns'
 import type { Canvas, ElementComment } from '../shared/types'
 
 /* A comment that an outside agent took because a person told it to: nothing in its words
@@ -10,6 +11,7 @@ vi.mock('../src/lib/auth', () => ({ authClient: { useSession: () => ({ data: { u
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
 
 const { CommentPins } = await import('../src/components/CommentPins')
+const { CommentsPanel } = await import('../src/components/CommentsPanel')
 const { ThreadWindow } = await import('../src/components/ThreadWindow')
 const { TooltipProvider } = await import('../src/components/ui/tooltip')
 const { api } = await import('../src/lib/api')
@@ -103,6 +105,28 @@ it('the reason that the agent left in the thread too is said once', () => {
   act(() => root.render(<ThreadWindow stage={{ current: container }} />))
   act(() => useOpenThread.setState({ id: comment.id }))
   expect(container.textContent!.split('It went away')).toHaveLength(2)
+})
+
+it('says why it stopped in the reader’s language, also where an older try said the same', () => {
+  const reason = outOfTurnsReason('Diazo')
+  const words = 'Diazo ficou sem turnos antes de terminar. Tente de novo quando quiser.'
+  const said = { ...comment, id: 'r', parentId: 'a', from: 'Diazo', text: reason, at: 3 }
+  const stopped = { ...comment, claimedBy: 'Diazo', claimedAt: 2, failedAt: 5, failureReason: reason }
+  act(() => useStore.setState({ canvas, activePageId: 'p', comments: [stopped, said, { ...said, id: 'r2', at: 5 }] }))
+  act(() => useOpenThread.setState({ id: comment.id }))
+  act(() => setLocale('pt-BR'))
+  try {
+    for (const surface of [
+      <ThreadWindow stage={{ current: container }} />,
+      <CommentsPanel filter="open" onFilter={() => {}} />,
+    ]) {
+      act(() => root.render(<TooltipProvider key={surface.type.name}>{surface}</TooltipProvider>))
+      expect(container.textContent!.split(words)).toHaveLength(3)
+      expect(container.textContent).not.toContain('ran out of turns')
+    }
+  } finally {
+    act(() => setLocale('en'))
+  }
 })
 
 it('says since when it waits, to the minute, and that line alone follows the clock', () => {

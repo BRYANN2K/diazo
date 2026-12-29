@@ -29,7 +29,8 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   suggestions and slash commands in a menu under it, and Import in
   its "+" menu. Below it, Recent with All / Owned by me / Shared with me. The app rail is a slim
   icon column; workspaces moved into a switcher over the page, Integrations and the agents list
-  into the account menu.
+  into the account menu. An address nobody knows says that there is nothing there, signed in or not, with a
+  button back to one's canvases; Help & docs opens the README until Diazo has a help page.
 - **Editor shell** — one column at the left has two tabs, Layers (the pages, then the layers) and Assets
   (components, tokens, libraries), and at its head the Diazo mark's menu (Home, Settings, help and shortcuts), the canvas name, the page switcher and the button
   that closes it. The head stays when the column closes, and nothing on the page moves. An island at the top
@@ -42,8 +43,8 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   column has Memory, Usage, everything that happened, Connect an agent, the linked folder, and the link and the ID of
   the canvas. Agents' runs are cards above the bar (two, then
   "n more"); L closes and opens the column, and the one at the right has two tabs, until its button
-  folds it: Agent, open each time a canvas opens, with a yellow or a cyan square when a run waits or works, and Settings, of
-  what is picked or of the page when nothing is. Both lie on the window's edges, or float (Settings, Appearance). The line over a frame ends with the shape of its status; what the checks found shows on hover; the zoom level is a small
+  folds it: Design, open each time a canvas opens, with the settings of what is picked or of the page when nothing is, and
+  Agent, with a yellow or a cyan square when a run waits or works. A canvas made by a prompt on Home opens once on Agent. Both lie on the window's edges, or float (Settings, Appearance). The line over a frame ends with the shape of its status; what the checks found shows on hover, and a screen reader always has it; the zoom level is a small
   pill in the corner. With Mark on, the bar keeps its tools ([design/abyss.md](design/abyss.md)).
 - **The small bar over what is picked**: Ask with its key, then a comment, the words, the code and the link, then "…", which
   is the menu of a right click. While one writes, the bar of the text takes its place. In Prototype mode a yellow square
@@ -82,7 +83,8 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   `data-doop-id`s, the SVG symbols and gradients it points at (ids prefixed per insert), nothing
   that runs (no scripts, handlers or `javascript:` URLs), and `data-doop-ref` /
   `data-doop-ref-lib` / `data-doop-ref-rev` keeping the item, its library and its revision. You can also drag the
-  row onto any frame; a line shows the drop slot between elements. ⇧ click goes to the item,
+  row onto any frame; a line shows the drop slot between elements. A notice says that the copy is on the page, in
+  which frame and how to undo it; for an item lost in its sheet, that the whole sheet was copied. ⇧ click goes to the item,
   ↩ / ⇧↩ / ⌘C do the same from the keyboard. A box beside the copy sends an instruction to the
   chat (**Adapt**, through the plan → Go flow) or removes the copy (**Undo**).
 - **Sliders in a frame** — a frame says in its own HTML which of its values a hand may change: a number, a colour, a
@@ -393,8 +395,8 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   Compare two models on a canvas, and Model settings. On a phone it is a sheet. Favourites and the
   last pick follow the person from one browser to the next. The models are the ones the connection has
   today, by name and version: asked of the provider with the person's own key, or of Claude Code,
-  Devin and Grok on their computer. A list that cannot be read says why. OpenRouter, DeepSeek and Kimi
-  still show a list written with each release.
+  Devin and Grok on their computer. A list that cannot be read says why. OpenRouter has hundreds: its
+  menu opens on the current model of a few makers, and the search finds the others, in Settings too.
 - **Model duel** — Compare two models, in the model menu or in the `/` list of Ask, sends one brief to
   2-3 models, each picked from what the connection can actually run. The dialog is just the brief,
   with three compact slots in its foot (Model 1, Model 2, an optional Model 3); each opens the same

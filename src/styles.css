@@ -831,6 +831,12 @@
   --status-color: var(--trace);
 }
 
+/* In dark, --fix has 2.94:1 on the fill of a row that is picked: the shape of
+   "Changes requested" takes the light red there. */
+.dark [role='treeitem'][aria-selected='true'] [data-row-status] {
+  --fix: var(--danger);
+}
+
 /* The head of a closed column, at the left or at the right, over a page with a
    colour of its own: it is painted with that colour, and everything in it is
    black or white. */
@@ -958,6 +964,14 @@
    easing after it, so a growing panel never slides over a neighbour. */
 body[data-panel-resizing] * {
   transition-duration: 0s !important;
+}
+
+/* A tip never takes the pointer: what is under it does. Radix puts the tip in a
+   box of its own, which would take it too, and gives the pointer back inline to
+   a tip opened over a dialog, hence the !important. */
+[data-radix-popper-content-wrapper]:has(> [data-slot='tooltip']),
+[data-slot='tooltip'] {
+  pointer-events: none !important;
 }
 
 /* Keyframes: the one thing utilities cannot express. Components reference

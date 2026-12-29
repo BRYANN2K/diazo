@@ -26,6 +26,8 @@ import {
   accountVisionFor,
   accountWithPick,
   customModelFor,
+  isKnownAccountModel,
+  withKnownModels,
 } from './modelAccounts.ts'
 import type { AccountKind, BuiltinAccountKind, ModelAccount } from './modelAccounts.ts'
 import { customProviderFetch } from './customProviderFetch.ts'
@@ -93,7 +95,7 @@ export interface AgentModel {
   /** the user whose account pays, when it isn't the server's key */
   userId?: string
   /** false = the model cannot see images and the run degrades to no visual
-   *  review; absent means true (every pre-roster provider has vision) */
+   *  review; absent means true */
   vision?: boolean
   /** the notch its turns really run at, which the run row records; unset for
    *  a model with no effort control (shared/effort.ts) */
@@ -610,7 +612,7 @@ export async function pickModel(payerId?: string, pick?: RunnerPick): Promise<Ag
     }
   }
   const account = usableAccount(connections, provider)
-  if (account) return byoModel(accountWithPick(account, own))
+  if (account) return byoModel(accountWithPick(await withKnownModels(account), own))
   return serverTiers[serverProvider()]()
 }
 
@@ -626,11 +628,12 @@ export async function pickModel(payerId?: string, pick?: RunnerPick): Promise<Ag
  */
 export async function accountTurnModels(payerId: string): Promise<{ main: AgentModel; bulk: AgentModel } | null> {
   const connections = await readConnections(payerId)
-  const account =
+  const connected =
     usableAccount(connections, connections.default) ??
     connections.accounts.find((a) => a.enabled && a.kind !== 'elevenlabs-key') ??
     null
-  if (!account) return null
+  if (!connected) return null
+  const account = await withKnownModels(connected)
   const main = byoModel(account)
   return { main, bulk: accountDescriber(account) ?? main }
 }
@@ -643,13 +646,15 @@ export async function accountTurnModels(payerId: string): Promise<{ main: AgentM
  * The model that describes an uploaded image on a user's own account
  * (shared/imageDescriptions.ts): the provider's small vision tier from
  * DESCRIBER_MODELS, or the account's own model at low reasoning effort where
- * the provider's roster is per subscription. Null when the account's model
- * cannot see images — the caller falls through to the server tier.
+ * the provider's roster is per subscription, or no longer lists that tier. Null
+ * when the account's model cannot see images — the caller falls through to the
+ * server tier.
  */
 export function accountDescriber(account: ModelAccount): AgentModel | null {
+  const tier = DESCRIBER_MODELS[account.kind]
   const small: ModelAccount = {
     ...account,
-    model: DESCRIBER_MODELS[account.kind] ?? account.model,
+    model: tier && isKnownAccountModel(account, tier) ? tier : account.model,
     effort: 'low',
   }
   if (!accountVisionFor(small)) return null

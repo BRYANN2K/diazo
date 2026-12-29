@@ -5,6 +5,7 @@
  */
 import { progressOf, type Run, type RunEvent, type RunState } from '../../shared/runs'
 import { threadOfRun } from './runThread'
+import { failureWords } from './failureWords'
 import type { Translate } from './i18n'
 
 export type RunLineIcon =
@@ -209,7 +210,7 @@ class Lines {
       case 'usage':
         return
       case 'error':
-        this.push(event, { icon: 'failed', text: event.payload.reason, failed: true })
+        this.push(event, { icon: 'failed', text: failureWords(event.payload.reason, t), failed: true })
         return
     }
   }
@@ -261,11 +262,12 @@ class Lines {
         mark(t('runs.done'))
         return
       case 'failed': {
+        const why = reason && failureWords(reason, t)
         /* the error's own line said why; the state takes its place */
-        if (this.last?.icon === 'failed' && !this.last.mark && this.last.text === reason) this.lines.pop()
+        if (this.last?.icon === 'failed' && !this.last.mark && this.last.text === why) this.lines.pop()
         /* why it stands there now is said over the timeline */
         const said = run.state === 'failed' && reason === run.error
-        mark(t('runs.failed'), { failed: true, ...(reason && !said ? { detail: reason } : {}) })
+        mark(t('runs.failed'), { failed: true, ...(why && !said ? { detail: why } : {}) })
         return
       }
       case 'stopped':

@@ -1,6 +1,7 @@
 import { agentWork, neverBegan, type AgentWork } from '../../shared/agentWork'
 import type { ElementComment } from '../../shared/types'
 import { shownComments } from './comments'
+import { failureWords } from './failureWords'
 import type { Translate } from './i18n'
 import { useStore } from './store'
 
@@ -40,7 +41,8 @@ export const workName = (work: AgentWork, t: Translate): string =>
 /** Why it stopped, or never began. */
 export function whyStopped(work: AgentWork, t: Translate): string {
   if (neverBegan(work)) return t('stage.nobodyTookIt')
-  return work.request.failureReason ?? t('stage.noReason')
+  const { failureReason } = work.request
+  return failureReason ? failureWords(failureReason, t) : t('stage.noReason')
 }
 
 const MINUTE = 60_000

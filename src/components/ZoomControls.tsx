@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useStore } from '../lib/store'
 import { useIsMobile } from '../hooks/use-mobile'
 import { useQuietReturn } from '../hooks/use-quiet-return'
-import { ALT_KEY, MOD_KEY } from '../lib/keys'
+import { ALT_KEY, MOD_KEY, SHIFT_KEY } from '../lib/keys'
 import { toggleTool } from '../lib/modes'
 import { parseZoomPercent } from '../lib/viewOptions'
 import { cn } from '../lib/utils'
@@ -127,11 +127,11 @@ export function ZoomControls({
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={onFit}>
           {t('canvas.zoomToFit')}
-          {hint('⇧1')}
+          {hint(`${SHIFT_KEY}1`)}
         </DropdownMenuItem>
         <DropdownMenuItem disabled={!hasSelection} onSelect={onFitSelection}>
           {t('canvas.zoomToSelection')}
-          {hint('⇧2')}
+          {hint(`${SHIFT_KEY}2`)}
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => onZoomTo(0.5)}>{t('canvas.zoomTo', { percent: 50 })}</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => onZoomTo(1)}>
@@ -145,11 +145,11 @@ export function ZoomControls({
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={toggleRulers}>
               {rulers ? t('canvas.hideRulers') : t('canvas.showRulers')}
-              {hint('⇧R')}
+              {hint(`${SHIFT_KEY}R`)}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => toggleViewOption('pixelGrid')}>
               {viewOptions.pixelGrid ? t('canvas.hidePixelGrid') : t('canvas.showPixelGrid')}
-              {hint("⇧'")}
+              {hint(`${SHIFT_KEY}'`)}
             </DropdownMenuItem>
           </>
         )}
@@ -160,7 +160,7 @@ export function ZoomControls({
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => toggleViewOption('comments')}>
           {viewOptions.comments ? t('canvas.hideComments') : t('canvas.showComments')}
-          {hint('⇧C')}
+          {hint(`${SHIFT_KEY}C`)}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

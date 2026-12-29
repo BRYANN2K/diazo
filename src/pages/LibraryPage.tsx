@@ -3,6 +3,7 @@ import type { LibraryDetail, LibrarySearchHit, LibrarySearchResult, ThumbProgres
 import { api } from '../lib/api'
 import { navigate } from '../lib/navigate'
 import { useT } from '../lib/i18n'
+import { MOD_KEY } from '../lib/keys'
 import { EmptyState } from '../components/ui/empty-state'
 import {
   EMPTY_QUERY,
@@ -257,7 +258,7 @@ export function LibraryPage({ libraryId, itemId }: { libraryId: string; itemId: 
             onChange={(e) => set({ q: e.target.value })}
             placeholder={t('library.searchPlaceholder')}
             aria-label={t('library.searchPlaceholder')}
-            trailing={<Kbd>⌘F</Kbd>}
+            trailing={<Kbd>{MOD_KEY}F</Kbd>}
           />
         </PageHeader>
         <PageBody className="flex min-h-0 flex-col">

@@ -22,6 +22,7 @@ export const automations = {
   scheduleWeekly5: 'Every Friday',
   scheduleWeekly6: 'Every Saturday',
   scheduleWhenTime: '{when} {time}',
+  scheduleInZone: '{when} ({zone})',
 
   /* why an automation cannot run yet */
   incompleteApprovalCanvas: 'Pick a canvas to watch for approvals',
@@ -106,6 +107,10 @@ export const automations = {
   runNow: 'Run now',
   saving: 'Saving…',
   renameFailed: 'Couldn’t rename',
+  leaveTitle: 'Save your changes first?',
+  leaveNote: 'The next run still uses the old version.',
+  saveAndLeave: 'Save and leave',
+  leaveWithout: 'Leave without saving',
   runFailed: 'Couldn’t run',
   missing: 'That automation doesn’t exist any more.',
   backToAutomations: 'Back to automations',

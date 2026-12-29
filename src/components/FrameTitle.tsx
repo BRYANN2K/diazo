@@ -109,15 +109,16 @@ export function FrameTitle({
       {/* on the smallest frames what has no room goes to a second line, whole and out of sight */}
       <span className="flex h-4.5 min-w-0 flex-wrap items-center justify-end gap-x-2 overflow-hidden empty:hidden">
         {locked && level < TITLE_LEVEL.noLock && (
-          <Tooltip label={t('stage.lockedTip')} side="bottom" align="end">
-            <span
-              className="flex h-4.5 flex-none items-center text-ink-3"
-              data-title-lock=""
-              {...titlePart({ leaves: TITLE_LEVEL.noLock })}
-            >
-              <LockIcon width={11} height={11} />
-            </span>
-          </Tooltip>
+          /* its frame says how to unlock it (LockedTip) */
+          <span
+            role="img"
+            aria-label={t('stage.lockedTip')}
+            className="flex h-4.5 flex-none items-center text-ink-3"
+            data-title-lock=""
+            {...titlePart({ leaves: TITLE_LEVEL.noLock })}
+          >
+            <LockIcon width={11} height={11} />
+          </span>
         )}
         {synced && level < TITLE_LEVEL.noSource && (
           <Tooltip label={folded ? t('stage.synced') : undefined} side="bottom" align="end">

@@ -9,7 +9,7 @@ The states: **now**, someone is on it; **next**, it comes after that; **later**,
 
 ## The new interface
 
-Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, the layers and the assets stand at the left. The chat is at the right, with the settings in the tab beside it. The bar holds only the tools. The rules, the colours and the measures are in [design/interface.md](design/interface.md).
+Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, the layers and the assets stand at the left. The settings are at the right, in the tab Design, with the chat in the tab beside it. The bar holds only the tools. The rules, the colours and the measures are in [design/interface.md](design/interface.md).
 
 | Issue     | Outcome                                                                | State |
 | --------- | ---------------------------------------------------------------------- | ----- |
@@ -116,7 +116,7 @@ Every screen follows the same rules, in dark and in light ([DIA-15]). The design
 | [DIA-32] | The shared pieces and the last dialogs follow the design.        | done  |
 | [DIA-33] | Review marks show in review mode only.                           | done  |
 | [DIA-17] | The README shows what Diazo looks like.                          | next  |
-| [DIA-34] | The small gaps left after the redesign are fixed.                | next  |
+| [DIA-34] | The small gaps left after the redesign are fixed.                | now   |
 | [DIA-18] | Each colour role has one name in the code.                       | later |
 
 ## The release

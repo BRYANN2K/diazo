@@ -29,6 +29,7 @@ import { PageBody, PageHeader } from '../components/ui/page'
 import { cn } from '@/lib/utils'
 import { PublicLibrariesShelf } from '../components/library/PublicLibrariesShelf'
 import { useT, type PlainMessageKey } from '../lib/i18n'
+import { MOD_KEY } from '../lib/keys'
 
 type Shelf = 'all' | CommunityCategory
 type Sort = 'trending' | 'newest'
@@ -144,7 +145,7 @@ export function Community() {
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t('community.searchGallery')}
             aria-label={t('community.searchGallery')}
-            trailing={<Kbd className="hidden md:inline-flex">⌘K</Kbd>}
+            trailing={<Kbd className="hidden md:inline-flex">{MOD_KEY}K</Kbd>}
           />
         </PageHeader>
 

@@ -18,7 +18,7 @@ const SHRINK = 0.05
 const PEEKS = 2
 /** What stands above the bar. */
 export const STANDS_ABOVE =
-  '[data-beside-place], [data-access-note], [data-ask-hint], [data-tool-line], [data-tune-says], [data-comment-line], [data-runs-more], [data-run-card] > *'
+  '[data-beside-place], [data-access-note], [data-ask-hint], [data-tool-line], [data-guide-line], [data-tune-says], [data-comment-line], [data-runs-more], [data-run-card] > *'
 
 /** The line that asks, when it stands beside a thing and not in the stack, and its list. */
 const ASKS = '[data-ask-beside]'

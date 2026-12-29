@@ -7,7 +7,7 @@ import { requestFrame, settleFrames } from './frameBridge'
 import { clearElementId, elementIdAt, elementName, setElementName } from './layers'
 import { elementIdSelector } from '../../shared/elementId'
 import { saveSliders, type SliderEnd, type SliderValue } from './sliderSaves'
-import { useStore } from './store'
+import { canEditOpenCanvas, useStore } from './store'
 import { posthog } from './posthog'
 
 /** Local undo/redo for this client's own frame edits. Undo re-issues the
@@ -99,12 +99,22 @@ const COALESCE_MS = 1500
 
 let undoStack: Entry[] = []
 let redoStack: Entry[] = []
-let busy = false
+/* presses of undo and redo not done yet, the one on its way included */
+let presses = 0
+let lastPress: Promise<void> = Promise.resolve()
+/* bumped when a step fails: the presses behind it counted on it */
+let failures = 0
+/* what a press compares to know that something new was done after it: the
+   saves started (`trackSave`) and the steps recorded, counted apart because
+   a drawing starts its save long before it records its step */
+let started = 0
+let recorded = 0
 /* saves still in flight from a drag: undo/redo wait for them so the inverse
    write never lands before (and gets overwritten by) the original */
 let inflight: Promise<unknown> = Promise.resolve()
 
 export function trackSave(p: Promise<unknown>) {
+  started++
   inflight = inflight.then(() => p.catch(() => undefined))
 }
 
@@ -123,6 +133,7 @@ export function clearHistory() {
 }
 
 function push(entry: Entry) {
+  recorded++
   undoStack.push(entry)
   if (undoStack.length > MAX) undoStack.shift()
   redoStack = []
@@ -176,6 +187,7 @@ export function recordUpdate(frameId: string, before: Patch, after: Patch, discr
     keys.every((k) => k in top.after)
   ) {
     /* merge a burst of saves: keep the oldest before, the newest after */
+    recorded++
     top.after = { ...top.after, ...entry.after }
     top.at = Date.now()
     redoStack = []
@@ -647,6 +659,17 @@ function remapId(oldId: string, newId: string) {
   for (const e of [...undoStack, ...redoStack, ...(applying ? [applying] : [])]) visit(e)
 }
 
+/* The frame about to be deleted, as it comes back later: with what others drew
+   in it since the step was recorded, and the ids that comments on its elements
+   go by. The page has only a part of the HTML while an agent's design is still
+   playing in it, and none before the page of the frame was opened: the server
+   has it all. */
+async function frameAsStored(frameId: string): Promise<Frame | undefined> {
+  const { canvas, streams } = useStore.getState()
+  const held = canvas?.frames.find((f) => f.id === frameId)
+  return held && (held.htmlDeferred || streams[frameId]) ? api.frame(frameId) : held
+}
+
 async function recreate(e: { frameId: string; snapshot: Snapshot }) {
   const { canvasId, ...rest } = e.snapshot
   const canvas = useStore.getState().canvas
@@ -658,14 +681,6 @@ async function recreate(e: { frameId: string; snapshot: Snapshot }) {
   if (f.id === e.frameId) return
   remapId(e.frameId, f.id)
   e.frameId = f.id
-}
-
-/* A frame about to go is remembered as it is now, not as it was when the step
-   was made: somebody may have changed it since, and a comment on an element
-   finds it by an id written in the page. One not read yet keeps the older copy. */
-function rememberFrame(e: { frameId: string; snapshot: Snapshot }) {
-  const frame = useStore.getState().canvas?.frames.find((f) => f.id === e.frameId)
-  if (frame && !frame.htmlDeferred) e.snapshot = snapshot(frame)
 }
 
 /* Recreated frames and frames moved between pages become the selection,
@@ -842,7 +857,8 @@ async function apply(e: Entry, direction: 'undo' | 'redo'): Promise<Entry | null
   } else if ((e.type === 'create') === forward) {
     await recreate(e)
   } else {
-    rememberFrame(e)
+    const leaving = await frameAsStored(e.frameId)
+    if (leaving) e.snapshot = snapshot(leaving)
     await api.deleteFrame(e.frameId)
     useStore.getState().removeFrame(e.frameId)
   }
@@ -891,13 +907,50 @@ async function applyPageBackground(e: Extract<Entry, { type: 'page-background' }
   }
 }
 
-async function step(direction: 'undo' | 'redo') {
-  if (busy) return
-  busy = true
+/* What a press of undo or redo counts on, read when it is made. Edits typed
+   and saves sent before it are part of it: their steps may be recorded a
+   little later, so it knows its history once they have landed. */
+async function expectation() {
+  const made = { epoch, failures }
+  await settleFrames()
+  const startedBefore = started
+  await inflight
+  return { ...made, started: startedBefore, recorded }
+}
+
+/* Whether the history is still the one the press was made for. If not, the
+   press goes away: the top of the stack is now another step than the person
+   meant, and the one they meant lies under newer work it would overwrite. */
+function stillMeant(expected: Awaited<ReturnType<typeof expectation>>) {
+  return (
+    expected.epoch === epoch &&
+    expected.failures === failures &&
+    expected.started === started &&
+    expected.recorded === recorded &&
+    canEditOpenCanvas(useStore.getState())
+  )
+}
+
+/* Presses are done one after another, in the order they were made. The
+   repeats of a held key (`held`) never wait: one that comes while a press is
+   on its way is dropped, so undo stops when the finger leaves the key. */
+function step(direction: 'undo' | 'redo', held: boolean): Promise<void> {
+  if (held && presses > 0) return Promise.resolve()
+  const waits = presses > 0
+  presses++
+  const expected = expectation()
+  lastPress = lastPress.then(() => takeStep(direction, expected, waits)).finally(() => presses--)
+  return lastPress
+}
+
+async function takeStep(direction: 'undo' | 'redo', press: ReturnType<typeof expectation>, waited: boolean) {
   let entry: Entry | undefined
   try {
-    await settleFrames()
+    const expected = await press
+    /* an edit made in a frame while the press waited may not be saved yet */
+    if (waited) await settleFrames()
     await inflight
+    if (!stillMeant(expected)) return
     const from = direction === 'undo' ? undoStack : redoStack
     entry = from.pop()
     if (!entry) return
@@ -909,8 +962,9 @@ async function step(direction: 'undo' | 'redo') {
       const ids = selectionIds(applied, direction)
       if (ids.length) useStore.getState().selectMany(ids)
       posthog.capture(direction === 'undo' ? 'canvas_undo' : 'canvas_redo')
-    }
+    } else failures++
   } catch (err) {
+    failures++
     /* a page change that did not land stays on its stack for another try */
     const retry =
       err instanceof PrerequisiteFailed
@@ -928,14 +982,14 @@ async function step(direction: 'undo' | 'redo') {
     console.error(`${direction} failed`, err)
   } finally {
     applying = undefined
-    busy = false
   }
 }
 
-export function undo() {
-  return step('undo')
+/** `held`: the press is a repeat of a key held down. */
+export function undo(held = false) {
+  return step('undo', held)
 }
 
-export function redo() {
-  return step('redo')
+export function redo(held = false) {
+  return step('redo', held)
 }

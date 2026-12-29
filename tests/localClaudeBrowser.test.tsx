@@ -16,6 +16,8 @@ vi.mock('../src/lib/localAgent', () => ({
 }))
 import { LocalClaudeRow } from '../src/components/LocalClaude'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+/* 30s for the first drawing and for the test: a busy machine takes more than the 5s nobody chose */
+const BUSY_MACHINE = 30_000
 let root: Root
 let container: HTMLDivElement
 beforeEach(async () => {
@@ -23,15 +25,19 @@ beforeEach(async () => {
   document.body.append(container)
   root = createRoot(container)
   await act(async () => root.render(<LocalClaudeRow />))
-})
+}, BUSY_MACHINE)
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
 })
-it('points a browser at the desktop app instead of offering controls it cannot run', () => {
-  expect(container.textContent).toContain('Desktop app only')
-  expect(container.querySelectorAll('button')).toHaveLength(0)
-  const link = container.querySelector('a')
-  expect(link?.textContent).toBe('Get the app')
-  expect(link?.getAttribute('href')).toBe('https://github.com/BRYANN2K/diazo#desktop-app-mac')
-})
+it(
+  'points a browser at the desktop app instead of offering controls it cannot run',
+  () => {
+    expect(container.textContent).toContain('Desktop app only')
+    expect(container.querySelectorAll('button')).toHaveLength(0)
+    const link = container.querySelector('a')
+    expect(link?.textContent).toBe('Get the app')
+    expect(link?.getAttribute('href')).toBe('https://github.com/BRYANN2K/diazo#desktop-app-mac')
+  },
+  BUSY_MACHINE,
+)

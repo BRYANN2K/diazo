@@ -1,4 +1,5 @@
 import { useT, type PlainMessageKey } from '../../lib/i18n'
+import { ALT_KEY } from '../../lib/keys'
 import { useMentionList } from '../../lib/mentionList'
 import { usePointAgain } from '../../lib/pointAgain'
 import { TOOLS, type ToolWithLine } from '../../lib/tools'
@@ -90,6 +91,17 @@ export function PinLine() {
   return (
     <div data-pin-line="" className={cn(LINE, 'h-auto min-h-8 py-1.5 whitespace-normal')}>
       {t('stage.howMovePin')}
+    </div>
+  )
+}
+
+/** What one can do with the guide in the hand, in the place and the look of a tool's line. The words
+ *  are all there: they take a second line where the room is short. */
+export function GuideLine() {
+  const t = useT()
+  return (
+    <div data-guide-line="" className={cn(LINE, 'h-auto min-h-8 py-1.5')}>
+      <span className="min-w-0 whitespace-normal">{t('stage.guideHow', { key: ALT_KEY.replace('+', '') })}</span>
     </div>
   )
 }

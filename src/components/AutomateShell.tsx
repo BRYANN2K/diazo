@@ -6,7 +6,7 @@ import { Dot } from './ui/dot'
 import { CheckIcon, ClockIcon } from './ui/icons'
 import { cn } from '@/lib/utils'
 import { clientIntegrations } from '../integrations'
-import type { AutomationExample, Schedule } from '../../shared/automations'
+import { isValidTimeZone, type AutomationExample, type Schedule } from '../../shared/automations'
 import { getLocale, useT, type PlainMessageKey, type Translate } from '@/lib/i18n'
 
 /**
@@ -140,13 +140,28 @@ export function RunDot({ status, className }: { status: keyof typeof RUN_TONE; c
 
 /** "Mon, Sep 8 · 9:00 AM" — in the app's language, so the clock reads the
  *  way the rest of the screen does. Called while rendering, so it follows a
- *  language switch with the component that shows it. */
-export function formatRunTime(at: number): string {
+ *  language switch with the component that shows it. On the reader's clock,
+ *  or on the one of `tz`, as a run to come is on the clock of its schedule. */
+export function formatRunTime(at: number, tz?: string): string {
   const d = new Date(at)
   const locale = getLocale()
-  const day = d.toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' })
-  const time = d.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' })
+  const timeZone = tz && isValidTimeZone(tz) ? tz : undefined
+  const day = d.toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short', timeZone })
+  const time = d.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit', timeZone })
   return `${day} · ${time}`
+}
+
+/** "Central European Time": the name of the schedule's zone in the app's
+ *  language, or nothing when the reader is in it. Two places that share a name
+ *  (Paris and Berlin) share a clock, summer time included. */
+export function otherZone(tz: string): string | undefined {
+  if (!isValidTimeZone(tz)) return undefined
+  const name = (timeZone?: string) =>
+    new Intl.DateTimeFormat(getLocale(), { timeZone, timeZoneName: 'longGeneric' })
+      .formatToParts()
+      .find((part) => part.type === 'timeZoneName')?.value
+  const zone = name(tz)
+  return zone === name() ? undefined : zone
 }
 
 /* ---- schedules, reasons and examples, as the screens say them ---- */

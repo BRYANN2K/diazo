@@ -821,7 +821,7 @@ describe('the microphone', () => {
   })
 
   it.each<[string, () => Promise<unknown>]>([
-    ['the tab Settings', () => set({ rightTab: 'settings' })],
+    ['the tab Design', () => set({ rightTab: 'settings' })],
     ['a list', () => set({ rightList: { of: 'memory', folded: false } })],
     ['the runs', () => set({ askView: 'runs' })],
     ['the activity', () => set({ askView: 'activity' })],

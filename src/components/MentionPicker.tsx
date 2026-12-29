@@ -11,6 +11,8 @@ import { useMentionPeople } from '../hooks/use-mention-people'
 import { useNameable } from '../hooks/use-nameable'
 import { useOutsideAgents } from '../lib/askAgent'
 import { useClock } from '../lib/clock'
+import { failureWords } from '../lib/failureWords'
+import { useT } from '../lib/i18n'
 import { readOutsideAgents } from '../lib/knownNames'
 import { handleOf, mentionGroups, optionId, pickId, type MentionOption } from '../lib/mentionList'
 import { callsOf, mayAsk, taggedPieces, type TaggedPiece } from '../lib/nameTags'
@@ -243,7 +245,8 @@ export function useMentionPicker({
   }
 }
 
-/** The words of a comment, each name as a tag in the colour of who it is for whoever reads. */
+/** The words of a comment, each name as a tag in the colour of who it is for whoever reads. An agent that
+ *  stops repeats in the thread why it did, in our words: they are in the reader's language here too. */
 export function MentionText({
   comment,
   byAgent = false,
@@ -258,7 +261,9 @@ export function MentionText({
   /** the reader's own words, which the server does not have: who was picked in them */
   mine?: { picked: readonly string[] | undefined }
 }) {
-  const { text, targetAgent, fromUserId } = comment
+  const t = useT()
+  const { targetAgent, fromUserId } = comment
+  const text = failureWords(comment.text, t)
   const { people, agents } = useNameable({ asks: text.includes('@') })
   const me = useMyself()
   const canEdit = useStore(canEditOpenCanvas)

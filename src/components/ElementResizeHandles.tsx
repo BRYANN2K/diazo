@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Frame } from '../../shared/types'
 import { pointerAngle, rotatedBy } from '../../shared/frameRotation'
 import { useStore } from '../lib/store'
@@ -26,6 +26,9 @@ import { useT, type PlainMessageKey } from '../lib/i18n'
 import { useAskBeside } from '../lib/askBeside'
 import { squareShift } from '../lib/pickSquare'
 import type { ResolvedTheme } from '../lib/theme'
+import { backdropTone } from '../lib/backdrop'
+import { isCanvasElement } from '../lib/drawing'
+import { StartSize } from './StartSize'
 import { SizeTag } from './ui/size-tag'
 
 export interface ElementRect {
@@ -63,6 +66,16 @@ export function handleLabelKey(handle: ResizeHandle): PlainMessageKey {
 /** The furniture an element's runtime info describes. */
 export function geometryOf(info: ElementInfo): ElementGeometry {
   return { rect: info.rect, rotation: info.geometry.rotation ?? 0, box: info.box ?? info.rect }
+}
+
+/** The box before the turn, with its middle where the bounds have theirs. */
+function turnedBox({ rect, box }: ElementGeometry): ElementRect {
+  return {
+    x: rect.x + (rect.width - box.width) / 2,
+    y: rect.y + (rect.height - box.height) / 2,
+    width: box.width,
+    height: box.height,
+  }
 }
 
 /** The selection furniture of an element inside a frame, the way Paper draws
@@ -105,6 +118,8 @@ export function ElementResizeHandles({
   const asking = useAskBeside((s) => !!s.line)
   const furniture = useRef<HTMLDivElement>(null)
   const { rect, rotation, box } = geometry
+  /* the box it had when one took a grip, and its own background */
+  const [startSize, setStartSize] = useState<{ box: ElementRect; ground?: ResolvedTheme } | null>(null)
   /* how the element's axes sit on screen: its own turn plus its frame's */
   const screenTurn = rotation + (frame.rotation ?? 0)
 
@@ -144,6 +159,12 @@ export function ElementResizeHandles({
       )
       flexAxis = flexSizeAxis(info)
       scale = info.scale
+      /* one may have let go by now */
+      if (!done)
+        setStartSize({
+          box: turnedBox(geometryOf(info)),
+          ground: backdropTone(info.ground, { seeThrough: isCanvasElement(frame.html), frame }),
+        })
       return true
     })
     /* where the pointer is now: a flick that outruns the gesture's opening
@@ -251,7 +272,8 @@ export function ElementResizeHandles({
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
       window.removeEventListener('pointercancel', onUp)
-      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keydown', onKey, true)
+      setStartSize(null)
       onResizing(false)
     }
     /* messages reach the runtime in order, so the final size sent just
@@ -289,14 +311,15 @@ export function ElementResizeHandles({
     }
     function onKey(ev: KeyboardEvent) {
       if (ev.key !== 'Escape') return
-      ev.stopPropagation()
+      /* the key put the size back: what is picked stays picked */
+      ev.stopImmediatePropagation()
       cancel()
     }
 
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
     window.addEventListener('pointercancel', onUp)
-    window.addEventListener('keydown', onKey)
+    window.addEventListener('keydown', onKey, true)
     stop.current = cancel
   }
 
@@ -421,6 +444,9 @@ export function ElementResizeHandles({
       className="pointer-events-none absolute z-[4]"
       style={place}
     >
+      {startSize && (
+        <StartSize from={startSize.box} now={turnedBox(geometry)} rotation={rotation} ground={startSize.ground} />
+      )}
       {ROTATE_CORNERS.map((corner) => {
         const side = rotateZoneSide(corner)
         return (

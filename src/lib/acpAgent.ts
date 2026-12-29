@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { api, ApiError } from './api'
 import { catalogSender } from './catalogSender'
+import { steadyInterval } from './steadyInterval'
 import { useStore } from './store'
 import type { AcpRunOutput, LocalAgentJob, LocalAgentResult } from '../../shared/localAgent'
 import {
@@ -199,13 +200,13 @@ function startOne(userId: string, agent: AcpAgent): () => void {
       polling = false
     }
   }
+  /* the run a reloaded page left behind, as in localAgent.ts */
+  invokeAcp('acp_stop', { agent }).catch(() => {})
   void poll()
-  const timer = window.setInterval(() => {
-    void poll()
-  }, 3000)
+  const stopPolling = steadyInterval(() => void poll(), 3000)
   return () => {
     disposed = true
-    window.clearInterval(timer)
+    stopPolling()
     unlisten?.()
     invokeAcp('acp_stop', { agent }).catch(() => {})
   }

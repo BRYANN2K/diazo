@@ -79,12 +79,13 @@ describe.skipIf(!findBrowserPath())('the tabs of the left column', { timeout: 30
   async function open({
     width = 1440,
     height = 900,
+    touch = false,
     storage = {} as Record<string, string>,
     frames = FRAMES,
     pageCount = 3,
     canvas = {},
   } = {}) {
-    await page.setViewport({ width, height })
+    await page.setViewport({ width, height, hasTouch: touch })
     await prepareCanvasPage(page)
     await page.goto(fixtureUrl('canvasPage.html'))
     await page.evaluate((storage) => {
@@ -276,6 +277,22 @@ describe.skipIf(!findBrowserPath())('the tabs of the left column', { timeout: 30
       expect(seen.filter((key) => /^Arrow|Backspace|Delete/.test(key))).toEqual([])
     })
 
+    it('gives the canvas ⌫ too, once the mouse has picked a frame there', async () => {
+      await onPage()
+      const deleted: string[] = []
+      page.on('request', (request) => {
+        if (request.method() === 'DELETE') deleted.push(new URL(request.url()).pathname)
+      })
+      await page.click(`${PAGES} [aria-current="page"]`)
+      await press(page, 'Backspace')
+      const { left, bottom } = await boxOf(page, '::-p-xpath(//*[@data-frame-name][.="Two"])')
+      await page.mouse.click(left + 20, bottom + 60)
+      await expect.poll(pickedRow).toEqual(['two'])
+      expect(deleted).toEqual([])
+      await press(page, 'Backspace')
+      await expect.poll(() => deleted).toEqual(['/api/frames/two'])
+    })
+
     it('gives the canvas every other key', async () => {
       await onPage()
       await press(page, 'r')
@@ -461,6 +478,78 @@ describe.skipIf(!findBrowserPath())('the tabs of the left column', { timeout: 30
         'Components',
         'Variables',
       ])
+    })
+  })
+
+  it('keep a row where it is when it is clicked, at the foot of the list too', async () => {
+    /* with layers inside, which a pick made on the canvas brings into view */
+    await open({ frames: manyFrames(60).map((frame) => ({ ...frame, html: HTML })) })
+    await page.$eval(TREE, (el) => void (el.scrollTop = 200))
+    await nextFrames(page)
+    const { bottom } = await boxOf(page, TREE)
+    const id = await page.$$eval(
+      `${TREE} [role="treeitem"]`,
+      (rows, bottom) =>
+        rows
+          .filter((row) => row.getBoundingClientRect().bottom <= bottom)
+          .at(-1)!
+          .getAttribute('data-row-key')!,
+      bottom,
+    )
+    const before = await boxOf(page, `[data-row-key="${id}"]`)
+    await page.mouse.click(before.left + 60, before.top + 14)
+    await nextFrames(page)
+    expect(await pickedRow()).toEqual([id])
+    expect(await boxOf(page, `[data-row-key="${id}"]`)).toEqual(before)
+  })
+
+  describe('in the sheet of a phone', () => {
+    const topOf = (id: string) =>
+      page.$eval(`[data-row-key="${id}"]`, (el) => Math.round(el.getBoundingClientRect().top))
+    const scrollTo = async (top: number) => {
+      await page.$eval(TREE, (el, top) => void (el.scrollTop = top), top)
+      await nextFrames(page)
+    }
+    /** Touches the row of a frame that lies in view: how far the row went. */
+    async function touchRow(id: string) {
+      const before = await topOf(id)
+      await page.touchscreen.tap(140, before + 20)
+      await page.waitForSelector(`[data-row-key="${id}"][aria-selected="true"]`)
+      await nextFrames(page)
+      return (await topOf(id)) - before
+    }
+
+    it('a row that is touched stays under the finger', async () => {
+      await open({ width: 390, height: 844, touch: true, frames: manyFrames(40) })
+      await press(page, 'l')
+      await page.waitForSelector(`[role="dialog"] ${TREE}`)
+      await page.waitForFunction(() => document.getAnimations().every((one) => one.playState !== 'running'))
+      const list = await boxOf(page, TREE)
+      /** the frame whose row is nearest to a part of the way down the list */
+      const rowAt = (share: number) =>
+        page.evaluate(
+          (y) => {
+            const away = (el: Element) => Math.abs(el.getBoundingClientRect().top + 20 - y)
+            return [...document.querySelectorAll('[role="treeitem"][data-row-key]')]
+              .filter((el) => !el.getAttribute('data-row-key')!.includes('|'))
+              .sort((a, b) => away(a) - away(b))[0]!
+              .getAttribute('data-row-key')!
+          },
+          list.top + (list.bottom - list.top) * share,
+        )
+      const went: Record<string, number> = {}
+      await scrollTo(300)
+      went['in the middle'] = await touchRow(await rowAt(0.5))
+      went['lower, under the open one'] = await touchRow(await rowAt(0.8))
+      await scrollTo(500)
+      went['at the foot'] = await touchRow(await rowAt(0.93))
+      await scrollTo(0)
+      went['second, with the list at its top'] = await touchRow(await rowAt(0.12))
+      await scrollTo(0)
+      went['lower, with the list at its top'] = await touchRow(await rowAt(0.7))
+      await scrollTo(1e6)
+      went['last'] = await touchRow('f0')
+      expect(went).toEqual(Object.fromEntries(Object.keys(went).map((where) => [where, 0])))
     })
   })
 

@@ -49,6 +49,7 @@ export const stage = {
   rulerHorizontal: 'Horizontal ruler: drag down to add a guide',
   rulerVertical: 'Vertical ruler: drag right to add a guide',
   guideRemove: 'Remove',
+  guideHow: 'Drop it back on the ruler to remove it. Hold {key} to place it freely.',
 
   /* a frame on the canvas */
   moveElementFailed: 'Couldn’t move the element',
@@ -60,7 +61,7 @@ export const stage = {
   slidersNotKept: '“{name}” could not be changed in {frames}.',
   slidersNotBack: '“{name}” could not be put back in {frames}.',
   moreFrames: { one: '{count} more', other: '{count} more' },
-  lockedTip: 'Locked — unlock it from the Layers panel or the Inspector',
+  lockedTip: 'Locked. Unlock it in Layers, or right-click its name.',
   synced: 'Synced from the live app',
   githubPlaceholderTip: 'Found in the repo, waits to be drawn',
   githubImportedTip: 'Imported from a GitHub repo',

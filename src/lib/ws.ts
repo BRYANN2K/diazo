@@ -1,7 +1,7 @@
 import { framePageId } from '../../shared/pages'
 import { MAX_LOAD_FRAME_IDS } from '../../shared/frameHtml'
 import type { CommentStanding } from '../../shared/comments'
-import type { Actor, ClientMessage, ServerMessage } from '../../shared/types'
+import type { Actor, ClientMessage, Frame, ServerMessage } from '../../shared/types'
 import { isPeerViewport } from '../../shared/viewport'
 import { roleAllows } from '../../shared/canvasRole'
 import { getIdentity } from './identity'
@@ -12,6 +12,7 @@ import { useMotionStore } from './motion/store'
 import { withShownBackgrounds } from './pageEdits'
 import { agentBegan, agentEnded, agentWrote, agentsDrawing } from './agentMoves'
 import { forgetHands, receiveHand } from './otherHands'
+import { isBeforeOurSave } from './pageSaves'
 import { receiveRunEvent, receiveRuns } from './runSync'
 import { sliderAsksMet } from './sliderAsks'
 
@@ -200,6 +201,15 @@ function open() {
   }
 }
 
+/** The frame as the room has it after a save of ours, but for a page older than
+ *  the one we are saving, or have saved: that one stays on the screen. */
+function withOurPage(frame: Frame): Frame {
+  const held = useStore.getState().canvas?.frames.find((f) => f.id === frame.id)
+  const { html, updatedAt } = frame
+  const show = () => useStore.getState().patchFrameLocal(frame.id, { html, updatedAt })
+  return held && isBeforeOurSave(frame, show) ? { ...frame, html: held.html, updatedAt: held.updatedAt } : frame
+}
+
 function handle(msg: ServerMessage) {
   const s = useStore.getState()
   const me = getIdentity().clientId
@@ -312,7 +322,7 @@ function handle(msg: ServerMessage) {
       break
     case 'frame:updated':
       if (msg.actor.kind === 'agent') agentWrote(msg.frame, msg.actor.name)
-      s.upsertFrame(msg.frame)
+      s.upsertFrame(msg.actor.clientId === me ? withOurPage(msg.frame) : msg.frame)
       /* during a live stream the marching border replaces per-chunk flashes */
       if (!msg.annotation && msg.actor.clientId !== me && !s.streams[msg.frame.id])
         s.flash(msg.frame.id, inRoom(msg.actor))

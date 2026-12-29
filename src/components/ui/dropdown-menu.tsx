@@ -220,6 +220,11 @@ function DropdownMenuSubTrigger({
   )
 }
 
+/* beside its parent a phone has room for half a submenu: it goes over the parent
+   by what it lacks, so that each row can be read whole */
+const overParentOnPhone =
+  'max-md:relative max-md:w-(--sub-width) max-md:max-w-(--sub-width) max-md:[--sub-width:min(17.5rem,calc(100vw-24px))] max-md:data-[side=right]:left-[min(0px,calc(var(--radix-dropdown-menu-content-available-width)-var(--sub-width)))] max-md:data-[side=left]:right-[min(0px,calc(var(--radix-dropdown-menu-content-available-width)-var(--sub-width)))]'
+
 function DropdownMenuSubContent({
   className,
   width,
@@ -231,7 +236,7 @@ function DropdownMenuSubContent({
         data-slot="dropdown-menu-sub-content"
         sideOffset={6}
         collisionPadding={useStripPadding(12)}
-        className={cn(dropdownMenuContentVariants({ width }), className)}
+        className={cn(dropdownMenuContentVariants({ width }), overParentOnPhone, className)}
         {...props}
       />
     </DropdownMenuPrimitive.Portal>

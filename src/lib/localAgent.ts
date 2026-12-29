@@ -2,7 +2,9 @@ import { create } from 'zustand'
 import { api, ApiError } from './api'
 import { useStore } from './store'
 import { catalogSender } from './catalogSender'
+import { steadyInterval } from './steadyInterval'
 import {
+  CLAUDE_OUT_OF_TURNS,
   claudeCatalog,
   type ClaudeCatalogModel,
   type ClaudeRunOutput,
@@ -129,9 +131,10 @@ export function startLocalAgent(userId: string): () => void {
     useLocalAgent.setState({ running: true, progress: '', error: '' })
     let result: LocalAgentResult
     try {
-      const { cliUsage, ...output } = await invokeClaude<ClaudeRunOutput>('claude_run', { userId, job })
+      const { cliUsage, subtype, ...output } = await invokeClaude<ClaudeRunOutput>('claude_run', { userId, job })
       const usage = fromClaudeCliResult(cliUsage, job.model)
-      result = usage.length > 0 ? { ...output, usage } : output
+      const outOfTurns = !output.success && subtype === CLAUDE_OUT_OF_TURNS
+      result = { ...output, ...(usage.length > 0 ? { usage } : {}), ...(outOfTurns ? { outOfTurns } : {}) }
     } catch (error) {
       result = { success: false, text: String(error) }
     }
@@ -175,13 +178,14 @@ export function startLocalAgent(userId: string): () => void {
       polling = false
     }
   }
+  /* a page that was reloaded left its run behind: nobody can hand that result
+     in any more, and the shell runs one at a time */
+  invokeClaude('claude_stop').catch(() => {})
   void poll()
-  const timer = window.setInterval(() => {
-    void poll()
-  }, 3000)
+  const stopPolling = steadyInterval(() => void poll(), 3000)
   return () => {
     disposed = true
-    window.clearInterval(timer)
+    stopPolling()
     unlisten?.()
     // Revocation on the server follows lease expiry; never send the old user's
     // result using a newly signed-in browser session.

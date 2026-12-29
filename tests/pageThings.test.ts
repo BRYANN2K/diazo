@@ -91,7 +91,7 @@ describe('the time a page takes', () => {
   const MANY = 400_000
   const fill = (piece: string) => piece.repeat(Math.ceil(MANY / piece.length))
 
-  it('grows with its length and no faster, whatever never closes', () => {
+  it('grows with its length and no faster, whatever never closes', async () => {
     const pages = [
       `<a${fill('x')}`,
       `<a ${fill('x ')}`,
@@ -124,7 +124,7 @@ describe('the time a page takes', () => {
     ]
     /* each run has pages that nobody read: one is read once for each state of it */
     let round = 0
-    const timing = referenceTiming(() => {
+    const timing = await referenceTiming(() => {
       round++
       for (const html of pages) {
         const page = readPage(html + ' '.repeat(round))

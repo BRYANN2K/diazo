@@ -2,6 +2,8 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DESKTOP_AWAY_REASON } from '../shared/localAgent'
+import { outOfTurnsReason } from '../shared/outOfTurns'
 import type { Run, RunEvent, RunState } from '../shared/runs'
 import type { Canvas, Presence } from '../shared/types'
 import { aPlan, told } from './askRows'
@@ -24,6 +26,7 @@ vi.mock('../src/lib/api', async (importOriginal) => {
 
 const { ApiError } = await import('../src/lib/api')
 const { useStore } = await import('../src/lib/store')
+const { setLocale } = await import('../src/lib/i18n')
 const { RunCards, CARD_LEAVES_MS, CARD_STAYS_MS } = await import('../src/lib/runCards')
 const { RunCardStack } = await import('../src/components/editor/RunCardStack')
 
@@ -267,6 +270,16 @@ describe('a card', () => {
     const error = 'Diazo hit a snag before finishing. Retry when you are ready.'
     await hear(run('w', 'failed', at, { endedAt: at + 182_000, error }))
     expect(meta('failed')).toBe('Diazo · hit a snag · 3:02')
+    await hear(run('w', 'failed', at, { endedAt: at + 182_000, error: DESKTOP_AWAY_REASON }))
+    expect(meta('failed')).toBe('Diazo · The desktop app stopped responding · 3:02')
+    await hear(run('w', 'failed', at, { endedAt: at + 182_000, error: outOfTurnsReason('Diazo') }))
+    expect(meta('failed')).toBe('Diazo · ran out of turns · 3:02')
+    act(() => setLocale('pt-BR'))
+    try {
+      expect(meta('failed')).toBe('Diazo · ficou sem turnos · 3:02')
+    } finally {
+      act(() => setLocale('en'))
+    }
     await press(dismiss('failed'))
     await wait(CARD_LEAVES_MS)
     expect(card('failed')).toBeNull()

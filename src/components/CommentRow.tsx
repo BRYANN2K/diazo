@@ -20,6 +20,7 @@ import { useShownRow } from '../lib/commentRow'
 import { useClock } from '../lib/clock'
 import type { CommentThreadGroup } from '../lib/comments'
 import { useNoConnection } from '../lib/connection'
+import { failureWords } from '../lib/failureWords'
 import { goToComment } from '../lib/goToComment'
 import { useIsGone } from '../lib/goneThing'
 import { useLocale, useT } from '../lib/i18n'
@@ -341,6 +342,7 @@ function Answer({
   authors: readonly Mentionable[]
   isClamped?: boolean
 }) {
+  const t = useT()
   return (
     <div className="flex gap-2">
       <RowMark who={who} className="mt-1" />
@@ -352,7 +354,7 @@ function Answer({
           <When at={answer.at} />
         </div>
         <p
-          title={isClamped ? answer.text : undefined}
+          title={isClamped ? failureWords(answer.text, t) : undefined}
           className={cn('m-0 break-words whitespace-pre-wrap text-ink', isClamped && 'line-clamp-3')}
         >
           <MentionText comment={answer} byAgent={who === 'agent'} authors={authors} />

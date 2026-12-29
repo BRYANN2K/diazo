@@ -159,7 +159,7 @@ let runs = 0
 const fresh = (html: string) => `${html}<!-- ${runs++} -->`
 
 describe('the time a write takes', () => {
-  it('stays small with 200 comments on a page of 5,000 elements', () => {
+  it('stays small with 200 comments on a page of 5,000 elements', async () => {
     const rows = (withIds: boolean) =>
       Array.from({ length: 1_250 }, (_, i) => {
         const id = withIds && i < 200 ? at(`r${String(i).padStart(5, '0')}`) : ''
@@ -168,7 +168,7 @@ describe('the time a write takes', () => {
     const ids = Array.from({ length: 200 }, (_, i) => `r${String(i).padStart(5, '0')}`)
     const [after, before] = [page(rows(false)), page(rows(true))]
     expect(giveIdsBack(after, [before], ids)).toBe(before)
-    const timing = referenceTiming(() => giveIdsBack(fresh(after), [fresh(before)], ids))
+    const timing = await referenceTiming(() => giveIdsBack(fresh(after), [fresh(before)], ids))
     console.log(`5,000 elements, 200 lost ids: ${timingWords(timing)}`)
     expect(timing.ms, timingWords(timing)).toBeLessThan(75)
   }, 30_000)
@@ -187,11 +187,11 @@ describe('the time a write takes', () => {
     ['one in the other, with words', 400, '<div>x'.repeat(500_000), `<p></p>${'<div>x'.repeat(500_000)}`],
   ])(
     'is bounded for thousands of like things %s',
-    (like, budget, before, after) => {
+    async (like, budget, before, after) => {
       const tag = before.includes('<i>') ? 'i' : 'div'
       const marked = page(before.replace(`<${tag}>`, `<${tag}${at(ID)}>`))
       const written = page(after)
-      const timing = referenceTiming(() => keepIds(fresh(written), [fresh(marked)], [ID]), { maxRuns: 3 })
+      const timing = await referenceTiming(() => keepIds(fresh(written), [fresh(marked)], [ID]), { maxRuns: 3 })
       console.log(`like things ${like}: ${timingWords(timing)}`)
       expect(timing.ms, timingWords(timing)).toBeLessThan(budget)
     },

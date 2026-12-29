@@ -48,6 +48,7 @@ export const stage: Catalog['stage'] = {
   rulerHorizontal: 'Régua horizontal: arraste para baixo para adicionar uma guia',
   rulerVertical: 'Régua vertical: arraste para a direita para adicionar uma guia',
   guideRemove: 'Remover',
+  guideHow: 'Solte de volta na régua para remover. Segure {key} para posicionar livremente.',
 
   /* a frame on the canvas */
   moveElementFailed: 'Não foi possível mover o elemento',
@@ -58,7 +59,7 @@ export const stage: Catalog['stage'] = {
   slidersNotKept: 'Não foi possível alterar “{name}” em {frames}.',
   slidersNotBack: 'Não foi possível restaurar “{name}” em {frames}.',
   moreFrames: { one: 'mais {count}', other: 'mais {count}' },
-  lockedTip: 'Bloqueado — desbloqueie no painel Camadas ou no Inspetor',
+  lockedTip: 'Bloqueado. Desbloqueie em Camadas ou clique com o botão direito no nome.',
   synced: 'Sincronizado do app ao vivo',
   githubPlaceholderTip: 'Encontrado no repositório, espera ser desenhado',
   githubImportedTip: 'Importado de um repositório do GitHub',

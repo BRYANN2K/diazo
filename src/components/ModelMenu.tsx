@@ -10,7 +10,7 @@ import {
   type RefObject,
 } from 'react'
 import { navigate } from '../App'
-import { modelRole, searchModels, splitModels, type ModelRole } from '../lib/modelLines'
+import { modelRole, SEARCH_FROM, searchModels, splitModels, type ModelRole } from '../lib/modelLines'
 import type { PickProblem } from '../lib/runnerPick'
 import {
   isLocalRunner,
@@ -58,9 +58,6 @@ export interface ModelFavorites {
   list: FavoriteView[] | undefined
   toggle: (favorite: FavoriteView) => void
 }
-
-/** A list longer than this gets a search field. */
-const SEARCH_FROM = 12
 
 /* A mouse that rests on a connection opens its models, as a submenu does. A
    little longer while another's are open: the way to them crosses the lines in
@@ -302,6 +299,12 @@ export function ModelMenu({
     setOpened(undefined)
   }
   const close = () => show(false)
+  /* a menu closes when the window crosses the width, and does not become a sheet */
+  const [seen, setSeen] = useState(phone)
+  if (seen !== phone) {
+    setSeen(phone)
+    show(false)
+  }
   const content = (
     <ModelPanel
       {...panel}

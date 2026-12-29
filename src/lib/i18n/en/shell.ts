@@ -1,4 +1,4 @@
-/** The shell every page repeats: the account menu and the desktop app's update card. */
+/** The shell every page repeats: the account menu, the desktop app's update card and an address nobody knows. */
 export const shell = {
   account: 'Account',
   teamPlan: 'Team plan',
@@ -20,6 +20,8 @@ export const shell = {
   },
   logOutStay: 'Stay',
   logOutFailed: 'You are still logged in: the server did not answer.',
+  pageNotFoundTitle: 'There is nothing here',
+  pageNotFoundBody: 'No page has this address. The link may be wrong, or the page may be gone.',
   updateTitle: 'Update available',
   updateBody: 'Diazo {version} is ready. Restart to apply the update.',
   updateAgentNote: 'Restarting stops an agent run in progress.',

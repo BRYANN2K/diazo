@@ -7,7 +7,7 @@ import { nextFrames, pagePerTest } from './browser'
 import { boxOf, CLAUDE, FLOATING, headOf, room } from './rightHeadRig'
 
 /* What an editor has while the tab Agent is not in view (DIA-96): the cards of the
-   agents at work above the bar. And what a canvas opens on there: "Getting started",
+   agents at work above the bar. And what Agent starts with: "Getting started",
    over the start of a conversation (DIA-180). */
 
 const COLUMN = '[data-right-column]'
@@ -56,6 +56,7 @@ describe.skipIf(!findBrowserPath())('while the tab Agent is out of view', { time
       'is over the start of Agent, with the left column open or not, and never over the canvas: %s',
       async (_, storage) => {
         await head.open({ storage })
+        await choose('agent')
         const first = (await page.waitForSelector(FIRST_STEPS, { visible: true }))!
         const [card, column, line, start] = [
           await boxOf(page, FIRST_STEPS),
@@ -101,8 +102,9 @@ describe.skipIf(!findBrowserPath())('while the tab Agent is out of view', { time
       },
     )
 
-    it('ticks what an agent did while Settings or a list was in view, then is put away for good', async () => {
+    it('ticks what an agent did while Design or a list was in view, then is put away for good', async () => {
       await head.open()
+      await choose('agent')
       await page.waitForSelector(FIRST_STEPS)
       expect(await steps()).toEqual([false, false])
       await choose('settings')
@@ -122,12 +124,14 @@ describe.skipIf(!findBrowserPath())('while the tab Agent is out of view', { time
       const kept = await page.evaluate(() => localStorage.getItem('doop:onboarding')!)
       expect(JSON.parse(kept)).toEqual({ connected: true, tasked: true, dismissed: true })
       await head.open({ storage: { 'doop:onboarding': kept } })
+      await choose('agent')
       await page.waitForSelector(`${COLUMN} ::-p-text(What should change?)`)
       expect(await page.$(FIRST_STEPS)).toBeNull()
     })
 
     it('leaves the Connect window open when it goes, and the keyboard in the field after the cross', async () => {
       await head.open()
+      await choose('agent')
       await page.locator(button('Connect AI')).click()
       await page.waitForSelector('[role="dialog"]', { visible: true })
       /* a list takes its place, and an agent comes */
@@ -158,9 +162,9 @@ describe.skipIf(!findBrowserPath())('while the tab Agent is out of view', { time
       await head.open({ width: 390, height: 800 })
       const opens = '::-p-xpath(//button[starts-with(normalize-space(.),"Getting started")])'
       const { x, y, width, height } = (await (await page.waitForSelector(opens))!.boundingBox())!
-      expect([x, y]).toEqual([12, 12])
-      /* its end: the island with the name of the canvas lies over its start */
-      await page.mouse.click(x + width - 12, y + height / 2)
+      /* under the island with the name of the canvas, clear of it */
+      expect([x, y]).toEqual([8, 64])
+      await page.mouse.click(x + width / 2, y + height / 2)
       const sheet = (await page.waitForSelector('[role="dialog"]', { visible: true }))!
       expect(await sheet.evaluate((el) => el.textContent)).toContain('Two steps to bring your own agent')
       await page.locator('::-p-xpath(//button[normalize-space(.)="Dismiss checklist"])').click()
@@ -199,7 +203,7 @@ describe.skipIf(!findBrowserPath())('while the tab Agent is out of view', { time
     /* one that ends out of sight is not told as new later */
     await head.set({ runs: [aRun('needs_input', { id: 'b', chatMessageId: 'q2' })] })
     await choose('settings')
-    await is(true, 'on Settings')
+    await is(true, 'on Design')
     expect(await page.$$(CARD)).toHaveLength(1)
     await hideAll()
     await is(false, 'with everything hidden')

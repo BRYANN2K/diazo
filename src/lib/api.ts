@@ -5,6 +5,7 @@ import type { FavoriteModel, LastPick, ModelPreferences } from '../../shared/mod
 import { useStore } from './store'
 import type { InstanceSettings, InstanceSettingsPatch } from '../../shared/instanceSettings'
 import { beginFrameSave } from './frameSaves'
+import { savePage } from './pageSaves'
 import type { StackWrite } from '../../shared/frameStack'
 import type { UsageReport } from '../../shared/agentRuns'
 import type { RollbackResult, RunTimeline } from '../../shared/runReplay'
@@ -333,6 +334,8 @@ export interface AgentModelOption {
   blurb: string
   /** false = the model cannot see screenshots; runs skip visual review */
   vision?: boolean
+  /** one of the few a long list opens on */
+  recommended?: boolean
 }
 
 /** What a desktop's poll is answered. */
@@ -386,8 +389,7 @@ export interface ModelAccounts {
   default?: RunnerProvider
   /** false when the server has switched the ChatGPT flow off */
   chatgptEnabled: boolean
-  /** the lists that need no provider: the rosters of OpenRouter, DeepSeek and
-   *  Kimi, and each connected custom provider's own */
+  /** the lists that need no provider: each connected custom provider's own */
   menus: Partial<Record<ModelAccountKind, AgentModelOption[]>>
   /** false when the server has switched custom providers off */
   customProviders?: boolean
@@ -875,11 +877,14 @@ export const api = {
   ) => {
     const finish = ['html', 'width', 'height'].some((key) => key in patch) ? beginFrameSave(frameId) : () => {}
     try {
-      return await req<Frame>('/api/frames/' + frameId, {
-        ...init,
-        method: 'PATCH',
-        body: JSON.stringify({ ...patch, expectedUpdatedAt, givenBack, actor: actor() }),
-      })
+      const send = () =>
+        req<Frame>('/api/frames/' + frameId, {
+          ...init,
+          method: 'PATCH',
+          body: JSON.stringify({ ...patch, expectedUpdatedAt, givenBack, actor: actor() }),
+        })
+      /* a page that closes cannot wait for the save before this one */
+      return await ('html' in patch && !init.keepalive ? savePage(frameId, send) : send())
     } finally {
       finish()
     }

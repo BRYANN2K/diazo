@@ -202,8 +202,11 @@ describe('editable vector paths', () => {
       useStore.getState().upsertFrame(remote)
       return { ...frame, ...patch, updatedAt: 1 }
     })
-    expect(await savePathEdit(frame, source, source)).not.toBeNull()
+    expect(await savePathEdit(frame, source, moved(source, 0, { x: 20 }))).not.toBeNull()
     expect(useStore.getState().canvas!.frames[0]).toEqual(remote)
+    /* nor does undo, which has no step for it */
+    await undo()
+    expect(api.updateFrame).toHaveBeenCalledTimes(1)
   })
   it('leaves the saved path and undo history intact after a failed save', async () => {
     vi.mocked(api.updateFrame).mockRejectedValueOnce(new Error('Offline'))

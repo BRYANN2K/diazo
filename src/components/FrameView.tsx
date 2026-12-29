@@ -8,8 +8,10 @@ import { isLayerLocked, setFrameHidden, standaloneSelector } from '../lib/layerE
 import { useAskBeside } from '../lib/askBeside'
 import { layerAt, layerName } from '../lib/layers'
 import { backdropTone, type Backdrop } from '../lib/backdrop'
+import { withBothChanges } from '../lib/pageMerge'
+import type { ResolvedTheme } from '../lib/theme'
 import { usePaper } from '../lib/paper'
-import { MOD_KEY } from '../lib/keys'
+import { MOD_KEY, SHIFT_KEY } from '../lib/keys'
 import { drawingDropFrame, moveDrawing, type DrawingHit } from '../lib/drawingMove'
 import { useElementMove } from './ElementMove'
 import { FrameLabelLayer } from './FrameLabelLayer'
@@ -22,6 +24,7 @@ import {
   requestFrame,
   sendFrameSliders,
   unregisterFrameWindow,
+  frameBackdrop,
 } from '../lib/frameBridge'
 import { pickedByHand } from '../lib/rightView'
 import { api } from '../lib/api'
@@ -54,7 +57,8 @@ import {
   type ImageBox,
 } from '../lib/imageCrop'
 import { isTypingTarget, replayWithKeys, snapBypassHeld, swallowAltKeyupOnce } from '../lib/keys'
-import { snapFrame } from '../lib/snap'
+import { useMeasureKey } from '../lib/measureKey'
+import { alignedDistances, snapFrame, type Rect } from '../lib/snap'
 import { visibleGuides } from '../lib/guides'
 import { gesture } from '../lib/gesture'
 import { setOpenTextEdit, setTextEditor } from '../lib/textToolTarget'
@@ -96,6 +100,9 @@ import { ElementResizeHandles, type ElementGeometry } from './ElementResizeHandl
 import { selectionBox } from '../lib/elementRotate'
 import { FrameResizeHandles } from './FrameResizeHandles'
 import { FrameGrips } from './grips/FrameGrips'
+import { DashedLine } from './DashedLine'
+import { StartSize } from './StartSize'
+import { LockedTip } from './LockedTip'
 import { HeldLine, HolderSquares } from './HolderMarks'
 import { keepAnchorTurned, keepRatioAfterSnap, resizeFrameRect } from '../lib/frameResize'
 import {
@@ -159,49 +166,6 @@ function badgeBottom(frame: Frame): number {
    in front never covers the selection being worked on */
 const SELECTION_CHROME_Z = 1_000_000
 
-/** A dashed line of one screen pixel just outside its parent. It is drawn, not
- *  a border: a border comes out at a whole number of pixels, and its dashes
- *  would change with the zoom. `gap` and `radius` are screen pixels too. */
-export function DashedLine({
-  stroke,
-  dash,
-  gap = '0px',
-  radius = 0,
-  className,
-  ...marks
-}: {
-  stroke: string
-  dash: [on: number, off: number]
-  gap?: string
-  radius?: number
-  className?: string
-} & React.ComponentProps<'svg'>) {
-  return (
-    <div
-      className={cn('pointer-events-none absolute', className)}
-      style={{ inset: `calc(-1 * (${gap} + 1px) / var(--zoom, 1))` }}
-    >
-      <svg aria-hidden {...marks} className="block size-full overflow-visible">
-        {/* a stroke is half on each side of its path: the half pixel is given here, since the box of an
-            svg is put on whole pixels */}
-        <rect
-          fill="none"
-          stroke={stroke}
-          style={{
-            x: 'calc(0.5px / var(--zoom, 1))',
-            y: 'calc(0.5px / var(--zoom, 1))',
-            width: 'calc(100% - 1px / var(--zoom, 1))',
-            height: 'calc(100% - 1px / var(--zoom, 1))',
-            rx: radius && `calc(${radius + 0.5}px / var(--zoom, 1))`,
-            strokeWidth: 'calc(1px / var(--zoom, 1))',
-            strokeDasharray: dash.map((length) => `calc(${length}px / var(--zoom, 1))`).join(' '),
-          }}
-        />
-      </svg>
-    </div>
-  )
-}
-
 /** A hidden frame on the stage: nothing, unless it is picked. Then its place
  *  shows, so a pick from the Layers panel says where the frame is. */
 export function HiddenFrameView({ frame }: { frame: Frame }) {
@@ -246,7 +210,7 @@ function HiddenFramePlace({ frame }: { frame: Frame }) {
             onClick={() => setFrameHidden(frame, false)}
           >
             {t('stage.showFrame')}
-            <Kbd className="bg-transparent">{`${MOD_KEY}⇧H`}</Kbd>
+            <Kbd className="bg-transparent">{`${MOD_KEY}${SHIFT_KEY}H`}</Kbd>
           </Button>
         )}
       </div>
@@ -396,6 +360,8 @@ export const FrameView = memo(function FrameView({
   /* the agent the frame's title line names */
   const labelAgent = useStore((s) => frameNote(s, frame.id)?.agent)
   const [dragging, setDragging] = useState(false)
+  /* what a resize started from, and the frame's own background, until one lets go */
+  const [startSize, setStartSize] = useState<{ box: Rect; ground?: ResolvedTheme } | null>(null)
   /* a pasted image being resized: the picture as each move leaves it, drawn
      by a plain <img> over the frame while its document is hidden, so the
      drag never waits on the document (rewritten on every move, it caught up a
@@ -637,10 +603,18 @@ export const FrameView = memo(function FrameView({
       if (mode === 'move') setDuping(held)
       syncDupCopies()
     }
+    if (mode === 'resize') {
+      /* a turned frame resizes about another centre: the turn is the same */
+      setStartSize({ box: orig, ground: isCanvasElement(frame.html) ? undefined : 'light' })
+      if (!isCanvasElement(frame.html))
+        void frameBackdrop(frame.id).then((behind) =>
+          setStartSize((s) => s && { ...s, ground: backdropTone(behind, { frame }) }),
+        )
+    }
     const pageId = useStore.getState().activePageId
     let unsubscribe = () => {}
-    /* Escape, a cancelled pointer or a page change puts the element back
-       where it was: nothing is saved and nothing enters a frame */
+    /* Escape, a cancelled pointer or a page change puts everything back as it
+       was: nothing is saved and nothing enters a frame */
     const cancel = () => {
       if (cancelled) return
       cancelled = true
@@ -658,6 +632,7 @@ export const FrameView = memo(function FrameView({
       }
       /* nothing was ever written for the copies: the local stand-ins just go */
       removeTempCopies()
+      setStartSize(null)
       setDragging(false)
       setShapeMoving(false)
       if (altHeld) setDuping(false)
@@ -673,8 +648,15 @@ export const FrameView = memo(function FrameView({
         onMove(replayWithKeys({ pointerId: e.pointerId, clientX: last.x, clientY: last.y }, ev))
       /* ⌥ resizes from the centre: its release is heard here, not by the menu bar */
       if (mode === 'resize' && ev.key === 'Alt') ev.preventDefault()
+      if (ev.key === 'Escape') {
+        cancel()
+        /* the key put the size back: what is picked stays picked */
+        if (mode === 'resize') {
+          ev.preventDefault()
+          ev.stopImmediatePropagation()
+        }
+      }
       if (mode !== 'move') return
-      if (ev.key === 'Escape') cancel()
       if (ev.key === 'Alt') {
         /* a release heard for itself: without this the menu bar takes it */
         ev.preventDefault()
@@ -683,14 +665,12 @@ export const FrameView = memo(function FrameView({
     }
     window.addEventListener('keydown', onKey, true)
     window.addEventListener('keyup', onKey, true)
-    /* every move can leave stand-ins: a cancelled pointer or a page change
-       ends any of them, not only a standalone element's */
-    if (mode === 'move') {
-      window.addEventListener('pointercancel', cancel)
-      unsubscribe = useStore.subscribe((state) => {
-        if (state.activePageId !== pageId || state.canvas?.id !== frame.canvasId) cancel()
-      })
-    }
+    /* a cancelled pointer or a page change ends any of them: a move can leave
+       stand-ins, a resize a size that nobody saved */
+    window.addEventListener('pointercancel', cancel)
+    unsubscribe = useStore.subscribe((state) => {
+      if (state.activePageId !== pageId || state.canvas?.id !== frame.canvasId) cancel()
+    })
 
     function onMove(ev: PointerEvent) {
       if (ev.pointerId !== e.pointerId) return
@@ -744,7 +724,17 @@ export const FrameView = memo(function FrameView({
       let snapped = free ? { ...raw, guides: [] } : snapFrame(mode, raw, others, zoom, visibleGuides(), handle)
       /* with Shift the ratio wins: the snapped axis leads, the other follows */
       if (mode === 'resize' && keepRatio && !free) snapped = keepRatioAfterSnap(handle, from, raw, snapped)
-      useStore.getState().setSnapGuides(snapped.guides)
+      const bounds = (f: Rect & { rotation?: number }) => rotatedBounds(f, f.rotation ?? 0)
+      useStore.getState().setSnapGuides(
+        snapped.guides,
+        mode === 'move'
+          ? alignedDistances(
+              bounds({ ...from, x: snapped.x, y: snapped.y, rotation: frame.rotation }),
+              others.map(bounds),
+              snapped.guides.map((g) => g.axis),
+            )
+          : [],
+      )
       if (mode === 'move') {
         /* the snapped delta of the dragged frame moves the whole group */
         const sdx = snapped.x - orig.x
@@ -793,6 +783,7 @@ export const FrameView = memo(function FrameView({
       window.removeEventListener('keyup', onKey, true)
       unsubscribe()
       setDropTarget(null)
+      setStartSize(null)
       setDragging(false)
       setShapeMoving(false)
       if (altHeld) setDuping(false)
@@ -1094,6 +1085,10 @@ export const FrameView = memo(function FrameView({
   const localHtml = useRef<string | null>(null)
   /* what the live document holds, or will once it has read its messages */
   const documentHtml = useRef<string | null>(null)
+  /* what the document last said that it holds, and the page posted to it that
+     it has not answered for yet: what it says meanwhile is from before that page */
+  const heldHtml = useRef<string | null>(null)
+  const unansweredPost = useRef(0)
   // A posted document is not ready for hit testing until the iframe has
   // acknowledged it. Inline edits already live there and set this on save.
   const htmlRequest = useRef(0)
@@ -1150,8 +1145,8 @@ export const FrameView = memo(function FrameView({
   useEffect(() => {
     if (mounted) return
     /* nothing of the old document survives: the next one gets the full HTML */
-    localHtml.current = null
-    documentHtml.current = null
+    localHtml.current = heldHtml.current = documentHtml.current = null
+    unansweredPost.current = 0
     noteFrameDocument(frame.id, null)
   }, [mounted, frame.id])
   useEffect(() => {
@@ -1187,8 +1182,8 @@ export const FrameView = memo(function FrameView({
       const win = iframeRef.current?.contentWindow
       if (ev.data?.type === 'doop:frame-ready' && win && ev.source === win) {
         /* a fresh document has shown nothing yet, whatever an earlier one did */
-        localHtml.current = null
-        documentHtml.current = null
+        localHtml.current = heldHtml.current = documentHtml.current = null
+        unansweredPost.current = 0
         /* once per document: the ready signal arrives before the design's
            HTML, so only the runtime can be listening for the port */
         if (!keyPort.current) {
@@ -1216,6 +1211,10 @@ export const FrameView = memo(function FrameView({
   }, [runtimeReady, frame.id])
   useEffect(() => {
     if (!runtimeReady || html !== frame.html || html === localHtml.current) return
+    /* a setting saved between this drawing and its effects has made a newer
+       page: this one would take the document back, and its own drawing follows */
+    const stored = useStore.getState().canvas?.frames.find((f) => f.id === frame.id)
+    if (stored && stored.html !== html) return
     const holds = documentHtml.current
     if (editing || suspendPost) {
       /* a text is being edited: the HTML waits, but not the value of a slider
@@ -1230,6 +1229,7 @@ export const FrameView = memo(function FrameView({
     }
     localHtml.current = null
     const request = ++htmlRequest.current
+    unansweredPost.current = request
     noteFrameDocument(frame.id, null)
     let cancelled = false
     /* only sliders have changed, whoever did it: the document gets these alone,
@@ -1244,7 +1244,9 @@ export const FrameView = memo(function FrameView({
         : requestFrame(frame.id, 'doop:html', { html })
     documentHtml.current = html
     void post.then((reply) => {
+      if (unansweredPost.current === request) unansweredPost.current = 0
       if (!reply) return
+      heldHtml.current = html
       /* the runtime shows documents in the order they were posted: a resized
          image's stand-in follows each one, even one a newer post overtakes */
       setShownHtml(html)
@@ -1320,6 +1322,11 @@ export const FrameView = memo(function FrameView({
   const isUnderPin = usePinDrag((s) => s.frameId === frame.id)
   const isPinHeld = usePinDrag((s) => s.isHeld)
   const frameCommentHover = (nameHovered && tool === 'mark') || isUnderPin
+  /* the pointer is on it, name included, while it is locked */
+  const [lockHovered, setLockHovered] = useState(false)
+  const seeLock = (e: React.PointerEvent) => {
+    if (frame.locked && e.pointerType !== 'touch') setLockHovered(true)
+  }
   const probeReq = useRef(0)
   const probeTimer = useRef<number | null>(null)
   /* what the pending probe is for: the element toolbar, or (⇧-click)
@@ -1655,7 +1662,11 @@ export const FrameView = memo(function FrameView({
   /* `data-backdrop` for what is drawn over one of its elements */
   const seeThrough = isCanvasElement(frame.html)
   const waiting = isGithubPlaceholder(frame.html)
-  const lineOnHover = !selected && !hover && !seeThrough && !frame.locked && tool !== 'hand' && tool !== 'zoom'
+  /* one measures to it with ⌥: the line it has then is dashed (MeasureOverlay) */
+  const measureKey = useMeasureKey()
+  const isMeasuredTo = useStore((s) => measureKey && s.selectedIds.length > 0) && tool === 'select' && !panMode
+  const lineOnHover =
+    !selected && !hover && !seeThrough && !frame.locked && !isMeasuredTo && tool !== 'hand' && tool !== 'zoom'
   const behind = (el: Pick<ProbeHit, 'rect' | 'backdrop'>) =>
     backdropTone(el.backdrop, { seeThrough, box: el.rect, frame })
   useEffect(() => {
@@ -1959,7 +1970,10 @@ export const FrameView = memo(function FrameView({
         if (hasExecutableContent(stored) || hasExecutableContent(ev.data.html)) return
         // The runtime already has this document. Echoing it through the HTML
         // throttle can overwrite a newer style edit still waiting to save.
-        localHtml.current = ev.data.html
+        // A page on its way there replaces it, so what follows is posted too.
+        localHtml.current = unansweredPost.current ? null : ev.data.html
+        const base = heldHtml.current
+        heldHtml.current = ev.data.html
         documentHtml.current = ev.data.html
         setRuntimeDocument({ html: ev.data.html, request: ++htmlRequest.current })
         setShownHtml(ev.data.html)
@@ -1970,9 +1984,13 @@ export const FrameView = memo(function FrameView({
            it back in and the face loads at once */
         const library = canvasFonts()
         const canvas = useStore.getState().canvas
+        /* somebody else's page that the document did not have yet: keep both changes. The
+           end of a text says the same page again: it is there for the words to stay */
+        const isNew = base !== null && base !== ev.data.html
+        const both = isNew && stored !== base ? withBothChanges(base, ev.data.html, stored) : null
         /* tokens first, so a family named through a font token is seen by the font scan */
         const withTokens = withTokenBlock(
-          withKeptSliders(frame.id, ev.data.html),
+          withKeptSliders(frame.id, both ?? ev.data.html),
           canvas?.tokens ?? [],
           canvas?.tokenThemes ?? [],
         )
@@ -2074,6 +2092,9 @@ export const FrameView = memo(function FrameView({
           }
           /* stop the event here so the Stage's background menu — whose trigger
          wraps this one — does not open a second menu behind ours */
+          onPointerEnter={seeLock}
+          onPointerMove={lockHovered ? undefined : seeLock}
+          onPointerLeave={() => setLockHovered(false)}
           onContextMenu={(e) => {
             /* stop here so the Stage's background trigger, which wraps this
                one, does not open a second menu behind ours */
@@ -2132,6 +2153,14 @@ export const FrameView = memo(function FrameView({
               </SizeTag>,
               labelLayer,
             )}
+          {labelLayer &&
+            frame.locked &&
+            lockHovered &&
+            !readOnly &&
+            tool === 'select' &&
+            !panMode &&
+            !contextMenuOpen &&
+            createPortal(<LockedTip frame={frame} />, labelLayer)}
           {/* a standalone element wears no name on the canvas, as a shape in
               Figma does not; the Layers rail names it */}
           {!isCanvasElement(frame.html) && (
@@ -2566,6 +2595,9 @@ export const FrameView = memo(function FrameView({
 
             {/* the frame's grips, never over a picked element's own, which sit
               under this layer. Without them, the squares of whoever else holds it */}
+            {startSize && (
+              <StartSize from={startSize.box} now={frame} rotation={frame.rotation ?? 0} ground={startSize.ground} />
+            )}
             {gripsShown ? (
               <FrameResizeHandles
                 who={holder?.who ?? 'you'}

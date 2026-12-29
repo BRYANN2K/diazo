@@ -93,6 +93,9 @@ The rules are in [interface.md, Type](design/interface.md#type).
 - Every stack lists `'Doop Keys'` after its face: a 5 KB cut of Inter carrying only the key symbols
   (⌘ ⌥ ⇧ ⌃ ⌫ ↩ ⇥ ⎋, arrows), inlined in `src/styles.css`. A new symbol in a hint goes into its
   `unicode-range` and the subset (rebuild steps in `src/styles.css`).
+- A shortcut is written for the reader's system: `chordHint` for a command of the registry, and `MOD_KEY`,
+  `ALT_KEY` and `SHIFT_KEY` (`src/lib/keys.ts`) elsewhere. A sentence takes them as `{mod}` and `{shift}`.
+  `tests/shortcutWords.test.tsx` refuses a ⌘, ⌥ or ⇧ written by hand.
 - Rows and menu items stay 28px (30px on a phone), chips 28px, and labels never wrap (`whitespace-nowrap` +
   `truncate`). Numbers are `tabular-nums` everywhere (set on `body`), so figures have one width.
 - **The scale** has four sizes. The `--text-*` role tokens resolve onto them, and each carries its line height
@@ -206,13 +209,31 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - A row is 28px, on `--fill` under the pointer and fill 2 when chosen. A name starts 34px from the edge of the
   column, 14px more for each level, with the caret before it. Only a component has a glyph. The open page ends
   with the yellow square; `aria-current` says it to a screen reader.
-- While a page has the focus, ⌫, Delete and the arrows are the list's, and every other key is the canvas's. The
-  arrows, Home and End on a tab change the tab and stop there.
+- While a page has the focus, ⌫, Delete and the arrows are the list's, and every other key is the canvas's. A press
+  anywhere else, a frame included, takes the focus from it. The arrows, Home and End on a tab change the tab and stop
+  there.
+- A row that one clicks or touches stays where it is on the screen, in the sheet of a phone too (`holdRow`): its layers
+  open below it. What is picked on the canvas scrolls the list to its row.
+- A frame that an agent draws may list a thousand rows, and each piece of HTML makes the tree anew. Only the rows that
+  changed are drawn again (`sameNodeRow`), so what a row edits is read from the store at the click, never from its props.
+- ⌫ and Delete in Layers do what they do on the canvas (`deleteSelection`): all that is picked goes, a locked frame
+  stays, and one ⌘Z brings it back.
 - Assets has three parts (`TabsList variant="line"`): Components, Tokens and Libraries. Libraries comes last, once
   the answer says that there is one, so the two others never move. A guest is not asked for (`useHasLibraries`).
 - `editorShell()` (`src/lib/editorShell.ts`) is the only place for these measures: the columns, the room left, the
   bar's middle, the rulers' edges, the place of the notices. What aims at the middle of the view asks `stageMiddle()` or `stageRoom()`
   (`src/lib/stageRoom.ts`), never the middle of the window.
+- **A dialog outlives the panel it was opened from.** At 900px a column becomes a sheet, or the other way round. Each
+  one is inside `KeepsDialogs` (`src/components/ui/keeps-dialogs.tsx`): with a `Modal` or a `ConfirmDialog` open, the
+  old panel stays built, out of sight, until the dialog closes. A new dialog has nothing to do for that; a new column
+  or sheet goes inside one. After a change of side the keyboard goes back to the button that opened the dialog, or to
+  the canvas if that button is gone.
+- **A change of width never opens a sheet.** A sheet, a menu and a list close when the window crosses 900px, and do not
+  come back with it, with a dialog open or not: `closeSheets()`, given to `KeepsDialogs` as `onLeft`, runs before the
+  sheets are drawn again. A column does come back.
+- Folding a column ends its dialogs. Losing the right to edit ends those of the settings, of Memory and Usage, of the
+  agent and of the timeline, which leave with their place. Those of Assets stay, for a reader has Assets too: a token can
+  then only be read, and the server refuses what the sync or a confirm still asks.
 - The bar stands in the middle of the room between the two open columns, so it holds still when one closes. Where
   it does not fit there, it stands in the middle of the room there is, and its tools scroll. What stands
   on it is at most `--bar-room` wide, so nothing goes over a column. What it holds: [The bar](#the-bar).
@@ -240,6 +261,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   approved. While the field that asks for a slider is open (`AskSliderLine`): what one types in 500, Enter on yellow, then
   "Diazo makes the slider, and tries it from one end to the other." `TuneLineSaid` says each to a screen reader once, and never the value. Two lines never stand
   there at once: `barLine()` (`src/lib/barLine.ts`) says which goes first, and the line of a tool, Mark's too, is before all.
+  `GuideLine` comes next: what one can do with the guide in the hand.
 - `AccessNote` says what one may do here, at the foot of the left column under the open tab, with no cross: a guest
   has Sign up in black and Sign in, somebody who can only look has two sentences. With the column closed a guest has
   it above the bar, and a viewer has "View only" in the head.
@@ -265,11 +287,14 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - `RightColumn` is the one column at the right: 320px, from the top to the bottom of the window, on paper, behind
   that head, with a 1px line at its left. Its two tabs start right under the head. Floating, it has 12px of air
   and corners of 12. It is open the first time and it stays there, also with nothing picked.
-- **Agent and Settings** are its two tabs, 28px tall (`TabsList variant="plain"`), as in the left column. **A canvas
-  always opens on Agent** (`src/lib/rightTab.ts`): no browser keeps the tab, and the keyboard is the canvas's. Until one
-  leaves the canvas, the tab stays where one put it. Nothing that is picked or let go changes it: what is picked is
-  named in the field of Agent, and its settings wait. The tab Agent keeps the room of its square, so that Settings never
-  moves.
+- **Design and Agent** are its two tabs, in that order, 28px tall (`TabsList variant="plain"`), as in the left column.
+  Design holds the settings; its value in the code is still `settings`. **A canvas opens on Design**
+  (`src/lib/rightTab.ts`): no browser keeps the tab, and the keyboard is the canvas's. Until one leaves the canvas, the
+  tab stays where one put it. Nothing that is picked or let go changes it: Design shows the settings of what is picked at
+  once, and the field of Agent names it. Agent is the last one, so that no tab moves when its square comes or goes.
+- **The canvas that a prompt on Home has just made opens on Agent, once** (`openOnAgentOnce()`), also in the desktop app:
+  the work shows there, or the error and the words when the prompt did not leave. It is kept in memory alone: after a
+  reload, or when one comes back, that canvas opens on Design.
 - **The agent never covers the canvas.** Under the tabs, one line holds the past conversations, Runs, with its mark when
   a run waits, and New thread at its end. The past conversations, Runs, one run and the activity open in the same tab, and
   that line then has their name and the way back (`ColumnLine`). The conversation scrolls under it, and the field stays at the foot.
@@ -307,7 +332,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   canvas that has it. The keys are those of the tab Agent, below.
 - `src/lib/askOpen.ts` is the only way in to the tab, and to the lists. `openAsk()` shows the tab, folded or hidden by ⌘. as it may be,
   `openAskField()` puts the cursor in its field too, and used twice they close nothing. `openSettings()` is the same for
-  the other tab. Ask in the View menu goes back to Settings the second time (`toggleAsk()`). While the agent is not in
+  the other tab. Ask in the View menu goes back to Design the second time (`toggleAsk()`). While the agent is not in
   view, the cards above the bar tell what it does.
 - In that tab ⌫, Delete, Enter, Tab, the arrows and the page keys stay there, and the keys of the tools go to the
   canvas (`keepAskKeys`). Esc closes an open menu of the field, then gives the canvas the keyboard. It closes nothing
@@ -333,7 +358,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - It listens while the field is in view, and no longer: `useAskFieldInView()` (`src/lib/askOpen.ts`) is the one place that
   says so. Send ends it, and a word that comes late goes nowhere. It says "Listening" in the empty field, with fill 2 and
   a glyph that pulses, or holds still for who asked for less motion. A screen reader hears "Listening" and "Dictation is off".
-- Behind the other tab, each keeps its scroll and what was half typed. Settings also stops following the canvas
+- Behind the other tab, each keeps its scroll and what was half typed. Design also stops following the canvas
   (`<Activity>`), so that it costs nothing while an agent draws, and catches up when it is back. A figure typed and not
   confirmed is taken, as when one leaves its field. A folded column is taken down: the words, the images and the model
   of the field are kept, and a thread opens at its end.
@@ -352,9 +377,9 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   is one from its second line on, and a block of code from its first. A line with no bar ends a table: while it is
   being written it waits for its end, so that no row shows as text first.
 - Side by side, the cards of a duel keep their pictures, figures and buttons level when one name takes two lines.
-- The cards above the bar show while the tab Agent is not in view (`useAskInView`): on Settings, over a list, or with
+- The cards above the bar show while the tab Agent is not in view (`useAskInView`): on Design, over a list, or with
   the column folded. None while Mark is on. Out of sight they keep their count.
-- The tab Settings shows one thing at a time, and `useRightView` (`src/lib/rightView.ts`) is the only place that says which: the
+- The tab Design shows one thing at a time, and `useRightView` (`src/lib/rightView.ts`) is the only place that says which: the
   settings of the frame that is picked (`Inspector`), those of the element (`ElementPanel`), how many frames when
   several are picked, with the sliders they share, or the open page when nothing is (`PagePanel`: its name, how many
   frames it has, its background, the sliders they share). It has no cross: Esc or a click on the empty canvas lets go,
@@ -363,7 +388,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   put it away (`GettingStartedSection`). It goes as soon as a conversation is open. Its two steps tick themselves: `watchGettingStarted()`
   (`src/lib/gettingStarted.ts`) follows the canvas for as long as it is open, also while the card is out of view. Put
   away with a key, it gives the keyboard to the field. A phone keeps its button at the top left and its sheet.
-- A click on the open page in Layers lets go too, and leaves the tab. The settings of the page have no other door than the tab Settings, with nothing picked.
+- A click on the open page in Layers lets go too, and leaves the tab. The settings of the page have no other door than the tab Design, with nothing picked.
 - A right click on the canvas changes what the column shows only when its menu closes. In Layers it picks at once.
 - The button, and every door that opens the column on a tab, write the choice of this browser (`doop:right-column`):
   open or folded, never the tab.
@@ -431,7 +456,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - Names go first within what one request carries, and the thing always goes: with 12 frames picked and one more named,
   the tag says "11 of 12 frames".
 - "Past conversations", in "+" and in the list of `/`, closes the line, which keeps its words, and opens Agent on that
-  list, also from a folded column or from Settings.
+  list, also from a folded column or from Design.
 - A picture is pasted, let go over the line, or chosen from "+". What is wrong with one is one line, in the words of
   Agent. A text pasted with a picture stays a text.
 - The tag names what will change: the element as Layers names it, the frame, "3 frames", "12 of 15 frames" past what one
@@ -514,6 +539,10 @@ The rules are in [interface.md, What is picked](design/interface.md#what-is-pick
   the colour for the page: that is where its line falls.
 - A line that crosses several frames (a guide, the box one drags, the magnets of a frame) takes the colour for
   the page. The magnets of an element take the colour for that element, until a copy of it leaves its frame.
+- `DashedLine` is the dashed line, 4 on and 3 off: a hidden frame, the frame one measures to, the size at the start of a
+  pull. That last one (`StartSize`) can lie over the thing itself, and has there the colour for the thing's own background.
+- `LockedTip` is drawn in screen px in the label layer. It stays in the room between the columns when the corner of its
+  frame is out of it.
 
 - In Prototype mode what is picked has a yellow square of 9px in the middle of its right side, its 1px black edge
   included, and one can grab 14px there. The line one pulls from it is yellow, 3px, with a 1px black edge on each side and
@@ -816,7 +845,10 @@ The rules are in [interface.md, Statuses](design/interface.md#statuses).
   The shape never goes. A new thing on the line takes its place there with `titlePart()`.
 - Under 8%, a frame that shows less than 26px wide or 22px tall has no line at all (`hasTitleLine()`), so that no name
   lies on another frame. Layers has its name.
-- What the checks found shows while the pointer or the focus is on the frame, and only in the room that is left.
+- What the checks found shows while the pointer or the focus is on the frame, and only in the room that is left. A
+  screen reader has it at rest too, once, whatever the room. It announces nothing by itself.
+- In dark, the disc of "Changes requested" on the picked row of Layers takes `--danger`: `--fix` on fill 2 is under 3:1
+  there.
 - In Layers the shape and the squares hold fixed places at the end of the row. The lock and the eye come before
   them.
 - The mark of GitHub is the full one, 13px (`BrandMark`): in ink once the frame is drawn, in soft ink while it waits.
@@ -1077,7 +1109,8 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   when it deletes (`destructive`), with an outlined one whose words are in danger. `Sheet` is the same surface on
   its side's two corners; a plain width or height from its caller wins over its own. On a phone the actions share
   the foot, but one placed before a `ModalSpacer` keeps its size at the left. A `Tooltip` is white on black in
-  both themes, 24px tall, with its key in grey and no cap. A `Toast` is white on black too, 36px tall, with a dot
+  both themes, 24px tall, with its key in grey and no cap. It never takes the pointer: a click goes to what is
+  under it, so nothing in a tip can be pressed. A `Toast` is white on black too, 36px tall, with a dot
   (`tone`: white for done, cyan for an agent, light red for a failure) and at most one word to click, in 500,
   underlined in white (`ToastAction`). `pushNotice(words, { action })` gives it that word: such a notice stays ten
   seconds, and as long as the pointer or the keyboard is on it, and the first Tab on the page goes to the word. Both take their colours from the `on-black` utility, which turns the ink
@@ -1110,7 +1143,9 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   a label that needs more goes on a second line, and its key stays whole at the right, level with its middle. Off a
   Mac, ⌘ is written Ctrl+, so `tests/menuWidthsBrowser.test.ts` reads the dropdowns that carry keys as on both.
   The rows of a right-click menu are `ContextMenuRow`s: the glyph, the label, the chord, and `blocked`, the
-  reason a command cannot run, told in a tooltip.
+  reason a command cannot run, told in a tooltip. On a phone, where a finger opens no tooltip, the reason is in the
+  row, under its label (`MenuReason`, also for the `reason` of an `ActionRow`), and a menu taller than the screen
+  scrolls. A submenu there goes over its parent by the room that it lacks (`overParentOnPhone`), so that it is whole.
   `Disclosure` (`collapsible.tsx`) - the fold-away aside in place of a `<details>`: a label with a
   turning chevron, the body kept mounted while folded.
 - `RunRow`, `RunDetail`, `RunStateMark` (`src/components/runs/`) - an agent's work, told one way
@@ -1137,7 +1172,7 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   with the page's actions at the right edge (one `action` button at most), quiet text tabs for
   panes (the lit one on `bg-fill-3`, brought into view when the row is wider than a phone), and one calm full-page state for not found, no access and
   nothing yet: a still jellyfish, a 16px title, one sentence, one action (`PageStateScreen` adds
-  the wordmark when there is no rail, as for a canvas).
+  the wordmark when there is no rail, as for a canvas or an address nobody knows).
 - `AuthScreen` + `AuthCard` (`screen.tsx`) - every signed-out screen (sign-in, OAuth consent, the
   desktop hand-offs): the wordmark and a `DashTitle` on one card, with
   `AuthCardText` for its prose and `align="center"` for a centred card. `InstallBlock` - an agent's

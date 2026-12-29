@@ -9,6 +9,46 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- A tip no longer takes a click meant for the button under it. On a phone, a long press on the empty canvas opens
+  nothing for somebody who cannot edit. Inserting a template that is a whole frame says that it is on the page.
+- Press ⌘Z three times quickly and three things are undone, also on a slow connection. ⌘Z no longer puts an older
+  design over what somebody else drew in the meantime, and a frame that you undo, then redo, comes back with
+  everything that was drawn in it.
+- Change several settings of a layer quickly and each one is kept, also on a slow connection or while an agent
+  writes in the same frame. One ⌘Z takes back one of them.
+- A dialog that is open stays open when the window becomes narrow or wide, across the 900px where the editor changes
+  its layout. What you typed, what was on its way and its place in the text are still there. No panel opens by itself
+  when the window changes width.
+- On a phone, "Getting started" can be read and opened: it is under the name of the canvas, no longer behind it. A
+  menu row that is off says why in the row, and a long menu scrolls. On Windows and Linux, every shortcut is written
+  with Ctrl, Alt and Shift, also in a sentence.
+- Help & docs opens the README of Diazo, and an address that does not exist says so, with a button back to your
+  canvases. Both opened Home, without a word.
+- Leaving an automation with changes that are not saved asks first: save and leave, leave without them, or stay.
+  Closing or reloading the tab brings the browser's own question.
+- The desktop app asks the same before it quits, closes its window or restarts to update. What you write in an
+  automation while it saves is kept, its name stops at 80 letters, and the time of its next run is on the clock
+  of its schedule, with the time zone when it is not yours.
+- Claude Code, Devin and Grok go on working while the window of the desktop app is hidden, in the Dock or under another
+  app. Before, their runs failed after a while. The app does not need an update: the server brings it.
+- When the desktop app is gone, the card says so: "The desktop app stopped responding. Open it, then retry." When Claude
+  Code says why it failed, the card gives its reason in one sentence, without a key or the path of a file.
+- When Claude Code on your computer stops at its limit of turns, the card and the conversation say so, as they do with a
+  connected account: "Diazo ran out of turns before finishing. Retry when you are ready." What it drew stays. Before, they
+  said that Diazo hit a snag. This needs the next version of the desktop app. The sentence is in Portuguese too.
+- The settings at the right are now called Design. It is the first of the two tabs, before Agent, and the one a canvas opens
+  on, so the settings of what you pick are in view at once. A canvas that you start with a prompt on Home still opens on
+  Agent, the first time.
+- Hold ⌥ to measure: the frame you measure to has a dashed line, and each distance is closed at both ends.
+- Drag a frame: when it lines up with another one, the distance to the nearest is written, on each side.
+- Resize a frame or an element: the size it had stays as a dashed line until you let go. Esc now puts a frame back too.
+- Drag a guide: its position is written against the ruler, and a line above the bar says how to remove it.
+- Point at a locked frame: it says how to unlock it.
+- A group (⌘G) and a frame made of a selection (⌥⌘G) get a box that surrounds what they hold, also when it is placed
+  freely. Nothing moves, and ungrouping leaves each thing where you see it. When no such box is possible, Diazo says so and
+  changes nothing.
+- Pull a corner of a new group of freely placed things, and what it holds grows and shrinks with it. The size of the
+  letters stays. Groups made before keep what they do today.
 - Read the comments in one clean list. Each line has the pin of its author, who, when, the words, then the thing and its frame.
   Two tabs say how many are open and how many are solved on the page.
 - Answer and solve from the list, under a comment that somebody answered. What you typed waits there and in the thread, also when
@@ -62,6 +102,10 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   each of the others was last here, and who connected it. It is for who can edit, on a computer.
 - "Copy for another agent", in the same menu, copies a text to paste to any agent, with the link, the comments and what to
   call. It holds no key and asks nobody.
+- OpenRouter, DeepSeek, Kimi and Kimi Code show the models they really have for your key, as soon as they list them. Only
+  models that can use tools are there. Whether one sees images and its efforts come from the provider too.
+- OpenRouter opens on the current model of a few makers, and the search finds the hundreds of others. In Settings, a list
+  of more than 12 models opens on a few too, with the same search.
 - The server can ask one agent, Diazo or yours by its name, to do some open comments. That agent alone is told, and nobody
   else takes them. For Diazo it costs one task, however many comments; for your own agent nothing.
 - Your own agent hears of it in the result of the next tool it calls on the canvas. `diazo wait` wakes for it at once, also
@@ -237,8 +281,7 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   version, draw in it or move it to another page now stays on your screen, and your next edit keeps it. The same goes
   for a layer that could not be moved: only a frame that nobody else changed goes back to how it was.
 - In Share, somebody who came by the link sees the people on a canvas by name and face, each on one line.
-- A canvas always opens on Agent, the first of the two tabs at the right. Settings is the tab beside it, one press away.
-  Your browser no longer remembers the tab, only whether the column is folded.
+- Your browser no longer remembers which of the two tabs at the right was open, only whether the column is folded.
 - What you ask right beside a thing shows in Agent as soon as it is sent: your words, then the agent at work. When you
   are writing something in Agent, its conversation stays.
 - The canvas zooms out to 2% on a computer. A page with twelve wide frames side by side is whole when it opens, and with
@@ -260,6 +303,10 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - "Skills", beside the "+" of the line, opens the list of your skills. Each one says when to use it, and "New skill" makes
   one without leaving your words.
 - Until you have opened that line once, picking something shows its key above the bar.
+- Layers and the canvas agree. ⌫ in Layers deletes all that is picked, the row you click or touch stays where it is,
+  and an arrow answers the first click after a drag. A double-click with nothing typed changes nothing. A screen
+  reader hears what the checks found. The editor answers your keys at once while an agent draws a frame of a thousand
+  elements with its layers open.
 - Nothing covers that line any more: with a thing low on the page, the cards of the agents and the line of a tool
   leave it its place.
 - A file that is not an image says so when you attach it to a request. It was left out without a word.

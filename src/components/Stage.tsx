@@ -1102,7 +1102,8 @@ export function Stage({
   return (
     <>
       <ContextMenu>
-        <ContextMenuTrigger asChild>
+        {/* off for a reader: a finger opens the menu on a timer, with no event to stop */}
+        <ContextMenuTrigger asChild disabled={readOnly}>
           <div
             ref={ref}
             /* `stage` is a behaviour hook, not a style: frameClipboard.ts queries

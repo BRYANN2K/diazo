@@ -59,7 +59,7 @@ export function isHideUiShortcut(e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctr
 }
 
 /** Esc in a field that keeps its value when one leaves it: the old value comes
- *  back. In the tab Settings the canvas then has the keyboard (leaveField.ts). One that only ends a composition is the IME's. */
+ *  back. In the tab Design the canvas then has the keyboard (leaveField.ts). One that only ends a composition is the IME's. */
 export function givesValueBack(e: { key: string; nativeEvent: { isComposing?: boolean } }): boolean {
   return e.key === 'Escape' && !e.nativeEvent.isComposing
 }
@@ -92,6 +92,9 @@ export function isComposingEnter(e: {
 
 /** ⌥ on Mac, Alt elsewhere — for the shortcut hints in menus. */
 export const ALT_KEY = /mac/i.test(navigator.platform) ? '⌥' : 'Alt+'
+
+/** ⇧ on Mac, Shift elsewhere — for the shortcut hints in menus. */
+export const SHIFT_KEY = /mac/i.test(navigator.platform) ? '⇧' : 'Shift+'
 
 /** The hint for ⌘⌥↩ / Ctrl+Alt+Enter, as a tooltip shows it. */
 export const PRESENT_SHORTCUT_HINT = `${MOD_KEY}${ALT_KEY}↩`

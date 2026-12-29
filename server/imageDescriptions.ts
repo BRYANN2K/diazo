@@ -8,7 +8,7 @@ import { env } from './env.ts'
 import type { CanvasEvent } from './events.ts'
 import { getAsset, isDescribableImage } from './assets.ts'
 import { accountDescriber, serverDescriber, type AgentModel } from './agentModel.ts'
-import { getAccounts } from './modelAccounts.ts'
+import { getAccounts, withKnownModels } from './modelAccounts.ts'
 import { getStoredDefault } from './agentDefaults.ts'
 import { getImageDescriptionMode, saveImageDescriptionMode } from './imageDescriptionPrefs.ts'
 import { store } from './store.ts'
@@ -66,7 +66,7 @@ export async function describerFor(
       const account = (await getAccounts(payerId)).find(
         (account) => account.enabled && account.kind === selected.describeProvider,
       )
-      const model = account ? accountDescriber(account) : null
+      const model = account ? accountDescriber(await withKnownModels(account)) : null
       return model
         ? { model, payerId, status: { label: model.label } }
         : { model: null, status: { label: null, reason: 'no-model' } }
@@ -90,7 +90,7 @@ export async function describerFor(
         ...accounts.filter((account) => account.kind !== preferred),
       ]
       for (const account of ordered) {
-        const model = accountDescriber(account)
+        const model = accountDescriber(await withKnownModels(account))
         if (model) return { model, payerId, status: { label: model.label } }
         textOnly = true
       }
