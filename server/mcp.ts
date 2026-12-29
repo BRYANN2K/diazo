@@ -98,6 +98,7 @@ import { previewFrame } from './componentPreview.ts'
 import { INSTANCE_ATTR } from '../shared/components.ts'
 import { withoutSetBy } from '../shared/sliders.ts'
 import { askNote } from './askNotes.ts'
+import { sketchForAgent } from './sketchBrief.ts'
 import { withHeldNotes } from './sliderAnswers.ts'
 import { sliderLines, sliderPeople } from './sliderReading.ts'
 
@@ -194,6 +195,7 @@ function commentForAgent(comment: ElementComment, canvas: Canvas, numbers: Reado
     ...(actions.isUnfinished(comment.id) ? { unfinished: true } : {}),
     ...(sent ? { review_id: reviewId } : {}),
     ...(shows ? { shows } : {}),
+    ...sketchForAgent(comment, frame),
     ...(actions.hasThingLeft(comment) ? { thing: NOT_ON_THE_PAGE } : {}),
     ...changedSince(comment),
     ...(things ? { things } : {}),

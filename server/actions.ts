@@ -990,7 +990,7 @@ const stampedVersions = new Map<string, { from: Set<number>; to: number }>()
 
 /** The version of a frame its ink was drawn on, brought up to the last one that
  *  shows the same design. */
-function drawnVersion(frameId: string, seen: number): number {
+export function drawnVersion(frameId: string, seen: number): number {
   const stamped = stampedVersions.get(frameId)
   return stamped?.from.has(seen) ? stamped.to : seen
 }
@@ -2350,6 +2350,17 @@ function markPin(ink: MarkInk): { x: number; y: number } {
   return { x: Math.round(ink.bbox.x), y: Math.round(ink.bbox.y) }
 }
 
+/** The ink of a sketch as it is saved, with its pin and the frames it goes over. */
+export type DrawnInk = Pick<ElementComment, 'ink' | 'refs' | 'x' | 'y'>
+
+/** The version of its frame is the last one with the same design, as for a new drawing. */
+export function drawnInk(ink: MarkInk, refs: MarkRef[]): DrawnInk {
+  const { frameId, frameVersion } = ink
+  const version =
+    frameId !== undefined && frameVersion !== undefined ? { frameVersion: drawnVersion(frameId, frameVersion) } : {}
+  return { ink: { ...ink, ...version }, refs, ...markPin(ink) }
+}
+
 /* the drawings from before December 2026 that were given the turn of their frame
    (shared/commentPlace.ts) and whose rows do not have it yet */
 const unsavedTurns = new Set<string>()
@@ -2394,8 +2405,7 @@ export async function addDrawnComment(
   fromUserId?: string,
 ): Promise<ElementComment | undefined> {
   if (!pageOfDrawing(canvasId, input)) return undefined
-  const sent = { ...input, targets: await tellApart(input, from) }
-  const named = isTogether(sent) ? await nameTogether(sent, from) : await nameFirstTarget(sent, from)
+  const named = await nameInk(input, from)
   const pageId = pageOfDrawing(canvasId, input)
   if (!pageId) return undefined
   const { ink } = input
@@ -2418,10 +2428,18 @@ export async function addDrawnComment(
   )
 }
 
+type Named = Pick<DrawingInput, 'ink' | 'targets' | 'like'>
+
+/** The things under some ink, as they are saved: each takes its id. */
+export async function nameInk(input: Named, by: string): Promise<{ targets: MarkTarget[]; snippet?: string }> {
+  const sent = { ...input, targets: await tellApart(input, by) }
+  return isTogether(sent) ? nameTogether(sent, by) : nameFirstTarget(sent, by)
+}
+
 /** Things that share an id each take one of their own: nothing else would tell them apart
  *  after an edit. An id that is on one element stays, and so does one that a film moves.
  *  The path has then said what it had to, also of a thing that took its own id meanwhile. */
-async function tellApart({ ink, targets }: DrawingInput, by: string): Promise<MarkTarget[]> {
+async function tellApart({ ink, targets }: Named, by: string): Promise<MarkTarget[]> {
   const apart: MarkTarget[] = []
   for (const target of targets) {
     const { selector, idWas, alike = 0, ...thing } = target
@@ -2470,7 +2488,7 @@ const isInFilm = (frame: Frame, elementId: string): boolean =>
  *  failed) the comment keeps its path, and the HTML the browser saw. It keeps no path to
  *  something else that took its place. */
 async function nameFirstTarget(
-  { ink, targets, like }: DrawingInput,
+  { ink, targets, like }: Named,
   by: string,
 ): Promise<{ targets: MarkTarget[]; snippet?: string }> {
   const [sent, ...rest] = targets
@@ -2497,7 +2515,7 @@ async function nameFirstTarget(
 }
 
 /** The same for a drawing whose author added a thing before it came: each takes its id. */
-async function nameTogether(input: DrawingInput, by: string): Promise<{ targets: MarkTarget[]; snippet?: string }> {
+async function nameTogether(input: Named, by: string): Promise<{ targets: MarkTarget[]; snippet?: string }> {
   const [first, ...clicked] = thingsOf(input)
   if (!first) return { targets: [] }
   /* the first is what the ink is on, when it was not taken out */
@@ -2851,6 +2869,17 @@ export function writeThings(comment: ElementComment, on: ThingFields) {
   if (at >= 0) list[at] = next
   persist.saveComment(next)
   broadcast(next.canvasId, { type: 'comment', comment: next })
+}
+
+/** A sketch with one more stroke. As for its things, only who looks at it is told. */
+export function writeInk(
+  comment: ElementComment,
+  drawn: DrawnInk & Pick<Partial<ElementComment>, 'targets' | 'snippet'>,
+) {
+  if (isUnfinished(comment.id)) startRest(comment.id)
+  Object.assign(comment, drawn)
+  persist.saveComment(comment)
+  broadcast(comment.canvasId, { type: 'comment', comment })
 }
 
 /** What was read in the words of one change (`CommentLife.change`). */

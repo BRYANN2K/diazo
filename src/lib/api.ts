@@ -45,6 +45,7 @@ import type {
 } from '../../shared/library'
 import type { TurnedRect } from '../../shared/frameRotation'
 import type { InkStroke, MarkRef, MarkTarget } from '../../shared/reviewInk'
+import type { Sketch } from '../../shared/sketch'
 import type { RulePresetName } from '../../shared/libraryRules'
 import type { DuplicateMatch } from '../../shared/libraryProvenance'
 import type { CurationEdit, CurationJobView, CurationPlanView, CurationSample } from '../../shared/libraryCuration'
@@ -491,6 +492,8 @@ export interface DrawingPost {
   refs: MarkRef[]
   /** the excerpt of the first thing under the ink */
   snippet?: string
+  /** what it looks like and where it goes, when it is a sketch */
+  sketch?: Sketch
   /** its words may still change; the ones it has go with it */
   done?: false
   note?: string
@@ -1161,11 +1164,28 @@ export const api = {
     }),
   /** the runs that say which outside agents have worked here; an editor's */
   outsideAgents: (canvasId: string) => req<{ runs: AgentRun[] }>(`/api/canvases/${canvasId}/outside-agents`),
+  /** what a drawing is on, from a frame that answered after the drawing was saved */
+  nameDrawing: (
+    id: string,
+    { targets, snippet, sketch, refs }: Pick<DrawingPost, 'targets' | 'snippet' | 'sketch' | 'refs'>,
+    account: string | null,
+  ) =>
+    req<ElementComment>(`/api/comments/${id}/mark`, {
+      method: 'PATCH',
+      body: JSON.stringify({ targets, snippet, sketch, refs, read: true, done: false }),
+      headers: ofAccount(account),
+    }),
   /** new words for one's own comment, drawn or clicked, all the things it is on now, and whether its words are
-   *  finished; that alone without `note` and `targets` */
+   *  finished; that alone without `note` and `targets`. `ink` is all the strokes of a sketch */
   rewordComment: (
     id: string,
-    words: { note?: string; done: boolean; mentions?: readonly string[]; targets?: readonly MarkTarget[] },
+    words: {
+      note?: string
+      done: boolean
+      mentions?: readonly string[]
+      targets?: readonly MarkTarget[]
+      ink?: Readonly<Record<string, unknown>>
+    },
     account: string | null,
     outlive = false,
   ) =>

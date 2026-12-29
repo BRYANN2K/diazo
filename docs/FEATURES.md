@@ -511,6 +511,11 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   space and never changes how they look; the first thing under it takes its `data-doop-id`, as under a click.
   It is yellow for who drew it and pink for everybody else, and on something light one reads the words under
   it. Its words come after, in the window for two words.
+- **Mark on a phone** — at 900px and under, the pen has a head ("Mark", a cross, the count of open comments) and a
+  foot in the place of the bar, with no tools. One finger draws, a tap is a click, two fingers move and zoom; a stroke
+  under way is dropped when the second lands. The window for two words and the thread are in the foot, which stands on the
+  keyboard while the page goes up to keep what was drawn in sight. The field has a microphone and takes the keyboard only
+  when touched. A pin is touched on 44px. A frame shown as a picture is woken to name what was tapped.
 - **The window for two words** — it opens beside what one drew, or clicked with Mark: one field and a
   bin, no Save and no Send. Words are saved one second after the last key and when the window closes, also when one
   leaves for another page, Home or another site. A person or an agent they name with @ is told once, when the
@@ -518,6 +523,9 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   A click without words leaves nothing. The bin has an Undo that brings the same comment back.
   The name of an agent is only a word from somebody who cannot edit, and so is a role's when no task is left. Its author may change
   the words or delete the comment until somebody answers or an agent has it.
+- **A sketch** — draw a box where the page has nothing, then what goes in it. It is one comment, however long you wait
+  between two strokes while its window is open, and each stroke is saved as it comes. The window says "Looks like a photo, two
+  lines and a button.", and an agent reads that, with the size of the box and what is just above and just below it.
 - **One comment on several things** — while its window is open, Shift and a click adds a thing of the same frame, and a
   second one takes it out, twelve at most. It is still one comment, with a line round each thing, and an agent reads
   them all.

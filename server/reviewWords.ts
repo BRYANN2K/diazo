@@ -5,7 +5,9 @@ import type { TakenInHand } from './actions.ts'
 import type { Choice } from './commentChoice.ts'
 import { howToEnd } from './externalRuns.ts'
 import { cutHtml, MAX_CODE, sharesOf } from './frameCode.ts'
+import { sketchBrief, sketchPlace } from './sketchBrief.ts'
 import { MAX_EXCERPT, NOT_ON_THE_PAGE } from '../shared/pageThings.ts'
+import { isSketch } from '../shared/sketch.ts'
 import { aloneToAgent, factsIn, isWholeFrame } from '../shared/commentFacts.ts'
 import { isTogether, snippetsOf } from '../shared/commentThings.ts'
 import { keptFor } from '../shared/asks.ts'
@@ -59,7 +61,7 @@ export function thingOf(read: ReadComment): string {
   const target = comment.targets?.[0]
   if (read.isGone) return target?.text ? quoted(target.text) : 'A thing that is gone'
   if (target?.kind === 'image-region') return 'A part of the image'
-  if (isOnItsInk(comment)) return 'Drawing'
+  if (isOnItsInk(comment)) return isSketch(comment) ? 'Sketch' : 'Drawing'
   return comment.frameId ? 'The whole frame' : 'A place on the canvas'
 }
 
@@ -189,7 +191,9 @@ function wrote({ from, text }: ElementComment, verb: string): string[] {
 
 /** What the ink or the click shows, then what it means. One that only is on a thing, and
  *  one from before that has no facts, say what was drawn. */
-function whatItShows(read: ReadComment): { name: string; says: string } {
+function whatItShows(read: ReadComment): { name: string; says: string; place?: string } {
+  const sketch = sketchBrief(read.comment, store.getFrame(commentFrameId(read.comment) ?? ''))
+  if (sketch) return { name: sketch.name, says: sketch.looks, place: sketchPlace(sketch) }
   const facts = factsIn(read.comment.targets)
   if (!facts || facts.does === 'mark')
     return { name: `${thingOf(read)}, ${whereOf(read)}`, says: whatWasDrawn(read.comment, frameNameOf) }
@@ -203,10 +207,11 @@ const MAX_LINE = 300
 function commentWords(read: ReadComment, another?: string): string {
   const { comment, entry } = read
   const asks = comment.intent ? `, ${WHAT_IT_ASKS[comment.intent]}` : ''
-  const { name, says } = whatItShows(read)
+  const { name, says, place } = whatItShows(read)
   return [
     `${entry.n} ${name}`,
     `  ${says}${asks}`,
+    ...(place ? [`  ${place}`] : []),
     ...wrote(comment, 'wrote'),
     ...entry.answers.flatMap((a) => [`  ${oneLine(a.author)} answered:`, ...said(a.text), ...choicesIn(a.choices)]),
     ...statusOf(read, another),

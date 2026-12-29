@@ -85,6 +85,14 @@ describe('markPress', () => {
     expect([0, 3.9, 4].map((reach) => press(reach, 'mouse', true))).toEqual(['dot', 'dot', 'stroke'])
     expect([7.9, 8].map((reach) => press(reach, 'touch', true))).toEqual(['dot', 'stroke'])
   })
+
+  it('is a dot of a sketch just after a stroke, then nothing in its box and a click beside it', () => {
+    const on = (reach: number, isJustDrawn: boolean, isInBox: boolean) =>
+      markPress({ reach, pointerType: 'mouse', joins: true, sketch: { isJustDrawn, isInBox } })
+    expect([on(0, true, true), on(3.9, true, false)]).toEqual(['dot', 'dot'])
+    expect([on(3.9, false, true), on(3.9, false, false)]).toEqual(['nothing', 'click'])
+    expect([on(4, false, true), on(4, false, false)]).toEqual(['stroke', 'stroke'])
+  })
 })
 
 describe('toolForKey', () => {

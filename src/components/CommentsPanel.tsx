@@ -220,6 +220,8 @@ function UnsentRow({ kept }: { kept: Kept }) {
   const frame = useStore((s) => s.canvas?.frames.find((f) => f.id === commentFrameId(root)))
   function open() {
     const place = placeOfKept(kept)
+    /* a phone's sheet is over the page: its window is in the foot */
+    useStore.getState().setAskSheetOpen(false)
     if (place) goToPlace(place)
     openWindow(kept)
   }

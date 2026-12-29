@@ -858,7 +858,11 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   once the camera settles `Stage` gives a document only to the frames worth one: on screen (a
   quarter screen of margin), at least 96px on their shorter side, the largest first, within a
   per-device budget (12, or 3 on touch). Selected, streamed-into, peer-edited and context-menu
-  frames, the frame of a picked element and every frame in prototype mode stay live. The other
+  frames, the frame of a picked element and every frame in prototype mode stay live. So is, for three
+  seconds at most, a picture that one has just clicked or drawn on (`src/lib/frameWake.ts`), in the place of
+  another within the budget: the comment is saved without waiting, and takes the name of the thing when the
+  frame answers, a click with `PATCH /api/comments/:id/anchor`, a drawing with `PATCH /api/comments/:id/mark`
+  and `read: true`, which the server takes from the author, once, while it has no thing (`saveNamed`). The other
   frames on screen are drawn as pictures (`'image'`), frames off screen as `'none'`; zooming out
   never mounts a document. A picture (`FrameImage.tsx`, `src/lib/framePreviews.ts`) is the
   server's render at about the width the frame takes on screen: `/i/<id>.<jpg|png>?lod=<w>&v=<updatedAt>`,
@@ -1514,7 +1518,8 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
     `POST /api/canvases/:id/comments`, `POST /api/frames/:id/comments` and `POST /api/canvases/:id/marks` says
     that they are not finished. `PATCH /api/comments/:id/mark` takes `{ note, done: false }` for each change and
     `{ done: true }`, with `note` or alone, at the end. Without `done` the words are finished, as from an older
-    tab. `mentions` holds who was picked in the list of names. An answer always comes whole.
+    tab. `{ read: true, targets, snippet, sketch, refs }` says what a drawing is on, from a frame that answered
+    late, and changes no word. One that has its things, or is a sketch, stays as it is, and its frame too. `mentions` holds who was picked in the list of names. An answer always comes whole.
   - `server/commentLife.ts` is the state, pure: what each step (changed, finished, interrupted) sends.
     `server/commentWords.ts` does what takes time, the names and the meter, one telling at a time for a comment.
     `actions.writeWords` and `tellWords` write it down. Names read in older words are dropped (`change`).
@@ -1637,10 +1642,27 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
     thumbnail or screenshot has the line. `useFrameLods` prefers these frames, so that they stay documents on the
     screen. Tests: `openAbout.test.ts`, `markWindowBrowser.test.ts`.
   - Tests: `strokeWordsBrowser.test.ts`, `frameThings.test.ts`, `aboutComment.test.ts`, `reviewTools.test.ts`.
-- What a sketch is made of is found the same way in `shared/sketchWords.ts`, which nothing calls until
-  DIA-150: `readSketch` counts the photos, the lines and the buttons in the largest closed stroke,
+- What a sketch is made of is found the same way in `shared/sketchWords.ts`: `readSketch` counts the photos, the lines and the buttons in the largest closed stroke,
   `personSketch` and `agentSketch` say it, and `parseSketch` reads facts from anybody. When one stroke is
   something else, there are no parts. Tests: `sketchWords.test.ts`, on `tests/fixtures/sketchWords.json`.
+- A sketch is a drawing with `ink.sketch` and no target (`shared/sketch.ts`; `isSketch` is the one place that says it). No
+  migration: `ink` is JSON.
+  - `beginsSketch` says it once, when the frame has answered what is under the first strokes. Then it stays one. Its box is in
+    its strokes, never saved beside them: `sketchBox`, the largest closed stroke, in the px of the frame. So it grows only
+    with a larger closed stroke, and the browser, the server and an agent have the same.
+  - `sketchToJoin` (`src/lib/joinSketch.ts`) says which stroke joins the open one: less than `SKETCH_GAP_PX` (24) from the box
+    on the screen. What a press that stays still does there is in `markPress`.
+  - Its parts are read again with each stroke. So is what is just above and just below it (`placeOnPage`): the page is asked for
+    all it has at the width of the box, whatever its height. A `fixed` thing has no place there. What was read with the last
+    stroke stays when the page changes, and `frameChanged` says that it did.
+  - The queue knows how many strokes its author drew and how many the server has (`draw`, in `commentQueue.ts`). A save sends
+    all of them in `ink`, on `PATCH /api/comments/:id/mark`. The server keeps the saved ones as they are and puts the new ones after
+    (`server/sketchInk.ts`, `saveStrokes` in `server/commentWrites.ts`), so a request that comes twice adds nothing. What it
+    refuses for good begins another comment in the browser (`takeBack` in `keptComments.ts`).
+  - `sketchBrief` (`server/sketchBrief.ts`) is what an agent reads of one, the same in `get_review`, in `get_comments` and in
+    what the resident agent is told (`describeCommentAnchor`).
+  - Tests: `sketch.test.ts`, `sketchInk.test.ts`, `commentQueue.test.ts`, `offlineMarks.test.ts`, `sketchHttp.test.ts`,
+    `reviewTools.test.ts`, `markSketchBrowser.test.ts`.
 - An ask (`shared/asks.ts`, `server/commentAsks.ts`): a person asks one agent for some open comments. `askAgent` makes one
   and `whoHas` reads who has a comment (`actions.standingOf` on the server); a new screen or route goes through these
   two. It is a row of `reviews`, told apart by `isAskId`, with no column of its own. `persist.saveAsk` writes it with its

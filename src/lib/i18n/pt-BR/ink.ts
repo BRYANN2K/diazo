@@ -2,6 +2,7 @@ import type { Catalog } from '..'
 
 export const ink: Catalog['ink'] = {
   drawing: 'Desenho',
+  sketch: 'Esboço',
   window: 'Escreva sobre isto',
   inFrame: 'em {name}',
   noteLabel: 'Seu texto',
@@ -52,4 +53,10 @@ export const ink: Catalog['ink'] = {
   intentKeep: 'Manter',
   intentIdea: 'Ideia',
   imageRegion: 'região da imagem',
+  oneFinger: 'Desenhe com um dedo',
+  commentOnly: 'Só comentar',
+  putAway: 'Guardar a caneta',
+  drawHint: 'Desenhe na página. Dois dedos a movem.',
+  canComment: 'Você pode desenhar e comentar.',
+  pointTap: 'Toque no item de que este comentário fala.',
 }

@@ -14,6 +14,8 @@ export interface GoneFrom {
 
 /** Bring a comment in view and open its thread, which has the whole conversation. */
 export function goToThread(root: ElementComment, by: GoneFrom) {
+  /* a phone's sheet is over the page, and the thread opens in the foot */
+  useStore.getState().setAskSheetOpen(false)
   goToComment(root)
   useStore.getState().requestOpenThread(root.id, by)
 }
