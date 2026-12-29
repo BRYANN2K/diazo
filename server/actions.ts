@@ -19,13 +19,16 @@ import * as agentSteps from './agentSteps.ts'
 import * as runFrames from './runFrames.ts'
 import {
   allOpenRuns,
+  canvasRuns,
   emit as emitRunEvent,
   getRun,
   isResumable,
   isReviewRun,
   moveRun,
   runForChat,
+  readEventsOfTypes,
   runForTask,
+  runOfAsk,
   setRunEffort,
   setRunRoute,
   slidersPut,
@@ -60,6 +63,8 @@ import {
   isNameAsk,
   isResident,
   isSameAgent,
+  keptFor,
+  newAskId,
   whoHas,
   type Standing,
 } from '../shared/asks.ts'
@@ -95,7 +100,7 @@ import {
   type Review,
   type ReviewMark,
 } from '../shared/reviewInk.ts'
-import { settledInk } from '../shared/commentPlace.ts'
+import { commentPageId, settledInk } from '../shared/commentPlace.ts'
 import { isWholeFrame, type MovePlace } from '../shared/commentFacts.ts'
 import {
   gathered,
@@ -268,11 +273,7 @@ let tellAccount: TellAccount = () => {}
 export function wire(b: Broadcast, t: AgentTouch, toAccount: TellAccount = () => {}) {
   broadcast = b
   tellAccount = toAccount
-  /* every sign of life also keeps a claimed card with its agent */
-  agentTouch = (canvasId, agentName, ...rest) => {
-    externalRuns.seen(canvasId, agentName)
-    t(canvasId, agentName, ...rest)
-  }
+  agentTouch = t
 }
 
 const activityLog = new Map<string, ActivityItem[]>() // canvasId -> items (newest first)
@@ -310,6 +311,22 @@ export function hydrateLogs(data: {
   for (const [canvasId, list] of data.decisions) decisionLog.set(canvasId, list)
   for (const [canvasId, list] of data.proposals) proposalLog.set(canvasId, list)
   failInterruptedWork()
+  hydrateAsks()
+}
+
+/** Boot: the asks whose comments an outside agent still has go on, and one that waits for an
+ *  outside agent has a run, also when it was made before an ask had one. */
+function hydrateAsks() {
+  for (const run of allOpenRuns()) {
+    if (!run.asked) continue
+    const account = externalRuns.holderOf(run.id)?.ownerId
+    if (account) for (const c of commentsOfRun(run)) if (isTaken(c)) takenFor.set(c.id, account)
+    followAsk(run.asked.id)
+  }
+  for (const ask of [...reviewLog.values()].flat()) {
+    const agent = ask.status === 'sent' ? askedAgent(ask) : undefined
+    if (agent && !isResident(agent) && reviewMarks(ask).some(isWaiting)) startAskRun(ask, agent)
+  }
 }
 
 /** A card or an ask whose run was running when the process stopped, and can
@@ -322,7 +339,8 @@ function resumes(run: Run | undefined): boolean {
 /** Work that was mid-flight when the process last died (deploy, crash,
  *  dev restart) and that nothing will resume: at boot it becomes a visible,
  *  retryable failure instead of sitting "in progress" forever. A card or an
- *  ask with a resumable run waits for the runner instead. */
+ *  ask with a resumable run waits for the runner instead, and the comments an
+ *  outside agent holds stay with it. */
 function failInterruptedWork() {
   const reason = 'Interrupted by a server restart. Retry when you are ready.'
   const now = Date.now()
@@ -353,7 +371,7 @@ function failInterruptedWork() {
   }
   for (const [, list] of commentLog) {
     for (const c of list) {
-      if (c.claimedBy && !c.resolvedAt && !c.failedAt) {
+      if (c.claimedBy && !c.resolvedAt && !c.failedAt && !isHeldOutside(c)) {
         c.failedAt = now
         c.failureReason = reason
         persist.saveComment(c)
@@ -404,7 +422,13 @@ export function resolveActor(
 }
 
 function touch(canvasId: string, actor: Actor, frameId?: string | null) {
-  if (actor.kind === 'agent') agentTouch(canvasId, actor.name, frameId, undefined, actor.owner)
+  if (actor.kind === 'agent') signOfLife(canvasId, actor, frameId)
+}
+
+/** Every sign of life also keeps what an outside agent claimed with it. */
+function signOfLife(canvasId: string, actor: Actor, frameId?: string | null, status?: string | null) {
+  externalRuns.seen(canvasId, actor.name, externalRuns.accountOf(actor))
+  agentTouch(canvasId, actor.name, frameId, status, actor.owner)
 }
 
 /** Refresh an agent's presence without changing its frame or status. A model
@@ -471,8 +495,8 @@ export function pendingWorkAgents(canvasId: string): string[] {
   return names
 }
 
-/** The review runs separate mode opened, waiting for a worker. */
-const queuedReviews = () => allOpenRuns().filter((run) => isReviewRun(run) && run.state === 'queued')
+/** The runs of comments and feedback that wait for Diazo. */
+const queuedReviews = () => allOpenRuns().filter((run) => isReviewRun(run) && run.state === 'queued' && !run.route)
 
 /** A card, a chat ask, a review run or an ask on comments waits for the resident here. A
  *  chat ask from before runs existed is left alone: nobody is waiting on it any more. So is
@@ -594,11 +618,12 @@ export function reviewers(canvasId: string, agentName: string): string[] {
 
 /** A person's oldest ask, comment or feedback waiting for this agent, with what a
  *  run for them on its connection would take: separate mode opens their review
- *  run before a worker picks it up. An ask is alone in its run. */
+ *  run before a worker picks it up. An ask is alone in its run; `isLeft` passes over some. */
 export function nextReview(
   canvasId: string,
   agentName: string,
   userId: string,
+  isLeft: (askId: string) => boolean = () => false,
 ): (Pick<NextWork, 'payer' | 'runner' | 'ask'> & { comments: ElementComment[]; feedback: TaskFeedback[] }) | undefined {
   const comments = openCommentsFor(canvasId, agentName, userId)
   const feedback = openFeedbackFor(canvasId, agentName, userId)
@@ -608,6 +633,7 @@ export function nextReview(
   const first = reply && (!comment || reply.at < comment.at) ? reply : comment
   const ask = requestsFor(canvasId, agentName)
     .flatMap((c) => ((requesterOf(c).userId ?? '') === userId ? (askOf(c) ?? []) : []))
+    .filter(({ id }) => !isLeft(id))
     .sort((a, b) => sentAtOf(a) - sentAtOf(b))[0]
   if (ask && (!first || sentAtOf(ask) < first.at)) {
     const asked = openCommentsFor(canvasId, agentName, userId, '', ask.id)
@@ -651,7 +677,7 @@ export function taskCanvasId(taskId: string): string | undefined {
 /** Agent announces what it is working on right now (empty string clears it). */
 export function setAgentStatus(canvasId: string, actor: Actor, status: string) {
   const clean = status.trim()
-  agentTouch(canvasId, actor.name, undefined, clean || null, actor.owner)
+  signOfLife(canvasId, actor, undefined, clean || null)
 
   const list = taskLog.get(canvasId) ?? []
   /* board cards stay open until explicitly completed — a status change
@@ -878,7 +904,7 @@ const requestsFor = (canvasId: string, agentName: string) =>
 const askOf = ({ canvasId, reviewId }: ElementComment): Review | undefined =>
   isAskId(reviewId) ? getReviews(canvasId).find((r) => r.id === reviewId) : undefined
 
-const sentAtOf = (ask: Review): number => ask.sentAt ?? ask.createdAt
+export const sentAtOf = (ask: Review): number => ask.sentAt ?? ask.createdAt
 
 /** Who the work on a comment is for, and who pays for it: the person who asked for it, else
  *  the one who wrote it. */
@@ -1843,7 +1869,7 @@ export function commentThread(comment: ElementComment): ElementComment[] {
 /** Open comments for this agent, oldest first: those of one ask, else those whose words
  *  @mention it. A comment carries no pick, so it is claimed only by a run on the Settings
  *  default (`runner` '' or unset). */
-function openCommentsFor(
+export function openCommentsFor(
   canvasId: string,
   agentName: string,
   payer?: string,
@@ -1893,6 +1919,7 @@ export function takeAgentCommentsFor(
     persist.saveComment(c)
     broadcast(canvasId, { type: 'comment', comment: c }) // pins flip to "Diazo is on it"
   }
+  if (ask) followAsk(ask)
   return pending.map((c) => ({ ...c }))
 }
 
@@ -1904,6 +1931,7 @@ export function failComment(commentId: string, reason: string): ElementComment |
     comment.failureReason = reason
     persist.saveComment(comment)
     broadcast(canvasId, { type: 'comment', comment })
+    if (comment.reviewId) followAsk(comment.reviewId)
     return comment
   }
   return undefined
@@ -2339,6 +2367,145 @@ export function lockOf(comment: ElementComment, userId: string): DrawingLock | u
   )
 }
 
+/* ------------------------------------------------------------------ */
+/* An ask is one run (docs/runs.md): it is opened as somebody asks, or  */
+/* as an outside agent takes comments that nobody had asked it for, and */
+/* it follows its comments until none is left to do.                   */
+/* ------------------------------------------------------------------ */
+
+/** The comments of a run that is an ask, in the order they are done: those taken as they were
+ *  taken, then the others, the oldest first. */
+export function commentsOfRun({ canvasId, asked }: Run): ElementComment[] {
+  if (!asked) return []
+  return allComments(canvasId)
+    .filter((c) => !c.parentId && c.reviewId === asked.id)
+    .sort((a, b) => (a.claimedAt ?? Infinity) - (b.claimedAt ?? Infinity) || oldestFirst(a, b))
+}
+
+/** Take a comment out of its run: no agent has it, and nobody is asked for it any more. */
+export function endInRun(comment: ElementComment) {
+  takenFor.delete(comment.id)
+  leaveRequest(comment)
+  persist.saveComment(comment)
+  broadcast(comment.canvasId, { type: 'comment', comment })
+}
+
+function askedWork(comments: readonly ElementComment[]): runLifecycle.AskedWork[] {
+  const inHand = comments.find(isTaken)
+  return comments.map((comment) => ({ comment, is: standsInRun(comment, comment === inHand) }))
+}
+
+function standsInRun(comment: ElementComment, isInHand: boolean): runLifecycle.AskedWork['is'] {
+  if (comment.resolvedAt) return 'done'
+  /* a frame that is deleted takes its comments with it */
+  if (comment.failedAt || !isCommentShown(comment)) return 'failed'
+  return isInHand ? 'on' : 'next'
+}
+
+/** The run of an ask, opened now when it has none. */
+export const startAskRun = (ask: Review, agent: string): Run =>
+  runLifecycle.askRun(
+    ask,
+    agent,
+    askedWork(
+      allComments(ask.canvasId)
+        .filter((c) => !c.parentId && c.reviewId === ask.id)
+        .sort(oldestFirst),
+    ),
+  )
+
+/** Something changed in the comments of an ask: its run says so, and ends with the last one. */
+function followAsk(askId: string) {
+  const run = runOfAsk(askId)
+  if (run) runLifecycle.askFollowed(run, askedWork(commentsOfRun(run)))
+}
+
+/** Whether an outside agent holds the run of the ask this comment is in. */
+function isHeldOutside({ reviewId }: ElementComment): boolean {
+  const run = reviewId === undefined ? undefined : runOfAsk(reviewId)
+  return run !== undefined && externalRuns.holderOf(run.id) !== undefined
+}
+
+/**
+ * A person stops an ask, whether its agent has begun or not. What is solved stays solved; the
+ * others are open and free. An outside agent hears of it in its next tool result. Undefined
+ * when the run is over already.
+ */
+export async function stopAsk(runId: string, by: string): Promise<Run | undefined> {
+  const touched = await readEventsOfTypes(runId, ['frame_touched'], { last: 1 })
+  const run = getRun(runId)
+  if (!run?.asked || isWorkOver(run.state)) return undefined
+  const left = commentsOfRun(run).filter((c) => !c.resolvedAt)
+  runLifecycle.askStopped(run, by, touched.length > 0 || runFrames.hasPendingFrame(run.id))
+  left.forEach(endInRun)
+  logActivity(
+    run.canvasId,
+    resolveActor({ name: by, kind: 'user' }),
+    `stopped ${run.agent} on ${left.length} comment${left.length === 1 ? '' : 's'}`,
+  )
+  tellCardStopped(run.canvasId)
+  return getRun(run.id)
+}
+
+/** The run a person stopped this agent in, when this comment was still to do in it and nobody
+ *  asked for the comment since: the agent does not close it any more, until it takes it again. */
+export function stoppedOn(comment: ElementComment, { name, account }: OutsideAgent): Run | undefined {
+  if (comment.resolvedAt || isTaken(comment) || isWaiting(comment)) return undefined
+  const last = canvasRuns(comment.canvasId, Infinity).find((run) =>
+    run.asked?.comments.some((c) => c.id === comment.id),
+  )
+  if (!last?.asked?.stopped || !isSameAgent(last.agent, name)) return undefined
+  const { account: whose } = last.asked
+  return whose === undefined || account === undefined || whose === account ? last : undefined
+}
+
+/** The agents that were silent for too long let go of what they had claimed (server/externalRuns.ts). */
+export const releaseIdleClaims = (now?: number) => backInQueue(externalRuns.releaseIdle(now))
+
+function backInQueue(runIds: readonly string[]) {
+  for (const id of runIds) {
+    const run = getRun(id)
+    const card = run && cardOfRun(run.canvasId, run)
+    if (card && !card.endedAt && !card.failedAt) releaseCard(run.canvasId, card, card.agentName)
+    else if (run?.asked) releaseAskRun(run, run.asked.id)
+  }
+}
+
+/** The ask waits for its agent again, with a new time: `diazo wait` wakes on it. From now on it
+ *  asks that agent, also when no person had: it had been told in its own window. */
+function releaseAskRun(run: Run, askId: string) {
+  for (const comment of commentsOfRun(run).filter(isTaken)) {
+    takenFor.delete(comment.id)
+    dropClaim(comment)
+    comment.forAgent = true
+    persist.saveComment(comment)
+    broadcast(run.canvasId, { type: 'comment', comment })
+  }
+  const ask = findReview(askId)
+  if (ask) {
+    ask.sentAt = nextMoment(run.canvasId)
+    persist.saveReview(ask)
+    broadcast(run.canvasId, { type: 'review', review: ask })
+  }
+  runLifecycle.askReleased(run, `${run.agent} was silent for ten minutes. Its comments wait for it again.`)
+  followAsk(askId)
+}
+
+/** The frame of these comments is deleted. An outside agent that had one is not on it any more,
+ *  so that it does not hold up the rest of its ask. */
+function leaveDeletedFrame(comments: readonly ElementComment[]) {
+  const asks = new Set<string>()
+  for (const comment of comments) {
+    if (comment.parentId || !isAskId(comment.reviewId)) continue
+    asks.add(comment.reviewId)
+    if (!isTaken(comment) || !isHeldOutside(comment)) continue
+    comment.failedAt = Date.now()
+    comment.failureReason = FRAME_WAS_GONE_REASON
+    persist.saveComment(comment)
+  }
+  asks.forEach(followAsk)
+}
+
 /* the account whose free task the request of a comment spent, by comment, until
    an agent starts on it */
 const heldTasks = new Map<string, string>()
@@ -2761,6 +2928,11 @@ export function restoreComment(
   const removed = deleted.get(commentId)
   if (!removed) return undefined
   const { comment, life } = removed
+  /* a person stopped its ask meanwhile: nobody is asked for it any more */
+  if (!unasked && comment.reviewId && runOfAsk(comment.reviewId)?.asked?.stopped) {
+    returnTask(held)
+    return restoreComment(commentId, { unasked: true })
+  }
   deleted.delete(commentId)
   if (isNeverSent(comment)) return backToItsAuthor(comment)
   /* its frame may have been moved meanwhile, which is no change of the design */
@@ -2772,6 +2944,7 @@ export function restoreComment(
     comment.canvasId,
     [...allComments(comment.canvasId), comment].sort((a, b) => b.at - a.at),
   )
+  if (comment.reviewId) backInItsRun(comment)
   if (life) stepLife(comment, unasked ? { ...life, asked: undefined } : life)
   holdTask(comment, held)
   persist.saveComment(comment)
@@ -2790,6 +2963,20 @@ function reopenAskOf(comment: ElementComment) {
   delete ask.doneAt
   persist.saveReview(ask)
   broadcast(ask.canvasId, { type: 'review', review: ask })
+}
+
+/** A comment that came back is in the run of its ask again, or in a new one when that run is over. */
+function backInItsRun(comment: ElementComment) {
+  const ask = askOf(comment)
+  /* one that its agent took by itself has `targetAgent` alone */
+  const agent = ask && (keptFor(comment) ?? comment.targetAgent)
+  if (!agent || comment.failedAt) return
+  const run = runOfAsk(ask.id)
+  if (!run || isWorkOver(run.state)) {
+    dropClaim(comment)
+    startAskRun(ask, agent)
+  }
+  followAsk(ask.id)
 }
 
 function dropRequest(comment: ElementComment) {
@@ -2853,6 +3040,7 @@ export function placeAsk(
     comment.targetAgent = agent
   }
   before.forEach(settleReview)
+  startAskRun(ask, agent)
   broadcast(canvasId, { type: 'review', review: ask })
   for (const comment of comments) broadcast(canvasId, { type: 'comment', comment })
   const actor = resolveActor({ name: authorName, kind: 'user' })
@@ -2936,8 +3124,8 @@ export function asksWaitingFor(canvasId: string, agent: string): { ask: Review; 
 }
 
 /* The account behind the agent that took a comment, by comment: two people may each
-   have an agent of the same name. In memory: a start of the server stops every
-   comment that an agent had. */
+   have an agent of the same name. In memory: a start of the server reads it back from
+   the claim (hydrateAsks). */
 const takenFor = new Map<string, string>()
 
 /** An agent from outside, as it reads and takes comments. */
@@ -2947,11 +3135,23 @@ export interface OutsideAgent {
   account?: string
 }
 
-/** Whether another agent than this one has the comment now. */
+/** Whether another agent than this one has the comment now. The agent that holds the run of an ask
+ *  has all that is left of it, also what it did not take yet: a run is never two agents'. */
 export function isWithAnother(comment: ElementComment, agent: OutsideAgent | undefined): boolean {
-  if (!isTaken(comment)) return false
+  if (!isTaken(comment)) return isInRunOfAnother(comment, agent)
   return !isSameAgent(comment.claimedBy, agent?.name) || (takenFor.get(comment.id) ?? agent?.account) !== agent?.account
 }
+
+function isInRunOfAnother({ reviewId, resolvedAt }: ElementComment, agent: OutsideAgent | undefined): boolean {
+  const run = reviewId === undefined || resolvedAt ? undefined : runOfAsk(reviewId)
+  const holder = run && externalRuns.holderOf(run.id)
+  if (!holder) return false
+  return !isSameAgent(holder.agent, agent?.name) || (holder.ownerId ?? agent?.account) !== agent?.account
+}
+
+/** Whether the agent that has it has the name of this one, and works for another account. */
+export const isWithNamesake = (comment: ElementComment, agent: OutsideAgent | undefined): boolean =>
+  isSameAgent(comment.claimedBy ?? comment.targetAgent, agent?.name) && isWithAnother(comment, agent)
 
 /** The comment this agent is on now, on a canvas: the first one still open, in the order it took
  *  them (shared/agentWork.ts, which the screens read too). An outside agent of the same name on
@@ -2968,12 +3168,11 @@ export function commentInHand(canvasId: string, agent: OutsideAgent): ElementCom
  *  canvas, their author can no longer change them, and Diazo leaves them alone. One
  *  that is solved, gone, with an agent by now or kept for another one stays as it is, and
  *  one that failed is taken again. One step with nothing awaited, so two agents never take the same.
- *  It asks nobody anything: `forAgent` is for the words that name a role. */
-export function takeComments(comments: readonly ElementComment[], agent: OutsideAgent): ElementComment[] {
+ *  `ask` is the one they go in, when no person had asked. */
+export function takeComments(comments: readonly ElementComment[], agent: OutsideAgent, ask?: Review): ElementComment[] {
   const free = comments.flatMap(({ id }) => {
     const now = findComment(id)
-    const isFree = now && !now.resolvedAt && !isTaken(now) && !isAskedOfAnother(now, agent.name) && isCommentShown(now)
-    return isFree ? [now] : []
+    return now && canTake(now, agent) ? [now] : []
   })
   /* Diazo will not start on these: the task that was spent for it goes back */
   giveBackWaitingTasks(free)
@@ -2984,10 +3183,94 @@ export function takeComments(comments: readonly ElementComment[], agent: Outside
     delete comment.failureReason
     if (agent.account) takenFor.set(comment.id, agent.account)
     else takenFor.delete(comment.id)
+    if (ask) {
+      comment.reviewId = ask.id
+      comment.targetAgent = agent.name
+    }
     persist.saveComment(comment)
     broadcast(comment.canvasId, { type: 'comment', comment })
   }
   return free
+}
+
+const canTake = (comment: ElementComment, agent: OutsideAgent): boolean =>
+  !comment.resolvedAt &&
+  !isTaken(comment) &&
+  !isWithAnother(comment, agent) &&
+  !isAskedOfAnother(comment, agent.name) &&
+  isCommentShown(comment)
+
+/** What became of a wish to take comments. */
+export interface TakenInHand {
+  /** the one thing the agent had in hand before: it took nothing else */
+  busy?: Run
+  /** free, and left for later: an agent does one ask at a time */
+  left: ElementComment[]
+}
+
+/**
+ * An outside agent takes comments, as one run. It has one thing in hand on a canvas: until that
+ * ends it takes nothing but the rest of the same ask. Among comments of several asks it takes
+ * those of the oldest. For those that nobody had asked it for, it was told in its own window: the
+ * ask is written here, for the person it works for, without `sentAt`, which would wake its own
+ * `diazo wait` for the work it has just begun.
+ */
+export function takeInHand(
+  canvasId: string,
+  comments: readonly ElementComment[],
+  agent: OutsideAgent,
+  person: string,
+): TakenInHand {
+  const busy = externalRuns.claimOf(canvasId, agent.name, agent.account)
+  const free = comments.filter((c) => canTake(c, agent))
+  const inHand = busy ? busy.asked?.id : oldestAskOf(free)
+  /* the marks of a review from before are still in that review, and have no run */
+  const isOld = (c: ElementComment) => c.reviewId !== undefined && !isAskId(c.reviewId)
+  const chosen = free.filter((c) => (busy || inHand ? c.reviewId === inHand && inHand !== undefined : !isOld(c)))
+  if (!busy && !chosen.length) takeComments(free, agent)
+  const left = busy || chosen.length ? free.filter((c) => !chosen.includes(c)) : []
+  const [first] = chosen
+  if (first) {
+    const ask = askOf(first)
+    const written = ask ? undefined : writeAsk(canvasId, first, person, agent.account)
+    takeComments(chosen, agent, written)
+    beginAsk(ask ?? written!, agent, person)
+  }
+  return { ...(busy ? { busy } : {}), left }
+}
+
+/** The oldest ask that these comments are in. */
+const oldestAskOf = (comments: readonly ElementComment[]): string | undefined =>
+  comments.flatMap((c) => askOf(c) ?? []).sort((a, b) => sentAtOf(a) - sentAtOf(b))[0]?.id
+
+/** The ask that a person made in the window of their agent, and not on the canvas. */
+function writeAsk(canvasId: string, first: ElementComment, person: string, account: string | undefined): Review {
+  const canvas = store.getCanvas(canvasId)
+  const ask: Review = {
+    id: newAskId(nanoid(10)),
+    canvasId,
+    pageId: (canvas && commentPageId(canvas, first)) ?? first.pageId ?? canvasId,
+    status: 'sent',
+    authorName: person,
+    ...(account ? { authorUserId: account } : {}),
+    createdAt: nextMoment(canvasId),
+  }
+  reviewLog.set(canvasId, [ask, ...getReviews(canvasId)])
+  persist.saveReview(ask)
+  broadcast(canvasId, { type: 'review', review: ask })
+  return ask
+}
+
+/** The agent has comments of this ask from now on: its run is at work, and is the one that its
+ *  status lines and its writes feed. */
+function beginAsk(ask: Review, agent: OutsideAgent, person: string) {
+  const run = startAskRun(ask, agent.name)
+  if (run.state === 'queued') {
+    const owner = { ...(agent.account ? { userId: agent.account } : {}), name: person }
+    externalRuns.claim({ canvasId: ask.canvasId, agent: agent.name, owner }, run.id)
+    runLifecycle.askTaken(run, agent)
+  }
+  followAsk(ask.id)
 }
 
 /* The review loop (shared/frameStatuses.ts): an ask puts every frame it has a
@@ -3027,6 +3310,7 @@ function settleCommentedFrame(solved: ElementComment, by: StatusBy) {
 /** A sent review, or an ask, is done once every comment of it is resolved, those of a
  *  deleted frame included: they may come back. */
 function settleReview(reviewId: string) {
+  followAsk(reviewId)
   const review = findReview(reviewId)
   if (!review || review.status !== 'sent') return
   if (marksOf(review, allComments(review.canvasId)).some((m) => !m.resolvedAt)) return
@@ -3490,7 +3774,9 @@ function trackTaskFrame(canvasId: string, actor: Actor, frameId: string, created
 function touchAgentRun(canvasId: string, actor: Actor, frameId: string, created: boolean) {
   if (actor.kind !== 'agent') return
   const name = store.getFrame(frameId)?.name
+  const account = externalRuns.accountOf(actor)
   externalRuns.frameTouched(canvasId, actor.name, frameId, {
+    ...(account ? { account } : {}),
     ...(name ? { name } : {}),
     ...(created ? { created } : {}),
   })
@@ -3534,15 +3820,14 @@ function endAutoTask(canvasId: string, actor: Actor) {
  *  outside agent claimed goes back to the queue for anyone to take once it
  *  has been silent for CLAIM_IDLE_MS (externalRuns); until then it keeps it. */
 export function endAgentTasks(canvasId: string, agentName: string) {
-  const released = new Set(externalRuns.agentLeft(canvasId, agentName))
+  backInQueue(externalRuns.agentLeft(canvasId, agentName))
   /* a card it still holds (silent for less than CLAIM_IDLE_MS) stays its own */
-  const held = externalRuns.claimOf(canvasId, agentName)?.taskId
+  const isHeld = (card: AgentTask) => {
+    const run = card.queuedBy ? runForTask(card.id) : undefined
+    return run !== undefined && externalRuns.holderOf(run.id) !== undefined
+  }
   for (const t of taskLog.get(canvasId) ?? []) {
-    if (t.agentName === agentName && !t.endedAt && t.id !== held) {
-      if (t.queuedBy && released.has(t.id) && !t.failedAt) {
-        releaseCard(canvasId, t, agentName)
-        continue
-      }
+    if (t.agentName === agentName && !t.endedAt && !isHeld(t)) {
       if (t.queuedBy) {
         /* the agent left it with a question: the answer brings it back */
         if (cardWaits(t)) continue
@@ -4111,9 +4396,11 @@ export function claimCard(canvasId: string, runId: string, actor: Actor, ownerId
     return { error: `run ${runId} is not waiting for an agent (it is ${run.state}).` }
   if (!routeAllows(card.route, actor.name))
     return { error: `run ${runId} is left for ${card.route?.agent}: only that agent can claim it.` }
-  const held = externalRuns.claimOf(canvasId, actor.name)
+  const held = externalRuns.claimOf(canvasId, actor.name, ownerId)
   if (held)
-    return { error: `${actor.name} already holds run ${held.id} (“${held.title}”). Call finish_card for it first.` }
+    return {
+      error: `${actor.name} already holds run ${held.id} (“${held.title}”). ${externalRuns.howToEnd(held)}`,
+    }
 
   card.agentName = actor.name
   card.color = actor.color
@@ -4121,7 +4408,7 @@ export function claimCard(canvasId: string, runId: string, actor: Actor, ownerId
   persist.saveTask(canvasId, card)
   broadcast(canvasId, { type: 'task', task: card })
   const owner = { ...(ownerId ? { userId: ownerId } : {}), name: actor.owner ?? '' }
-  externalRuns.claim({ canvasId, agent: actor.name, owner }, run.id, card.id)
+  externalRuns.claim({ canvasId, agent: actor.name, owner }, run.id)
   /* it runs on its own model, at an effort Diazo does not know */
   setRunEffort(run.id, undefined)
   runLifecycle.cardClaimed(canvasId, card, { by: actor.name, reason: `Claimed by ${actor.name}` })
@@ -4148,7 +4435,7 @@ export function finishClaimedCard(
   const holder = externalRuns.holderOf(runId)
   if (!holder) {
     if (run.state === 'stopped') {
-      externalRuns.dropNotes(canvasId, actor.name, runId)
+      externalRuns.dropNotes(runId)
       return { error: `run ${runId} was stopped: stop working on it. The work done so far stays as it is.` }
     }
     const who = run.state === 'queued' ? 'back in the queue' : `${run.state}${run.agent ? ` with ${run.agent}` : ''}`
@@ -4647,6 +4934,7 @@ function bringCommentsBack(frame: Frame) {
     /* its words were not finished, and nobody was told while the frame was gone */
     if (isUnfinished(comment.id)) startRest(comment.id)
   }
+  for (const askId of new Set(inOrder.flatMap((c) => c.reviewId ?? []))) followAsk(askId)
 }
 
 /* ------------------------------------------------------------------ */
@@ -5665,6 +5953,7 @@ export function deleteFrame(
   rememberDrawnDesign(frame)
   giveBackWaitingTasks(commentsOfFrame(frame))
   const actor = underClaim(frame.canvasId, by)
+  leaveDeletedFrame(commentsOfFrame(frame))
   unsavedStamps.delete(frameId)
   bursts.delete(frameId)
   componentIssues.delete(frameId)

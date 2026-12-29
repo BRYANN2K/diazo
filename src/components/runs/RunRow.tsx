@@ -1,6 +1,7 @@
 import { memo } from 'react'
 import type { ListedRun } from '../../../shared/runList'
 import { useClock } from '../../lib/clock'
+import { commentOn, isAsked } from '../../lib/askedRun'
 import { useT } from '../../lib/i18n'
 import {
   aboutWords,
@@ -15,7 +16,9 @@ import {
 import { useStore } from '../../lib/store'
 import { cn } from '@/lib/utils'
 import { Pressable } from '../ui/pressable'
+import { useAskedLabels } from './RunComments'
 import { RunStateMark, RunTile } from './RunMark'
+import { RunTitle } from './RunTitle'
 import { runTone } from '../../lib/runTone'
 
 export interface RunRowProps {
@@ -39,8 +42,10 @@ const QUIET =
  */
 export const RunRow = memo(function RunRow({ run, names, told, reader, tabbable, onOpen }: RunRowProps) {
   const t = useT()
-  const title = runTitle(run, t)
-  const about = aboutWords(run, names, reader, t)
+  const title = runTitle(run, reader, t)
+  const labels = useAskedLabels(isAsked(run) ? run : undefined)
+  const on = isAsked(run) && run.state === 'running' ? commentOn(run) : undefined
+  const about = aboutWords(run, names, reader, t, on && labels.get(on.id))
   const standing = standingWords(run, told, reader, t)
   const when = useClock((now) => whenWords(run, told, now, t))
   const outline = (on: boolean) => {
@@ -59,9 +64,7 @@ export const RunRow = memo(function RunRow({ run, names, told, reader, tabbable,
     >
       <RunTile run={run} />
       <span className="flex min-w-0 flex-1 flex-col">
-        <span title={title} className="truncate text-body font-medium text-ink">
-          {title}
-        </span>
+        <RunTitle run={run} title={title} reader={reader} />
         <span
           title={about}
           className={cn(

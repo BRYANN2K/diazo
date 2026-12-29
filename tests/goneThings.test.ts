@@ -184,7 +184,11 @@ async function drawOn(...targets: MarkTarget[]): Promise<ElementComment> {
 function wordsOf({ id }: ElementComment): string {
   const canvas = store.getCanvas(canvasId)!
   const comments = [actions.findComment(id)!]
-  return answerWords(readComments(canvas, comments), { comments, others: [], withAnother: [], notOpen: [] }, undefined)
+  return answerWords(
+    readComments(canvas, comments),
+    { comments, others: [], withAnother: [], notOpen: [], withNamesake: new Set() },
+    undefined,
+  )
 }
 const kickoff = ({ id }: ElementComment) => describeCommentAnchor(actions.findComment(id)!, store.getCanvas(canvasId)!)
 
@@ -347,6 +351,7 @@ describe('what has left, and what has not', () => {
       others: [],
       withAnother: [],
       notOpen: [],
+      withNamesake: new Set(),
     })
     expect(marks.map((mark) => mark.thing)).toEqual(['not on the page any more', undefined])
   })

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ServerMessage } from '../shared/types.ts'
+import type { Review } from '../shared/reviewInk.ts'
+import type { ElementComment, ServerMessage } from '../shared/types.ts'
 import type { LeaseRow } from '../server/runQueue.ts'
 
 /**
@@ -25,9 +26,14 @@ vi.mock('../server/agentModel.ts', async (importOriginal) => ({
 const actions = await import('../server/actions.ts')
 const runs = await import('../server/runs.ts')
 const externalRuns = await import('../server/externalRuns.ts')
+const runFrames = await import('../server/runFrames.ts')
 const { queueDeps, claimHolder } = await import('../server/runQueue.ts')
 const { store } = await import('../server/store.ts')
 const { agentRunner } = await import('../server/residentRunner.ts')
+
+const { newAskId } = await import('../shared/asks.ts')
+const { askNote } = await import('../server/askNotes.ts')
+const { onCanvasEvent } = await import('../server/events.ts')
 
 const AGENT = 'Claude Code'
 const T0 = Date.UTC(2026, 11, 21, 9, 0, 0)
@@ -153,5 +159,331 @@ describe('a claimed card across a restart (AC-7)', () => {
     expect(runs.getRun(claimed.run.id)?.state).toBe('done')
     await flush()
     expect(rows.has(claimed.run.id)).toBe(false)
+  })
+})
+
+describe('an ask on comments is one run', () => {
+  const ANN = { id: 'ann', name: 'Ann' }
+  const NOE = { id: 'noe', name: 'Noé' }
+  const HERS = { name: AGENT, account: 'ann' }
+  const MINUTE = 60_000
+  let frameId = ''
+  let asks = 0
+
+  const by = (name: string) => actions.resolveActor({ name, kind: 'user' })
+  /** What her agent does over MCP carries her account. */
+  const asAgent = (account = 'ann') =>
+    externalRuns.actingFor(actions.resolveActor({ name: AGENT, kind: 'agent' }), account)
+  const now = (comment: ElementComment) => actions.findComment(comment.id)!
+  const standing = (runId: string) => runs.getRun(runId)!.asked!.comments.map(({ label, is }) => `${label}: ${is}`)
+
+  async function leave(...texts: string[]): Promise<ElementComment[]> {
+    const made: ElementComment[] = []
+    for (const text of texts) {
+      vi.setSystemTime(Date.now() + 1)
+      made.push((await actions.addElementComment(frameId, { x: 20, y: 20, text }, ANN.name, ANN.id))!)
+    }
+    return made
+  }
+
+  /** A person asks the agent, as POST /asks does once the database has the ask. */
+  function ask(comments: readonly ElementComment[], who = ANN, agent = AGENT, how?: 'name') {
+    const at = actions.nextMoment(canvasId)
+    const made: Review = {
+      id: newAskId(`t${(asks += 1)}`),
+      canvasId,
+      pageId: 'page-1',
+      status: 'sent',
+      authorName: who.name,
+      authorUserId: who.id,
+      createdAt: at,
+      sentAt: at,
+    }
+    actions.placeAsk(
+      made,
+      agent,
+      comments.map((c) => c.id),
+      how ? { how } : {},
+    )
+    return { ask: made, runId: runs.runOfAsk(made.id)!.id }
+  }
+
+  const take = (comments: readonly ElementComment[], agent = HERS, person = 'Ann') =>
+    actions.takeInHand(canvasId, comments, agent, person)
+  const solve = (comment: ElementComment) => {
+    vi.setSystemTime(Date.now() + 1)
+    return actions.resolveComment(comment.id, AGENT, { user: ANN, agent: asAgent() })
+  }
+
+  beforeEach(() => {
+    const frame = { name: 'Home', html: '<h1>Home</h1>', x: 0, y: 0, width: 400, height: 300 }
+    frameId = actions.createFrame(canvasId, frame, by(ANN.name))!.id
+  })
+
+  it('three comments are taken and solved one by one, and the last one ends the run', async () => {
+    const comments = await leave('A softer title', 'More air', 'Round corners')
+    const { runId } = ask(comments)
+    expect(runs.getRun(runId)).toMatchObject({ state: 'queued', owner: { userId: 'ann' }, title: '3 comments' })
+    take(comments)
+    expect(standing(runId)).toEqual(['A softer title: on', 'More air: next', 'Round corners: next'])
+    expect(runs.getRun(runId)!.progress).toEqual({ index: 1, total: 3, label: 'A softer title' })
+    solve(comments[0]!)
+    expect(standing(runId)).toEqual(['A softer title: done', 'More air: on', 'Round corners: next'])
+    solve(comments[1]!)
+    expect(runs.getRun(runId)).toMatchObject({ state: 'running', progress: { index: 3, total: 3 } })
+    solve(comments[2]!)
+    expect(runs.getRun(runId)).toMatchObject({ state: 'done' })
+    expect(externalRuns.claimOf(canvasId, AGENT, 'ann')).toBeUndefined()
+    expect(externalRuns.takeNotes(canvasId, AGENT)).toEqual([])
+  })
+
+  it('what the agent says and writes goes in the run it has in hand', async () => {
+    const comments = await leave('A softer title')
+    const { runId } = ask(comments)
+    take(comments)
+    externalRuns.agentStatus({ canvasId, agent: AGENT, owner: { userId: 'ann', name: 'Ann' } }, 'Softening it')
+    actions.updateFrame(frameId, { html: '<h1>Softer</h1>' }, asAgent())
+    expect(runs.canvasRuns(canvasId).map((run) => run.id)).toEqual([runId])
+    expect(runs.getRun(runId)!.frameIds).toEqual([frameId])
+    expect(externalRuns.claimedRunOf(canvasId, asAgent())).toBe(runId)
+    /* nobody is asked to review them */
+    expect(runFrames.pendingFrames(canvasId)).toEqual({})
+  })
+
+  it.each([
+    ['nothing', false],
+    ['the frame', true],
+  ])('Stop after the first one, when it wrote %s', async (_what, isWritten) => {
+    const [title, air, corners] = await leave('A softer title', 'More air', 'Round corners')
+    const { ask: made, runId } = ask([title!, air!, corners!])
+    take([title!, air!, corners!])
+    if (isWritten) actions.updateFrame(frameId, { html: '<h1>Softer</h1>' }, asAgent())
+    solve(title!)
+    await actions.stopAsk(runId, NOE.name)
+    expect(runs.getRun(runId)).toMatchObject({
+      state: 'stopped',
+      asked: { stopped: { by: 'Noé', changed: isWritten } },
+    })
+    expect(standing(runId)).toEqual(['A softer title: done', 'More air: on', 'Round corners: next'])
+    expect(now(title!).resolvedBy).toBe(AGENT)
+    for (const free of [air!, corners!]) expect(actions.standingOf(now(free))).toEqual({ is: 'free' })
+    expect(actions.asksWaitingFor(canvasId, AGENT)).toEqual([])
+    /* the next tool says it once, and a late resolve_comment names who stopped it */
+    expect(actions.stoppedOn(now(air!), HERS)?.asked?.stopped?.by).toBe('Noé')
+    expect(externalRuns.takeNotes(canvasId, AGENT, 'ann').join()).toContain('Noé')
+    expect(externalRuns.takeNotes(canvasId, AGENT, 'ann')).toEqual([])
+    /* asked once more, it may close it again */
+    const again = ask([air!])
+    expect(again.ask.id).not.toBe(made.id)
+    expect(actions.stoppedOn(now(air!), HERS)).toBeUndefined()
+  })
+
+  it('Stop before the agent comes: nobody is asked, and it hears of it only when it had read the ask', async () => {
+    const [one, two] = await leave('One', 'Two')
+    await actions.stopAsk(ask([one!]).runId, NOE.name)
+    expect(actions.standingOf(now(one!))).toEqual({ is: 'free' })
+    expect(askNote(canvasId, HERS)).toBeUndefined()
+    expect(externalRuns.takeNotes(canvasId, AGENT, 'ann')).toEqual([])
+
+    const { runId } = ask([two!])
+    expect(askNote(canvasId, HERS)).toContain('ASKED OF YOU')
+    await actions.stopAsk(runId, NOE.name)
+    expect(externalRuns.takeNotes(canvasId, AGENT, 'ann')).toHaveLength(1)
+  })
+
+  it('after ten minutes of silence it waits for the agent again, with a new time, once', async () => {
+    const comments = await leave('One', 'Two')
+    const { ask: made, runId } = ask(comments)
+    expect(askNote(canvasId, HERS)).toContain('ASKED OF YOU')
+    take(comments)
+    solve(comments[0]!)
+    const lastCall = Date.now()
+    externalRuns.seen(canvasId, undefined, 'ann') /* a tool that is told no name */
+    actions.releaseIdleClaims(lastCall + 10 * MINUTE - 1)
+    expect(runs.getRun(runId)!.state).toBe('running')
+
+    const { sentAt } = made
+    const events: string[] = []
+    const stop = onCanvasEvent((_, e) => void events.push(e.type))
+    vi.setSystemTime(lastCall + 10 * MINUTE)
+    actions.releaseIdleClaims()
+    stop()
+    /* the ask is not a new one: no email and no webhook a second time */
+    expect(events).toEqual([])
+    expect(runs.getRun(runId)).toMatchObject({ state: 'queued', attempt: 2 })
+    expect(standing(runId)).toEqual(['One: done', 'Two: next'])
+    expect(now(comments[1]!)).toMatchObject({ targetAgent: AGENT, reviewId: made.id })
+    expect(now(comments[1]!).claimedBy).toBeUndefined()
+    const [waiting] = actions.asksWaitingFor(canvasId, AGENT)
+    expect(waiting!.ask.sentAt).toBeGreaterThan(sentAt!)
+    /* nothing moves the time a second time */
+    const { sentAt: once } = waiting!.ask
+    vi.setSystemTime(lastCall + 30 * MINUTE)
+    actions.releaseIdleClaims()
+    expect(actions.asksWaitingFor(canvasId, AGENT)[0]!.ask.sentAt).toBe(once)
+
+    expect(externalRuns.takeNotes(canvasId, AGENT, 'ann').join()).toContain('COMMENTS RELEASED')
+    expect(askNote(canvasId, HERS)).toContain('ASKED OF YOU')
+    take([comments[1]!])
+    expect(runs.getRun(runId)!.state).toBe('running')
+  })
+
+  it('stays with its agent across a restart, and the ten minutes count from its last call', async () => {
+    const comments = await leave('One', 'Two')
+    const { runId } = ask(comments)
+    take(comments)
+    await flush()
+    const lastCall = Date.now()
+    const saved = runs.getRun(runId)!
+    runs._resetRuns()
+    externalRuns._resetExternalRuns()
+    runs.runDeps.loadActionable = async () => [{ run: saved, seq: 3 }]
+    await runs.hydrateRuns()
+    externalRuns.hydrateClaims([...rows.values()])
+    expect(runs.getRun(runId)!.state).toBe('running')
+    expect(externalRuns.holderOf(runId)).toEqual({ agent: AGENT, ownerId: 'ann' })
+    expect(externalRuns.idleClaims(lastCall + 10 * MINUTE - 1)).toEqual([])
+    expect(externalRuns.idleClaims(lastCall + 10 * MINUTE)).toEqual([{ canvasId, agent: AGENT }])
+    solve(comments[0]!)
+    expect(standing(runId)).toEqual(['One: done', 'Two: on'])
+  })
+
+  it('an agent has one thing in hand: a card first, then the ask', async () => {
+    const card = actions.addQueuedCard(canvasId, 'A pricing page', 'Ann', undefined, [], 'ann')!
+    const cardRun = runs.runForTask(card.id)!.id
+    actions.claimCard(canvasId, cardRun, asAgent(), 'ann')
+    const comments = await leave('One')
+    const { runId } = ask(comments)
+    expect(take(comments)).toMatchObject({ busy: { id: cardRun }, left: [{ id: comments[0]!.id }] })
+    expect(runs.getRun(runId)!.state).toBe('queued')
+    const before = externalRuns.claimOf(canvasId, AGENT, 'ann')
+    expect(askNote(canvasId, HERS)).toContain('one thing in hand')
+    actions.finishClaimedCard(canvasId, cardRun, asAgent(), 'ann', 'done', 'Done.')
+    expect(askNote(canvasId, HERS, before)).toContain('ASKED OF YOU')
+
+    take(comments)
+    const other = actions.addQueuedCard(canvasId, 'A footer', 'Ann', undefined, [], 'ann')!
+    const refused = actions.claimCard(canvasId, runs.runForTask(other.id)!.id, asAgent(), 'ann')
+    expect(refused).toMatchObject({ error: expect.stringContaining('resolve_comment') })
+  })
+
+  it('a card forgotten for an hour locks nobody out', async () => {
+    const card = actions.addQueuedCard(canvasId, 'A pricing page', 'Ann', undefined, [], 'ann')!
+    actions.claimCard(canvasId, runs.runForTask(card.id)!.id, asAgent(), 'ann')
+    vi.setSystemTime(Date.now() + 60 * MINUTE)
+    actions.releaseIdleClaims()
+    const comments = await leave('One')
+    expect(take(comments)).toEqual({ left: [] })
+    expect(now(comments[0]!).claimedBy).toBe(AGENT)
+  })
+
+  it('told in its own window, the run starts as it takes, for the person of its account, and nobody sent it', async () => {
+    const comments = await leave('One', 'Two')
+    /* what emails and webhooks listen to: nothing leaves for it */
+    const events: string[] = []
+    const stop = onCanvasEvent((_, e) => void events.push(e.type))
+    take(comments, { name: AGENT, account: 'noe' }, NOE.name)
+    stop()
+    expect(events).toEqual([])
+    const [run] = runs.canvasRuns(canvasId)
+    expect(run).toMatchObject({ state: 'running', agent: AGENT, owner: { userId: 'noe', name: 'Noé' } })
+    const written = actions.findReview(run!.asked!.id)!
+    expect(written).toMatchObject({ status: 'sent', authorName: 'Noé', authorUserId: 'noe' })
+    expect(written.sentAt).toBeUndefined()
+    expect(now(comments[1]!)).toMatchObject({ reviewId: written.id, targetAgent: AGENT, claimedBy: AGENT })
+  })
+
+  it('two people at the same moment are two runs, done one after the other', async () => {
+    const [one, two] = await leave('One', 'Two')
+    const hers = ask([one!])
+    const his = ask([two!], NOE)
+    expect(runs.getRun(his.runId)!.owner.name).toBe('Noé')
+    expect(take([one!, two!]).left.map((c) => c.id)).toEqual([two!.id])
+    expect([hers, his].map(({ runId }) => runs.getRun(runId)!.state)).toEqual(['running', 'queued'])
+  })
+
+  describe('two agents of one name, that work for two people', () => {
+    const HIS = { name: AGENT, account: 'ben' }
+    const TOOK_NONE = { left: [] }
+
+    it('the run is of the one that takes first: the other gets nothing of it, and Stop is told to one', async () => {
+      const comments = await leave('One', 'Two', 'Three', 'Four')
+      const { runId } = ask(comments, NOE)
+      take(comments.slice(0, 2))
+      expect(askNote(canvasId, HIS)).toBeUndefined()
+      expect(take(comments, HIS, 'Ben')).toEqual(TOOK_NONE)
+      expect(externalRuns.claimOf(canvasId, AGENT, 'ben')).toBeUndefined()
+      expect(comments.map((c) => actions.isWithNamesake(now(c), HIS))).toEqual([true, true, true, true])
+
+      /* what each says goes in its own run */
+      const says = (id: string, name: string, words: string) =>
+        externalRuns.agentStatus({ canvasId, agent: AGENT, owner: { userId: id, name } }, words)!.id
+      expect(says('ann', 'Ann', 'Hers')).toBe(runId)
+      expect(says('ben', 'Ben', 'His')).not.toBe(runId)
+
+      const events: string[] = []
+      actions.wire(
+        (_, message) => void (message.type === 'comment' && events.push(message.comment.id)),
+        () => {},
+      )
+      await actions.stopAsk(runId, NOE.name)
+      expect(events.sort()).toEqual(comments.map((c) => c.id).sort())
+      expect(externalRuns.takeNotes(canvasId, AGENT, 'ben')).toEqual([])
+      expect(externalRuns.takeNotes(canvasId, AGENT, 'ann')).toHaveLength(1)
+    })
+
+    it('a run ends with its last comment, and the agent hears once of the part it did not take', async () => {
+      const comments = await leave('One', 'Two', 'Three', 'Four')
+      const { runId } = ask(comments, NOE)
+      expect(askNote(canvasId, HERS)).toContain('ASKED OF YOU')
+      take(comments.slice(0, 2))
+      solve(comments[0]!)
+      expect(askNote(canvasId, HERS)).toBeUndefined()
+      solve(comments[1]!)
+      expect(runs.getRun(runId)!.state).toBe('running')
+      expect(askNote(canvasId, HERS)).toContain('STILL ASKED OF YOU: 2 comments')
+      expect(askNote(canvasId, HERS)).toBeUndefined()
+      take(comments)
+      solve(comments[2]!)
+      solve(comments[3]!)
+      expect(runs.getRun(runId)!.state).toBe('done')
+    })
+
+    it('after ten minutes without a call from the one, the other can take what is left', async () => {
+      const comments = await leave('One', 'Two')
+      const [mine] = await leave('Of Ben')
+      const { runId } = ask(comments, NOE)
+      take(comments)
+      take([mine!], HIS, 'Ben')
+      const his = externalRuns.claimOf(canvasId, AGENT, 'ben')!.id
+      vi.setSystemTime(Date.now() + 10 * MINUTE)
+      externalRuns.seen(canvasId, AGENT, 'ben')
+      actions.releaseIdleClaims()
+      expect([runId, his].map((id) => runs.getRun(id)!.state)).toEqual(['queued', 'running'])
+      actions.resolveComment(mine!.id, AGENT, { user: ANN, agent: asAgent('ben') })
+      take(comments, HIS, 'Ben')
+      expect(externalRuns.holderOf(runId)).toEqual({ agent: AGENT, ownerId: 'ben' })
+    })
+  })
+
+  it('a comment that is deleted, or given to another agent, leaves the run', async () => {
+    const [one, two, three] = await leave('One', 'Two', 'Three')
+    const { runId } = ask([one!, two!, three!])
+    take([one!, two!, three!])
+    solve(one!)
+    actions.deleteDrawing(now(two!))
+    expect(runs.getRun(runId)!.progress).toEqual({ index: 2, total: 2, label: 'Three' })
+    ask([three!], ANN, 'Codex', 'name')
+    expect(runs.getRun(runId)).toMatchObject({ state: 'done', title: '1 comment' })
+    expect(externalRuns.claimOf(canvasId, AGENT, 'ann')).toBeUndefined()
+  })
+
+  it('when its frame is deleted, the agent is free again', async () => {
+    const comments = await leave('One')
+    const { runId } = ask(comments)
+    take(comments)
+    actions.deleteFrame(frameId, by(ANN.name))
+    expect(runs.getRun(runId)!.state).toBe('stopped')
+    expect(externalRuns.claimOf(canvasId, AGENT, 'ann')).toBeUndefined()
   })
 })

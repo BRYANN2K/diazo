@@ -2,6 +2,7 @@ import { z } from 'zod'
 import * as actions from '../actions.ts'
 import { commentPeople, resolveCommentMentions, threadAuthorIds } from '../canvasPeople.ts'
 import { answer, finishBeforeAnswer } from '../commentWords.ts'
+import { dropNotes } from '../externalRuns.ts'
 import { recordAgentFeedback } from '../agentFeedback.ts'
 import { beforesKept } from '../runFrames.ts'
 import { isAskedOfAnother, isResident, isSameAgent, keptFor } from '../../shared/asks.ts'
@@ -80,6 +81,8 @@ function keptForAnother(ctx: ToolContext, found: ElementComment, agent: string):
   const root = (found.parentId && actions.findComment(found.parentId)) || found
   if (isAskedOfAnother(root, agent))
     return failure(`${quoted(keptFor(root) ?? '')} was asked for this comment. Leave it.`)
+  if (ctx.surface !== 'resident' && ctx.userId && actions.isWithNamesake(root, { name: agent, account: ctx.userId }))
+    return failure('An agent of your name, which works for another account, has this comment. Leave it.')
   if (!ctx.run?.hasLost(root.id)) return undefined
   if (ctx.run.threads.awaitingThreads.has(root.id))
     return failure('You asked a question in this thread. Leave it to the person, and go on with the next comment.')
@@ -87,6 +90,19 @@ function keptForAnother(ctx: ToolContext, found: ElementComment, agent: string):
     wasAsked(root)
       ? 'A person asked for this comment again. Leave it to the next run.'
       : 'This comment was solved, and a person opened it again. Nobody is asked to do it. Leave it.',
+  )
+}
+
+/** The refusal for a comment of a work that a person stopped: it stays open. That is how the
+ *  agent hears of the Stop, when this is the first tool it calls after it. */
+function stoppedBefore(ctx: ToolContext, found: ElementComment, name: string): ToolFailure | undefined {
+  if (ctx.surface === 'resident') return undefined
+  const root = (found.parentId && actions.findComment(found.parentId)) || found
+  const run = actions.stoppedOn(root, { name, ...(ctx.userId ? { account: ctx.userId } : {}) })
+  if (!run?.asked?.stopped) return undefined
+  dropNotes(run.id)
+  return failure(
+    `RUN STOPPED: ${quoted(run.asked.stopped.by)} stopped this work, so the comment stays open. Stop working on run ${run.id}, and leave what you changed as it is.`,
   )
 }
 
@@ -273,6 +289,8 @@ export const COMMENT_TOOLS: ToolDefinition[] = [
       const actor = ctx.actor(agent_name)
       const kept = keptForAnother(ctx, found, actor.name)
       if (kept) return kept
+      const stopped = stoppedBefore(ctx, found, actor.name)
+      if (stopped) return stopped
       if (ctx.run && hasTaken(ctx, found) && !ctx.run.threads.repliedThreads.has(found.parentId ?? found.id))
         return failure('Say what you changed in this thread with reply_to_comment first, then close it.')
       ctx.arrive(canvas.id, agent_name)

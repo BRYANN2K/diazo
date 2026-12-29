@@ -10,6 +10,7 @@ import { useCanvasOwner } from '../hooks/use-canvas-owner'
 import { useWindowPlace } from '../hooks/use-window-place'
 import { aboutComment, saidByColour, wordsOf } from '../lib/aboutComment'
 import { useAgentWork } from '../lib/agentWork'
+import { askedWork } from '../lib/askedRun'
 import { authClient } from '../lib/auth'
 import { copyCommentLink } from '../lib/commentLink'
 import { useNoConnection } from '../lib/connection'
@@ -27,6 +28,7 @@ import { sendDraft, useDraft, writeDraft } from '../lib/threadDrafts'
 import { timeAgo } from '../lib/time'
 import { cn } from '../lib/utils'
 import { AgentLine } from './AgentLine'
+import { AskRunLine } from './AskRunLine'
 import { ChangedLine } from './ChangedLine'
 import { FailureLine } from './FailureLine'
 import { GoneLine } from './GoneLine'
@@ -84,6 +86,7 @@ function Thread({
   const canvas = useStore((s) => s.canvas)
   const canComment = useStore(canCommentOpenCanvas)
   const work = useAgentWork().get(root.id)
+  const isAsked = useStore((s) => !!askedWork(root, s.runs))
   useWindowPlace({ stage, root: box, width: THREAD_W, shape: root.id }, () => {
     const s = useStore.getState()
     const now = s.comments.find((c) => c.id === root.id)
@@ -211,8 +214,10 @@ function Thread({
         </IconButton>
       </div>
       {solving.problem && <FailureLine className="flex-none px-3 pt-3 text-label">{solving.problem}</FailureLine>}
-      <Messages root={root} thread={withoutTheReason(thread, work)} authors={authors} isTight={!!work} />
-      {work && <AgentLine work={work} since className="flex-none px-3 pb-3" />}
+      <Messages root={root} thread={withoutTheReason(thread, work)} authors={authors} isTight={!!work || isAsked} />
+      <AskRunLine comment={root} className="flex-none px-3 pb-3">
+        {work && <AgentLine work={work} since />}
+      </AskRunLine>
       <div className="flex-none border-t border-line p-3">
         {root.onlyYou ? (
           <OnlyYou mark={root} />

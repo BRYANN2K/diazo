@@ -33,6 +33,7 @@ import { canCommentOpenCanvas, useStore } from '../lib/store'
 import { sendDraft, useDraft, writeDraft } from '../lib/threadDrafts'
 import { cn } from '../lib/utils'
 import { AgentLine } from './AgentLine'
+import { AskRunLine } from './AskRunLine'
 import { ChangedLine } from './ChangedLine'
 import { CommentMenuContent, openMenuByKey } from './CommentMenu'
 import { FailureLine } from './FailureLine'
@@ -188,14 +189,14 @@ export function ThingAndFrame(of: Pick<CommentThreadGroup, 'root' | 'frame'>) {
 
 /**
  * Where a comment stands, under its words and before its field: what an agent is doing or did
- * not do, then what became of its thing. Whatever else a
+ * not do, with Stop, then what became of its thing. Whatever else a
  * comment has to say of itself goes here, one component each.
  */
 function RowStanding({ root }: { root: ElementComment }) {
   const work = useAgentWork().get(root.id)
   return (
     <div data-row-standing="" className={cn('flex flex-col gap-2 pb-2 empty:hidden', UNDER)}>
-      {work && <AgentLine work={work} />}
+      <AskRunLine comment={root}>{work && <AgentLine work={work} />}</AskRunLine>
       <GoneLine root={root} />
       <ChangedLine root={root} />
     </div>

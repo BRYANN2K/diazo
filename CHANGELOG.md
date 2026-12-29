@@ -62,6 +62,15 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - A comment says who changed its thing since: "Inès changed it 5 min ago", in the list and in its thread, with Solve beside it.
   You look, then you close it. When the thing is again what it was, after ⌘Z or an older version, the line goes by itself. It
   is about the thing and what is in it: a style written elsewhere in the page does not count. Agents read it too.
+- The comments you ask an agent to do are one run, from the moment you ask. The card above the bar says "Claude Code on your
+  comments", then the comment it is on and how far it is: "A softer title, 2 of 3". In Runs you see each comment: done, being
+  done, next.
+- Stop an agent on your comments from the run, the list or the thread. What is solved stays solved, and nobody is asked for
+  the others any more. The thread says who stopped it, after how long, and "Nothing changed." when it wrote nothing. "Ask
+  again" is right there.
+- When you tell your own agent in its own window to do comments, that is a run too, and it is yours.
+- Your own agent does one thing at a time on a canvas, a card or an ask. After ten minutes without a sign of it, its comments
+  wait for it again. They stay with it when the server restarts; before, a restart stopped them all.
 - A comment says when its thing left the page: "Button, not here any more", in the list and in its thread. Its pin stays
   where you had clicked. When the thing comes back, after ⌘Z or an older version, the line goes by itself.
 - "Point at it again", beside it, moves the comment to the thing you click next, with its words and its answers. Esc leaves

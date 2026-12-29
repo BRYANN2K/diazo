@@ -303,6 +303,10 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   closes it with `finish_card`. Stop reaches it in its next tool result; a claimer silent for ten
   minutes hands the card back to the queue as a new attempt. See
   [runs.md, Outside agents](runs.md#outside-agents).
+- **An ask on comments is one run** — the comments a person asks an agent to do, or that an outside agent takes, are one
+  `review` run that knows each of them (`Run.asked`). Stop in the run, the list and the thread leaves what is solved and frees
+  the rest; ten minutes of silence put them back to waiting for the same agent. See
+  [runs.md, An ask is one run](runs.md#an-ask-is-one-run).
 - **Durable agent queue** — the resident's runs are leased by a runner (migration 0087: a
   compare-and-set lease renewed every 15 s), capped at two executions and 20 minutes each by
   default. A run whose runner stopped is queued again with `attempt + 1` and a note of what the

@@ -1615,6 +1615,8 @@ async function runAgent(
     if (waitingAsk) refuseAsk(waitingAsk, actor, NO_ACCOUNT)
     for (const c of actions.takeAgentCommentsFor(canvasId, role.name, payer, runnerFilter, work.ask))
       actions.failComment(c.id, NO_ACCOUNT)
+    const asked = work.ask && runs.runOfAsk(work.ask)
+    if (asked) runs.moveRun(asked.id, 'failed', { error: NO_ACCOUNT })
     /* the rest of what this person asked for has its own turn */
     if (work.ask) return 'ran'
     for (const f of actions.takeFeedbackFor(canvasId, role.name, payer, runnerFilter))
@@ -1647,11 +1649,12 @@ async function runAgent(
     refuseAsk(drawing, actor, refusal)
     return 'ran'
   }
-  /* comments and feedback alone report to a review run, opened as they are
-     picked up, unless separate mode opened it when they arrived */
+  /* comments and feedback alone report to a review run: an ask has had its own since it was
+     made, and another one is opened as they are picked up, unless separate mode opened it
+     when they arrived */
   const reviewRun =
     !drawing && !allCards.some((c) => !isRepoCard(c)) && (claimed.length > 0 || comments.length > 0)
-      ? (startReview(queuedReview(canvasId, role.name, payer)) ??
+      ? (startReview(work.ask ? askedRun(work.ask, role.name) : queuedReview(canvasId, role.name, payer)) ??
         openReview(canvasId, role.name, comments, claimed, true))
       : undefined
   if (reviewRun) await queueRunner.adopt(canvasId, [reviewRun.id])
@@ -1671,6 +1674,14 @@ async function runAgent(
 }
 
 const startReview = (queued: Run | undefined) => queued && runs.moveRun(queued.id, 'running')
+
+/** The run of an ask, opened now for one from before an ask had a run. */
+function askedRun(askId: string, agent: string): Run | undefined {
+  const ask = actions.findReview(askId)
+  return ask && actions.startAskRun(ask, agent)
+}
+
+const hasRun = (askId: string) => runs.runOfAsk(askId) !== undefined
 
 /** The review run of these comments and feedback. */
 function openReview(
@@ -1748,7 +1759,12 @@ function waitingWork(run: Run): WaitingWork | undefined {
     return ask && { role, payer: ask.fromUserId ?? '', pick: ask.runner, ask }
   }
   /* the comments of its own person only: it runs with their rights */
-  const review = runs.isReviewRun(run) ? actions.nextReview(canvasId, role.name, run.owner.userId ?? '') : undefined
+  const person = run.owner.userId ?? ''
+  if (run.asked) {
+    const isLeft = actions.openCommentsFor(canvasId, role.name, person, '', run.asked.id).length > 0
+    return isLeft ? { role, payer: person, commentAsk: run.asked.id } : undefined
+  }
+  const review = runs.isReviewRun(run) ? actions.nextReview(canvasId, role.name, person, hasRun) : undefined
   return review && { role, payer: review.payer, pick: review.runner, commentAsk: review.ask }
 }
 
@@ -1864,36 +1880,44 @@ export function reviveSession(run: Run, saved: SavedSession): Session | undefine
   return undefined
 }
 
-/** The review run waiting on a canvas for this agent and this person. */
+/** The review run waiting on a canvas for this agent and this person, that is not an ask. */
 const queuedReview = (canvasId: string, agent: string, userId: string) =>
   runs
     .openRuns(canvasId)
     .find(
       (run) =>
-        runs.isReviewRun(run) && run.state === 'queued' && run.agent === agent && (run.owner.userId ?? '') === userId,
+        runs.isReviewRun(run) &&
+        !run.asked &&
+        run.state === 'queued' &&
+        run.agent === agent &&
+        (run.owner.userId ?? '') === userId,
     )
 
-/** Comments and feedback have no run until they are picked up: a worker finds
+/** Words that name a role and feedback have no run until they are picked up: a worker finds
  *  runs only, so theirs is opened as they arrive. One waits per agent and
  *  person, so nobody waits behind an account that cannot run now. */
 function queueReviews(canvasId: string) {
   for (const agent of actions.pendingWorkAgents(canvasId)) {
     for (const userId of actions.reviewers(canvasId, agent)) {
-      const review = queuedReview(canvasId, agent, userId) ? undefined : actions.nextReview(canvasId, agent, userId)
+      const review = queuedReview(canvasId, agent, userId)
+        ? undefined
+        : actions.nextReview(canvasId, agent, userId, hasRun)
       /* feedback left to nobody in particular is every agent's to take: only
          one run is opened for it */
       const addressed =
         agent === roleName(DEFAULT_ROLE_ID) || review?.comments.length || review?.feedback.some((f) => f.targetAgent)
-      if (review && addressed) openReview(canvasId, agent, review.comments, review.feedback, false)
+      if (review?.ask) askedRun(review.ask, agent)
+      else if (review && addressed) openReview(canvasId, agent, review.comments, review.feedback, false)
     }
   }
 }
 
 /** A queued run whose work is over leaves the queue: its comments were taken or
- *  withdrawn, or its card or ask ended and the run was not told. */
+ *  withdrawn, or its card or ask ended and the run was not told. One that is left for an
+ *  outside agent is not looked at here. */
 function closeIfIdle(runId: string) {
   const run = runs.getRun(runId)
-  if (run?.state !== 'queued') return
+  if (run?.state !== 'queued' || run.route) return
   const card = run.taskId ? actions.getTasks(run.canvasId).find((t) => t.id === run.taskId) : undefined
   const ask = run.chatMessageId ? actions.findChatMessage(run.chatMessageId) : undefined
   const waits = runs.isReviewRun(run)

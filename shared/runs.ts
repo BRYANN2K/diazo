@@ -56,6 +56,39 @@ export interface RunProgress {
   label: string
 }
 
+/** Where one comment of an ask stands in its run. The agent does them one at a time: it is
+ *  `on` one, and the others it has to do are `next`. */
+export type AskedState = 'done' | 'on' | 'next' | 'failed'
+
+export interface AskedComment {
+  id: string
+  /** its words, or what was drawn, cut short: for who has not the comment any more */
+  label: string
+  is: AskedState
+}
+
+/** The ask that a run is (shared/asks.ts), and its comments, in the order they are done. One
+ *  that is deleted, or that a person gives to somebody else, is in the run no more. Once the
+ *  run is over they stay as they were. */
+export interface RunAsked {
+  /** the id of the ask (reviews.id) */
+  id: string
+  comments: AskedComment[]
+  /** the account behind the outside agent that took it last */
+  account?: string
+  /** a person stopped it, and whether the agent had written anything by then */
+  stopped?: { by: string; changed: boolean }
+}
+
+/** "2 of 3, A softer title": the comment an ask is on, past those that are over. */
+export function askedProgress({ comments }: RunAsked): RunProgress | undefined {
+  const isOver = ({ is }: AskedComment) => is === 'done' || is === 'failed'
+  const now = comments.find(({ is }) => is === 'on') ?? comments.find(({ is }) => is === 'next') ?? comments.at(-1)
+  if (!now) return undefined
+  const total = comments.length
+  return { index: Math.min(comments.filter(isOver).length + 1, total), total, label: now.label }
+}
+
 /** Who the run is for: the person who queued it. */
 export interface RunOwner {
   userId?: string
@@ -106,8 +139,10 @@ export interface Run {
   progress?: RunProgress
   /** the usage ledger row of its latest execution (agent_runs.id) */
   agentRunId?: string
-  /** its card is left for an outside agent (shared/cardRoute.ts) */
+  /** its card, or its ask, is left for an outside agent (shared/cardRoute.ts) */
   route?: CardRoute
+  /** the ask on comments that this run is */
+  asked?: RunAsked
 }
 
 /* ---- events ---- */
@@ -452,6 +487,11 @@ export function isResumable(run: { kind: string; taskId?: string | null; chatMes
   return run.kind !== 'external' && run.kind !== 'review' && Boolean(run.taskId || run.chatMessageId)
 }
 
+/** An ask on comments that an outside agent was given. What that agent has stays with it while
+ *  the server restarts, so its run is neither failed nor started over then. */
+export const isOutsideAsk = (run: Pick<Run, 'asked' | 'route'>): boolean =>
+  run.asked !== undefined && run.route !== undefined
+
 export function canTransition(from: RunState, to: RunState): boolean {
   return RUN_TRANSITIONS[from].includes(to)
 }
@@ -487,6 +527,8 @@ export function transition(
     /* a hand-off back to running keeps the attempt's start */
     next.startedAt ??= at
     delete next.endedAt
+    const progress = next.asked && askedProgress(next.asked)
+    if (progress) next.progress = progress
   }
   if (to === 'queued') {
     delete next.endedAt

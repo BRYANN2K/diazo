@@ -1,6 +1,7 @@
 import { nanoid } from 'nanoid'
 import { roleByAgentName } from '../shared/agents.ts'
-import { describeStep, isWorkOver, type Run, type RunOwner } from '../shared/runs.ts'
+import { isSameAgent } from '../shared/asks.ts'
+import { describeStep, isOutsideAsk, isWorkOver, type Run, type RunOwner } from '../shared/runs.ts'
 import type { Actor } from '../shared/types.ts'
 import * as runs from './runs.ts'
 import * as runFrames from './runFrames.ts'
@@ -10,18 +11,20 @@ import { claimHolder, claimUser, queueDeps, type LeaseRow } from './runQueue.ts'
  * Outside agents' work as runs (docs/runs.md, Outside agents).
  *
  * An agent connected over MCP has at most one live run per canvas, and its
- * set_status lines and frame edits feed it:
+ * set_status lines and frame edits feed it. An agent is its name and the
+ * account it works for: two people may each have one of the same name.
  * - an `external` run, opened by its first non-empty set_status and ended
  *   `done` by set_status("") or when its presence expires;
- * - or the run of a board card it claimed (claim_card), which only
- *   finish_card, a Stop or a silence longer than CLAIM_IDLE_MS ends. An
- *   agent writing a large page can stay quiet for minutes between tool
+ * - or the run it claimed, one at a time: a board card (claim_card), which
+ *   only finish_card ends, or an ask on comments (get_review), which ends with
+ *   its last comment. A Stop or a silence longer than CLAIM_IDLE_MS ends both.
+ *   An agent writing a large page can stay quiet for minutes between tool
  *   calls, so a claim outlives its presence on screen.
  *
  * Each status is a step, closed by the next one; each frame it touches the
  * first time is a frame_touched. A Stop, or a claim lost to a long silence,
  * leaves a note the agent reads in its next tool result. What an agent writes
- * while it holds a claim names the card's run (claimedRunOf), so a review can
+ * while it holds a claim names that run (claimedRunOf), so a review can
  * put its frames back (server/runFrames.ts). The live entries
  * and notes live in this process; a claim is also written on its run's row
  * (`claimed_by`, with a lease the agent's tool calls push on, server/
@@ -34,10 +37,10 @@ interface LiveRun {
   runId: string
   canvasId: string
   agent: string
-  /** the token's user: only they finish a claimed card */
+  /** the token's user: only they finish what it claimed */
   ownerId?: string
-  /** the board card it claimed; absent on an external run */
-  taskId?: string
+  /** it claimed this run, a card or an ask; absent on an external run */
+  isClaim?: true
   /** the status the open step narrates */
   step?: { id: string; status: string }
   /** frames already reported, so a burst of edits reads as one touch */
@@ -49,26 +52,28 @@ interface LiveRun {
 }
 
 interface RunNote {
+  canvasId: string
+  agent: string
+  /** absent: whoever calls by that name reads it */
+  ownerId?: string
   runId: string
   text: string
 }
 
 const live = new Map<string, LiveRun>() // runId -> its live entry
-const byAgent = new Map<string, string>() // canvasId + agent -> runId
-const notes = new Map<string, RunNote[]>() // canvasId + agent -> notes not read yet
+/** the notes not read yet, oldest first */
+let notes: RunNote[] = []
 
-/** Agents whose notes are kept; the oldest go first. */
+/** The notes that are kept; the oldest go first. */
 const NOTES_KEPT = 500
 
-/** How long a claimed card stays with a silent agent before it goes back to
- *  the queue. Presence expires after a minute; a claim waits this long. */
+/** How long a claim stays with a silent agent before it goes back to the
+ *  queue. Presence expires after a minute; a claim waits this long. */
 export const CLAIM_IDLE_MS = 10 * 60_000
 
 /** How often an agent's tool calls push its claim's lease on in the
  *  database: a restart may count its silence from up to this much earlier. */
 export const CLAIM_SAVE_MS = 30_000
-
-const agentKey = (canvasId: string, agent: string) => `${canvasId}\n${agent}`
 
 /** An outside agent's name: not empty and not a resident role's (the
  *  resident's work has its own runs). */
@@ -81,6 +86,18 @@ export interface AgentRef {
   agent: string
   owner: RunOwner
 }
+
+/** Whether something of `one` is this agent's. An account that nobody knows, on either side, is
+ *  any of them. */
+const isOf = (
+  one: Pick<RunNote, 'canvasId' | 'agent' | 'ownerId'>,
+  canvasId: string,
+  agent: string,
+  account?: string,
+) =>
+  one.canvasId === canvasId &&
+  isSameAgent(one.agent, agent) &&
+  (one.ownerId === undefined || account === undefined || one.ownerId === account)
 
 /** The account behind an outside agent, carried on the actor of its writes.
  *  A symbol key stays in this process: actors are broadcast as JSON. */
@@ -95,19 +112,18 @@ export function actingFor(actor: Actor, ownerId: string | undefined): Actor {
 
 export const accountOf = (actor: Actor): string | undefined => (actor as AccountActor)[ACCOUNT]
 
-/** The run of the card this agent holds on the canvas, for its writes to
- *  name. Another account's agent of the same name is not the one holding it. */
+/** The run this agent claimed on the canvas, for its writes to name. Another
+ *  account's agent of the same name is not the one holding it. */
 export function claimedRunOf(canvasId: string, actor: Actor): string | undefined {
-  const entry = liveOf(canvasId, actor.name)
-  if (!entry?.taskId) return undefined
   const account = accountOf(actor)
+  const entry = liveOf(canvasId, actor.name, account)
+  if (!entry?.isClaim) return undefined
   return !entry.ownerId || entry.ownerId === account ? entry.runId : undefined
 }
 
 /** The agent's live entry, dropped when its run's work ended behind our back. */
-function liveOf(canvasId: string, agent: string): LiveRun | undefined {
-  const runId = byAgent.get(agentKey(canvasId, agent))
-  const entry = runId ? live.get(runId) : undefined
+function liveOf(canvasId: string, agent: string, account?: string): LiveRun | undefined {
+  const entry = [...live.values()].find((one) => isOf(one, canvasId, agent, account))
   if (!entry) return undefined
   const run = runs.getRun(entry.runId)
   if (run && !isWorkOver(run.state)) return entry
@@ -118,9 +134,9 @@ function liveOf(canvasId: string, agent: string): LiveRun | undefined {
 function track(input: Omit<LiveRun, 'lastSeenAt' | 'savedAt'>, lastSeenAt = Date.now()): LiveRun {
   const entry: LiveRun = { ...input, lastSeenAt, savedAt: lastSeenAt }
   live.set(entry.runId, entry)
-  byAgent.set(agentKey(entry.canvasId, entry.agent), entry.runId)
-  /* the claimed run is its own execution: the writes name it */
-  if (entry.taskId) runFrames.openExecution(entry.runId, [entry.runId])
+  /* the run of a card is its own execution: the writes name it, and a person reviews its frames.
+     Nobody reviews those of an ask, whose comments are solved one by one */
+  if (entry.isClaim && runs.getRun(entry.runId)?.taskId) runFrames.openExecution(entry.runId, [entry.runId])
   return entry
 }
 
@@ -131,9 +147,7 @@ function saveClaim(what: string, write: () => Promise<void>) {
 
 function drop(entry: LiveRun) {
   live.delete(entry.runId)
-  const key = agentKey(entry.canvasId, entry.agent)
-  if (byAgent.get(key) === entry.runId) byAgent.delete(key)
-  if (!entry.taskId) return
+  if (!entry.isClaim) return
   runFrames.closeExecution(entry.runId)
   saveClaim('clear', () => queueDeps.clearClaim(entry.runId, entry.agent))
 }
@@ -153,54 +167,85 @@ function closeStep(entry: LiveRun) {
   delete entry.step
 }
 
-function leaveNote(canvasId: string, agent: string, note: RunNote) {
-  const key = agentKey(canvasId, agent)
-  const list = notes.get(key) ?? []
-  notes.delete(key)
-  notes.set(key, [...list.filter((n) => n.runId !== note.runId), note])
-  while (notes.size > NOTES_KEPT) notes.delete(notes.keys().next().value!)
+export function leaveNote(note: RunNote) {
+  notes = [...notes.filter((n) => n.runId !== note.runId), note].slice(-NOTES_KEPT)
 }
 
-/** The agent called a tool on this canvas: its claim is still alive. */
-export function seen(canvasId: string, agent: string, now = Date.now()) {
-  const runId = byAgent.get(agentKey(canvasId, agent))
-  const entry = runId ? live.get(runId) : undefined
-  if (!entry) return
+/** The agent called a tool on this canvas: its claim is still alive. A tool that is not told
+ *  the name of its caller speaks for every agent of the account. */
+export function seen(canvasId: string, agent: string | undefined, account?: string) {
+  if (agent === undefined && account === undefined) return
+  for (const entry of live.values()) {
+    const isHis =
+      agent === undefined
+        ? entry.canvasId === canvasId && entry.ownerId === account
+        : isOf(entry, canvasId, agent, account)
+    if (isHis) stayAlive(entry, Date.now())
+  }
+}
+
+function stayAlive(entry: LiveRun, now: number) {
   entry.lastSeenAt = now
-  if (!entry.taskId || now - entry.savedAt < CLAIM_SAVE_MS) return
+  if (!entry.isClaim || now - entry.savedAt < CLAIM_SAVE_MS) return
   entry.savedAt = now
   saveClaim('renew', () => queueDeps.renewClaim(entry.runId, entry.agent, now + CLAIM_IDLE_MS))
 }
 
-/** Claimed cards whose agent has been silent for CLAIM_IDLE_MS or more. */
+const isIdle = (entry: LiveRun, now: number) => entry.isClaim === true && now - entry.lastSeenAt >= CLAIM_IDLE_MS
+
+/** The claims whose agent has been silent for CLAIM_IDLE_MS or more. */
 export function idleClaims(now = Date.now()): { canvasId: string; agent: string }[] {
-  const out: { canvasId: string; agent: string }[] = []
-  for (const entry of live.values())
-    if (entry.taskId && now - entry.lastSeenAt >= CLAIM_IDLE_MS)
-      out.push({ canvasId: entry.canvasId, agent: entry.agent })
-  return out
+  return [...live.values()].filter((entry) => isIdle(entry, now)).map(({ canvasId, agent }) => ({ canvasId, agent }))
 }
 
+/** Let these silent agents go. The caller puts what they held, by the ids of the runs, back in
+ *  the queue; a note waits for each in case it comes back. */
+function letGo(entries: readonly LiveRun[]): string[] {
+  for (const entry of entries) {
+    const { runId, canvasId, agent, ownerId } = entry
+    const isCard = runs.getRun(runId)?.taskId !== undefined
+    closeStep(entry)
+    drop(entry)
+    leaveNote({
+      canvasId,
+      agent,
+      ...(ownerId ? { ownerId } : {}),
+      runId,
+      text: isCard
+        ? `CARD RELEASED: you were silent for over ten minutes, so run ${runId} went back to the queue for another agent. ` +
+          `Stop working on it. If it is still queued, you may claim it again with claim_card.`
+        : `COMMENTS RELEASED: you were silent for over ten minutes, so the comments of run ${runId} wait for you again. ` +
+          `Take them again with get_review before you go on.`,
+    })
+  }
+  return entries.map(({ runId }) => runId)
+}
+
+/** Let every agent go that has been silent for too long: the runs that they held. */
+export const releaseIdle = (now = Date.now()): string[] =>
+  letGo([...live.values()].filter((entry) => isIdle(entry, now)))
+
 /** The run an agent's status lines and frame edits feed now. */
-export function liveRunOf(canvasId: string, agent: string): Run | undefined {
-  const entry = liveOf(canvasId, agent)
+export function liveRunOf(canvasId: string, agent: string, account?: string): Run | undefined {
+  const entry = liveOf(canvasId, agent, account)
   return entry ? runs.getRun(entry.runId) : undefined
 }
 
 /**
  * An outside agent posted a status. A non-empty one becomes a step of its
  * live run, opening an `external` run when it has none; an empty one closes
- * the step and ends an external run `done` (a claimed card waits for
- * finish_card). Returns the run it fed.
+ * the step and ends an external run `done` (what it claimed goes on).
+ * Returns the run it fed.
  */
 export function agentStatus(ref: AgentRef, status: string): Run | undefined {
   if (!isOutsideName(ref.agent)) return undefined
   const clean = status.trim()
-  const current = liveOf(ref.canvasId, ref.agent)
+  const { userId } = ref.owner
+  const current = liveOf(ref.canvasId, ref.agent, userId)
   if (!clean) {
     if (!current) return undefined
     closeStep(current)
-    if (!current.taskId) runs.moveRun(current.runId, 'done')
+    if (!current.isClaim) runs.moveRun(current.runId, 'done')
     return runs.getRun(current.runId)
   }
   if (current) {
@@ -211,7 +256,7 @@ export function agentStatus(ref: AgentRef, status: string): Run | undefined {
     return runs.getRun(current.runId)
   }
   /* stopped, and not told yet: this status is still about the stopped work */
-  if (notes.has(agentKey(ref.canvasId, ref.agent))) return undefined
+  if (notes.some((note) => isOf(note, ref.canvasId, ref.agent, userId))) return undefined
   const run = runs.openRun({
     canvasId: ref.canvasId,
     kind: 'external',
@@ -224,7 +269,7 @@ export function agentStatus(ref: AgentRef, status: string): Run | undefined {
     runId: run.id,
     canvasId: ref.canvasId,
     agent: ref.agent,
-    ...(ref.owner.userId ? { ownerId: ref.owner.userId } : {}),
+    ...(userId ? { ownerId: userId } : {}),
     touched: new Set(),
   })
   openStep(entry, clean)
@@ -236,35 +281,39 @@ export function frameTouched(
   canvasId: string,
   agent: string,
   frameId: string,
-  details: { name?: string; created?: boolean } = {},
+  { account, ...details }: { name?: string; created?: boolean; account?: string } = {},
 ) {
-  const entry = liveOf(canvasId, agent)
+  const entry = liveOf(canvasId, agent, account)
   if (!entry || entry.touched.has(frameId)) return
   entry.touched.add(frameId)
   runs.touchFrame(entry.runId, frameId, details)
 }
 
-/** The card run an agent holds on a canvas, if any. */
-export function claimOf(canvasId: string, agent: string): Run | undefined {
-  const entry = liveOf(canvasId, agent)
-  return entry?.taskId ? runs.getRun(entry.runId) : undefined
+/** The run an agent claimed on a canvas and still holds, if any: the one thing it has in hand. */
+export function claimOf(canvasId: string, agent: string, account?: string): Run | undefined {
+  const entry = liveOf(canvasId, agent, account)
+  return entry?.isClaim ? runs.getRun(entry.runId) : undefined
 }
+
+/** What an agent has to do before it can take anything else. */
+export const howToEnd = (inHand: Run): string =>
+  inHand.taskId ? 'Call finish_card for it first.' : 'Close each of its comments with resolve_comment first.'
 
 /** Who holds a claimed run, while it is held. */
 export function holderOf(runId: string): { agent: string; ownerId?: string } | undefined {
   const entry = live.get(runId)
-  if (!entry?.taskId) return undefined
+  if (!entry?.isClaim) return undefined
   return { agent: entry.agent, ...(entry.ownerId ? { ownerId: entry.ownerId } : {}) }
 }
 
 /**
- * An outside agent is about to take a card: the external run it had open
- * ends `done` (it moved on to the card), and from now on its status lines
- * and frame edits feed the card's run. The caller moves the run to running.
+ * An outside agent is about to take a card or an ask: the external run it had
+ * open ends `done` (it moved on), and from now on its status lines and frame
+ * edits feed the run it takes. The caller moves that run to running.
  */
-export function claim(ref: AgentRef, runId: string, taskId: string) {
-  const current = liveOf(ref.canvasId, ref.agent)
-  if (current && !current.taskId) {
+export function claim(ref: AgentRef, runId: string) {
+  const current = liveOf(ref.canvasId, ref.agent, ref.owner.userId)
+  if (current && !current.isClaim) {
     closeStep(current)
     runs.moveRun(current.runId, 'done')
   }
@@ -273,7 +322,7 @@ export function claim(ref: AgentRef, runId: string, taskId: string) {
     canvasId: ref.canvasId,
     agent: ref.agent,
     ...(ref.owner.userId ? { ownerId: ref.owner.userId } : {}),
-    taskId,
+    isClaim: true,
     touched: new Set(),
   })
   /* after the run's own writes, so the row exists */
@@ -287,11 +336,12 @@ export function claim(ref: AgentRef, runId: string, taskId: string) {
  * Boot: the claims the last process left, read from their rows. Each one is
  * held again by its agent, silent since the lease's last renewal, so it is
  * released CLAIM_IDLE_MS after the agent's last call as before the restart.
+ * An ask whose claim was not written yet counts from when it was taken.
  */
 export function hydrateClaims(rows: readonly LeaseRow[]) {
   for (const row of rows) {
     const run = runs.getRun(row.id)
-    if (!row.claimedBy || run?.state !== 'running' || !run.taskId || live.has(row.id)) continue
+    if (!row.claimedBy || run?.state !== 'running' || !(run.taskId || isOutsideAsk(run)) || live.has(row.id)) continue
     const ownerId = claimUser(row.leaseOwner)
     track(
       {
@@ -299,11 +349,17 @@ export function hydrateClaims(rows: readonly LeaseRow[]) {
         canvasId: run.canvasId,
         agent: row.claimedBy,
         ...(ownerId ? { ownerId } : {}),
-        taskId: run.taskId,
+        isClaim: true,
         touched: new Set(),
       },
       row.leaseUntil - CLAIM_IDLE_MS,
     )
+  }
+  for (const run of runs.allOpenRuns()) {
+    if (run.state !== 'running' || !isOutsideAsk(run) || live.has(run.id)) continue
+    const { id: runId, canvasId, agent, asked, startedAt } = run
+    const ownerId = asked?.account
+    track({ runId, canvasId, agent, ...(ownerId ? { ownerId } : {}), isClaim: true, touched: new Set() }, startedAt)
   }
 }
 
@@ -324,45 +380,44 @@ export function stopExternal(runId: string, by: string): Run | undefined {
 
 /**
  * The agent's presence expired (it left, or went quiet too long). Its
- * external run ends `done`. A card it claimed stays with it until it has
- * been silent for CLAIM_IDLE_MS; past that the card is returned for the
- * caller to put back in the queue, and a note waits in case it comes back.
+ * external run ends `done`. What it claimed stays with it until it has been
+ * silent for CLAIM_IDLE_MS, since it is likely writing a large edit; past that
+ * the runs it held are returned, for the caller to put back in the queue.
  */
 export function agentLeft(canvasId: string, agent: string, now = Date.now()): string[] {
-  const entry = liveOf(canvasId, agent)
-  if (!entry) return []
-  /* a claim outlives the presence: the agent is likely writing a large edit */
-  if (entry.taskId && now - entry.lastSeenAt < CLAIM_IDLE_MS) return []
-  closeStep(entry)
-  drop(entry)
-  if (!entry.taskId) {
+  const his = [...live.values()].filter((entry) => entry.canvasId === canvasId && entry.agent === agent)
+  for (const entry of his) {
+    if (entry.isClaim) continue
+    closeStep(entry)
+    drop(entry)
     runs.moveRun(entry.runId, 'done', { reason: `${agent} left the canvas.` })
-    return []
   }
-  leaveNote(canvasId, agent, {
-    runId: entry.runId,
-    text:
-      `CARD RELEASED: you were silent for over ten minutes, so run ${entry.runId} went back to the queue for another agent. ` +
-      `Stop working on it. If it is still queued, you may claim it again with claim_card.`,
-  })
-  return [entry.taskId]
+  return letGo(his.filter((entry) => isIdle(entry, now)))
 }
 
 /** The notes waiting for an agent, read once. */
-export function takeNotes(canvasId: string, agent: string): string[] {
-  const key = agentKey(canvasId, agent)
-  const list = notes.get(key)
-  if (!list) return []
-  notes.delete(key)
-  return list.map((note) => note.text)
+export function takeNotes(canvasId: string, agent: string, account?: string): string[] {
+  const his = notes.filter((note) => isOf(note, canvasId, agent, account))
+  if (his.length) notes = notes.filter((note) => !his.includes(note))
+  return his.map((note) => note.text)
 }
 
 /** Forget the notes about one run (the agent already learned it another way). */
-export function dropNotes(canvasId: string, agent: string, runId: string) {
-  const key = agentKey(canvasId, agent)
-  const list = notes.get(key)?.filter((note) => note.runId !== runId)
-  if (list?.length) notes.set(key, list)
-  else notes.delete(key)
+export function dropNotes(runId: string) {
+  notes = notes.filter((note) => note.runId !== runId)
+}
+
+/** What an agent reads once a person stopped its run. */
+export function stopNote(run: Run, by: string | undefined): string {
+  const after = run.taskId
+    ? ', and do not call finish_card for it.'
+    : run.asked
+      ? '. Its comments that are not solved stay open: do not resolve them.'
+      : '.'
+  return (
+    `RUN STOPPED: run ${run.id} (“${run.title}”) was stopped${by ? ` by ${by}` : ''}: stop working on it. ` +
+    `The work done so far stays as it is; do not undo it${after}`
+  )
 }
 
 /* A run whose work ends or goes back to the queue stops being fed. A Stop,
@@ -371,20 +426,15 @@ runs.onRunMoved((run, _from, options) => {
   const entry = live.get(run.id)
   if (!entry || (run.state !== 'queued' && !isWorkOver(run.state))) return
   drop(entry)
-  if (run.state !== 'stopped') return
-  const by = options.by ? ` by ${options.by}` : ''
-  leaveNote(entry.canvasId, entry.agent, {
-    runId: run.id,
-    text:
-      `RUN STOPPED: run ${run.id} (“${run.title}”) was stopped${by}: stop working on it. ` +
-      `The work done so far stays as it is; do not undo it` +
-      (entry.taskId ? ', and do not call finish_card for it.' : '.'),
-  })
+  /* an ask that has nothing left to do is over, and nobody stopped it */
+  if (run.state !== 'stopped' || (run.asked && !options.by)) return
+  const { canvasId, agent, ownerId } = entry
+  const text = stopNote(run, options.by)
+  leaveNote({ canvasId, agent, ...(ownerId ? { ownerId } : {}), runId: run.id, text })
 })
 
 /** Forget everything (tests). */
 export function _resetExternalRuns() {
   live.clear()
-  byAgent.clear()
-  notes.clear()
+  notes = []
 }

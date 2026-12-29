@@ -3,6 +3,7 @@ import { formatTokens } from '../../../shared/agentRuns'
 import type { ListedRun } from '../../../shared/runList'
 import { isWorkOver, type Run } from '../../../shared/runs'
 import { formatClock } from '../../lib/agentUi'
+import { isAsked } from '../../lib/askedRun'
 import { useClock } from '../../lib/clock'
 import { failureWords } from '../../lib/failureWords'
 import { effortLabel } from '../../lib/effortLabels'
@@ -31,6 +32,7 @@ import { AskHostContext } from '../ask/AskParts'
 import { Button } from '../ui/button'
 import { Skeleton } from '../ui/skeleton'
 import { RunActions } from './RunActions'
+import { RunComments } from './RunComments'
 import { RunLines } from './RunLines'
 import { RunStateMark, RunTile } from './RunMark'
 import { runTone } from '../../lib/runTone'
@@ -55,7 +57,7 @@ export function RunDetail({ canvasId, runId }: { canvasId: string; runId: string
 
   return (
     <section
-      aria-label={t('runs.detail', { title: run ? runTitle(run, t) : runId })}
+      aria-label={t('runs.detail', { title: run ? runTitle(run, reader, t) : runId })}
       data-run-detail={run?.state ?? ''}
       /* in the column all of it scrolls when a question or a failure leaves the timeline no room */
       className="flex min-h-0 flex-1 flex-col in-data-right-column:overflow-y-auto"
@@ -64,6 +66,7 @@ export function RunDetail({ canvasId, runId }: { canvasId: string; runId: string
         <>
           <RunHead run={run} told={told} reader={reader} place={listed} timed={timed} />
           {!timed && <RunFigures figures={figures} />}
+          {isAsked(run) && <RunComments run={run} />}
           <RunStory run={run} story={story} />
           <RunActions run={run} events={events} runs={snapshot.runs} canEdit={reader.canEdit} />
         </>
@@ -109,8 +112,10 @@ function RunHead({
     /* the time stays with its word when the line wraps */
     return (timed ? `${began} · ${lastedWords(run, told, now)}` : began).replaceAll(' ', '\u00a0')
   })
-  const title = runTitle(run, t)
-  const about = [agentWords(run, reader, t), frameWords(run, names, t), when].filter(Boolean).join(' · ')
+  const title = runTitle(run, reader, t)
+  const about = [isAsked(run) ? '' : agentWords(run, reader, t), frameWords(run, names, t), when]
+    .filter(Boolean)
+    .join(' · ')
   /* its place in line is only in the list */
   const then =
     run.state === 'queued'
@@ -123,7 +128,11 @@ function RunHead({
         <RunTile run={run} />
       </span>
       <div className="flex min-w-0 flex-col">
-        <h3 title={title} className="m-0 line-clamp-2 text-body font-medium break-words text-ink">
+        <h3
+          title={title}
+          /* what somebody asked may end in "…"; the title of an ask is our words */
+          className={cn('m-0 text-body font-medium break-words text-ink', !isAsked(run) && 'line-clamp-2')}
+        >
           {title}
         </h3>
         <p

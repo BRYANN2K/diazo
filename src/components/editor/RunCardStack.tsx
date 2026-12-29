@@ -10,6 +10,7 @@ import {
 import type { ListedRun } from '../../../shared/runList'
 import type { Run, RunState } from '../../../shared/runs'
 import { isFirstClick } from '../../lib/agentUi'
+import { commentOn, isAsked } from '../../lib/askedRun'
 import { threadOfRun } from '../../lib/runThread'
 import { useClock } from '../../lib/clock'
 import { goToFrame } from '../../lib/goTo'
@@ -40,6 +41,8 @@ import { useStore } from '../../lib/store'
 import { useIsMobile } from '../../hooks/use-mobile'
 import { cn } from '@/lib/utils'
 import { JellyGlyph } from '../abyss/JellyGlyph'
+import { useAskedLabels } from '../runs/RunComments'
+import { RunTitle } from '../runs/RunTitle'
 import { Button } from '../ui/button'
 import { IconButton } from '../ui/icon-button'
 import { AlertIcon, CheckIcon, ClockIcon, StopIcon, XIcon } from '../ui/icons'
@@ -186,13 +189,13 @@ function useCardFrame(run: Run, names: FrameNames): string | undefined {
 
 /** What was asked for. An outside agent on work of its own says what it is on,
  *  line after line: the newest one, while it is at it. */
-function useCardTitle(run: Run, t: Translate): string {
+function useCardTitle(run: Run, reader: Reader, t: Translate): string {
   const says = useStore((s) =>
     run.kind === 'external' && run.state === 'running'
       ? Object.values(s.presences).find((one) => one.kind === 'agent' && one.name === run.agent)?.status
       : undefined,
   )
-  return says?.trim() || runTitle(run, t)
+  return says?.trim() || runTitle(run, reader, t)
 }
 
 const DOT = 'size-[9px] rounded-full bg-current'
@@ -257,11 +260,16 @@ const WANTED = 'default'
 /** One card, whatever its state. */
 export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOpen }: CardProps) {
   const t = useT()
-  const title = useCardTitle(run, t)
+  const title = useCardTitle(run, reader, t)
   const frameId = useCardFrame(run, names)
-  const agent = cardAgent(run, t)
+  const labels = useAskedLabels(isAsked(run) ? run : undefined)
+  const on = isAsked(run) && run.state === 'running' ? commentOn(run) : undefined
+  /* an ask has the comment that its agent is on where another run has the agent, which is in
+     its title: "A softer title, 2 of 3" */
+  const agent = on ? labels.get(on.id) : cardAgent(run, t)
+  const between = on ? ',' : ' ·'
   const says = useClock((now) => cardState(run, told, reader, now, t) ?? '')
-  const words = [agent, says].filter(Boolean).join(' · ')
+  const words = [agent, says].filter(Boolean).join(`${between} `)
   const time = useClock((now) => cardTime(run, told, now, t))
   /* on a computer "asked 3m ago" is in two, so that its time can give way too */
   const isMobile = useIsMobile()
@@ -269,7 +277,7 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
   const askedTime = useClock((now) => (!isMobile && cardAsks(run, told) ? cardAskedTime(run, told, now, t) : ''))
   const [busy, setBusy] = useState(false)
   const { state } = run
-  const on = stepOn(run)
+  const step = stepOn(run)
 
   const act = (work: (run: Run) => Promise<unknown>) => (e: React.MouseEvent) => {
     /* the second click of a double one may land on the next card */
@@ -301,7 +309,7 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
     </Button>
   )
   const actions: Record<RunState, ReactNode> = {
-    queued: isStoppable(run) && action(t('runs.cancel'), act(stopRun)),
+    queued: isStoppable(run) && action(t(run.asked ? 'runs.stop' : 'runs.cancel'), act(stopRun)),
     running: isStoppable(run) && action(t('runs.stop'), act(stopRun), QUIET, <StopIcon size={12} />),
     needs_input: action(t(told?.plan ? 'runs.cardReview' : 'runs.cardAnswer'), () => onOpen(run), WANTED),
     needs_review: action(
@@ -337,8 +345,8 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
         >
           <CardTile run={run} />
           <span className="flex min-w-0 flex-1 flex-col">
-            <b data-run-card-title="" className="truncate text-body font-medium text-ink" title={title}>
-              {title}
+            <b data-run-card-title="" className="flex min-w-0 flex-col">
+              <RunTitle run={run} title={title} reader={reader} />
             </b>
             {/* one line: with no room for both the time goes under it, unseen */}
             <span
@@ -358,7 +366,7 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
                 {state !== 'running' && <span className="sr-only">{stateWords(run, told, reader, t)} · </span>}
                 {agent && (
                   <span className="whitespace-pre min-[901px]:line-clamp-1 min-[901px]:min-w-0 min-[901px]:shrink-[99999] min-[901px]:break-all min-[901px]:whitespace-normal">
-                    {stands ? `${agent} ·` : agent}
+                    {stands && !on ? `${agent} ·` : agent}
                   </span>
                 )}
                 {stands && (
@@ -366,7 +374,8 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
                     data-run-card-state=""
                     className="whitespace-pre min-[901px]:overflow-hidden min-[901px]:text-ellipsis"
                   >
-                    {agent ? ` ${stands}` : stands}
+                    {/* a comma stays with the words after it, whole when the comment ends in "…" */}
+                    {agent ? `${on ? ',' : ''} ${stands}` : stands}
                   </span>
                 )}
               </span>
@@ -395,12 +404,12 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
             <XIcon className="size-3.5" />
           </IconButton>
         )}
-        {on && (
+        {step && (
           <span
             aria-hidden
             data-run-progress=""
             className="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-life transition-transform duration-slow ease-abyss"
-            style={{ transform: `scaleX(${on.index / on.total})` }}
+            style={{ transform: `scaleX(${step.index / step.total})` }}
           />
         )}
       </div>
