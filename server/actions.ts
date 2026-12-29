@@ -57,7 +57,7 @@ import {
 } from '../shared/motion.ts'
 import { dropRenderJobs } from './motionJobs.ts'
 import {
-  canBeAsked,
+  canBeGiven,
   isAskId,
   isAskedOfAnother,
   isNameAsk,
@@ -2462,6 +2462,15 @@ export function stoppedOn(comment: ElementComment, { name, account }: OutsideAge
 /** The agents that were silent for too long let go of what they had claimed (server/externalRuns.ts). */
 export const releaseIdleClaims = (now?: number) => backInQueue(externalRuns.releaseIdle(now))
 
+/** A connection was taken away in the settings: the comments that its agent had wait for it
+ *  again, at once, and their run says why. */
+export function connectionTakenAway(connection: string) {
+  for (const id of externalRuns.releaseConnection(connection)) {
+    const run = getRun(id)
+    if (run?.asked) releaseAskRun(run, run.asked.id, { disconnected: true })
+  }
+}
+
 function backInQueue(runIds: readonly string[]) {
   for (const id of runIds) {
     const run = getRun(id)
@@ -2473,8 +2482,9 @@ function backInQueue(runIds: readonly string[]) {
 
 /** The ask waits for its agent again, with a new time: `diazo wait` wakes on it. From now on it
  *  asks that agent, also when no person had: it had been told in its own window. */
-function releaseAskRun(run: Run, askId: string) {
+function releaseAskRun(run: Run, askId: string, { disconnected = false } = {}) {
   for (const comment of commentsOfRun(run).filter(isTaken)) {
+    begunIn.set(comment.id, askId)
     takenFor.delete(comment.id)
     dropClaim(comment)
     comment.forAgent = true
@@ -2487,7 +2497,7 @@ function releaseAskRun(run: Run, askId: string) {
     persist.saveReview(ask)
     broadcast(run.canvasId, { type: 'review', review: ask })
   }
-  runLifecycle.askReleased(run, `${run.agent} was silent for ten minutes. Its comments wait for it again.`)
+  runLifecycle.askReleased(run, { disconnected })
   followAsk(askId)
 }
 
@@ -3010,18 +3020,20 @@ export type AskedHow = 'button' | 'again' | 'name'
  * (server/commentAsks.ts, the one way in). One that is not free any more since then is left
  * out; when none is, nothing happens and the answer is empty. The button alone moves the
  * frames to another status and sends `review.sent`: a name says it in `comment.created` or
- * `comment.replied`. A name also takes the comment from whoever has it or waits for it.
+ * `comment.replied`. A name also takes the comment from whoever has it or waits for it, and
+ * the button from the outside agent that it waits for, when it says which one (`insteadOf`).
  */
 export function placeAsk(
   ask: Review,
   agent: string,
   commentIds: readonly string[],
-  { held, how = 'button' }: { held?: string; how?: AskedHow } = {},
+  { held, how = 'button', insteadOf }: { held?: string; how?: AskedHow; insteadOf?: string } = {},
 ): ElementComment[] {
   const { canvasId, authorName, authorUserId = '' } = ask
   const comments = commentIds.flatMap((id) => {
     const now = findComment(id)
-    const isFree = now && isCommentShown(now) && (how === 'name' ? !now.resolvedAt : canBeAsked(standingOf(now).is))
+    const isFree =
+      now && isCommentShown(now) && (how === 'name' ? !now.resolvedAt : canBeGiven(standingOf(now), insteadOf))
     return isFree ? [now] : []
   })
   if (!comments.length) return []
@@ -3031,7 +3043,7 @@ export function placeAsk(
     persist.saveReview(ask)
   }
   const before = new Set(comments.flatMap((c) => c.reviewId ?? []))
-  for (const comment of comments) moveTo(agent, comment, authorName)
+  for (const comment of comments) moveTo(agent, comment, { by: authorName, how })
   reviewLog.set(canvasId, [ask, ...getReviews(canvasId)])
   if (held) heldAsks.set(ask.id, held)
   for (const comment of comments) {
@@ -3055,12 +3067,19 @@ export function placeAsk(
 }
 
 /** The comment leaves whoever has it, for this agent: a request that nobody had begun gives
- *  its task back, and an outside agent at work on it hears that it is no longer its own. */
-function moveTo(agent: string, comment: ElementComment, by: string) {
-  const { claimedBy } = comment
-  if (isTaken(comment) && claimedBy && externalRuns.isOutsideName(claimedBy) && !isSameAgent(claimedBy, agent))
-    noteMoved({ comment, agent: claimedBy, account: takenFor.get(comment.id), to: agent, by })
+ *  its task back, and an outside agent that had it hears who has it now. One that it only waited for
+ *  hears it when a person gave it away with the button, and nothing when another is named. */
+function moveTo(agent: string, comment: ElementComment, { by, how }: { by: string; how: AskedHow }) {
+  const { is, agent: had = '' } = whoHas(comment)
+  if ((is === 'taken' || is === 'waiting') && externalRuns.isOutsideName(had) && !isSameAgent(had, agent)) {
+    const run = comment.reviewId === undefined ? undefined : runOfAsk(comment.reviewId)
+    const account = takenFor.get(comment.id) ?? run?.asked?.account
+    const hasBegun = is === 'taken' || (run?.asked !== undefined && begunIn.get(comment.id) === run.asked.id)
+    if (hasBegun || how === 'button') noteMoved({ comment, agent: had, account, hasBegun, to: agent, by })
+    if (run) runLifecycle.askGiven(run, { by, to: agent })
+  }
   takenFor.delete(comment.id)
+  begunIn.delete(comment.id)
   leaveRequest(comment)
   /* an answer that waits by itself is from before an answer asked for its comment */
   for (const answer of commentThread(comment)) {
@@ -3073,12 +3092,14 @@ function moveTo(agent: string, comment: ElementComment, by: string) {
   }
 }
 
-/** A comment that a person gave to another agent while an outside one was at work on it. */
+/** A comment that a person gave to another agent while an outside one had it, or was asked for it. */
 export interface MovedAway {
   comment: ElementComment
-  /** who had it, and the account that agent works for */
+  /** who had it, and the account that agent works for, once it took it */
   agent: string
   account?: string
+  /** it was at work on this very comment, then or before it went quiet */
+  hasBegun: boolean
   /** who has it now, and who asked */
   to: string
   by: string
@@ -3127,6 +3148,10 @@ export function asksWaitingFor(canvasId: string, agent: string): { ask: Review; 
    have an agent of the same name. In memory: a start of the server reads it back from
    the claim (hydrateAsks). */
 const takenFor = new Map<string, string>()
+
+/** The comments that wait again since their agent went quiet or was disconnected, each with the ask
+ *  it had begun. In memory, as `takenFor`. */
+const begunIn = new Map<string, string>()
 
 /** An agent from outside, as it reads and takes comments. */
 export interface OutsideAgent {

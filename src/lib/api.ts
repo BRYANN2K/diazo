@@ -1138,9 +1138,13 @@ export const api = {
   moveComment: (commentId: string, anchor: CommentAnchorInput) =>
     req<ElementComment>(`/api/comments/${commentId}/anchor`, { method: 'PATCH', body: JSON.stringify(anchor) }),
   retryComment: (commentId: string) => req(`/api/comments/${commentId}/retry`, { method: 'POST' }),
-  /** ask one agent, by its name, to do these comments; the answer says which it has */
-  askAgent: (canvasId: string, agent: string, commentIds: readonly string[]) =>
-    req<AskAnswer>(`/api/canvases/${canvasId}/asks`, { method: 'POST', body: JSON.stringify({ agent, commentIds }) }),
+  /** ask one agent, by its name, to do these comments; the answer says which it has. `insteadOf` is
+   *  the outside agent that they may wait for until now */
+  askAgent: (canvasId: string, agent: string, commentIds: readonly string[], insteadOf?: string) =>
+    req<AskAnswer>(`/api/canvases/${canvasId}/asks`, {
+      method: 'POST',
+      body: JSON.stringify({ agent, commentIds, insteadOf }),
+    }),
   /** the runs that say which outside agents have worked here; an editor's */
   outsideAgents: (canvasId: string) => req<{ runs: AgentRun[] }>(`/api/canvases/${canvasId}/outside-agents`),
   /** new words for one's own comment, drawn or clicked, all the things it is on now, and whether its words are

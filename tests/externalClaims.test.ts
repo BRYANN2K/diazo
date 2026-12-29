@@ -187,7 +187,12 @@ describe('an ask on comments is one run', () => {
   }
 
   /** A person asks the agent, as POST /asks does once the database has the ask. */
-  function ask(comments: readonly ElementComment[], who = ANN, agent = AGENT, how?: 'name') {
+  function ask(
+    comments: readonly ElementComment[],
+    who = ANN,
+    agent = AGENT,
+    { how, insteadOf }: { how?: 'name'; insteadOf?: string } = {},
+  ) {
     const at = actions.nextMoment(canvasId)
     const made: Review = {
       id: newAskId(`t${(asks += 1)}`),
@@ -203,9 +208,9 @@ describe('an ask on comments is one run', () => {
       made,
       agent,
       comments.map((c) => c.id),
-      how ? { how } : {},
+      { ...(how ? { how } : {}), ...(insteadOf ? { insteadOf } : {}) },
     )
-    return { ask: made, runId: runs.runOfAsk(made.id)!.id }
+    return { ask: made, runId: runs.runOfAsk(made.id)?.id ?? '' }
   }
 
   const take = (comments: readonly ElementComment[], agent = HERS, person = 'Ann') =>
@@ -473,9 +478,172 @@ describe('an ask on comments is one run', () => {
     solve(one!)
     actions.deleteDrawing(now(two!))
     expect(runs.getRun(runId)!.progress).toEqual({ index: 2, total: 2, label: 'Three' })
-    ask([three!], ANN, 'Codex', 'name')
+    ask([three!], ANN, 'Codex', { how: 'name' })
     expect(runs.getRun(runId)).toMatchObject({ state: 'done', title: '1 comment' })
     expect(externalRuns.claimOf(canvasId, AGENT, 'ann')).toBeUndefined()
+  })
+
+  const giveToDiazo = (comments: readonly ElementComment[], who = NOE) =>
+    ask(comments, who, 'Diazo', { insteadOf: 'claude code' })
+  const HERS_CONNECTION = externalRuns.oauthConnection('ann', 'client-1')
+  const reason = async (runId: string) => {
+    const [last] = await runs.readEventsOfTypes(runId, ['state'], { last: 1 })
+    return last?.type === 'state' ? last.payload.reason : undefined
+  }
+
+  it('that nobody took waits from the moment it was made, and nothing moves it', async () => {
+    const { ask: made, runId } = ask(await leave('One'))
+    const { sentAt } = made
+    vi.setSystemTime(Date.now() + 24 * MINUTE)
+    actions.releaseIdleClaims()
+    expect(runs.getRun(runId)).toMatchObject({ state: 'queued', attempt: 1 })
+    expect(runs.getRun(runId)!.asked!.disconnected).toBeUndefined()
+    expect(actions.sentAtOf(actions.findReview(made.id)!)).toBe(sentAt)
+    /* a connection that took nothing says nothing of it */
+    actions.connectionTakenAway(HERS_CONNECTION)
+    expect(runs.getRun(runId)!.asked!.disconnected).toBeUndefined()
+  })
+
+  it('one of three goes to Diazo while the agent is away: it goes on with the two others', async () => {
+    const [one, two, three] = await leave('One', 'Two', 'Three')
+    const { runId } = ask([one!, two!, three!])
+    take([one!, two!, three!])
+    actions.updateFrame(frameId, { html: '<h1>Softer</h1>' }, asAgent())
+    vi.setSystemTime(Date.now() + 10 * MINUTE)
+    actions.releaseIdleClaims()
+    const given = giveToDiazo([two!])
+    expect(standing(runId)).toEqual(['One: next', 'Three: next'])
+    expect(runs.getRun(runId)).toMatchObject({ state: 'queued', title: '2 comments' })
+    expect(runs.getRun(given.runId)).toMatchObject({ agent: 'Diazo', owner: { userId: 'noe' }, title: '1 comment' })
+    /* what the agent wrote stays */
+    expect(store.getFrame(frameId)!.html).toContain('Softer')
+
+    /* it comes back, and reads who has it, once. Another person's agent does not read it */
+    expect(askNote(canvasId, { name: AGENT, account: 'ben' })).not.toContain('NOT YOURS')
+    const note = askNote(canvasId, HERS)!
+    expect(note).toContain('NOT YOURS ANY MORE')
+    expect(note).toMatch(/Noé.+gave comment .+Diazo/)
+    expect(askNote(canvasId, HERS) ?? '').not.toContain('NOT YOURS')
+    expect(take([one!, two!, three!]).left).toEqual([])
+    expect(standing(runId)).toEqual(['One: on', 'Three: next'])
+    expect(now(two!)).toMatchObject({ targetAgent: 'Diazo', reviewId: given.ask.id })
+    expect(now(two!).claimedBy).toBeUndefined()
+    solve(one!)
+    solve(three!)
+    expect(runs.getRun(runId)).toMatchObject({ state: 'done', title: '2 comments' })
+  })
+
+  it('all of them go to Diazo: the run ends and says who has them, and the agent is not told to take them', async () => {
+    const comments = await leave('One', 'Two')
+    const { runId } = ask(comments)
+    take(comments)
+    vi.setSystemTime(Date.now() + 10 * MINUTE)
+    actions.releaseIdleClaims()
+    giveToDiazo(comments)
+    expect(runs.getRun(runId)).toMatchObject({ state: 'stopped', asked: { given: { by: 'Noé', to: 'Diazo' } } })
+    expect(await reason(runId)).toBe('Noé gave its comments to Diazo.')
+    expect(externalRuns.takeNotes(canvasId, AGENT, 'ann')).toEqual([])
+    expect(askNote(canvasId, HERS)).toContain('What you changed stays')
+  })
+
+  it('one that nobody had begun: the agent that comes reads who has it, and has nothing to stop', async () => {
+    const comments = await leave('One')
+    ask(comments)
+    giveToDiazo(comments)
+    const note = askNote(canvasId, HERS)!
+    expect(note).toContain('NOT YOURS ANY MORE')
+    expect(note).not.toContain('Stop working')
+    expect(note).not.toContain('ASKED OF YOU')
+  })
+
+  it('one it never took, beside one it had begun: only that one is to be stopped', async () => {
+    const [one, two] = await leave('One', 'Two')
+    ask([one!, two!])
+    take([one!])
+    vi.setSystemTime(Date.now() + 10 * MINUTE)
+    actions.releaseIdleClaims()
+    giveToDiazo([one!, two!])
+    const lines = askNote(canvasId, HERS)!.split('\n')
+    expect(lines.find((line) => line.includes(one!.id))).toContain('Stop working on it')
+    expect(lines.find((line) => line.includes(two!.id))).toContain('Leave it: neither answer')
+  })
+
+  it('another agent named instead: the first is told of the one it had begun, and of no other', async () => {
+    const [one, two] = await leave('One', 'Two')
+    ask([one!, two!])
+    take([one!])
+    vi.setSystemTime(Date.now() + 10 * MINUTE)
+    actions.releaseIdleClaims()
+    ask([one!, two!], ANN, 'Gemini', { how: 'name' })
+    const note = askNote(canvasId, HERS)!
+    expect(note).toContain(`gave comment ${one!.id}`)
+    expect(note).not.toContain(two!.id)
+  })
+
+  it('an agent that took it in time keeps it, and one that Diazo has is not taken again', async () => {
+    const [one, two] = await leave('One', 'Two')
+    ask([one!, two!])
+    take([one!])
+    const given = giveToDiazo([one!, two!])
+    expect(now(one!).claimedBy).toBe(AGENT)
+    expect(standing(given.runId)).toEqual(['Two: next'])
+    expect(giveToDiazo([two!], ANN).runId).toBe('')
+    expect(now(two!).reviewId).toBe(given.ask.id)
+  })
+
+  it('its connection is taken away: they wait at once, the run says why, until that agent calls again', async () => {
+    const comments = await leave('One', 'Two', 'Three')
+    const { runId } = ask(comments)
+    take(comments)
+    externalRuns.seen(canvasId, AGENT, 'ann', HERS_CONNECTION)
+    solve(comments[0]!)
+    const { sentAt } = actions.findReview(runs.getRun(runId)!.asked!.id)!
+
+    /* another person's, and another one of hers */
+    actions.connectionTakenAway(externalRuns.oauthConnection('noe', 'client-1'))
+    actions.connectionTakenAway(externalRuns.oauthConnection('ann', 'client-2'))
+    expect(runs.getRun(runId)!.state).toBe('running')
+
+    vi.setSystemTime(Date.now() + 1)
+    actions.connectionTakenAway(HERS_CONNECTION)
+    expect(runs.getRun(runId)).toMatchObject({ state: 'queued', asked: { disconnected: true, account: 'ann' } })
+    expect(standing(runId)).toEqual(['One: done', 'Two: next', 'Three: next'])
+    expect(now(comments[1]!)).toMatchObject({ targetAgent: AGENT })
+    expect(now(comments[1]!).claimedBy).toBeUndefined()
+    expect(actions.findReview(runs.getRun(runId)!.asked!.id)!.sentAt).toBeGreaterThan(sentAt!)
+
+    askNote(canvasId, { name: AGENT, account: 'noe' })
+    expect(runs.getRun(runId)!.asked!.disconnected).toBe(true)
+    expect(externalRuns.takeNotes(canvasId, AGENT, 'ann').join()).toContain('your connection was taken away')
+    askNote(canvasId, HERS)
+    expect(runs.getRun(runId)!.asked!.disconnected).toBeUndefined()
+    take(comments)
+    expect(runs.getRun(runId)!.state).toBe('running')
+  })
+
+  it('two people with an agent of one name: the one that is disconnected lets go of its own alone', async () => {
+    const [hers, his] = await leave('Hers', 'His')
+    const first = ask([hers!])
+    const second = ask([his!], NOE)
+    take([hers!])
+    take([his!], { name: AGENT, account: 'noe' }, NOE.name)
+    externalRuns.seen(canvasId, AGENT, 'ann', HERS_CONNECTION)
+    externalRuns.seen(canvasId, AGENT, 'noe', externalRuns.keyConnection('k1'))
+    /* a call that names nobody does not say which agent this connection is */
+    externalRuns.seen(canvasId, undefined, 'noe', externalRuns.keyConnection('k2'))
+    actions.connectionTakenAway(externalRuns.keyConnection('k2'))
+    expect(runs.getRun(second.runId)!.state).toBe('running')
+    actions.connectionTakenAway(externalRuns.keyConnection('k1'))
+    expect([first, second].map(({ runId }) => runs.getRun(runId)!.state)).toEqual(['running', 'queued'])
+  })
+
+  it('a card stays with an agent that is disconnected, until its ten minutes', async () => {
+    const card = actions.addQueuedCard(canvasId, 'A pricing page', 'Ann', undefined, [], 'ann')!
+    const { id: runId } = runs.runForTask(card.id)!
+    actions.claimCard(canvasId, runId, asAgent(), 'ann')
+    externalRuns.seen(canvasId, AGENT, 'ann', HERS_CONNECTION)
+    actions.connectionTakenAway(HERS_CONNECTION)
+    expect(runs.getRun(runId)!.state).toBe('running')
   })
 
   it('when its frame is deleted, the agent is free again', async () => {

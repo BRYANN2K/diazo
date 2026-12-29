@@ -16,6 +16,7 @@ import {
 import { useStore } from '../../lib/store'
 import { cn } from '@/lib/utils'
 import { Pressable } from '../ui/pressable'
+import { useNobodyCame } from './NobodyCame'
 import { useAskedLabels } from './RunComments'
 import { RunStateMark, RunTile } from './RunMark'
 import { RunTitle } from './RunTitle'
@@ -45,7 +46,8 @@ export const RunRow = memo(function RunRow({ run, names, told, reader, tabbable,
   const title = runTitle(run, reader, t)
   const labels = useAskedLabels(isAsked(run) ? run : undefined)
   const on = isAsked(run) && run.state === 'running' ? commentOn(run) : undefined
-  const about = aboutWords(run, names, reader, t, on && labels.get(on.id))
+  const nobody = useNobodyCame(run, reader.meId)
+  const about = aboutWords(run, names, reader, t, nobody?.title ?? (on && labels.get(on.id)))
   const standing = standingWords(run, told, reader, t)
   const when = useClock((now) => whenWords(run, told, now, t))
   const outline = (on: boolean) => {
@@ -66,13 +68,15 @@ export const RunRow = memo(function RunRow({ run, names, told, reader, tabbable,
       <span className="flex min-w-0 flex-1 flex-col">
         <RunTitle run={run} title={title} reader={reader} />
         <span
-          title={about}
+          title={nobody ? `${about}. ${nobody.detail}` : about}
           className={cn(
             'truncate text-meta in-data-right-column:@max-[420px]:break-words in-data-right-column:@max-[420px]:whitespace-normal',
             QUIET,
           )}
         >
           {about}
+          {/* its line wraps in the column, and has no room for more elsewhere */}
+          {nobody && <span className="hidden in-data-right-column:@max-[420px]:inline">. {nobody.detail}</span>}
         </span>
       </span>
       {/* in a narrow column, a line of its own under the two others: no word of

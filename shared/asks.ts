@@ -79,6 +79,11 @@ type Askable = 'free' | 'failed'
 
 export const canBeAsked = (is: AgentStanding): is is Askable => is === 'free' || is === 'failed'
 
+/** The same for a person who takes the comments that wait for an outside agent, `insteadOf`, to
+ *  give them to another one. What that agent has begun stays with it. */
+export const canBeGiven = ({ is, agent }: Standing, insteadOf: string | undefined): boolean =>
+  canBeAsked(is) || (is === 'waiting' && !isResident(agent) && isSameAgent(agent, insteadOf))
+
 /** The agent an ask keeps this comment for, until it is solved: nobody else takes it. */
 export const keptFor = (comment: ElementComment): string | undefined =>
   isAskId(comment.reviewId) && comment.forAgent && !comment.resolvedAt

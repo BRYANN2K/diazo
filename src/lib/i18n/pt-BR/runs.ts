@@ -167,6 +167,7 @@ export const runs = {
   cardDone: 'concluído',
   cardFailed: 'falhou',
   cardStopped: 'parado',
+  cardGiven: 'agora com {agent}',
   cardStoppedBy: 'parado por {name}',
   desktopAway: 'O app de desktop parou de responder. Abra-o e tente de novo.',
   outOfTurns: '{agent} ficou sem turnos antes de terminar. Tente de novo quando quiser.',

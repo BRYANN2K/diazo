@@ -695,7 +695,16 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
 - **One line says it in the list and in the thread** (`AgentLine`): "Waiting for Claude Code", "Claude Code is on it" with
   a small cyan mark that pulses, "Next" for each one after it, or "Diazo did not finish" in danger, with why and Retry for who
   can edit. "Did not start" is for a request that nobody took. A reader hears "Next for Claude Code", there and on the pin. In the
-  thread, one that waits adds "Asked 9 min ago, not picked up yet."
+  thread, one that waits adds "Asked 9 min ago, not picked up yet." The list adds it once ten minutes have passed. When its agent
+  had begun, both say "It went quiet." or "It was disconnected." instead.
+- **"Give it to Diazo"** (`GiveToDiazo`) is under that line while a comment waits for an outside agent, for who can edit: outlined,
+  28px, never cut. When it goes, the keyboard goes to the thread, or to the row in the list.
+- **A run that nobody came for** (`NobodyCame`) has a white square, then "Claude Code has not looked yet" with the name in 500 and the
+  rest in soft ink, "Your 3 comments have waited 24 minutes." in ink, and "Give them to Diazo". Disconnected, it says "Claude Code
+  was disconnected", "Your 3 comments are still on the page.", and "Connect it again" stands first, for the one whose agent it was.
+  Who cannot edit reads the two lines alone. In the list of the runs the two sentences are the line under the title. Above the
+  bar its card is taller than the others: the two sentences, whole, then "Give them to Diazo" and Stop under them. "Connect it
+  again" is in the run alone. Given away, the run says "Noé gave the comments to Diazo", and its card "now with Diazo".
 - **A click opens its thread** (`ThreadWindow.tsx`), one at a time: 340px, the surface, the corners and the place of the
   window for two words (`useWindowPlace`), beside the pin and never over it. At its head, the thing, "in" and its
   frame, Solve, the link and a cross. Then the messages, and under them who is on it. At its foot, one field:

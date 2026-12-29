@@ -559,6 +559,10 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   when it did not finish. The list and the thread say it in one line, and the thread how long a request has waited. An agent does its
   comments one at a time, in the order it took them, and the drawing of the one it is on shows for everybody. Diazo takes the
   oldest first, says in each thread what it changed, then solves that comment. One it leaves open can be retried.
+- **Give a comment that waits to Diazo** — a comment asked of an outside agent has "Give it to Diazo" under it while it waits, in
+  the list and in the thread, for who can edit. Diazo starts at once, for one task of the person who presses, and the other
+  agent reads who has it when it comes back. After ten minutes the run says that the agent has not looked yet and for how long
+  the comments have waited, or at once that it was disconnected when its connection is taken away, with "Connect it again".
 - **Frame statuses and the review loop** — a workspace lists its own frame statuses, each in a
   fixed category (draft, review, approved, done); the defaults are Draft, Changes requested,
   Ready for review, Approved and Implemented, and old `ready_for_dev` / `needs_review` data reads

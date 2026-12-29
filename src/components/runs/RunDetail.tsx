@@ -27,10 +27,12 @@ import {
   type Reader,
   type RunTold,
 } from '../../lib/runWords'
+import { givenWords } from '../../lib/waitingAsk'
 import { cn } from '@/lib/utils'
 import { AskHostContext } from '../ask/AskParts'
 import { Button } from '../ui/button'
 import { Skeleton } from '../ui/skeleton'
+import { NobodyCame } from './NobodyCame'
 import { RunActions } from './RunActions'
 import { RunComments } from './RunComments'
 import { RunLines } from './RunLines'
@@ -42,7 +44,7 @@ import { runTone } from '../../lib/runTone'
  * everything that happened, then what it leaves the person and what can be
  * done with it now. Live while the run is.
  */
-export function RunDetail({ canvasId, runId }: { canvasId: string; runId: string }) {
+export function RunDetail({ canvasId, runId, onConnect }: { canvasId: string; runId: string; onConnect?: () => void }) {
   const t = useT()
   const story = useRunStory(runId)
   const { snapshot } = useRunList(canvasId)
@@ -65,6 +67,7 @@ export function RunDetail({ canvasId, runId }: { canvasId: string; runId: string
       {run && told ? (
         <>
           <RunHead run={run} told={told} reader={reader} place={listed} timed={timed} />
+          <NobodyCame run={run} reader={reader} onConnect={onConnect} className="mx-5 mb-3 flex-none" />
           {!timed && <RunFigures figures={figures} />}
           {isAsked(run) && <RunComments run={run} />}
           <RunStory run={run} story={story} />
@@ -120,7 +123,7 @@ function RunHead({
   const then =
     run.state === 'queued'
       ? placeWords({ ...run, ...(place?.queuePosition ? { queuePosition: place.queuePosition } : {}) }, t)
-      : outcomeWords(run, t)
+      : (givenWords(run, t) ?? outcomeWords(run, t))
   const standing = [standingWords(run, told, reader, t), then].filter(Boolean).join(' · ')
   return (
     <header className="grid flex-none grid-cols-[auto_minmax(0,1fr)_fit-content(46%)] items-start gap-x-3 px-5 pt-4 pb-3.5 @max-[460px]:grid-cols-[auto_minmax(0,1fr)]">

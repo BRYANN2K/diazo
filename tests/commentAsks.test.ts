@@ -15,10 +15,11 @@ vi.mock('../server/db/index.ts', async () => {
   const { drizzle } = await import('drizzle-orm/pglite')
   return { db: drizzle(new PGlite(), { schema: await import('../server/db/schema.ts') }) }
 })
-const meter = vi.hoisted(() => ({ spent: [] as string[], back: [] as string[] }))
+const meter = vi.hoisted(() => ({ spent: [] as string[], back: [] as string[], isEmpty: false }))
 vi.mock('../server/allowance.ts', () => ({
   RESIDENT_TASK_LIMIT: 25,
   consumeResidentTask: async (userId: string) => {
+    if (meter.isEmpty) return { ok: false, used: 25, limit: 25 }
     meter.spent.push(userId)
     return { ok: true, used: 1, limit: 25 }
   },
@@ -74,7 +75,7 @@ beforeAll(async () => {
 }, 60_000)
 
 beforeEach(async () => {
-  Object.assign(meter, { spent: [], back: [] })
+  Object.assign(meter, { spent: [], back: [], isEmpty: false })
   canvas = store.createCanvas('Asks', ANN.id)
   const shape = { name: 'Home', html: '<h1>Home</h1>', x: 0, y: 0, width: 400, height: 300 }
   const frame = actions.createFrame(canvas.id, shape, person)!
@@ -119,7 +120,7 @@ describe('one transaction', () => {
     } finally {
       await letThrough()
     }
-    expect(meter).toEqual({ spent: ['ben'], back: ['ben'] })
+    expect(meter).toMatchObject({ spent: ['ben'], back: ['ben'] })
     expect([await rowsOf(ids), await askRows()]).toEqual([before, []])
     await restart()
     for (const id of ids) expect(actions.standingOf(actions.findComment(id)!)).toEqual({ is: 'free' })
@@ -158,7 +159,7 @@ describe('one transaction', () => {
     whileItWrites('after', () => actions.writeWords(comment!, 'One, but big'))
     const answer = await answered(askAgent({ canvas, agent: DIAZO, commentIds: [comment!.id], by: BEN }))
     expect(answer).toEqual({ asked: [], notFree: [{ id: comment!.id, why: 'unfinished' }] })
-    expect(meter).toEqual({ spent: ['ben'], back: ['ben'] })
+    expect(meter).toMatchObject({ spent: ['ben'], back: ['ben'] })
     await expect.poll(askRows).toEqual([])
     await expect
       .poll(() => rowsOf([comment!.id]))
@@ -177,7 +178,7 @@ describe('two people at once', () => {
     expect(ann.asked).toEqual([one, two, three])
     expect(ben.asked).toEqual([four])
     expect(ben.notFree).toEqual([two, three].map((id) => ({ id, why: 'waiting', agent: DIAZO })))
-    expect(meter).toEqual({ spent: ['ann'], back: [] })
+    expect(meter).toMatchObject({ spent: ['ann'], back: [] })
   })
 
   it('the same request sent twice is one ask, and one task', async () => {
@@ -187,6 +188,64 @@ describe('two people at once', () => {
     expect(second).toEqual(first)
     expect(meter.spent).toEqual(['ann'])
     expect(await askRows()).toHaveLength(1)
+  })
+
+  it('two people give a comment that waits for Claude Code to Diazo: one task, of the first', async () => {
+    const [one, two] = idsOf(await leave(ANN, 'One', 'Two')) as [string, string]
+    await askAgent({ canvas, agent: 'Claude Code', commentIds: [one, two], by: ANN })
+    const give = (by: typeof ANN, commentIds = [one]) =>
+      answered(askAgent({ canvas, agent: DIAZO, commentIds, by, insteadOf: 'Claude Code' }))
+    const [ben, again, ann] = await Promise.all([give(BEN), give(BEN), give(ANN)])
+    expect(ben.asked).toEqual([one])
+    expect(again).toEqual(ben)
+    expect(ann).toEqual({ asked: [], notFree: [{ id: one, why: 'waiting', agent: DIAZO }] })
+    expect(meter).toMatchObject({ spent: ['ben'], back: [] })
+    /* the other one waits where it was, also in the database */
+    const askOf = (id: string) => actions.findComment(id)!.reviewId
+    expect(await rowsOf([one, two])).toEqual(
+      [one, two].sort().map((id) => ({
+        id,
+        reviewId: askOf(id),
+        forAgent: true,
+        targetAgent: id === one ? DIAZO : 'Claude Code',
+      })),
+    )
+    expect(askOf(one)).toBe(ben.ask!.id)
+  })
+
+  it('Claude Code comes at that same moment and takes it: nobody pays', async () => {
+    const [one] = await leave(ANN, 'One')
+    await askAgent({ canvas, agent: 'Claude Code', commentIds: [one!.id], by: ANN })
+    const giving = answered(
+      askAgent({ canvas, agent: DIAZO, commentIds: [one!.id], by: BEN, insteadOf: 'Claude Code' }),
+    )
+    await expect.poll(() => meter.spent).toEqual(['ben'])
+    actions.takeInHand(canvas.id, [actions.findComment(one!.id)!], { name: 'Claude Code', account: 'ann' }, 'Ann')
+    expect(await giving).toEqual({ asked: [], notFree: [{ id: one!.id, why: 'taken', agent: 'Claude Code' }] })
+    expect(meter).toMatchObject({ spent: ['ben'], back: ['ben'] })
+    /* the ask that was not, is not in the database either */
+    await expect.poll(async () => (await askRows()).length).toBe(1)
+  })
+
+  it('with no task left the comment stays where it is', async () => {
+    const [one] = await leave(ANN, 'One')
+    await askAgent({ canvas, agent: 'Claude Code', commentIds: [one!.id], by: ANN })
+    const { reviewId } = actions.findComment(one!.id)!
+    meter.isEmpty = true
+    const refused = await askAgent({ canvas, agent: DIAZO, commentIds: [one!.id], by: BEN, insteadOf: 'Claude Code' })
+    expect(refused).toEqual({ limit: { used: 25, limit: 25 } })
+    expect(actions.findComment(one!.id)).toMatchObject({ reviewId, targetAgent: 'Claude Code', forAgent: true })
+    expect(await askRows()).toHaveLength(1)
+  })
+
+  it('without the name of the one it waits for, it is not taken from it', async () => {
+    const ids = idsOf(await leave(ANN, 'One'))
+    await askAgent({ canvas, agent: 'Claude Code', commentIds: ids, by: ANN })
+    for (const insteadOf of [undefined, 'Codex'])
+      expect((await answered(askAgent({ canvas, agent: DIAZO, commentIds: ids, by: BEN, insteadOf }))).asked).toEqual(
+        [],
+      )
+    expect(meter.spent).toEqual([])
   })
 
   it('an unfinished comment is not free', async () => {

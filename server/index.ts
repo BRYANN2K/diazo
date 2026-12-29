@@ -2183,6 +2183,7 @@ app.post('/api/agent-keys', async (req, res) => {
 app.delete('/api/agent-keys/:id', async (req, res) => {
   if (!(await agentKeys.deleteAgentKey(req.user!.id, req.params.id)))
     return res.status(404).json({ error: 'agent key not found' })
+  actions.connectionTakenAway(externalRuns.keyConnection(req.params.id))
   res.json({ ok: true })
 })
 
@@ -2202,6 +2203,7 @@ app.delete('/api/mcp-connections/:clientId', async (req, res, next) => {
   try {
     if (!(await mcpConnections.disconnectMcpClient(req.user!.id, req.params.clientId)))
       return res.status(404).json({ error: 'connected agent not found' })
+    actions.connectionTakenAway(externalRuns.oauthConnection(req.user!.id, req.params.clientId))
     res.json({ ok: true })
   } catch (error) {
     next(error)
@@ -4936,7 +4938,9 @@ app.post(
     if (!isListOfIds(commentIds))
       return res.status(400).json({ error: `commentIds must be 1 to ${MAX_ASKED} ids of comments` })
     const { id, name } = req.user!
-    answerAsk(res, await askAgent({ canvas, agent, commentIds, by: { id, name } }))
+    /* the outside agent that they still wait for, when the person gives them to another one */
+    const insteadOf = askedName(req.body?.insteadOf)
+    answerAsk(res, await askAgent({ canvas, agent, commentIds, by: { id, name }, insteadOf }))
   }),
 )
 
