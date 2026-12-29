@@ -140,6 +140,7 @@ export const runs = {
   askedDone: 'done',
   askedOn: 'being done',
   askedNext: 'next',
+  askedAsks: 'asks you',
   askedNotDone: 'not done',
   stopTip: { one: 'Stops {agent} on {count} comment', other: 'Stops {agent} on {count} comments' },
   agentStopped: '{agent} stopped',

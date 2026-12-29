@@ -1128,6 +1128,9 @@ export const api = {
   /** `mentions`: the people picked from the @ list, for names several share */
   replyComment: (commentId: string, text: string, mentions: string[] = []) =>
     req(`/api/comments/${commentId}/replies`, { method: 'POST', body: JSON.stringify({ text, mentions }) }),
+  /** press one of the answers under a question: `question` is the answer that asked */
+  answerQuestion: (commentId: string, choice: string, question: string) =>
+    req(`/api/comments/${commentId}/replies`, { method: 'POST', body: JSON.stringify({ text: choice, question }) }),
   resolveComment: (commentId: string) => req(`/api/comments/${commentId}/resolve`, { method: 'POST' }),
   /** a solved comment, with the answers that closed with it (src/lib/openAgain.ts) */
   openCommentAgain: (commentId: string) =>

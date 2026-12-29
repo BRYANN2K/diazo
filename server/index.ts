@@ -4173,6 +4173,9 @@ app.post('/api/comments/:id/replies', async (req, res) => {
     return res.status(404).json({ error: 'thread resolved or empty text' })
   }
   const user = req.user!
+  const question = typeof req.body?.question === 'string' ? req.body.question : undefined
+  if (question !== undefined && !canEditCanvas(user.id, canvas))
+    return res.status(403).json({ error: 'answering an agent needs edit access' })
   /* an answer whose role went unasked stays in the field of its tab: sent again,
      it is the same answer, and its role is asked if a task is there now */
   const same = commentWords.unaskedAnswer(found.parentId ?? found.id, user.id, text)
@@ -4181,7 +4184,9 @@ app.post('/api/comments/:id/replies', async (req, res) => {
      and has the last task when both name a role */
   await commentWords.finishBeforeAnswer(found)
   const by = { id: user.id, name: user.name }
-  const { reply, limit } = await commentWords.answer({ canvas, to: found, text, by, picked: req.body?.mentions })
+  const picked = req.body?.mentions
+  const { reply, limit, isLate } = await commentWords.answer({ canvas, to: found, text, by, picked, question })
+  if (isLate) return res.status(409).json({ error: 'answered already' })
   if (!reply) return res.status(409).json({ error: 'thread resolved meanwhile' })
   answerComment(res, reply, limit)
 })

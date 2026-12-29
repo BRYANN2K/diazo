@@ -65,6 +65,9 @@ export interface AskedComment {
   /** its words, or what was drawn, cut short: for who has not the comment any more */
   label: string
   is: AskedState
+  /** its agent asked about it, and waits for the answer: `is` stays `next`, which a page from
+   *  before reads */
+  asks?: true
 }
 
 /** The ask that a run is (shared/asks.ts), and its comments, in the order they are done. One

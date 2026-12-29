@@ -9,6 +9,7 @@ import { MAX_EXCERPT, NOT_ON_THE_PAGE } from '../shared/pageThings.ts'
 import { aloneToAgent, factsIn, isWholeFrame } from '../shared/commentFacts.ts'
 import { isTogether, snippetsOf } from '../shared/commentThings.ts'
 import { keptFor } from '../shared/asks.ts'
+import { waitsForAnswer } from '../shared/questions.ts'
 import { agentOn, isNotDone, isTaken } from '../shared/comments.ts'
 import { oneLine, quoted, whatWasDrawn, WHAT_IT_ASKS } from '../shared/markWords.ts'
 import { commentFrameId, isOnItsInk, type BriefEntry, type MarkTarget } from '../shared/reviewInk.ts'
@@ -157,15 +158,21 @@ function aloneOn({ comment, entry }: ReadComment): string[] {
 /** Who has a comment that is not for the agent that reads, and how. */
 function withWhom(comment: ElementComment, { withNamesake }: Choice): string {
   if (withNamesake.has(comment.id)) return 'An agent of your name, which works for another account, has it'
-  return isTaken(comment)
-    ? `${quoted(comment.claimedBy ?? '')} has it`
-    : `${quoted(keptFor(comment) ?? 'An agent')} was asked for it`
+  if (isTaken(comment)) return `${quoted(comment.claimedBy ?? '')} has it`
+  const asked = quoted(keptFor(comment) ?? 'An agent')
+  return waitsForAnswer(comment) ? `${asked} asked about it, and waits for the answer` : `${asked} was asked for it`
+}
+
+/** What could be pressed under an answer that asked something. */
+function choicesIn(choices: readonly string[] = []): string[] {
+  return choices.length ? [`  to choose from: ${choices.map((c) => quoted(c)).join(', ')}`] : []
 }
 
 function statusOf({ comment, isUnfinished }: ReadComment, another?: string): string[] {
   const agent = quoted(agentOn(comment) ?? 'An agent')
   return [
     ...(comment.resolvedAt ? ['  Solved already.'] : []),
+    ...(waitsForAnswer(comment) && !another ? ['  It waits for the answer to a question. Leave it until then.'] : []),
     ...(another ? [`  ${another}. Leave it.`] : []),
     ...(comment.failedAt && !comment.resolvedAt
       ? [
@@ -201,7 +208,7 @@ function commentWords(read: ReadComment, another?: string): string {
     `${entry.n} ${name}`,
     `  ${says}${asks}`,
     ...wrote(comment, 'wrote'),
-    ...entry.answers.flatMap((a) => [`  ${oneLine(a.author)} answered:`, ...said(a.text)]),
+    ...entry.answers.flatMap((a) => [`  ${oneLine(a.author)} answered:`, ...said(a.text), ...choicesIn(a.choices)]),
     ...statusOf(read, another),
     ...(read.isHidden ? ['  The frame is hidden on the canvas now.'] : []),
     ...(entry.frameChanged ? ['  The frame changed since it was drawn.'] : []),

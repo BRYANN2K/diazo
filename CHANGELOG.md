@@ -62,6 +62,9 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - A comment says who changed its thing since: "Inès changed it 5 min ago", in the list and in its thread, with Solve beside it.
   You look, then you close it. When the thing is again what it was, after ⌘Z or an older version, the line goes by itself. It
   is about the thing and what is in it: a style written elsewhere in the page does not count. Agents read it too.
+- An agent can ask you about a comment before it changes anything: "Only this title, or all four?" The answers are buttons
+  under its question, in the list and in the thread. Press one, or write your own. The agent goes on, and it costs no task.
+  While the question waits, nobody is on the comment, and its run says that it needs you.
 - An agent can say that it did not do a comment, and why. The list says "Claude Code did not do it" in red with the reason,
   which is its answer in the thread. The comment stays open, and the agent goes on with the others. "Say it again" opens the
   thread with the name of the agent in the field: add a word, or send the name alone.

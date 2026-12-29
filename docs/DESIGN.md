@@ -743,6 +743,12 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   this comment is about. Esc leaves it as it is." The next click on a thing moves the comment to it, and the tool one had
   comes back. A click on nothing and a press that moves do nothing. A drawing put on another thing has the pin of a
   click, and its ink shows no more.
+- **A question of an agent** (`CommentQuestion.tsx`) is its answer in the thread, with the choices under its words as
+  outlined buttons, 28px at least, for who can edit. A long one takes two lines, never cut. The field stays: one can always
+  type. While it waits the pin has no square. In the list the question stands under the comment with a cyan `RowMark`, the
+  name, the time and the same buttons. Once answered, "Noé answered: Both" stands where they were, in the list until the agent
+  says more. Neither the question nor the answer is there a second time as the last answer. Its run says "needs you", and "Answer", in Runs and on the card above the bar, opens the thread of the first
+  question: there is no other place to answer.
 - Who can only look has no Solve, and reads "You can read here. To reply, ask …" with the owner's name in place of
   the field.
 - Esc puts one thing away at a time: the slider in the hand, which goes back to its value, or the field that asks for
@@ -764,8 +770,8 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   three lines end in "…". A line of 1px stands between two comments. A click or Enter goes to the comment and opens its thread.
 - **Once somebody answered**, the last answer is under it with a `RowMark`, "2 replies" when there are more, then the field "Reply",
   which grows to four lines, and Solve. With no answer yet, both are in the thread, and Solve in the menu.
-- Under the words and before the field there is one place, `RowStanding`, for what a comment says of itself: who is on it, then
-  the thing that left, or who changed it since.
+- Under the words and before the field there is one place, `RowStanding`, for what a comment says of itself: what an agent
+  asked, with its buttons, who is on it, then the thing that left, or who changed it since.
 - When somebody else solves a comment while there are words in its field, its line stays with the open ones: "Solved by Noé", and Open
   again in place of Solve. It goes once the words are gone.
 - **A solved line** is in soft ink: "Landing Hero, solved by Noé yesterday". A click or a key unfolds it in its place: the answers,

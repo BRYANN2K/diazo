@@ -147,6 +147,23 @@ describe('diazo wait', () => {
     expect(linked().seenAt).toBe(T0 + 9_000)
   })
 
+  it.each([
+    ['this version', run],
+    ['the first one published', runFirst],
+  ])('wakes for the answer to a question, and not while it waits: %s', async (_, start) => {
+    setup({ canvas: 'can1', seenAt: T0 + 9_000 })
+    /* the question of a comment waits: its ask has nothing for anybody, and the time it had */
+    const asks = [asked('ask_1', 'Claude Code', T0 + 9_000, 0)]
+    const { clock, sleeps } = fakeClock((n) => {
+      if (n === 3) asks[0] = asked('ask_1', 'Claude Code', T0 + 20_000, 1)
+    })
+    const { code, out } = await start(['wait'], withAsks(() => asks).fetch, clock)
+    expect([code, sleeps()]).toEqual([0, 3])
+    expect(out).toHaveLength(1)
+    expect(out[0]).toContain('review ask_1 from Bryan')
+    expect(linked().seenAt).toBe(T0 + 20_000)
+  })
+
   it('--agent wakes for that name alone, in any capitals, and never sends it', async () => {
     setup({ canvas: 'can1', seenAt: T0 })
     const asks = [asked('ask_1', 'Codex', T0 + 5_000), asked('ask_2', 'My Own Agent', T0 + 1, 0)]

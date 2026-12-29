@@ -6,7 +6,8 @@ import { resolveCommentMentions, threadAuthorIds } from './canvasPeople.ts'
 import { askByName } from './commentAsks.ts'
 import { giveTaskBack, type TaskLimit } from './commentTasks.ts'
 import { store } from './store.ts'
-import { isResident } from '../shared/asks.ts'
+import { isResident, isSameAgent } from '../shared/asks.ts'
+import { waitsForAnswer } from '../shared/questions.ts'
 import type { ResolvedMentions } from '../shared/personMentions.ts'
 import type { ActorKind, Canvas, ElementComment } from '../shared/types.ts'
 
@@ -52,10 +53,7 @@ export async function readNames(
 ): Promise<Read> {
   const mentions = await resolveCommentMentions(canvas, text, { authorIds, picked })
   const agent = byAgent ? mentions.agents.find(isResident) : mentions.agents[0]
-  const mayAsk = () => {
-    const now = store.getCanvas(canvas.id)
-    return !!now && canEditCanvas(userId, now)
-  }
+  const mayAsk = () => mayEdit(canvas, userId)
   if (!agent || !userId || !mayAsk()) return { mentions, paid: false }
   if (!isResident(agent) || !isNew(agent)) return { mentions, agent, paid: false }
   const gate = await allowance.consumeResidentTask(userId)
@@ -141,6 +139,9 @@ export interface Answering {
   picked?: unknown
   /** post nothing when the agent it names cannot be asked, as no task is left */
   refusesLimit?: boolean
+  /** the answer that asked, when these words are one of its buttons: posted only while its
+   *  question waits */
+  question?: string
 }
 
 interface Answered {
@@ -148,6 +149,21 @@ interface Answered {
   reply?: ElementComment
   /** the role it names was not asked: no task is left */
   limit?: TaskLimit
+  /** the question of the button was over before these words came */
+  isLate?: true
+}
+
+const mayEdit = (canvas: Canvas, userId: string | undefined): boolean => {
+  const now = store.getCanvas(canvas.id)
+  return !!userId && !!now && canEditCanvas(userId, now)
+}
+
+/** Whether words with these names answer the question of this comment: they name its agent,
+ *  or nobody. Another agent is given the comment instead, and a person is who they are for. */
+function answers(root: ElementComment | undefined, { agents, ids }: ResolvedMentions): boolean {
+  if (!root) return false
+  const [named] = agents
+  return named ? isSameAgent(named, root.targetAgent) : !ids.length
 }
 
 /**
@@ -155,12 +171,22 @@ interface Answered {
  * the whole thread, by the person who writes: whoever had that comment has it no more. The
  * database has the ask before anybody hears of the answer. When nothing was posted, nothing
  * was spent.
+ *
+ * While an agent's question waits, the words of a person who can edit answer it, and cost
+ * nothing, also when they name that agent. Words that name somebody else are for them.
  */
 export async function answer(answering: Answering): Promise<Answered> {
-  const { canvas, to, text, by, kind = 'user', picked, refusesLimit = false } = answering
+  const { canvas, to, text, by, kind = 'user', picked, refusesLimit = false, question } = answering
   const rootId = to.parentId ?? to.id
+  const asking = () => {
+    const root = actions.findComment(rootId)
+    return root && waitsForAnswer(root) ? root : undefined
+  }
+  const isLate = () => question !== undefined && asking()?.questionId !== question
+  if (isLate()) return { isLate: true }
   const waitsAlready = (agent: string) => {
     const root = actions.findComment(rootId)
+    if (asking() && isSameAgent(agent, root?.targetAgent)) return true
     return !!root && isResident(agent) && actions.waitsFor(root, agent, by.id)
   }
   const read = await readNames(canvas, by.id, text, {
@@ -173,7 +199,14 @@ export async function answer(answering: Answering): Promise<Answered> {
   /* an agent began on it in between: it has to be asked once more */
   if (agent && isResident(agent) && !read.paid && !waitsAlready(agent)) return answer(answering)
   if (limit && refusesLimit) return { limit }
-  const post = () => actions.replyToComment(rootId, text, by.name, by.id, kind, read.mentions, agent)
+  /* read after the wait, and posted with nothing awaited: the first answer counts */
+  if (isLate()) return { isLate: true }
+  const isAnswer = kind === 'user' && mayEdit(canvas, by.id) && answers(asking(), read.mentions)
+  const post = () => {
+    const posted = actions.replyToComment(rootId, text, by.name, by.id, kind, read.mentions, agent)
+    if (posted && isAnswer) actions.answerQuestion(rootId, posted)
+    return posted
+  }
   const root = actions.openThread(rootId)?.root
   const isAsk = agent !== undefined && !waitsAlready(agent)
   let reply: ElementComment | undefined

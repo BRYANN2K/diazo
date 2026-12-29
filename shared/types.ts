@@ -8,6 +8,7 @@ import type { ComponentDef } from './components.ts'
 import type { DesignToken } from './designTokens.ts'
 import type { RunnerPick } from './agentRunner.ts'
 import type { CardRoute } from './cardRoute.ts'
+import type { CommentQuestion } from './questions.ts'
 import type { PendingFrames, Run, RunEvent, RunFrame } from './runs.ts'
 import type { PulledSlider } from './sliderPull.ts'
 import type { FrameLint } from './slopRules.ts'
@@ -640,6 +641,11 @@ export interface ElementComment {
   reviewId?: string
   /** a mark that was never sent, as its author alone gets it. Never stored */
   onlyYou?: boolean
+  /** only on an answer of an agent that asks something (shared/questions.ts) */
+  question?: CommentQuestion
+  /** on the first comment of a thread: the answer whose question waits for a person. The server
+   *  says it, and reads it back from the answers at a start */
+  questionId?: string
 }
 
 export interface ActivityItem {

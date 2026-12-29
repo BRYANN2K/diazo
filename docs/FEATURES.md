@@ -563,6 +563,9 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   the list and in the thread, for who can edit. Diazo starts at once, for one task of the person who presses, and the other
   agent reads who has it when it comes back. After ten minutes the run says that the agent has not looked yet and for how long
   the comments have waited, or at once that it was disconnected when its connection is taken away, with "Connect it again".
+- **An agent asks a question about a comment** — with two to four answers to press, or none (`choices` of
+  `reply_to_comment`). The comment waits and nobody is on it, while the agent goes on with its others. A person who can edit
+  answers with one press or in words, at no task, and the same agent does the comment, in the same run.
 - **An agent says that it did not do a comment** — when the change is not possible here, Diazo or an outside agent ends the
   comment with a reason (`not_done` of `resolve_comment`). The reason is its answer in the thread, and the comment stays
   open, out of its ask. The list says "Claude Code did not do it" with the last answer of that agent, and "Say it again"

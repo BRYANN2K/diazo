@@ -259,6 +259,7 @@ export const stage: Catalog['stage'] = {
   replyAskAgents: 'Responda, ou @ para chamar um agente',
   replyAskPeople: 'Responda, ou @ para mencionar alguém',
   notSent: 'Não foi enviada. A conversa pode já estar resolvida.',
+  answered: '{name} respondeu: {answer}',
   readHere: 'Você só pode ler aqui.',
   readHereAsk: 'Você só pode ler aqui. Para responder, peça acesso a {name}.',
   threadSolved: 'Resolvida por {name}',

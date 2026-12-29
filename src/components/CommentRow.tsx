@@ -23,6 +23,7 @@ import type { CommentThreadGroup } from '../lib/comments'
 import { useNoConnection } from '../lib/connection'
 import { failureWords } from '../lib/failureWords'
 import { goToComment } from '../lib/goToComment'
+import { goToThread } from '../lib/goToThread'
 import { useIsGone } from '../lib/goneThing'
 import { useLocale, useT } from '../lib/i18n'
 import { toldRows, useKept } from '../lib/keptComments'
@@ -37,6 +38,7 @@ import { AgentLine } from './AgentLine'
 import { AskRunLine } from './AskRunLine'
 import { ChangedLine } from './ChangedLine'
 import { CommentMenuContent, openMenuByKey } from './CommentMenu'
+import { CommentQuestion, shownQuestion } from './CommentQuestion'
 import { FailureLine } from './FailureLine'
 import { GoneLine } from './GoneLine'
 import { MentionText, useAuthors, useMentionPicker } from './MentionPicker'
@@ -189,23 +191,33 @@ export function ThingAndFrame(of: Pick<CommentThreadGroup, 'root' | 'frame'>) {
 }
 
 /**
- * Where a comment stands, under its words and before its field: what an agent is doing or did
- * not do, with Stop, then what became of its thing. Whatever else a
- * comment has to say of itself goes here, one component each.
+ * Where a comment stands, under its words and before its field: what an agent asked, what one is
+ * doing or did not do, with Stop, then what became of its thing. Whatever else a comment has to
+ * say of itself goes here, one component each.
  */
 function RowStanding({
   root,
+  asked,
   work,
   authors,
   onSayAgain,
 }: {
   root: ElementComment
+  /** the answer of an agent that asks something */
+  asked: ElementComment | undefined
   work: AgentWork | undefined
   authors: readonly Mentionable[]
   onSayAgain: (from: HTMLElement) => void
 }) {
   return (
     <div data-row-standing="" className={cn('flex flex-col gap-2 pb-2 empty:hidden', UNDER)}>
+      {asked && (
+        <div data-comment-question="">
+          <Answer answer={asked} who="agent" authors={authors}>
+            <CommentQuestion asked={asked} />
+          </Answer>
+        </div>
+      )}
       <AskRunLine comment={root}>
         {work && <AgentLine work={work} authors={authors} onSayAgain={onSayAgain} />}
       </AskRunLine>
@@ -284,12 +296,14 @@ export const OpenRow = memo(function OpenRow({ thread }: { thread: CommentThread
   const solving = useAskAction(canComment && !root.resolvedAt)
   const last = replies.at(-1)
   const work = useAgentWork().get(root.id)
-  /* why an agent did not do it is one of its answers, and its line has it already */
-  const isLastSaid = work?.is === 'not-done' && work.answer?.id === last?.id
+  const asked = shownQuestion(root, replies)
+  /* why an agent did not do it, what it asks and what one answered are answers too, and they
+     stand above already */
+  const said = [work?.is === 'not-done' && work.answer?.id, asked?.id, asked?.question?.ended?.answer]
+  const isLastSaid = !!last && said.includes(last.id)
 
   function open(from: HTMLElement, byKeyboard: boolean, naming?: string) {
-    goToComment(root)
-    useStore.getState().requestOpenThread(root.id, { from, byKeyboard, naming })
+    goToThread(root, { from, byKeyboard, naming })
   }
   function solve() {
     solving.act(() =>
@@ -315,7 +329,13 @@ export const OpenRow = memo(function OpenRow({ thread }: { thread: CommentThread
           <ThingAndFrame {...thread} />
         </LineWords>
       </CommentLine>
-      <RowStanding root={root} work={work} authors={authors} onSayAgain={(from) => open(from, true, work?.agent)} />
+      <RowStanding
+        root={root}
+        asked={asked}
+        work={work}
+        authors={authors}
+        onSayAgain={(from) => open(from, true, work?.agent)}
+      />
       {last && (
         <div className={cn('flex flex-col gap-2 pb-2', UNDER)}>
           <div
@@ -356,11 +376,14 @@ function Answer({
   who,
   authors,
   isClamped,
+  children,
 }: {
   answer: ElementComment
   who: Who
   authors: readonly Mentionable[]
   isClamped?: boolean
+  /** what stands under its words */
+  children?: ReactNode
 }) {
   const t = useT()
   return (
@@ -379,6 +402,7 @@ function Answer({
         >
           <MentionText comment={answer} byAgent={who === 'agent'} authors={authors} />
         </p>
+        {children && <div className="mt-1.5 empty:hidden">{children}</div>}
       </div>
     </div>
   )

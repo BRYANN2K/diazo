@@ -262,6 +262,7 @@ export const stage = {
   replyAskAgents: 'Reply, or @ to ask an agent',
   replyAskPeople: 'Reply, or @ to name somebody',
   notSent: 'Not sent. It may be solved already.',
+  answered: '{name} answered: {answer}',
   readHere: 'You can read here.',
   readHereAsk: 'You can read here. To reply, ask {name}.',
   threadSolved: 'Solved by {name}',

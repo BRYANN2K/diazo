@@ -48,7 +48,7 @@ Each run has an append-only list of events numbered by `seq` from 1, with no gap
 | `frame_touched`   | a frame the step created or changed                                                      |
 | `sliders`         | a frame, the sliders the run `added` to it, by variable, and those nobody can pull       |
 | `plan`            | the summary and screens of a `propose_plan`, and the chat line it is                     |
-| `question`        | `id`, `text`, `options`, `suggested`, `why`; without an `id`, a comment reply that waits |
+| `question`        | `id`, `text`, `options`, `suggested`, `why`; without an `id`, a question about a comment |
 | `answer`          | `text`, `by`, the `questionId` it settles, the `option` picked and the `context`, if any |
 | `review_decision` | the frame, `keep` or `revert`, `by`, and `deleted` when it was deleted by hand           |
 | `usage`           | tokens in and out for one model turn                                                     |
@@ -616,6 +616,31 @@ inside `progress`, so it needs no column. A run from before has no `asked`, and 
 In a thread and in the Comments list, Stop is beside who is on it. Then "Claude Code stopped", who stopped it and after how
 long, "Nothing changed." when the agent wrote nothing, and "Ask again". In a thread and in a row that asks for this comment
 alone; at the foot of the run, for all that is left.
+
+### A question about a comment
+
+The agent that has a comment asks about it with `reply_to_comment` and `choices` (`askQuestion` in `server/actions.ts`,
+`shared/questions.ts`). It is for two readings that the thread does not settle. Diazo and an outside agent ask the same way.
+
+- **The question** is an answer of the agent in the thread. `choices` has 2 to 4 answers to press, 40 characters each at most,
+  or `[]` for none. The server refuses anything else and says why: one answer, five, a long or empty one, two lines, the same
+  one twice, and `@`, `<`, `>` or `data-doop`. The choices are kept in `refs` of that answer, with a kind (`words`), so it needs
+  no column.
+- **While it waits** nobody is on the comment. Its root keeps `reviewId` and `targetAgent`, and has no `claimedBy` and no
+  `forAgent`. `questionId` names the question in memory alone: a start of the server reads it again from the answers
+  (`markQuestions`). No agent takes or solves it, the one that asked included, and that one goes on with its other comments.
+  A comment that no person asked an agent for gets its ask at this moment.
+- **The run.** While another comment of the ask is left to do, it goes on. With only questions left it is `needs_input`: the
+  run says that it waits, the tab Agent has its yellow square, and "Answer" opens the thread of the first question. The ten
+  minutes of a silent claim and of an agent that does not come do not count then.
+- **The answer** is a press on one of the choices, or words in the thread, of a person who can edit
+  (`POST /api/comments/:id/replies`, with `question` for a press). The comment then waits for the agent that asked, in the same
+  ask, with a new `sentAt`, so `diazo wait` wakes. Diazo starts at once, or takes it after the comment it is on. It costs no
+  task, also with "@Diazo" in the words.
+- **What answers nothing.** The words of a person who can only comment, words that name a person, and anything an agent writes.
+  Words that name another agent give it the comment.
+- **Once.** Of two presses at the same time the first counts; the second answers 409, and the page shows who answered in place
+  of the buttons. Solve, another agent and Stop end a question too: its buttons go, and do not come back with "Open again".
 
 ### An agent that does not come
 

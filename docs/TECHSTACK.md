@@ -1416,9 +1416,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   itself ends as its loop did, and costs the same. `commentInHand` (`server/actions.ts`, over `shared/agentWork.ts`)
   says which comment an agent is on, Diazo or an outside one. In a run, a resident `@mention` in the agent's words
   becomes a plain name (`replyInThread`), so it cannot queue itself. A question the agent needs answered first is
-  `reply_to_comment` with `awaiting_answer`: the request is handed back at once (`actions.handBackComment`: unclaimed,
-  no longer an agent item in memory and in its row, the thread open), so the person's `@mention` answer asks for the
-  comment again, with the whole conversation. A change that is not possible is `resolve_comment` with `not_done`
+  `reply_to_comment` with `choices` ([runs.md](runs.md#a-question-about-a-comment)). A change that is not possible is `resolve_comment` with `not_done`
   ([runs.md](runs.md#an-ask-is-one-run)): `leftOpenNote` and `settleComments` leave that comment alone. "Say it again" writes
   the name in the field of the thread as a pick of the list does (`name` of `useMentionPicker`), so what one sends is an ask by
   a name. MCP agents have had the same two tools all along. Tests:

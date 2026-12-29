@@ -513,6 +513,26 @@ const SCREENS: Record<string, Screen> = {
       return page
     },
   },
+  /* a question with two answers as long as one can be, in the list and in its thread */
+  'a question that waits for an answer': {
+    views: COLUMN,
+    async open(visit, words) {
+      const board = await RunBoard.open(words.person.client, ASKING)
+      const on = { canvas_id: board.canvasId, agent_name: AGENT }
+      await agentCalls(words.person, 'set_status', { ...on, status: QUESTION })
+      await agentCalls(words.person, 'set_status', { ...on, status: '' })
+      const { id } = await board.comment(REMARK)
+      await board.client.post(`/api/canvases/${board.canvasId}/asks`, { agent: AGENT, commentIds: [id] })
+      await agentCalls(words.person, 'get_review', { ...on, comment_ids: [id], claim: true })
+      const choices = ['Only the title of this one landing page', 'All four titles, on every page of it now']
+      await agentCalls(words.person, 'reply_to_comment', { ...on, comment_id: id, text: QUESTION, choices })
+      const page = await openInColumn(await words.openCanvas(visit, '', board, ASKING), 'comments')
+      await page.waitForSelector('[data-comment-question]')
+      await page.locator(`[data-comment-row="${id}"]`).click()
+      await page.waitForSelector('[data-comment-popover] [data-question-choice]')
+      return page
+    },
+  },
   /* four that an agent with a long name was asked for: it took three, and did not do one of them */
   'who is on a comment': {
     views: COLUMN,

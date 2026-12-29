@@ -7,6 +7,7 @@ import { api } from '../../lib/api'
 import { isAsked, leftToAsk } from '../../lib/askedRun'
 import { openAskThread } from '../../lib/askField'
 import { goToFrames } from '../../lib/goTo'
+import { openQuestion } from '../../lib/goToThread'
 import { useT } from '../../lib/i18n'
 import { actionProblem, retryRun, stopRun } from '../../lib/runActions'
 import { answerRun } from '../../lib/runAnswer'
@@ -49,7 +50,9 @@ export function RunActions({
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string>()
 
-  const ask = run.state === 'needs_input' ? openAsk(events) : undefined
+  /* a question about a comment is answered in its thread, and nowhere else */
+  const answers = canEdit && run.state === 'needs_input' && !!run.asked?.comments.some(({ asks }) => asks)
+  const ask = run.state === 'needs_input' && !run.asked ? openAsk(events) : undefined
   const question = ask?.type === 'question' ? ask.payload : undefined
   const planThread = ask?.type === 'plan' ? threadOfRun(run) : undefined
   const pending = review.frames.filter(isPending)
@@ -63,7 +66,7 @@ export function RunActions({
   const retries = canEdit && isRetryable(run)
   const routes = canEdit && run.state === 'queued' && run.kind === 'task' && taskId
   const asksAgain = useStore((s) => canEdit && isAsked(run) && leftToAsk(run, s.comments).length > 0)
-  const acts = !!planThread || stops || retries || asksAgain || !!routes || reverts
+  const acts = !!planThread || answers || stops || retries || asksAgain || !!routes || reverts
 
   const act = async (work: Promise<unknown>) => {
     setBusy(true)
@@ -115,6 +118,14 @@ export function RunActions({
             </p>
           )}
           <div className="flex min-w-0 items-center gap-1.5 in-data-right-column:flex-wrap">
+            {answers && (
+              <YesButton
+                data-run-answer=""
+                onClick={(e) => openQuestion(run, { from: e.currentTarget, byKeyboard: e.detail === 0 })}
+              >
+                {t('runs.cardAnswer')}
+              </YesButton>
+            )}
             {planThread && (
               <YesButton data-run-plan="" onClick={() => openAskThread(run.canvasId, planThread)}>
                 {t('runs.openPlan')}

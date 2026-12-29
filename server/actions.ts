@@ -46,7 +46,15 @@ import {
 } from '../shared/agents.ts'
 import { MAX_ATTACHMENTS, type AskContext, type AskDesign } from '../shared/askContext.ts'
 import { canvasPages, framePageId } from '../shared/pages.ts'
-import { isWorkOver, toRunEffort, type Run, type RunKind } from '../shared/runs.ts'
+import {
+  isWorkOver,
+  toRunEffort,
+  type Run,
+  type RunKind,
+  type RunState,
+  type TransitionOptions,
+} from '../shared/runs.ts'
+import { waitsForAnswer, type CommentQuestion } from '../shared/questions.ts'
 import { routeAllows, routeNames, sameRoute, type CardRoute, type CardRouteChoice } from '../shared/cardRoute.ts'
 import {
   applyCompositionOps,
@@ -1648,6 +1656,8 @@ export function replyToComment(
   kind: ActorKind = 'user',
   mentions?: ResolvedMentions,
   asks?: string,
+  /* what an agent asks with these words (`askQuestion`) */
+  question?: CommentQuestion,
 ): ElementComment | undefined {
   const open = openThread(commentId)
   if (!open) return undefined
@@ -1662,6 +1672,7 @@ export function replyToComment(
     parentId: open.root.id,
     mentions,
     asks,
+    question,
   })
 }
 
@@ -1725,6 +1736,7 @@ interface NewComment extends ArrivingWords {
   /** what was drawn: such a comment may have no words. `snippet` is the HTML of a
    *  thing that the frame does not have any more */
   drawn?: { ink: MarkInk; targets: MarkTarget[]; refs: MarkRef[]; snippet?: string }
+  question?: CommentQuestion
 }
 
 /* The moments of a canvas's comments, each later than the one before: when one
@@ -1786,7 +1798,7 @@ export function lostPlace(comment: ElementComment): 'frame' | 'page' | undefined
 function compose(
   canvasId: string,
   anchor: CommentAnchor,
-  { id, text, from, fromUserId, parentId, mentions, asks, unfinished, drawn }: NewComment,
+  { id, text, from, fromUserId, parentId, mentions, asks, unfinished, drawn, question }: NewComment,
 ): ElementComment | undefined {
   const clean = text.trim()
   if (!clean && !drawn) return undefined
@@ -1810,6 +1822,7 @@ function compose(
     ...(parentId ? { parentId } : {}),
     ...(reviewId ? { reviewId } : {}),
     ...(drawn ?? (unfinished && !unfinished.whole ? { changes: true } : {})),
+    ...(question ? { question } : {}),
   }
   return { ...comment, ...beginComment(comment, frameOf) }
 }
@@ -1889,8 +1902,9 @@ let lastTaken = 0
 
 function claim(comment: ElementComment, agent: string) {
   lastTaken = Math.max(Date.now(), lastTaken + 1)
+  /* one that waited for an answer kept its moment, and so its place: it is done next */
+  comment.claimedAt = (!comment.claimedBy && comment.claimedAt) || lastTaken
   comment.claimedBy = agent
-  comment.claimedAt = lastTaken
 }
 
 /** Whether a run still has a comment it took. It has not once a person named an agent for
@@ -1948,6 +1962,16 @@ export interface NotDone {
 /** Why an agent cannot end a comment this way. */
 export type StaysAsItIs = 'solved' | 'gone' | 'free' | { with: string }
 
+/** What this agent has of a thread, and who has it when the agent does not. */
+function heldIn(root: ElementComment, agent: OutsideAgent & { isDiazo?: boolean }) {
+  /* a request from before an answer asked for its comment is on the answer itself */
+  const taken = commentThread(root).filter(isTaken)
+  /* an agent from outside may call itself Diazo: what Diazo took is not its own */
+  const isDiazos = (c: ElementComment) => isResident(c.claimedBy) && !takenFor.has(c.id)
+  const mine = taken.filter((c) => !isWithAnother(c, agent) && (agent.isDiazo || !isDiazos(c)))
+  return { mine, holder: taken[0]?.claimedBy }
+}
+
 /**
  * The agent that has a comment says that it did not do it. Its reason is an answer in the
  * thread, and the comment is open, and out of its ask: the rest of the ask goes on. Said twice,
@@ -1963,14 +1987,10 @@ export function leaveNotDone(
   const root = found?.parentId ? findComment(found.parentId) : found
   if (!root) return { stays: 'gone' }
   if (root.resolvedAt) return { stays: 'solved' }
-  /* a request from before an answer asked for its comment is on the answer itself */
-  const taken = commentThread(root).filter(isTaken)
-  /* an agent from outside may call itself Diazo: what Diazo took is not its own */
-  const isDiazos = (c: ElementComment) => isResident(c.claimedBy) && !takenFor.has(c.id)
-  const mine = taken.filter((c) => !isWithAnother(c, agent) && (agent.isDiazo || !isDiazos(c)))
+  const { mine, holder } = heldIn(root, agent)
   if (!mine.length) {
     if (isNotDone(root) && isSameAgent(root.claimedBy, agent.name)) return { comment: root }
-    return { stays: taken[0]?.claimedBy ? { with: taken[0].claimedBy } : 'free' }
+    return { stays: holder ? { with: holder } : 'free' }
   }
   const answer = replyToComment(root.id, reason, agent.name, agent.account, 'agent', mentions)
   if (!answer) return { stays: 'gone' }
@@ -2004,26 +2024,103 @@ export function retryComment(commentId: string, by: string): ElementComment | un
   return undefined
 }
 
+/* ---- questions (shared/questions.ts) ---- */
+
+export interface Question {
+  text: string
+  /** what one can press, none or more */
+  choices: string[]
+  mentions?: ResolvedMentions
+}
+
 /**
- * The agent answered a request with a question: the request is handed back
- * to the person as an ordinary open thread (no claim, no agent status), so
- * their answer — an @mention reply — queues fresh work with the whole
- * conversation, and nothing is resolved behind their back.
+ * The agent that has a comment asks about it, in the thread. Nobody is on it from here on, and
+ * nobody takes or solves it until a person answers (`answerQuestion`). It stays in its ask, whose
+ * run says that it waits once nothing else is left to do. One step with nothing awaited.
  */
-export function handBackComment(commentId: string, by: string): ElementComment | undefined {
-  for (const [canvasId, list] of commentLog) {
-    const comment = list.find((c) => c.id === commentId)
-    if (!comment || comment.resolvedAt) continue
+export function askQuestion(
+  commentId: string,
+  agent: OutsideAgent & { isDiazo?: boolean },
+  { text, choices, mentions }: Question,
+): { comment: ElementComment; question: ElementComment } | { stays: StaysAsItIs | 'asking' } {
+  const root = rootOf(commentId)
+  if (!root) return { stays: 'gone' }
+  if (root.resolvedAt) return { stays: 'solved' }
+  if (waitsForAnswer(root)) return { stays: 'asking' }
+  const { mine, holder } = heldIn(root, agent)
+  if (!mine.length) return { stays: holder ? { with: holder } : 'free' }
+  const asked = { kind: 'words' as const, choices }
+  const question = replyToComment(root.id, text, agent.name, agent.account, 'agent', mentions, undefined, asked)
+  if (!question) return { stays: 'gone' }
+  if (!askOf(root)) writeAskFor(root)
+  for (const comment of mine) takenFor.delete(comment.id)
+  for (const comment of mine.filter((c) => c !== root)) {
     dropClaim(comment)
     delete comment.forAgent
-    delete comment.targetAgent
-    leaveAsk(comment)
     persist.saveComment(comment)
-    broadcast(canvasId, { type: 'comment', comment })
-    logActivity(canvasId, resolveActor({ name: by, kind: 'agent' }), 'asked a question in a comment', comment.frameId)
-    return comment
+    broadcast(comment.canvasId, { type: 'comment', comment })
   }
-  return undefined
+  delete root.claimedBy
+  delete root.forAgent
+  root.targetAgent = agent.name
+  root.questionId = question.id
+  persist.saveComment(root)
+  broadcast(root.canvasId, { type: 'comment', comment: root })
+  runOfQuestion(root)
+  return { comment: root, question }
+}
+
+/** A role that words named was asked without an ask: one is written when it asks, so that its
+ *  run can say that it waits, and the answer has an ask to go on in. */
+function writeAskFor(root: ElementComment) {
+  const { userId, name } = requesterOf(root)
+  const before = root.reviewId
+  root.reviewId = writeAsk(root.canvasId, root, name, userId).id
+  if (before) settleReview(before)
+}
+
+/** The run of the ask that a question is in, opened when it has none, says where it stands. */
+function runOfQuestion(root: ElementComment) {
+  const ask = askOf(root)
+  if (!ask) return
+  startAskRun(ask, root.targetAgent ?? roleName(DEFAULT_ROLE_ID))
+  followAsk(ask.id)
+}
+
+/** The question of a comment is over: the answer that asked keeps what ended it, so that its
+ *  buttons go, and do not come back. */
+function endQuestion(root: ElementComment, answer?: string) {
+  const asked = root.questionId === undefined ? undefined : findComment(root.questionId)
+  delete root.questionId
+  if (!asked?.question || asked.question.ended) return
+  asked.question = { ...asked.question, ended: answer ? { answer } : {} }
+  persist.saveComment(asked)
+  broadcast(asked.canvasId, { type: 'comment', comment: asked })
+}
+
+/**
+ * A person who can edit answered. The comment waits for the agent that asked, like one that was
+ * asked for, and its ask takes a new time, which wakes `diazo wait`. No task is spent: it is the
+ * same ask.
+ */
+export function answerQuestion(rootId: string, answer: ElementComment) {
+  const root = findComment(rootId)
+  if (!root || !waitsForAnswer(root)) return
+  endQuestion(root, answer.id)
+  root.forAgent = true
+  persist.saveComment(root)
+  broadcast(root.canvasId, { type: 'comment', comment: root })
+  const ask = askOf(root)
+  if (ask) sendAgain(ask)
+  runOfQuestion(root)
+  if (isResident(root.targetAgent)) wakeAgent(root.canvasId)
+}
+
+/** An ask waits for its agent again, with a new time. */
+function sendAgain(ask: Review) {
+  ask.sentAt = nextMoment(ask.canvasId)
+  persist.saveReview(ask)
+  broadcast(ask.canvasId, { type: 'review', review: ask })
 }
 
 /** The words that asked an agent for this comment, to remember them once it is done: its
@@ -2045,6 +2142,13 @@ function wordsThatAsked(root: ElementComment): ElementComment[] {
  *  makes is attributed to (the person, and the agent working for them); by
  *  default the resolver by name. */
 export function resolveComment(commentId: string, by: string, statusBy?: StatusBy): ElementComment | undefined {
+  /* what waits for a person's answer: no agent solves it, the one that asked included, and a
+     person who does ends the question */
+  const asked = rootOf(commentId)
+  if (asked && waitsForAnswer(asked)) {
+    if (statusBy?.agent) return undefined
+    if (asked.id === commentId) endQuestion(asked)
+  }
   for (const [canvasId, list] of commentLog) {
     const named = list.find((x) => x.id === commentId)
     if (!named) continue
@@ -2442,7 +2546,10 @@ export function endInRun(comment: ElementComment) {
 
 function askedWork(comments: readonly ElementComment[]): runLifecycle.AskedWork[] {
   const inHand = comments.find(isTaken)
-  return comments.map((comment) => ({ comment, is: standsInRun(comment, comment === inHand) }))
+  return comments.map((comment) => {
+    const is = standsInRun(comment, comment === inHand)
+    return { comment, is, ...(is === 'next' && comment.questionId ? { asks: true as const } : {}) }
+  })
 }
 
 function standsInRun(comment: ElementComment, isInHand: boolean): runLifecycle.AskedWork['is'] {
@@ -2469,6 +2576,22 @@ export const startAskRun = (ask: Review, agent: string): Run =>
 function followAsk(askId: string, notDone?: ElementComment) {
   const run = runOfAsk(askId)
   if (run) runLifecycle.askFollowed(run, askedWork(commentsOfRun(run)), notDone)
+}
+
+/**
+ * The work on a run is over. An ask with a question that waits goes to the person instead, and
+ * one that was answered meanwhile waits for another session. A run that failed, and left a
+ * comment failed, fails all the same.
+ */
+export function closeRun(runId: string, to: RunState, options: TransitionOptions = {}) {
+  const run = getRun(runId)
+  const work = run?.asked && !isWorkOver(run.state) ? askedWork(commentsOfRun(run)) : []
+  const isAnswered = work.some(({ comment, is }) => is === 'next' && isWaiting(comment))
+  const hasFailed = to === 'failed' && work.some(({ is }) => is === 'failed')
+  if (!run || hasFailed || !(isAnswered || work.some(({ asks }) => asks))) return void moveRun(runId, to, options)
+  if (!isAnswered) return runLifecycle.askWaits(run)
+  /* one that is queued already waits, and waking for it again would go round */
+  if (moveRun(runId, 'queued', { reason: 'Answered.' })) wakeAgent(run.canvasId)
 }
 
 /** Whether an outside agent holds the run of the ask this comment is in. */
@@ -2543,11 +2666,7 @@ function releaseAskRun(run: Run, askId: string, { disconnected = false } = {}) {
     broadcast(run.canvasId, { type: 'comment', comment })
   }
   const ask = findReview(askId)
-  if (ask) {
-    ask.sentAt = nextMoment(run.canvasId)
-    persist.saveReview(ask)
-    broadcast(run.canvasId, { type: 'review', review: ask })
-  }
+  if (ask) sendAgain(ask)
   runLifecycle.askReleased(run, { disconnected })
   followAsk(askId)
 }
@@ -3041,6 +3160,7 @@ function backInItsRun(comment: ElementComment) {
 }
 
 function dropRequest(comment: ElementComment) {
+  endQuestion(comment)
   askedAt.delete(comment.id)
   delete comment.forAgent
   delete comment.targetAgent
@@ -3122,10 +3242,10 @@ export function placeAsk(
  *  hears it when a person gave it away with the button, and nothing when another is named. */
 function moveTo(agent: string, comment: ElementComment, { by, how }: { by: string; how: AskedHow }) {
   const { is, agent: had = '' } = whoHas(comment)
-  if ((is === 'taken' || is === 'waiting') && externalRuns.isOutsideName(had) && !isSameAgent(had, agent)) {
+  if (['taken', 'waiting', 'asking'].includes(is) && externalRuns.isOutsideName(had) && !isSameAgent(had, agent)) {
     const run = comment.reviewId === undefined ? undefined : runOfAsk(comment.reviewId)
     const account = takenFor.get(comment.id) ?? run?.asked?.account
-    const hasBegun = is === 'taken' || (run?.asked !== undefined && begunIn.get(comment.id) === run.asked.id)
+    const hasBegun = is !== 'waiting' || (run?.asked !== undefined && begunIn.get(comment.id) === run.asked.id)
     if (hasBegun || how === 'button') noteMoved({ comment, agent: had, account, hasBegun, to: agent, by })
     if (run) runLifecycle.askGiven(run, { by, to: agent })
   }
@@ -3271,6 +3391,7 @@ export function takeComments(comments: readonly ElementComment[], agent: Outside
 
 const canTake = (comment: ElementComment, agent: OutsideAgent): boolean =>
   !comment.resolvedAt &&
+  !waitsForAnswer(comment) &&
   !isTaken(comment) &&
   !isWithAnother(comment, agent) &&
   !isAskedOfAnother(comment, agent.name) &&
@@ -5011,6 +5132,8 @@ function bringCommentsBack(frame: Frame) {
     if (isUnfinished(comment.id)) startRest(comment.id)
   }
   for (const askId of new Set(inOrder.flatMap((c) => c.reviewId ?? []))) followAsk(askId)
+  /* its run ended while the frame was gone: the question has one again */
+  inOrder.filter(waitsForAnswer).forEach(runOfQuestion)
 }
 
 /* ------------------------------------------------------------------ */

@@ -30,6 +30,7 @@ import type { CurationJob } from '../../shared/libraryCuration.ts'
 import { cleanPlanReferences } from '../../shared/chat.ts'
 import { COMMENT_WINDOW, UNTAKEN_REASON, countedComments, keptComments } from '../../shared/comments.ts'
 import { byStack } from '../../shared/frameStack.ts'
+import { isCommentQuestion, markQuestions } from '../../shared/questions.ts'
 import { isMarkIntent, isReviewStatus, type Review } from '../../shared/reviewInk.ts'
 import { fromNote, lives, toNote, type CommentLife } from '../commentLife.ts'
 import { storable } from '../storable.ts'
@@ -1635,12 +1636,16 @@ function commentRow(c: ElementComment, life: CommentLife | null | undefined = li
     /* a comment without an intent keeps there who was told (server/commentLife.ts) */
     intent: c.intent ?? (life ? toNote(life) : null),
     targets: c.targets ?? null,
-    refs: c.refs ?? null,
+    /* an answer that asks keeps its question where a drawing keeps its frames: nothing reads
+       them on an answer (shared/questions.ts) */
+    refs: c.question ? ([c.question] as unknown as CommentRow['refs']) : (c.refs ?? null),
     reviewId: c.reviewId ?? null,
   })
 }
 
 function commentOf(row: typeof t.comments.$inferSelect): ElementComment {
+  const [kept] = (row.parentId != null ? (row.refs ?? []) : []) as unknown[]
+  const question = isCommentQuestion(kept) ? kept : undefined
   return {
     id: row.id,
     canvasId: row.canvasId,
@@ -1670,7 +1675,7 @@ function commentOf(row: typeof t.comments.$inferSelect): ElementComment {
     ...(isMarkIntent(row.intent) ? { intent: row.intent } : {}),
     ...(row.ink == null && !row.parentId && fromNote(row.intent) ? { changes: true } : {}),
     ...(row.targets != null ? { targets: row.targets } : {}),
-    ...(row.refs != null ? { refs: row.refs } : {}),
+    ...(question ? { question } : row.refs != null ? { refs: row.refs } : {}),
     ...(row.reviewId != null ? { reviewId: row.reviewId } : {}),
   }
 }
@@ -2336,6 +2341,7 @@ export async function hydrate(): Promise<Hydrated> {
     })
     comments.set(row.canvasId, list)
   }
+  for (const list of comments.values()) markQuestions(list)
 
   /* the window keeps the newest LOG_CAP lines, plus every ask still open and
      the line that starts its thread: a question waits as long as it takes */
