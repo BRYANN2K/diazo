@@ -28,6 +28,7 @@ import { sendDraft, useDraft, writeDraft } from '../lib/threadDrafts'
 import { timeAgo } from '../lib/time'
 import { cn } from '../lib/utils'
 import { AgentLine } from './AgentLine'
+import { ChangedLine } from './ChangedLine'
 import { GoneLine } from './GoneLine'
 import { MentionText, useAgentMention, useAuthors, useMentionPicker } from './MentionPicker'
 import { NamedTextarea } from './NameTags'
@@ -304,6 +305,7 @@ function Message({
         </div>
         {isRoot && <UnsentWords id={comment.id} />}
         {isRoot && <GoneLine root={comment} className="mt-1.5" />}
+        {isRoot && <ChangedLine root={comment} onSolve={() => closeThread({ giveBack: true })} className="mt-1.5" />}
         {solvedAlone && (
           <div className="mt-1 flex items-center gap-1 text-label font-medium text-ink">
             <CheckIcon size={12} />

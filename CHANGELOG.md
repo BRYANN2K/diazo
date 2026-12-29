@@ -9,6 +9,9 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- A comment says who changed its thing since: "Inès changed it 5 min ago", in the list and in its thread, with Solve beside it.
+  You look, then you close it. When the thing is again what it was, after ⌘Z or an older version, the line goes by itself. It
+  is about the thing and what is in it: a style written elsewhere in the page does not count. Agents read it too.
 - A comment says when its thing left the page: "Button, not here any more", in the list and in its thread. Its pin stays
   where you had clicked. When the thing comes back, after ⌘Z or an older version, the line goes by itself.
 - "Point at it again", beside it, moves the comment to the thing you click next, with its words and its answers. Esc leaves

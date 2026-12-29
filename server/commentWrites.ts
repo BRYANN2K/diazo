@@ -1,10 +1,12 @@
 import * as actions from './actions.ts'
 import * as allowance from './allowance.ts'
+import { begin } from './changedThings.ts'
 import { changed } from './commentLife.ts'
 import { giveTaskBack, type TaskLimit } from './commentTasks.ts'
 import { finishWords } from './commentWords.ts'
 import { inOrder } from './inOrder.ts'
 import * as persist from './db/persist.ts'
+import { store } from './store.ts'
 import type { DrawingLock } from '../shared/comments.ts'
 import { isSameThing, onThings, thingFields, thingsOf } from '../shared/commentThings.ts'
 import type { MarkTarget } from '../shared/reviewInk.ts'
@@ -138,16 +140,21 @@ export async function saveThings(
   const seen = actions.findComment(id) ?? comment
   const first = actions.lockOf(seen, userId)
   if (first) return first
-  const on = thingFields(seen, named)
+  const fields = thingFields(seen, named)
+  const onNow = (at: ElementComment) => ({ ...fields, targets: begin(fields.targets ?? [], frameOf, at.targets) })
+  const on = onNow(seen)
   if (JSON.stringify(on.targets) === JSON.stringify(seen.targets)) return undefined
   if (actions.isUnfinished(id)) actions.startRest(id)
   await persist.saveCommentNow(onThings(seen, on))
   const now = actions.findComment(id) ?? seen
   const lock = actions.lockOf(now, userId)
+  /* somebody may have changed a thing while the database wrote */
   if (lock) await persist.saveCommentNow(now)
-  else actions.writeThings(now, on)
+  else actions.writeThings(now, onNow(now))
   return lock
 }
+
+const frameOf = (frameId: string) => store.getFrame(frameId)
 
 /** Delete it, for good after a few minutes. The answer is a lock when somebody
  *  answered, solved it or took it while the database wrote. */

@@ -675,6 +675,12 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   28px, under the words of the comment in the list and in the thread. The name alone ends in "…". Who can only look has the
   sentence without the button. It says nothing while an agent writes the page or has the comment, and goes with nothing to
   press when the thing is back. A thing that is hidden has not left.
+- **A thing that somebody changed since** (`ChangedLine.tsx`): "Inès changed it 5 min ago", or "You changed it 5 min ago", in soft
+  ink at the same place, then "Solve", outlined, 28px. The name alone ends in "…", and the time moves by itself. Who can only look
+  has the sentence without the button. It is about the HTML of the thing and what is in it: a change elsewhere in the page, a style
+  written elsewhere and the place of the frame are none. It comes two seconds after the writing stops, and goes with nothing to
+  press when the thing is what it was. It says nothing while an agent writes the page or has the comment, and never stands beside
+  the line of a thing that left. With several things, it is about the last one that changed.
 - Its pin stays where one had clicked, at its ink for a drawing, or at the top left corner of the frame without a point.
   There, the pins stand side by side. While an agent writes the page, no pin moves.
 - "Point at it again" closes the thread, goes to the frame and takes the pencil. The line above the bar says "Click the thing

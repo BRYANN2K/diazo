@@ -1,5 +1,6 @@
 import { nanoid } from 'nanoid'
 import { SPEECH_TOOLS, runSpeechTool } from './speechTools.ts'
+import { changedNote } from './changedWords.ts'
 import { BLENDER_TOOLS, runBlenderTool } from './blenderTools.ts'
 import { DRIFT_SEVERITIES, isDriftSeverity } from '../shared/drift.ts'
 import type Anthropic from '@anthropic-ai/sdk'
@@ -1101,7 +1102,7 @@ function designSession(claim: DesignClaim, saved?: SavedSession): Session {
                 const answers = later.length
                   ? `\n  then, in this thread (do what the last words ask, on this comment):\n${later.join('\n')}`
                   : ''
-                return `- comment ${c.id} from ${c.from}, ${describeCommentAnchor(c, canvas)}${thread}\n  comment: "${c.text}"${answers}`
+                return `- comment ${c.id} from ${c.from}, ${describeCommentAnchor(c, canvas)}${changedNote(c)}${thread}\n  comment: "${c.text}"${answers}`
               })
               .join('\n'),
         )

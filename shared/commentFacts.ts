@@ -33,6 +33,8 @@ export const bareTarget = ({
   idWas: _idWas,
   alone: _alone,
   click: _click,
+  was: _was,
+  changed: _changed,
   ...target
 }: MarkTarget): MarkTarget => target
 

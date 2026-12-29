@@ -8,6 +8,7 @@ import { COMPONENT_ATTR, type ComponentDef, type ComponentIssue } from '../share
 import { maxPages, PageLimitError, store } from './store.ts'
 import * as persist from './db/persist.ts'
 import { giveBackResidentTask } from './allowance.ts'
+import { beginComment, followThings } from './changedThings.ts'
 import { keepIds, rememberThings } from './keptThings.ts'
 import { hasLeft, isGoneFrom, MAX_EXCERPT, readPage, type PageOf } from '../shared/pageThings.ts'
 import { noteAnswer, noteHeld } from './sliderAnswers.ts'
@@ -1144,12 +1145,14 @@ function whoPointsAt(frame: Frame, selector: string): (elementId: string) => Pro
     for (const { comment, target, version, isIt } of drawn) {
       const isSure =
         isIt === true && (version === updatedAt || (await isStillItsThing(target, { frameId, html, version })))
-      const next: MarkTarget = {
-        ...target,
+      const found: Partial<MarkTarget> = {
         ...(isIt === true ? { elementId } : {}),
         ...(isSure ? {} : { idWas: 'shared' as const }),
       }
-      comment.targets = comment.targets?.map((t) => (t === target ? next : t))
+      /* what is known of its HTML may be newer than what was read before the history */
+      const isTarget = (t: MarkTarget) =>
+        t.frameId === frameId && t.elementId === target.elementId && t.selector === target.selector
+      comment.targets = comment.targets?.map((t) => (isTarget(t) ? { ...t, ...found } : t))
     }
     for (const comment of new Set([...clicks, ...drawn.map((d) => d.comment)])) {
       /* deleted while the stamp was written */
@@ -1523,6 +1526,7 @@ export async function moveComment(
     } = c
     /* what it is about goes with the first comment: its answers are about that one */
     const next: ElementComment = { ...rest, ...place, ...(targets && c.id === root.id ? { targets } : {}) }
+    Object.assign(next, beginComment(next, frameOf, c))
     list[i] = next
     if (c.id === root.id) moved = next
     persist.saveComment(next)
@@ -1766,7 +1770,7 @@ function compose(
      review. An ask has the first comments of its threads alone */
   const rootReview = parentId ? findComment(parentId)?.reviewId : undefined
   const reviewId = isAskId(rootReview) ? undefined : rootReview
-  return {
+  const comment: ElementComment = {
     id: id ?? nanoid(8),
     canvasId,
     ...anchorFields(anchor),
@@ -1779,6 +1783,7 @@ function compose(
     ...(reviewId ? { reviewId } : {}),
     ...(drawn ?? (unfinished && !unfinished.whole ? { changes: true } : {})),
   }
+  return { ...comment, ...beginComment(comment, frameOf) }
 }
 
 /** A comment is on its canvas from here on, for everybody. */
@@ -2064,6 +2069,7 @@ export function openAgain(commentId: string, by: string): ElementComment | undef
     /* of a review from before a drawing was a comment, which `dropRequest` leaves */
     delete item.reviewId
   }
+  things.openedAgain(root)
   /* the comment first: a page that let the thread go drops an answer without its comment */
   for (const item of opening) {
     persist.saveComment(item)
@@ -4303,7 +4309,45 @@ function noteHtmlChange(prior: PriorState, actor: Actor, { tweak, derived }: Htm
   const filed = joins || (!prior.html && !first) ? undefined : fileState(prior, actor, open, first)
   bursts.set(prior.id, { actor, lastAt: now })
   if (!derived && written) runFrames.noteWritten(actor.runId, written, filed)
+  if (written) things.written(written, prior.html, writerOf(actor))
   return filed
+}
+
+const frameOf = (frameId: string) => store.getFrame(frameId)
+
+/** Who a change is told to be of. An agent goes by its name, whoever it works for. */
+function writerOf(actor: Actor): { name: string; userId?: string } {
+  const userId = actor.kind === 'user' ? externalRuns.accountOf(actor) : undefined
+  return { name: actor.name, ...(userId ? { userId } : {}) }
+}
+
+/* who changed the things of the open comments since (server/changedThings.ts) */
+const things = followThings({
+  frame: frameOf,
+  isDrawn: (frameId) => streams.has(frameId),
+  comments: ({ canvasId }, since) =>
+    allComments(canvasId).filter((c) => !c.parentId && (c.resolvedAt ?? since) >= since),
+  save: (comment) => {
+    persist.saveComment(comment)
+    broadcast(comment.canvasId, { type: 'comment', comment })
+  },
+})
+
+/** The server stops: who changed what in the last two seconds is noted now. */
+export const settleThings = () => things.settleAll()
+
+/* a write is on the disk well before that, and a server that was killed is back by then */
+const CATCH_UP_MS = 10 * 60_000
+
+/** The server was killed as somebody wrote: what they changed is noted as it starts. */
+export async function catchUpThings(): Promise<void> {
+  const open = [...commentLog.values()].flat().filter((c) => !c.parentId && !c.resolvedAt)
+  const followed = open.flatMap((c) => (c.targets ?? []).flatMap((t) => (t.was ? [t.frameId] : [])))
+  for (const frameId of new Set(followed)) {
+    if ((store.getFrame(frameId)?.updatedAt ?? 0) < Date.now() - CATCH_UP_MS) continue
+    const frame = await store.loadFrame(frameId)
+    if (frame) things.catchUp(frame)
+  }
 }
 
 /** File the state `actor` replaces as a version; `always` files it even when
@@ -4715,7 +4759,10 @@ function finishStream(frameId: string, logDone: boolean) {
   const html = withLibraryFaces(current.canvasId, renamed)
   /* compare the HTML, not the objects: updateFrame edits the frame in place */
   const htmlChanged = html !== current.html
-  if (htmlChanged) noteIds(current)
+  if (htmlChanged) {
+    noteIds(current)
+    things.rewritten(current, current.html, html)
+  }
   const frame = htmlChanged ? store.updateFrame(frameId, { html }, s.actor.name)! : current
   /* the store keeps what arrived; viewers get it healed, like every chunk,
      so a script cut off mid-way never runs in their frames */
@@ -5891,6 +5938,10 @@ function restyleTokenFrames(canvasId: string, actor: Actor, rename?: TokenRename
     html = withLibraryFaces(canvasId, html)
     if (html === frame.html) continue
     const prevHtml = frame.html
+    if (rename) {
+      things.settle(frame.id)
+      things.rewritten(frame, prevHtml, html)
+    }
     const updated = store.updateFrame(frame.id, { html }, actor.name, { annotation: true })
     if (!updated) continue
     /* the frame lives on — its stored previews are dropped, not the frame's

@@ -496,6 +496,9 @@ The loop, start to finish:
   turn of the frame on the canvas. It is null when the thing that was clicked is gone.
 - \`thing\` is "not on the page any more" when nothing the comment is about is left. The words
   then have the HTML it had when somebody commented on it, in place of its code.
+- \`changedSince\` says who changed the HTML of the thing last since it was commented on, and
+  when (\`by\`, \`at\`). It may be done already: look at the page before you change it again. It
+  goes when the thing is again what it was, and a style written elsewhere does not count.
 - \`shows\` says what the ink or the click is on and what it means, with the names of the day it
   was made: "Small line, Landing Hero. Struck: take it away". The words of the person come first
   when the two disagree. An older comment has none.

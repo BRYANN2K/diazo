@@ -8,7 +8,8 @@ import type { Run } from '../shared/runs'
 import type { Canvas, ElementComment, Presence } from '../shared/types'
 
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
-vi.mock('../src/lib/auth', () => ({ authClient: { useSession: () => ({ data: null }) } }))
+const session = vi.hoisted(() => ({ data: null as { user: { id: string; name: string } } | null }))
+vi.mock('../src/lib/auth', () => ({ authClient: { useSession: () => session } }))
 vi.mock('../src/components/TeamAllowance', () => ({
   isResidentLimit: (err: { body?: { error?: string } }) => err.body?.error === 'resident_limit',
   useAllowance: () => ({ allowance: undefined }),
@@ -27,7 +28,7 @@ vi.mock('../src/lib/nameTags', async (original) => {
 const { CommentsPanel } = await import('../src/components/CommentsPanel')
 const { RightListPanel } = await import('../src/components/ask/AskPanel')
 const { useAsking } = await import('../src/lib/askAgent')
-const { ApiError } = await import('../src/lib/api')
+const { api, ApiError } = await import('../src/lib/api')
 const { useStore } = await import('../src/lib/store')
 const { setLocale } = await import('../src/lib/i18n')
 
@@ -876,4 +877,114 @@ it('says it in Portuguese, whole, whatever the name', async () => {
   } finally {
     act(() => setLocale('en'))
   }
+})
+
+/* ---- who changed the thing of a comment since ---- */
+
+const NOW = new Date('2026-12-28T00:03:00').getTime()
+const changedLine = () => container.querySelector<HTMLElement>('[data-changed-thing]')
+const changed = (over: object = {}, on: Partial<MarkTarget> = {}) =>
+  target({ elementId: 'door01', was: 'a', changed: { now: 'b', at: NOW - 5 * 60_000, by: 'Inès', ...over }, ...on })
+const changedComment = (over: Parameters<typeof comment>[0] = {}, by: object = {}) =>
+  comment({ html: BUTTON, ...over, on: { targets: [changed(by)], ...over.on } })
+
+describe('who changed the thing since', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+    vi.setSystemTime(NOW)
+  })
+  afterEach(() => {
+    act(() => setLocale('en'))
+    vi.useRealTimers()
+  })
+  const show = () => act(async () => root.render(<Panel />))
+
+  it('is one line with Solve, whose time moves by itself, over midnight too', async () => {
+    changedComment()
+    await show()
+    expect(changedLine()!.textContent).toBe('Inès changed it 5 min agoSolve')
+    act(() => void vi.advanceTimersByTime(60_000))
+    expect(changedLine()!.querySelector('span')!.textContent).toBe('Inès changed it 6 min ago')
+    for (const [ago, words] of [
+      [1_000, 'just now'],
+      [59 * 60_000, '59 min ago'],
+      [2 * 3_600_000, 'yesterday'],
+    ] as const) {
+      act(() => changedComment({}, { at: Date.now() - ago }))
+      expect(changedLine()!.querySelector('span')!.textContent).toBe(`Inès changed it ${words}`)
+    }
+  })
+
+  it('goes when the thing is what it was, or is solved, and nobody is named who is not known', async () => {
+    changedComment()
+    await show()
+    expect(changedLine()).not.toBeNull()
+    act(() => comment({ html: BUTTON, on: { targets: [target({ elementId: 'door01', was: 'a' })] } }))
+    expect(changedLine()).toBeNull()
+    act(() => changedComment({}, { by: undefined }))
+    expect(changedLine()).toBeNull()
+  })
+
+  it('says nothing while an agent has the comment or writes the page, and says it after "not done"', async () => {
+    changedComment()
+    await show()
+    act(() => useStore.setState({ streams: { f: { html: '', agent: 'Diazo' } } as never }))
+    expect(changedLine()).toBeNull()
+    act(() => useStore.setState({ streams: {} }))
+    expect(changedLine()).not.toBeNull()
+    const [k] = useStore.getState().comments
+    act(() => useStore.setState({ comments: [{ ...k!, claimedAt: 2, claimedBy: 'Diazo' }] }))
+    expect(changedLine()).toBeNull()
+    act(() => useStore.setState({ comments: [{ ...k!, claimedAt: 2, claimedBy: 'Diazo', failedAt: 3 }] }))
+    expect(changedLine()).not.toBeNull()
+  })
+
+  it('never stands beside the line of a thing that left, and is about one that is there', async () => {
+    changedComment({ html: '<p>Only words</p>' })
+    await show()
+    expect([goneLine() !== null, changedLine()]).toEqual([true, null])
+    const two = [changed({ by: 'Bob' }), changed({ by: 'Codex', at: NOW }, { elementId: 'title1' })]
+    act(() => comment({ html: BUTTON, on: { targets: two } }))
+    expect(changedLine()!.textContent).toContain('Bob changed it')
+    setHtml(`${BUTTON}<h1 data-doop-id="title1">Hi</h1>`)
+    expect(changedLine()!.textContent).toContain('Codex changed it')
+    expect(goneLine()).toBeNull()
+  })
+
+  it('has Solve for who can comment, and the words alone for who can look', async () => {
+    const solve = vi.spyOn(api, 'resolveComment').mockResolvedValue({} as never)
+    changedComment({ role: 'comment' })
+    await show()
+    act(() => changedLine()!.querySelector('button')!.click())
+    expect(solve.mock.calls).toEqual([['k']])
+    act(() => changedComment({ role: 'view' }))
+    expect(changedLine()!.textContent).toBe('Inès changed it 5 min ago')
+    solve.mockRestore()
+  })
+
+  it('says "You" to who did it, by their account and not by their name', async () => {
+    session.data = { user: { id: 'ines-id', name: 'Inès' } }
+    try {
+      changedComment({}, { userId: 'ines-id' })
+      await show()
+      expect(changedLine()!.querySelector('span')!.textContent).toBe('You changed it 5 min ago')
+      for (const by of [{ userId: 'another' }, { by: 'Inès', userId: undefined }]) {
+        act(() => changedComment({}, by))
+        expect(changedLine()!.querySelector('span')!.textContent).toBe('Inès changed it 5 min ago')
+      }
+      act(() => setLocale('pt-BR'))
+      act(() => changedComment({}, { userId: 'ines-id' }))
+      expect(changedLine()!.querySelector('span')!.textContent).toBe('Você mudou isto há 5 min')
+    } finally {
+      session.data = null
+    }
+  })
+
+  it('says it in Portuguese, and keeps a name whole under the pointer', async () => {
+    changedComment({}, { by: LONG })
+    act(() => setLocale('pt-BR'))
+    await show()
+    const [name, said] = changedLine()!.querySelector('span')!.children
+    expect([name!.getAttribute('title'), said!.textContent]).toEqual([LONG, ' mudou isto há 5 min'])
+  })
 })
