@@ -34,13 +34,13 @@ import { useNameable } from '../hooks/use-nameable'
 import { useStepAside } from '../hooks/use-step-aside'
 import { useWindowPlace } from '../hooks/use-window-place'
 import { useAgentMention, useMentionPicker } from './MentionPicker'
+import { NamedTextarea } from './NameTags'
 import { SavedHere } from './UnsentLine'
 import { ThingLine } from './ThingLine'
 import { Button } from './ui/button'
 import { ControlScale } from './ui/control-scale'
 import { IconButton } from './ui/icon-button'
 import { CheckIcon, TrashIcon } from './ui/icons'
-import { Textarea } from './ui/textarea'
 
 /**
  * The window for two words, beside what one drew or clicked: the name of the
@@ -227,6 +227,7 @@ function OpenWindow({ kept, stage }: { kept: Kept; stage: RefObject<HTMLElement 
           <WordsField
             fieldRef={field}
             text={text}
+            pieces={mentions.pieces}
             isReadOnly={isClosed}
             isWrong={!!failure || text.trim().length > MAX_WORDS}
             onChange={(e) => {
@@ -261,6 +262,7 @@ function toCanvas() {
 function WordsField({
   fieldRef,
   text,
+  pieces,
   isReadOnly,
   isWrong,
   onChange,
@@ -268,6 +270,7 @@ function WordsField({
 }: {
   fieldRef: RefObject<HTMLTextAreaElement | null>
   text: string
+  pieces: ReturnType<typeof useMentionPicker>['pieces']
   isReadOnly: boolean
   isWrong: boolean
   onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => void
@@ -276,8 +279,9 @@ function WordsField({
   const t = useT()
   const canAskAgents = useStore(canEditOpenCanvas)
   return (
-    <Textarea
-      ref={fieldRef}
+    <NamedTextarea
+      fieldRef={fieldRef}
+      pieces={pieces}
       rows={1}
       /* the wheel moves a long text, and the canvas from anywhere else */
       data-stage-scroll={text.length > 200 || text.includes('\n') ? '' : undefined}

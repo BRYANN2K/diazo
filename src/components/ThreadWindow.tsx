@@ -31,7 +31,9 @@ import { canCommentOpenCanvas, canEditOpenCanvas, useStore } from '../lib/store'
 import { sendDraft, useDraft, writeDraft } from '../lib/threadDrafts'
 import { timeAgo } from '../lib/time'
 import { cn } from '../lib/utils'
-import { MentionText, useAgentMention, useMentionPicker } from './MentionPicker'
+import type { Mentionable } from '../../shared/personMentions'
+import { MentionText, useAgentMention, useAuthors, useMentionPicker } from './MentionPicker'
+import { NamedTextarea } from './NameTags'
 import { OnlineButton } from './OnlineButton'
 import { OnlyYou } from './OnlyYou'
 import { OpenAgainButton } from './OpenAgainButton'
@@ -42,7 +44,6 @@ import { ControlScale } from './ui/control-scale'
 import { IconButton } from './ui/icon-button'
 import { CheckIcon, LinkIcon, ReloadIcon, SparkIcon, XIcon } from './ui/icons'
 import { Pressable } from './ui/pressable'
-import { Textarea } from './ui/textarea'
 import { UnsentLine } from './UnsentLine'
 
 /**
@@ -162,6 +163,7 @@ function Thread({
   }
 
   const isSolved = !!root.resolvedAt
+  const authors = useAuthors(thread)
   /* what the ink says of it is in the place of its words, when nobody wrote any */
   const about = canvas && aboutComment(canvas, root, locale)
   return (
@@ -203,15 +205,29 @@ function Thread({
           <XIcon size={16} />
         </IconButton>
       </div>
-      <Messages root={root} thread={thread} />
+      <Messages root={root} thread={thread} authors={authors} />
       <div className="flex-none border-t border-line p-3">
-        {root.onlyYou ? <OnlyYou mark={root} /> : canComment ? <AnswerField root={root} /> : <ReadOnlyLine />}
+        {root.onlyYou ? (
+          <OnlyYou mark={root} />
+        ) : canComment ? (
+          <AnswerField root={root} authors={authors} />
+        ) : (
+          <ReadOnlyLine />
+        )}
       </div>
     </div>
   )
 }
 
-function Messages({ root, thread }: { root: ElementComment; thread: readonly ElementComment[] }) {
+function Messages({
+  root,
+  thread,
+  authors,
+}: {
+  root: ElementComment
+  thread: readonly ElementComment[]
+  authors: readonly Mentionable[]
+}) {
   const t = useT()
   const list = useRef<HTMLOListElement>(null)
   /* a long conversation opens, and grows, at its newest message */
@@ -228,7 +244,7 @@ function Messages({ root, thread }: { root: ElementComment; thread: readonly Ele
       className="m-0 flex max-h-[min(320px,calc(100vh_-_300px))] min-h-0 list-none flex-col gap-3.5 overflow-y-auto p-3"
     >
       {thread.map((c) => (
-        <Message key={c.id} comment={c} isRoot={c === root} />
+        <Message key={c.id} comment={c} isRoot={c === root} authors={authors} />
       ))}
       {root.resolvedAt && (
         <li role="status" className="flex items-center gap-1.5 text-label text-ink-2">
@@ -240,7 +256,15 @@ function Messages({ root, thread }: { root: ElementComment; thread: readonly Ele
   )
 }
 
-function Message({ comment, isRoot }: { comment: ElementComment; isRoot: boolean }) {
+function Message({
+  comment,
+  isRoot,
+  authors,
+}: {
+  comment: ElementComment
+  isRoot: boolean
+  authors: readonly Mentionable[]
+}) {
   const t = useT()
   const who = useWhoWrote()(comment)
   const canEdit = useStore(canEditOpenCanvas)
@@ -248,7 +272,9 @@ function Message({ comment, isRoot }: { comment: ElementComment; isRoot: boolean
   const said = saidByColour(comment, t)
   const { locale } = useLocale()
   const shown = useStore((s) => wordsOf(s.canvas, comment, t, locale))
-  const words = comment.text ? <MentionText text={shown} asked={comment.targetAgent} /> : shown
+  /* the first comment is read without the thread, as the server does */
+  const known = isRoot ? {} : { authors }
+  const words = comment.text ? <MentionText comment={comment} byAgent={who === 'agent'} {...known} /> : shown
   return (
     <li className="flex gap-2.5">
       <Avatar aria-hidden name={comment.from} who={who} size={24} className="shadow-none" />
@@ -389,7 +415,7 @@ function ReadOnlyLine() {
   )
 }
 
-function AnswerField({ root }: { root: ElementComment }) {
+function AnswerField({ root, authors }: { root: ElementComment; authors: readonly Mentionable[] }) {
   const { id } = root
   const t = useT()
   const { text, sending, failed } = useDraft(id)
@@ -401,6 +427,7 @@ function AnswerField({ root }: { root: ElementComment }) {
     onChange: (next) => writeDraft(id, next),
     fieldRef: field,
     frameId: commentFrameId(root),
+    authors,
   })
   const agent = useAgentMention(text, mentions.picked(text))
   const send = () => void sendDraft(id, mentions.picked(text))
@@ -415,8 +442,9 @@ function AnswerField({ root }: { root: ElementComment }) {
   return (
     <ControlScale scale="page">
       <div className="relative">
-        <Textarea
-          ref={field}
+        <NamedTextarea
+          fieldRef={field}
+          pieces={mentions.pieces}
           rows={1}
           data-stage-scroll={text.length > 200 || text.includes('\n') ? '' : undefined}
           /* 36px with one line; its words stop before the button */

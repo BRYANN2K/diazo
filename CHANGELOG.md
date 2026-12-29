@@ -9,6 +9,8 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- A name in a comment is a small tag in the colour of who it is: yellow is you, pink is somebody else, cyan is an agent. So
+  you find the sentence that speaks to you, in the window, a thread and the list, and already while somebody types it.
 - "Open again" brings back a solved comment, from its line in the Comments list or from its thread, for whoever can comment.
   Its answers and its pin come back with it, for everybody. An answer that was solved by itself before stays solved. No agent
   is asked, no email and no webhook leaves, and the status of the frame does not move. A comment whose frame or page is
