@@ -46,10 +46,10 @@ function startFakeIdp(codeToClaims: Map<string, Record<string, unknown>>): Promi
         res.writeHead(200, { 'Content-Type': 'application/json' })
         res.end(
           JSON.stringify({
-            issuer: `http://localhost:${port}`,
-            authorization_endpoint: `http://localhost:${port}/authorize`,
-            token_endpoint: `http://localhost:${port}/token`,
-            jwks_uri: `http://localhost:${port}/jwks`,
+            issuer: `http://127.0.0.1:${port}`,
+            authorization_endpoint: `http://127.0.0.1:${port}/authorize`,
+            token_endpoint: `http://127.0.0.1:${port}/token`,
+            jwks_uri: `http://127.0.0.1:${port}/jwks`,
           }),
         )
         return
@@ -80,7 +80,7 @@ function startFakeIdp(codeToClaims: Map<string, Record<string, unknown>>): Promi
       res.writeHead(404)
       res.end()
     })
-    server.listen(0, () => resolve(server))
+    server.listen(0, '127.0.0.1', () => resolve(server))
   })
 }
 
@@ -100,7 +100,7 @@ beforeAll(async () => {
   idp = await startFakeIdp(codeToClaims)
   const idpPort = (idp.address() as AddressInfo).port
   const oidcEnv = {
-    OIDC_ISSUER: `http://localhost:${idpPort}`,
+    OIDC_ISSUER: `http://127.0.0.1:${idpPort}`,
     OIDC_CLIENT_ID: 'test-client',
     OIDC_CLIENT_SECRET: 'test-secret',
   }

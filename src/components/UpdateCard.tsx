@@ -4,6 +4,7 @@ import { IconButton } from '@/components/ui/icon-button'
 import { UpdateIcon, XIcon } from '@/components/ui/icons'
 import { type UpdateOffer, listenForUpdates, restartToUpdate } from '@/lib/desktopUpdate'
 import { useT } from '@/lib/i18n'
+import { leavePage } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
 import { ServerUpdateCard } from './ServerUpdateCard'
 
@@ -36,12 +37,14 @@ function UpdateCardControls({ offer, onLater }: { offer: UpdateOffer; onLater: (
     <UpdateCardView
       version={offer.version}
       restarting={restarting}
-      onRestart={() => {
-        setRestarting(true)
-        restartToUpdate()
-          .catch(console.error)
-          .finally(() => setRestarting(false))
-      }}
+      onRestart={() =>
+        leavePage(() => {
+          setRestarting(true)
+          const restarted = restartToUpdate()
+          restarted.catch(console.error).finally(() => setRestarting(false))
+          return restarted
+        })
+      }
       /* the download stays with the shell: offered again by the next check
          and, on macOS, installed on quit */
       onLater={onLater}

@@ -112,25 +112,32 @@ function watchPageFocus(): () => void {
 
 /** What the checks found, on the title line of a frame while the pointer or the
  *  focus is on it, or the focus is inside its page. `fit` says which words have
- *  room; while the line is measured both are drawn. */
+ *  room; while the line is measured both are drawn. A screen reader has them at
+ *  all times, once, whatever the room. */
 export function FrameChecksBadge({ frame, fit }: { frame: Frame; fit: ChecksFit | 'measuring' }) {
   const t = useT()
   const words = checksWords(t, frame)
   useEffect(watchPageFocus, [])
-  if (!words || fit === 'none') return null
+  if (!words) return null
   const shown = (['full', 'short'] as const).filter((form) => fit === 'measuring' || fit === form)
-  return shown.map((form) => (
-    <Tooltip key={form} label={words.scores} side="bottom" align="end">
-      <span
-        data-checks={form}
-        className={cn(
-          'flex-none text-caption',
-          words.failed ? 'text-danger' : 'text-ink',
-          fit !== 'measuring' && 'hidden group-focus-within:inline group-hover:inline group-data-page-focus:inline',
-        )}
-      >
-        {words[form]}
-      </span>
-    </Tooltip>
-  ))
+  return (
+    <>
+      <span className="sr-only">{words.full}</span>
+      {shown.map((form) => (
+        <Tooltip key={form} label={words.scores} side="bottom" align="end">
+          <span
+            aria-hidden
+            data-checks={form}
+            className={cn(
+              'flex-none text-caption',
+              words.failed ? 'text-danger' : 'text-ink',
+              fit !== 'measuring' && 'hidden group-focus-within:inline group-hover:inline group-data-page-focus:inline',
+            )}
+          >
+            {words[form]}
+          </span>
+        </Tooltip>
+      ))}
+    </>
+  )
 }

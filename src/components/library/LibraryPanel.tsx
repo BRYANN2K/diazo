@@ -7,6 +7,7 @@ import { useInsertedBox } from '../../lib/insertedBox'
 import { navigate } from '../../lib/navigate'
 import { canEditOpenCanvas, useStore } from '../../lib/store'
 import { useT } from '../../lib/i18n'
+import { MOD_KEY } from '../../lib/keys'
 import { FailureLine } from '../FailureLine'
 import { PanelBody } from '../ui/panel'
 import { Pressable } from '../ui/pressable'
@@ -101,7 +102,7 @@ export function LibraryPanel() {
       rev: hit.item.rev,
     }).catch(() => null)
     if (!done) return notice(t('actions.findInsertFailed', { ref: hit.item.id }))
-    notice(t('actions.findInserted', { ref: done.ref, frame: target.frame.name }))
+    notice(t('actions.findInserted', { ref: done.ref, frame: target.frame.name, mod: MOD_KEY }))
     useInsertedBox.getState().open(done)
   }
 

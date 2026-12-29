@@ -295,6 +295,18 @@ describe('saving and targeting drawings', () => {
     expect(api.updateFrame).toHaveBeenCalledTimes(1)
   })
 
+  it('adds no undo step when somebody else changed the frame before the answer came', async () => {
+    const theirs = { ...frame, html: '<h1>Original</h1><p>Ben</p>', updatedAt: 2 }
+    vi.mocked(api.updateFrame).mockImplementationOnce(async (_id, patch) => {
+      useStore.getState().upsertFrame(theirs)
+      return { ...frame, ...patch, updatedAt: 1 }
+    })
+    await saveDrawing(box, { ...target, frameId: 'f' })
+    await undo()
+    expect(api.updateFrame).toHaveBeenCalledTimes(1)
+    expect(useStore.getState().canvas!.frames).toEqual([theirs])
+  })
+
   it('waits for an in-flight creation before undoing it', async () => {
     let resolve!: (frame: Frame) => void
     vi.mocked(api.createFrame).mockReturnValueOnce(

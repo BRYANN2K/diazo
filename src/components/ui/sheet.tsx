@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { ControlScale } from './control-scale'
 import { useT } from '@/lib/i18n'
 import { XIcon } from './icons'
+import { useSetAside } from './keeps-dialogs'
 import { dialogCloseCls } from './modal'
 import { keepOpenForToast } from './toast'
 
@@ -64,9 +65,11 @@ function SheetContent({
   showCloseButton?: boolean
 }) {
   const t = useT()
+  /* unseen at once, with no way out to play: it only waits for a dialog opened from it */
+  const aside = useSetAside() && 'invisible transition-none'
   return (
     <SheetPortal>
-      <SheetOverlay />
+      <SheetOverlay className={cn(aside)} />
       <SheetPrimitive.Content
         data-slot="sheet-content"
         data-side={side}
@@ -75,6 +78,7 @@ function SheetContent({
           'data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0',
           SHEET_SIDE[side],
           className,
+          aside,
         )}
         onInteractOutside={(event) => {
           keepOpenForToast(event)

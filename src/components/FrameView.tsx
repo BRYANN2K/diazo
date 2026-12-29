@@ -8,9 +8,10 @@ import { isLayerLocked, setFrameHidden, standaloneSelector } from '../lib/layerE
 import { useAskBeside } from '../lib/askBeside'
 import { layerAt, layerName } from '../lib/layers'
 import { backdropTone, type Backdrop } from '../lib/backdrop'
+import { withBothChanges } from '../lib/pageMerge'
 import type { ResolvedTheme } from '../lib/theme'
 import { usePaper } from '../lib/paper'
-import { MOD_KEY } from '../lib/keys'
+import { MOD_KEY, SHIFT_KEY } from '../lib/keys'
 import { drawingDropFrame, moveDrawing, type DrawingHit } from '../lib/drawingMove'
 import { useElementMove } from './ElementMove'
 import { FrameLabelLayer } from './FrameLabelLayer'
@@ -208,7 +209,7 @@ function HiddenFramePlace({ frame }: { frame: Frame }) {
             onClick={() => setFrameHidden(frame, false)}
           >
             {t('stage.showFrame')}
-            <Kbd className="bg-transparent">{`${MOD_KEY}⇧H`}</Kbd>
+            <Kbd className="bg-transparent">{`${MOD_KEY}${SHIFT_KEY}H`}</Kbd>
           </Button>
         )}
       </div>
@@ -1083,6 +1084,10 @@ export const FrameView = memo(function FrameView({
   const localHtml = useRef<string | null>(null)
   /* what the live document holds, or will once it has read its messages */
   const documentHtml = useRef<string | null>(null)
+  /* what the document last said that it holds, and the page posted to it that
+     it has not answered for yet: what it says meanwhile is from before that page */
+  const heldHtml = useRef<string | null>(null)
+  const unansweredPost = useRef(0)
   // A posted document is not ready for hit testing until the iframe has
   // acknowledged it. Inline edits already live there and set this on save.
   const htmlRequest = useRef(0)
@@ -1139,8 +1144,8 @@ export const FrameView = memo(function FrameView({
   useEffect(() => {
     if (mounted) return
     /* nothing of the old document survives: the next one gets the full HTML */
-    localHtml.current = null
-    documentHtml.current = null
+    localHtml.current = heldHtml.current = documentHtml.current = null
+    unansweredPost.current = 0
     noteFrameDocument(frame.id, null)
   }, [mounted, frame.id])
   useEffect(() => {
@@ -1176,8 +1181,8 @@ export const FrameView = memo(function FrameView({
       const win = iframeRef.current?.contentWindow
       if (ev.data?.type === 'doop:frame-ready' && win && ev.source === win) {
         /* a fresh document has shown nothing yet, whatever an earlier one did */
-        localHtml.current = null
-        documentHtml.current = null
+        localHtml.current = heldHtml.current = documentHtml.current = null
+        unansweredPost.current = 0
         /* once per document: the ready signal arrives before the design's
            HTML, so only the runtime can be listening for the port */
         if (!keyPort.current) {
@@ -1205,6 +1210,10 @@ export const FrameView = memo(function FrameView({
   }, [runtimeReady, frame.id])
   useEffect(() => {
     if (!runtimeReady || html !== frame.html || html === localHtml.current) return
+    /* a setting saved between this drawing and its effects has made a newer
+       page: this one would take the document back, and its own drawing follows */
+    const stored = useStore.getState().canvas?.frames.find((f) => f.id === frame.id)
+    if (stored && stored.html !== html) return
     const holds = documentHtml.current
     if (editing || suspendPost) {
       /* a text is being edited: the HTML waits, but not the value of a slider
@@ -1219,6 +1228,7 @@ export const FrameView = memo(function FrameView({
     }
     localHtml.current = null
     const request = ++htmlRequest.current
+    unansweredPost.current = request
     noteFrameDocument(frame.id, null)
     let cancelled = false
     /* only sliders have changed, whoever did it: the document gets these alone,
@@ -1233,7 +1243,9 @@ export const FrameView = memo(function FrameView({
         : requestFrame(frame.id, 'doop:html', { html })
     documentHtml.current = html
     void post.then((reply) => {
+      if (unansweredPost.current === request) unansweredPost.current = 0
       if (!reply) return
+      heldHtml.current = html
       /* the runtime shows documents in the order they were posted: a resized
          image's stand-in follows each one, even one a newer post overtakes */
       setShownHtml(html)
@@ -1953,7 +1965,10 @@ export const FrameView = memo(function FrameView({
         if (hasExecutableContent(stored) || hasExecutableContent(ev.data.html)) return
         // The runtime already has this document. Echoing it through the HTML
         // throttle can overwrite a newer style edit still waiting to save.
-        localHtml.current = ev.data.html
+        // A page on its way there replaces it, so what follows is posted too.
+        localHtml.current = unansweredPost.current ? null : ev.data.html
+        const base = heldHtml.current
+        heldHtml.current = ev.data.html
         documentHtml.current = ev.data.html
         setRuntimeDocument({ html: ev.data.html, request: ++htmlRequest.current })
         setShownHtml(ev.data.html)
@@ -1964,9 +1979,13 @@ export const FrameView = memo(function FrameView({
            it back in and the face loads at once */
         const library = canvasFonts()
         const canvas = useStore.getState().canvas
+        /* somebody else's page that the document did not have yet: keep both changes. The
+           end of a text says the same page again: it is there for the words to stay */
+        const isNew = base !== null && base !== ev.data.html
+        const both = isNew && stored !== base ? withBothChanges(base, ev.data.html, stored) : null
         /* tokens first, so a family named through a font token is seen by the font scan */
         const withTokens = withTokenBlock(
-          withKeptSliders(frame.id, ev.data.html),
+          withKeptSliders(frame.id, both ?? ev.data.html),
           canvas?.tokens ?? [],
           canvas?.tokenThemes ?? [],
         )

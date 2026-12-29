@@ -5,7 +5,7 @@ export const rail = {
   switchWorkspace: 'Switch workspace: {name}',
   showSidebar: 'Show sidebar',
   hideSidebar: 'Hide sidebar',
-  searchCanvasesShortcut: 'Search canvases (⌘K)',
+  searchCanvasesShortcut: 'Search canvases ({mod}K)',
   allCanvases: 'All canvases',
   ownedByMe: 'Owned by me',
   sharedWithMe: 'Shared with me',

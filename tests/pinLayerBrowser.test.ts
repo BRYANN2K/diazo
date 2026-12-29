@@ -151,7 +151,10 @@ describe.skipIf(!findBrowserPath())('the layer of the pins', { timeout: 60_000 }
     }
     /* the colour went: its word says what the mark was */
     expect(await pinNames(page)).toEqual(['Tester: yours', 'Rui Costa: Keep: Too green', 'Diazo: by agent'])
-    /* and the page has no number, no note and no count of them */
+    /* and the page has no number, no note and no count of them. What the checks found is told to a screen
+       reader in the line over the frame, once they have run: nobody sees it */
+    await page.waitForSelector('[data-frame-title] .sr-only')
+    await page.addStyleTag({ content: '[data-frame-title] .sr-only { display: none }' })
     expect(await page.$eval('.stage', (el) => (el as HTMLElement).innerText.match(/\b[1-9]\b/))).toBeNull()
   })
 

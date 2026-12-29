@@ -21,6 +21,7 @@ import {
 } from '../../shared/automations'
 import { api, ApiError, type IntegrationsStatus } from '../lib/api'
 import { navigate } from '../App'
+import { holdPage } from '../lib/navigate'
 import { posthog } from '../lib/posthog'
 import { FrameThumb } from '../components/FramePreview'
 import { TopBarTitle } from '../components/TopBar'
@@ -37,6 +38,7 @@ import {
   exampleBlurb,
   exampleName,
   formatRunTime,
+  otherZone,
   clockText,
   incompleteText,
   weekdayShort,
@@ -45,6 +47,7 @@ import { RoleMark } from '../components/RoleMark'
 import { useStripHeight } from '../components/ui/app-inset'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
+import { Modal, ModalActions, ModalLede, ModalTitle } from '../components/ui/modal'
 import { Textarea } from '../components/ui/textarea'
 import {
   Panel,
@@ -83,6 +86,27 @@ function draftOf(a: Automation): Draft {
 
 function sameDraft(a: Draft, b: Draft): boolean {
   return JSON.stringify(a) === JSON.stringify(b)
+}
+
+/** What the server answered to a save, but for what was changed since it was sent. */
+function keepChanges<T extends object>(answer: T, sent: T, now: T): T {
+  const changed = (Object.keys(now) as (keyof T)[]).filter((k) => JSON.stringify(now[k]) !== JSON.stringify(sent[k]))
+  return Object.assign({ ...answer }, ...changed.map((k) => ({ [k]: now[k] }))) as T
+}
+
+/** The same for a whole draft, step by step: a step added, moved or taken out
+ *  meanwhile stays so. */
+function keepDraft(answer: Draft, sent: Draft, now: Draft): Draft {
+  const steps = now.steps.map((step) => {
+    const before = sent.steps.find((s) => s.id === step.id)
+    const after = answer.steps.find((s) => s.id === step.id)
+    return before?.type === step.type && after?.type === step.type ? keepChanges(after, before, step) : step
+  })
+  return {
+    ...keepChanges(answer, sent, now),
+    schedule: keepChanges(answer.schedule, sent.schedule, now.schedule),
+    steps,
+  }
 }
 
 function newStepId(steps: Step[]): string {
@@ -254,13 +278,58 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
 
   const dirty = !!automation && !!draft && !sameDraft(draftOf(automation), draft)
 
+  /* what one would lose by leaving: the name is on its way by itself */
+  const unsaved = !!automation && !!draft && !sameDraft(draftOf(automation), { ...draft, name: automation.name })
+  const [asking, setAsking] = useState(false)
+  /* where the open question leads, and where the keyboard was before it */
+  const leaving = useRef<(() => void) | null>(null)
+  const focused = useRef<Element | null>(null)
+  useEffect(() => {
+    if (!unsaved) return
+    return holdPage((go) => {
+      /* one question at a time */
+      if (leaving.current) return
+      leaving.current = go
+      focused.current = document.activeElement
+      setAsking(true)
+    })
+  }, [unsaved])
+
+  function stay() {
+    leaving.current = null
+    setAsking(false)
+  }
+
+  function leave() {
+    const go = leaving.current
+    stay()
+    go?.()
+  }
+
+  async function saveAndLeave() {
+    const go = leaving.current
+    const saved = unsaved ? await save() : automation
+    /* Esc while it saved: one stays */
+    if (leaving.current !== go) return
+    if (saved) leave()
+    else stay()
+  }
+
   async function save(): Promise<Automation | undefined> {
     if (!draft || !automation || saving) return automation ?? undefined
     setSaving(true)
     try {
       const saved = await api.updateAutomation(automation.id, draft)
-      setAutomation(saved)
-      setDraft(draftOf(saved))
+      /* the name and the switch save by themselves: this answer may be older than theirs */
+      setAutomation(
+        (cur) =>
+          cur && {
+            ...saved,
+            name: cur.name === automation.name ? saved.name : cur.name,
+            enabled: cur.enabled === automation.enabled ? saved.enabled : cur.enabled,
+          },
+      )
+      setDraft((cur) => cur && keepDraft(draftOf(saved), draft, cur))
       posthog.capture('automation_saved', { steps: saved.steps.length })
       return saved
     } catch (err) {
@@ -303,23 +372,25 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
     if (!automation) return
     setAutomation({ ...automation, enabled })
     try {
-      setAutomation(await api.updateAutomation(automation.id, { enabled }))
+      const saved = await api.updateAutomation(automation.id, { enabled })
+      /* what is saved of the rest, a save on its way at the same time says */
+      setAutomation((cur) => cur && { ...saved, ...draftOf(cur) })
     } catch (err) {
       console.error(err)
-      setAutomation(automation)
+      setAutomation((cur) => cur && { ...cur, enabled: automation.enabled })
       showToast(t('automations.saveFailed'))
     }
   }
 
   async function runNow() {
-    if (!automation || runningNow) return
+    if (!automation || runningNow || saving) return
     const saved = dirty ? await save() : automation
     if (!saved) return
     setRunningNow(true)
     try {
       const run = await api.runAutomation(saved.id)
       posthog.capture('automation_run_now', { status: run.status })
-      setAutomation({ ...saved, lastRun: run })
+      setAutomation((cur) => cur && { ...cur, lastRun: run })
     } catch (err) {
       showToast(
         err instanceof ApiError && typeof err.body.error === 'string' ? err.body.error : t('automations.runFailed'),
@@ -418,6 +489,7 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
               loading={!draft}
               value={draft?.name ?? ''}
               placeholder={t('automations.untitledAutomation')}
+              maxLength={MAX_NAME}
               onCommit={(name) => void rename(name)}
             />
           )}
@@ -437,7 +509,7 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
             <Button
               variant="ghost"
               className="press"
-              disabled={runningNow || !!incomplete || !automation.enabled}
+              disabled={runningNow || saving || !!incomplete || !automation.enabled}
               onClick={runNow}
               title={incomplete ? t('automations.reasonFirst', { reason: incomplete }) : t('automations.runNowTitle')}
             >
@@ -572,6 +644,7 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
                     automation={automation}
                     canvases={canvases}
                     dirty={dirty}
+                    busy={runningNow || saving}
                     onRunNow={runNow}
                     onClose={() => toggleRuns(false)}
                   />
@@ -599,6 +672,26 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
           </>
         )}
       </div>
+      {asking && (
+        <Modal
+          size="confirm"
+          onClose={stay}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            if (focused.current instanceof HTMLElement) focused.current.focus()
+          }}
+        >
+          <ModalTitle>{t('automations.leaveTitle')}</ModalTitle>
+          <ModalLede>{t('automations.leaveNote')}</ModalLede>
+          <ModalActions>
+            <Button onClick={stay}>{t('common.cancel')}</Button>
+            <Button onClick={leave}>{t('automations.leaveWithout')}</Button>
+            <Button variant="action" disabled={saving} onClick={() => void saveAndLeave()}>
+              {saving ? t('automations.saving') : t('automations.saveAndLeave')}
+            </Button>
+          </ModalActions>
+        </Modal>
+      )}
       {toast && <Toast>{toast}</Toast>}
     </div>
   )
@@ -672,6 +765,7 @@ function WhenNode({
   for (let h = 0; h < 24; h++) for (const m of [0, 30]) times.push(`${pad(h)}:${pad(m)}`)
   if (!times.includes(time)) times.push(time)
   times.sort()
+  const zone = otherZone(schedule.tz)
   return (
     <div data-pan-node className={cn(nodeCls, 'ring-1 ring-ink-3/50')}>
       <Port side="out" />
@@ -745,6 +839,7 @@ function WhenNode({
           </Select>
         </div>
       )}
+      {trigger.type === 'schedule' && zone && <p className="mt-2 text-caption text-ink-3">{zone}</p>}
     </div>
   )
 }
@@ -1165,12 +1260,15 @@ function RunsPanel({
   automation,
   canvases,
   dirty,
+  busy,
   onRunNow,
   onClose,
 }: {
   automation: Automation
   canvases: CanvasMeta[]
   dirty: boolean
+  /** a run cannot start now: the automation is on its way to the server */
+  busy: boolean
   onRunNow: () => void
   onClose: () => void
 }) {
@@ -1213,6 +1311,7 @@ function RunsPanel({
   const canvasName = (id: string | null) => (id ? canvases.find((c) => c.id === id)?.name : undefined)
   const savedIncompleteRaw = incompleteReason(automation.steps, automation.trigger)
   const savedIncomplete = savedIncompleteRaw && incompleteText(t, savedIncompleteRaw)
+  const zone = otherZone(automation.schedule.tz)
 
   return (
     <Panel className="inset-y-3 right-3 w-[300px] max-lg:hidden">
@@ -1252,9 +1351,12 @@ function RunsPanel({
                       : t('automations.pausedTitle')}
                 </ListTitle>
                 <ListMeta className="ml-auto">
-                  {automation.nextRunAt && !dirty ? formatRunTime(automation.nextRunAt) : ''}
+                  {automation.nextRunAt && !dirty ? formatRunTime(automation.nextRunAt, automation.schedule.tz) : ''}
                 </ListMeta>
               </span>
+              {automation.nextRunAt && !dirty && zone && (
+                <ListSummary className="whitespace-normal">{zone}</ListSummary>
+              )}
               {!automation.nextRunAt && automation.enabled && (
                 <ListSummary className="whitespace-normal">
                   {dirty
@@ -1279,7 +1381,7 @@ function RunsPanel({
                     ? t('automations.noRunsScheduled')
                     : t('automations.noRunsFinish')}
                 {!savedIncompleteRaw && (
-                  <Button variant="ghost" size="sm" className="mt-2.5 block" onClick={onRunNow}>
+                  <Button variant="ghost" size="sm" className="mt-2.5 block" disabled={busy} onClick={onRunNow}>
                     {t('automations.runNow')}
                   </Button>
                 )}

@@ -21,6 +21,8 @@ export const shell: Catalog['shell'] = {
   },
   logOutStay: 'Ficar',
   logOutFailed: 'Você ainda está conectado: o servidor não respondeu.',
+  pageNotFoundTitle: 'Não há nada aqui',
+  pageNotFoundBody: 'Nenhuma página tem este endereço. O link pode estar errado, ou a página pode não existir mais.',
   updateTitle: 'Atualização disponível',
   updateBody: 'O Diazo {version} está pronto. Reinicie para aplicar a atualização.',
   updateAgentNote: 'Reiniciar interrompe uma execução de agente em andamento.',

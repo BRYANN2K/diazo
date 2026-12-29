@@ -200,6 +200,11 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
         if (styleEdit.held) followGesture(target)
       }
     }
+    // So do the settings whose save has not left yet.
+    unsavedStyles.forEach(function (edit) {
+      var edited = styleTarget(edit.selector)
+      if (edited) patchStyle(edited, edit.styles)
+    })
   }
 
   /* ---- inline text editing ----
@@ -211,6 +216,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
   var editing = false
   var activeEl = null
   var editTimer = null
+  var sentWhileEditing = false
   ${FRAME_TEXT_RUNTIME}
 
   /* the edited element's outline is the parent's (its selection hairline,
@@ -490,6 +496,8 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
   }
 
   function postEdited(discrete) {
+    unsavedStyles = []
+    if (editing) sentWhileEditing = true
     var html = serialize()
     noteEditedHtml(html)
     parent.postMessage({ type: 'doop:edited', html: html, discrete: discrete === true }, '*')
@@ -501,17 +509,26 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     if (on === editing) return
     editing = on
     if (on) {
+      sentWhileEditing = false
       var st = document.createElement('style')
       st.setAttribute('data-v-edit', '')
       st.textContent = EDIT_CSS
       document.head.appendChild(st)
     } else {
-      if (editTimer) { clearTimeout(editTimer); editTimer = null }
       deactivate()
       clearHover()
       var st2 = document.querySelector('style[data-v-edit]')
       if (st2 && st2.parentNode) st2.parentNode.removeChild(st2)
-      postEdited() // flush the final state before renders resume
+      /* flush the final state before renders resume, also when it was sent
+         already: the app may have put that one aside while a slider was being
+         saved. With nothing typed nothing is sent: the document reads back a
+         little different from the stored one, and would pass for a change */
+      if (editTimer || styleTimer || sentWhileEditing) {
+        clearTimeout(editTimer)
+        clearTimeout(styleTimer)
+        editTimer = styleTimer = null
+        postEdited()
+      }
     }
   }
 
@@ -538,7 +555,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     activeEl.setAttribute('data-doop-text', '')
     postTextState()
     if (editTimer) clearTimeout(editTimer)
-    editTimer = setTimeout(postEdited, 400)
+    editTimer = setTimeout(function () { editTimer = null; postEdited() }, 400)
   })
 
   document.addEventListener('contextmenu', function (ev) {
@@ -1442,6 +1459,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
   }
 
   var styleTimer = null
+  var unsavedStyles = []
   var styleEdit = null
   function styleTarget(selector) {
     var el = null
@@ -1708,6 +1726,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     patchStyle(el, styles)
     if (held) followSize(held)
     if (!el.getAttribute('style')) el.removeAttribute('style')
+    unsavedStyles.push({ selector: selector, styles: styles })
     /* a slider fires many of these a second — one save once it settles */
     if (styleTimer) clearTimeout(styleTimer)
     styleTimer = setTimeout(function () { styleTimer = null; postEdited() }, 250)

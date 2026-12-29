@@ -5,6 +5,7 @@ import type { FavoriteModel, LastPick, ModelPreferences } from '../../shared/mod
 import { useStore } from './store'
 import type { InstanceSettings, InstanceSettingsPatch } from '../../shared/instanceSettings'
 import { beginFrameSave } from './frameSaves'
+import { savePage } from './pageSaves'
 import type { StackWrite } from '../../shared/frameStack'
 import type { UsageReport } from '../../shared/agentRuns'
 import type { RollbackResult, RunTimeline } from '../../shared/runReplay'
@@ -876,11 +877,14 @@ export const api = {
   ) => {
     const finish = ['html', 'width', 'height'].some((key) => key in patch) ? beginFrameSave(frameId) : () => {}
     try {
-      return await req<Frame>('/api/frames/' + frameId, {
-        ...init,
-        method: 'PATCH',
-        body: JSON.stringify({ ...patch, expectedUpdatedAt, givenBack, actor: actor() }),
-      })
+      const send = () =>
+        req<Frame>('/api/frames/' + frameId, {
+          ...init,
+          method: 'PATCH',
+          body: JSON.stringify({ ...patch, expectedUpdatedAt, givenBack, actor: actor() }),
+        })
+      /* a page that closes cannot wait for the save before this one */
+      return await ('html' in patch && !init.keepalive ? savePage(frameId, send) : send())
     } finally {
       finish()
     }

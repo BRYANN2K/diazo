@@ -26,6 +26,8 @@ import { Automations } from './pages/Automations'
 import { AutomationEditor } from './pages/AutomationEditor'
 import { Integrations } from './pages/Integrations'
 import { Workspace } from './pages/Workspace'
+import { NotFoundPage } from './pages/NotFoundPage'
+import { isAppPath } from './lib/appPaths'
 import { authClient } from './lib/auth'
 import { useStore } from './lib/store'
 import { setKeptOwner } from './lib/keptComments'
@@ -237,7 +239,7 @@ export function App() {
       </>
     )
 
-  /* signed out: every path lands on the sign-in form. The marketing site is
+  /* signed out: every path of ours lands on the sign-in form. The marketing site is
      a separate service (see server/marketing.ts) that owns `/` for
      visitors; share links (/c/…) and interrupted MCP OAuth redirects keep
      their URL so the deep link / resume logic survives the sign-in. */
@@ -245,7 +247,7 @@ export function App() {
     return (
       <>
         <ShellDragBar />
-        <AuthPage initialMode={guestAuth ?? undefined} />
+        {isAppPath(path) ? <AuthPage initialMode={guestAuth ?? undefined} /> : <NotFoundPage />}
       </>
     )
 
@@ -257,7 +259,9 @@ export function App() {
 
   /* /c/<id>/proto: the prototype player, full page */
   const prototypeOf = path.match(/^\/c\/([^/]+)\/proto\/?$/)?.[1]
-  const page = prototypeOf ? (
+  const page = !isAppPath(path) ? (
+    <NotFoundPage />
+  ) : prototypeOf ? (
     <PrototypePage canvasId={prototypeOf} key={prototypeOf} />
   ) : canvasId ? (
     <CanvasPage canvasId={canvasId} key={canvasId} />

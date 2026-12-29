@@ -10,6 +10,13 @@ type Fixture = { messages: Message[]; testReady: boolean; addFrame(): void }
 /* what the test pages below put on their own window */
 type Art = { size(width: number, height: number): void; paint(): void; painted: number }
 
+/** What a key does in the text that is being edited: other words, and the event that says so. */
+function typeOver(text: Element, words: string) {
+  if (!(text as HTMLElement).isContentEditable) throw new Error('the text is not being edited')
+  text.textContent = words
+  text.dispatchEvent(new InputEvent('input', { bubbles: true }))
+}
+
 /** A page whose script gives the canvas the pixels of the screen, then draws
  *  a mark in each corner: at another size or scale the picture is another. */
 function artPage({
@@ -232,11 +239,16 @@ describe.skipIf(!findBrowserPath())('a canvas sized by the page’s own script',
     expect(await shown()).toMatchObject({ box: [300, 150], pixels: [300, 150] })
   })
 
-  it('drops a width tried from the panel at the next render, and finds the script’s again', async () => {
+  it('keeps a width set from the panel until it is saved, and finds the script’s again without it', async () => {
     await render(artPage({ box: true }))
-    await ask({ type: 'doop:style', selector: '#art', styles: { width: '260px' } })
-    expect(await box()).toEqual([260, 100])
-    await render(artPage({ box: true, title: 'An edit' }))
+    const saved = await savedAfter(async () => {
+      await ask({ type: 'doop:style', selector: '#art', styles: { width: '260px' } })
+      expect(await box()).toEqual([260, 100])
+      await render(artPage({ box: true, title: 'An edit' }))
+      expect(await box()).toEqual([260, 100])
+    })
+    expect(saved).toContain('style="width: 260px;"')
+    await render(artPage({ box: true, title: 'Another edit' }))
     expect(await box()).toEqual([200, 100])
   })
 
@@ -256,9 +268,11 @@ describe.skipIf(!findBrowserPath())('a canvas sized by the page’s own script',
   it('leaves the script’s size out of a document edited by hand, and keeps the person’s', async () => {
     await render(artPage({ box: true, canvas: ' height="40"' }))
     const typed = await savedAfter(async () => {
-      await send({ type: 'doop:edit', on: true })
+      await send({ type: 'doop:edit', on: true, selector: 'h1' })
+      await frame.$eval('h1', typeOver, 'Before noon')
       await send({ type: 'doop:edit', on: false })
     })
+    expect(typed).toContain('Before noon')
     expect(typed).toContain('<canvas id="art" height="40"></canvas>')
 
     const dragged = await savedAfter(async () => {
@@ -525,8 +539,8 @@ describe.skipIf(!findBrowserPath()).each([1, 2])('which script draws in which ca
 
   it('keeps the drawings when an edit made in the frame comes before the one that removes a card', async () => {
     await rig.render(cardPage([RED, BLUE], 'none', 'one'))
-    await rig.send({ type: 'doop:edit', on: true })
-    await rig.frame.$$eval('h2', (all) => (all[1]!.textContent = 'Typed'))
+    await rig.send({ type: 'doop:edit', on: true, selector: 'section:nth-of-type(2) > h2' })
+    await rig.frame.$eval('section:nth-of-type(2) > h2', typeOver, 'Typed')
     await rig.send({ type: 'doop:edit', on: false })
     await rig.render(cardPage([{ ...BLUE, title: 'Typed' }], 'none', 'one'))
     expect(await colours()).toEqual(['blue'])

@@ -1,5 +1,6 @@
 import { Fragment, type ComponentProps, type ReactNode } from 'react'
 import { useT } from '../lib/i18n'
+import { useIsMobile } from '../hooks/use-mobile'
 import { chordHint, firstChord } from '../lib/actions/chords'
 import {
   ACTIONS,
@@ -69,7 +70,8 @@ export function MenuKeys({ children }: { children: ReactNode }) {
 /** One registry command as a menu row: the glyph column (when the menu has
  *  one), its label, its chord as a key cap, and its check in the end slot.
  *  A command that says why it cannot run (`reason`) keeps its row in reach of the
- *  pointer and of the arrows, and tells it in a tooltip; the row does nothing. */
+ *  pointer and of the arrows, and tells it in a tooltip, or in the row on a phone;
+ *  the row does nothing. */
 export function ActionRow({
   action,
   label,
@@ -83,10 +85,16 @@ export function ActionRow({
   reasonSide?: 'left' | 'right'
 }) {
   const t = useT()
+  const isMobile = useIsMobile()
   const chord = firstChord(action.keys)
   const hint = chord && <MenuKeys>{chordHint(chord)}</MenuKeys>
   const disabled = !isEnabled(action)
-  const text = <span className="min-w-0 flex-1">{label}</span>
+  const text = (
+    <span className="min-w-0 flex-1">
+      {label}
+      {isMobile && disabled && action.reason && <MenuReason>{t(action.reason)}</MenuReason>}
+    </span>
+  )
   if (action.checked) {
     return (
       <DropdownMenuCheckboxItem
@@ -140,6 +148,12 @@ export function MenuRow({
       {end}
     </DropdownMenuItem>
   )
+}
+
+/** Why a row is off, under its label: on a phone, where a finger opens no
+ *  tooltip. It wraps at the menu's width and never widens it. */
+export function MenuReason({ children }: { children: ReactNode }) {
+  return <span className="block w-0 min-w-full text-caption text-ink-2">{children}</span>
 }
 
 /** A menu row's leading glyph: 16px, in the label's ink, one column for every row. */

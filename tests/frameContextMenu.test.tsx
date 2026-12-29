@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import type { Canvas, Frame } from '../shared/types'
+import { liveFrameHtml } from '../shared/liveFrame'
 import { FrameContextMenu } from '../src/components/FrameContextMenu'
 import { ContextMenu, ContextMenuTrigger } from '../src/components/ui/context-menu'
 import { TooltipProvider } from '../src/components/ui/tooltip'
@@ -107,6 +108,45 @@ it('says why a row of a locked frame cannot run', async () => {
     reason.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }))
   })
   await vi.waitFor(() => expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(en.stage.menuFrameLocked))
+})
+
+/* a finger opens no tooltip: the reason is in the row, under its label */
+describe('on a phone', () => {
+  const size = (width: number) =>
+    (window as unknown as { happyDOM: { setViewport: (to: { width: number }) => void } }).happyDOM.setViewport({
+      width,
+    })
+  const { stage } = en
+  beforeEach(() => size(390))
+  afterEach(() => size(1024))
+
+  it('says in the row why a locked frame refuses it', async () => {
+    await openMenu([frame('a', { locked: true })])
+    expect(blocked().map(words)).toEqual([
+      `Cut${stage.menuFrameLocked}`,
+      `Paste${stage.menuNoFrameToPaste}`,
+      `Rename${stage.menuFrameLocked}`,
+      `Delete frame${stage.menuFrameLocked}`,
+    ])
+    expect(document.querySelector('[data-menu-reason]')).toBeNull()
+    /* a row that can run says nothing more */
+    expect(rows().map(words)).toEqual(expect.arrayContaining(['Copy', 'Duplicate', 'Unlock']))
+  })
+
+  it('says it for several frames, for a save and for a live page', async () => {
+    const locked = { locked: true }
+    await openMenu([frame('a', locked), frame('b', locked)], { selected: ['a', 'b'] })
+    expect(blocked().map(words)).toContain(`Cut 2 frames${stage.menuFramesLocked}`)
+    await act(async () => root.unmount())
+    root = createRoot(container)
+    useFrameSaves.setState({ pending: { l: 1 } })
+    await openMenu([frame('l', { html: liveFrameHtml('http://localhost:3000/') })])
+    expect(blocked().map(words)).toEqual([
+      `Paste${stage.menuNoFrameToPaste}`,
+      `Mark ready for dev${stage.menuChangesSaving}`,
+      `Reload live page${stage.menuLiveDesktopOnly}`,
+    ])
+  })
 })
 
 it('waits for the agent and for the save before a sign-off, never before a move to draft', async () => {

@@ -184,7 +184,8 @@ in `.github/actions/setup-desktop`:
   which claims the offer through `update_card_ready` once it listens for `update-ready` and answers
   with `update_restart`, or in a native dialog while no page has claimed it (each page load resets
   the claim, so an older web build still gets the dialog). Its ✕ (Not now) keeps the download for the
-  next check and, on macOS, installs it on quit. This fork's key pair (minisign id
+  next check and, on macOS, installs it on quit. A page with unsaved work asks its question before
+  either restart (`desktop/src-tauri/src/page_hold.rs`). This fork's key pair (minisign id
   `B1375F7E88B8FC72`) exists only in the `TAURI_SIGNING_PRIVATE_KEY(_PASSWORD)` secrets of
   `BRYANN2K/diazo` (created as `BRYANN2K/redoop`); its public half is `plugins.updater.pubkey` (and `PUBKEY` in
   `scripts/install-desktop.sh`). Shells installed from doop.design trust upstream's key and feed:

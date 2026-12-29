@@ -75,6 +75,8 @@
     "allow-app-menu-state",
     "allow-update-card-ready",
     "allow-update-restart",
+    "allow-page-hold",
+    "allow-page-leave",
     "allow-local-server-status"
   ]
 }

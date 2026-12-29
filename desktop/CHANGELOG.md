@@ -6,6 +6,7 @@
 
 * **desktop:** ask the installed Claude Code which models it has, so the menu shows each one by name and version and a new one as soon as Claude Code knows it
 * **desktop:** in the View menu, the column at the left is "Layers, assets", and Ask shows the tab Agent of the column at the right, then its settings again
+* **desktop:** ask before quitting, closing the window or restarting to update while the page holds unsaved work
 
 ### Bug Fixes
 

@@ -6,6 +6,8 @@ import { Button } from './ui/button'
 import { IconButton } from './ui/icon-button'
 import { CheckIcon, CircleIcon, SparkIcon, XIcon } from './ui/icons'
 import { useT } from '../lib/i18n'
+import { useStore } from '../lib/store'
+import { isDrawingTool } from '../lib/tools'
 
 const obHint = 'text-body text-ink-2'
 
@@ -45,19 +47,28 @@ export function GettingStartedSection(props: GettingStartedProps) {
   )
 }
 
-/** On a phone: a button at the top left, and the sheet it opens. */
+/** On a phone: a button under the top line, where the run cards never come, and the sheet it
+ *  opens. Memory's notices go below it (CanvasPage), and the hint of a drawing tool has this
+ *  place while the tool is in hand. */
 export function GettingStartedSheet(props: GettingStartedProps) {
   const t = useT()
   const { dismissed, connected, tasked } = useGettingStarted()
+  const drawing = useStore((s) => isDrawingTool(s.tool))
   if (dismissed) return null
   return (
     <Sheet>
-      <SheetTrigger asChild>
-        <Button variant="glass" className="pointer-events-auto absolute left-3 top-3 z-30 h-10 gap-2">
-          <SparkIcon size={14} className="text-ink-2" /> {t('canvas.gettingStarted')}
-          <span className="text-micro text-ink-3">{[connected, tasked].filter(Boolean).length}/2</span>
-        </Button>
-      </SheetTrigger>
+      {!drawing && (
+        <SheetTrigger asChild>
+          <Button
+            variant="glass"
+            data-getting-started=""
+            className="pointer-events-auto absolute left-2 top-[calc(var(--chrome-top,56px)+8px)] z-30 h-10 gap-2"
+          >
+            <SparkIcon size={14} className="text-ink-2" /> {t('canvas.gettingStarted')}
+            <span className="text-micro text-ink-3">{[connected, tasked].filter(Boolean).length}/2</span>
+          </Button>
+        </SheetTrigger>
+      )}
       <SheetContent side="bottom" className="max-h-[min(78svh,620px)] gap-0 overflow-y-auto p-0">
         <div className="px-5 pt-5 pb-1 pr-14">
           <SheetTitle>{t('canvas.gettingStarted')}</SheetTitle>

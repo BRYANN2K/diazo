@@ -32,6 +32,7 @@ import { RightHead } from '../components/editor/RightHead'
 import { EditorBar } from '../components/editor/EditorBar'
 import { RunCardStack } from '../components/editor/RunCardStack'
 import { ensureTab, openExternal } from '../lib/desktop'
+import { HELP_URL } from '../lib/siteLinks'
 import { Stage } from '../components/Stage'
 import { COMPONENT_DRAG_TYPE, dropComponent } from '../lib/components'
 import { Inspector } from '../components/Inspector'
@@ -113,6 +114,7 @@ import { Sheet, SheetContent, SheetTitle } from '../components/ui/sheet'
 import { PageStateScreen } from '../components/ui/page'
 import { BrainIcon, CopyIcon, GithubIcon, XIcon } from '../components/ui/icons'
 import { SelectionBar, SelectionBarAction } from '../components/ui/selection-bar'
+import { KeepsDialogs } from '../components/ui/keeps-dialogs'
 import { Input } from '../components/ui/input'
 import { Field } from '../components/ui/field'
 import { MOTION_TIMELINE_H, MotionTimeline } from '../components/motion/MotionTimeline'
@@ -379,14 +381,13 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
       /* the next canvas opens on its settings, not on this one's conversation or Memory */
       useStore.getState().setAskView('ask')
       useStore.getState().setRightTab(FIRST_RIGHT_TAB)
+      useStore.getState().setAskSheetOpen(false)
       useStore.getState().setRightList(null)
       useStore.getState().setReaderShows('comments')
       forgetKept()
       clearHistory()
     }
   }, [canvasId, guest, select])
-  /* a phone's sheet closes when the window grows out of it, and stays closed */
-  useEffect(() => () => useStore.getState().setAskSheetOpen(false), [canvasId, isMobile])
 
   /* the font library, again when the canvas moves between workspaces (its
      library is the workspace's) and on return to the tab, so a font
@@ -650,7 +651,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
       goToFiles: () => navigate('/'),
       openDocs: () => {
         /* the desktop shell drops window.open, so it hands the page to the system browser */
-        if (!openExternal(`${location.origin}/docs`)) window.open('/docs', '_blank', 'noopener,noreferrer')
+        if (!openExternal(HELP_URL)) window.open(HELP_URL, '_blank', 'noopener,noreferrer')
       },
       contactSupport: () => void openSupportChat(),
       openFind: (mode) => setFind((open) => (open === 'replace' ? open : mode)),
@@ -744,12 +745,16 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
   const phoneSettings = useStore((s) => ['frame', 'element'].includes(viewOfPicked(s).of)) && !readOnly && !deferPanel
   const columnOpen = useStore((s) => s.columnOpen)
   const layersOpen = useLayersOpen()
+  /* a phone's sheets, also while they wait out of sight for a dialog opened from them */
+  const layersSheetOpen = useStore((s) => s.layersSheetOpen)
+  const askSheetOpen = useStore((s) => s.askSheetOpen) && !guest
   /* ⌘. — the canvas view with nothing over it; the board and PresentMode keep their chrome */
   const uiHidden = useStore((s) => s.uiHidden) && hideUiActive
   /* docked: the columns lie on the window's edges, and the canvas is between them */
   const docked = usePanelLayout() === 'docked' && !isMobile
   /* what the column at the right holds, or nothing while it is folded */
-  const rightShows = useStore((s) => (guest || isMobile ? null : rightShown(s)))
+  const rightHolds = useStore((s) => (guest ? null : rightShown(s)))
+  const rightShows = isMobile ? null : rightHolds
   const memoryShown = isMobile ? askShown && askView === 'memory' : rightShows === 'memory'
   /* ⇧R puts the rulers on the canvas's top and left edges; the floating
      chrome steps in past them (the same test Stage draws them by) */
@@ -784,7 +789,8 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
     })
   }, [rulers, uiHidden, hideUiActive, layersOpen, askShown, hasSelection])
   useEffect(() => () => syncViewMenu(NO_CANVAS), [])
-  const timelineShown = motionOpen && !!activePageId && !readOnly && !isMobile
+  const timelineOpen = motionOpen && !readOnly
+  const timelineShown = timelineOpen && !!activePageId && !isMobile
   /* what the Motion timeline takes off the bottom of the canvas area: the
      bar, the toasts and the stage's fit area sit above it */
   const chromeBottom = timelineShown && !uiHidden ? MOTION_TIMELINE_H + TIMELINE_GAP : 0
@@ -942,7 +948,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
           with display:none rather than unmounting it, so what it holds — a
           composer draft, the expanded layers, a scroll position — is exactly
           as it was when ⌘. brings it back. */}
-      {!isMobile && (
+      <KeepsDialogs shown={!isMobile}>
         <LeftColumn
           guest={guest}
           readOnly={readOnly}
@@ -950,7 +956,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
           connected={connected}
           place={shell.column}
           docked={docked}
-          hidden={uiHidden}
+          hidden={uiHidden || isMobile}
           menu={
             <ColumnMenu
               canvasId={canvasId}
@@ -971,7 +977,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
           onSignUp={onSignUp}
           onSignIn={onSignIn}
         />
-      )}
+      </KeepsDialogs>
       {isMobile ? (
         <EditorTopBar
           guest={guest}
@@ -1005,23 +1011,25 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
           onShare={() => setShowShare(true)}
         />
       )}
-      {rightShows && (
-        <RightColumn
-          canvasId={canvasId}
-          place={shell.rightColumn}
-          docked={docked}
-          hidden={uiHidden}
-          shown={rightShows}
-          agent={
-            <AskPanel
-              canvasId={canvasId}
-              host={readOnly ? { in: 'column', onClose: closeRight } : { in: 'column' }}
-              {...(readOnly ? {} : { onConnect: openConnect })}
-            />
-          }
-          onConnect={openConnect}
-        />
-      )}
+      <KeepsDialogs shown={!isMobile}>
+        {rightHolds && (
+          <RightColumn
+            canvasId={canvasId}
+            place={shell.rightColumn}
+            docked={docked}
+            hidden={uiHidden || isMobile}
+            shown={rightHolds}
+            agent={
+              <AskPanel
+                canvasId={canvasId}
+                host={readOnly ? { in: 'column', onClose: closeRight } : { in: 'column' }}
+                {...(readOnly ? {} : { onConnect: openConnect })}
+              />
+            }
+            onConnect={openConnect}
+          />
+        )}
+      </KeepsDialogs>
 
       {/* the canvas fills the window, whatever lies over it; the floating chrome
           gets its own layer, so every offset below is measured from the window */}
@@ -1039,13 +1047,14 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
         {lineFits && <AskBeside shell={shell} onConnect={openConnect} connecting={showConnect} />}
         <div
           data-chrome-layer=""
-          className={cn('pointer-events-none absolute inset-0', uiHidden && 'hidden')}
+          className={cn('group/chrome pointer-events-none absolute inset-0', uiHidden && 'hidden')}
           /* moving this layer past the rulers moves every panel with it */
           style={isMobile ? undefined : layerStart}
         >
-          {/* Memory's suggestions and decisions, top right under the head */}
+          {/* Memory's suggestions and decisions, top right under the head; on a phone, under
+              "Getting started" while that is there */}
           <div
-            className="pointer-events-none absolute right-(--chrome-right) z-30 flex flex-col items-end gap-2 transition-[right] duration-slow ease-abyss [&>*]:pointer-events-auto max-md:right-2 max-md:left-2"
+            className="pointer-events-none absolute right-(--chrome-right) z-30 flex flex-col items-end gap-2 transition-[right] duration-slow ease-abyss [&>*]:pointer-events-auto max-md:right-2 max-md:left-2 max-md:group-has-[[data-getting-started]]/chrome:pt-12"
             style={
               isMobile
                 ? { top: PHONE_TOP + 8 }
@@ -1094,16 +1103,19 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
               </Pressable>
             )}
           </div>
-          {timelineShown && activePageId && (
-            <MotionTimeline
-              canvasId={canvasId}
-              pageId={activePageId}
-              pageName={activePageName}
-              onClose={() => setMotionOpen(false)}
-              onToast={showToast}
-              style={{ left: shell.sides.left - shell.step, right: shell.sides.right, bottom: TIMELINE_GAP }}
-            />
-          )}
+          <KeepsDialogs shown={!isMobile}>
+            {timelineOpen && activePageId && (
+              <MotionTimeline
+                canvasId={canvasId}
+                pageId={activePageId}
+                pageName={activePageName}
+                onClose={() => setMotionOpen(false)}
+                onToast={showToast}
+                className={cn(isMobile && 'hidden')}
+                style={{ left: shell.sides.left - shell.step, right: shell.sides.right, bottom: TIMELINE_GAP }}
+              />
+            )}
+          </KeepsDialogs>
           {isMobile && !readOnly && <GettingStartedSheet canvasId={canvasId} onConnect={() => setShowConnect(true)} />}
           {!isMobile && <AccessNoteSaid guest={guest} />}
           {!isMobile && <TuneLineSaid words={tuneWords} />}
@@ -1187,57 +1199,58 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
         </div>
       </div>
 
-      {isMobile && (
-        <>
-          <Sheet open={layersOpen && !uiHidden} onOpenChange={(open) => useStore.getState().setLayersSheetOpen(open)}>
-            <SheetContent
-              side="bottom"
-              showCloseButton={false}
-              /* the first focusable is the panel's close button, whose
+      <KeepsDialogs shown={isMobile} onLeft={closeSheets}>
+        <Sheet
+          open={layersSheetOpen && !uiHidden}
+          onOpenChange={(open) => useStore.getState().setLayersSheetOpen(open)}
+        >
+          <SheetContent
+            side="bottom"
+            showCloseButton={false}
+            /* the first focusable is the panel's close button, whose
                  tooltip would pop on the sheet's auto-focus; the finger is
                  the focus on a phone anyway */
-              onOpenAutoFocus={(e) => e.preventDefault()}
-              className={PHONE_SHEET}
-            >
-              <SheetTitle className="sr-only">{t('canvas.layers')}</SheetTitle>
-              <LayersPanel
-                guest={guest}
-                onAddFrame={addFrame}
-                surface="inline"
-                onClose={() => useStore.getState().setLayersSheetOpen(false)}
-              />
-            </SheetContent>
-          </Sheet>
-          {/* ⌘. closes the sheets (and their backdrops) for the moment only:
+            onOpenAutoFocus={(e) => e.preventDefault()}
+            className={PHONE_SHEET}
+          >
+            <SheetTitle className="sr-only">{t('canvas.layers')}</SheetTitle>
+            <LayersPanel
+              guest={guest}
+              onAddFrame={addFrame}
+              surface="inline"
+              onClose={() => useStore.getState().setLayersSheetOpen(false)}
+            />
+          </SheetContent>
+        </Sheet>
+        {/* ⌘. closes the sheets (and their backdrops) for the moment only:
               the open state they read from is untouched, so they are back
               as they were when ⌘. restores the chrome */}
-          <Sheet
-            open={!readOnly && !!selectedFrame && inspectorOpen && !deferPanel && !uiHidden}
-            onOpenChange={(open) => {
-              if (!open) select(null)
-            }}
-          >
-            <SheetContent side="bottom" showCloseButton={false} className={PHONE_SHEET}>
-              <SheetTitle className="sr-only">{t('canvas.frameInspector')}</SheetTitle>
-              {selectedFrame && (
-                <Panel surface="inline" className="max-md:overflow-y-auto max-md:overscroll-contain">
-                  <Inspector frame={selectedFrame} inSheet />
-                </Panel>
-              )}
-            </SheetContent>
-          </Sheet>
-          <Sheet open={askShown && !uiHidden} onOpenChange={(open) => useStore.getState().setAskSheetOpen(open)}>
-            <SheetContent side="bottom" showCloseButton={false} className={PHONE_SHEET}>
-              <SheetTitle className="sr-only">{t('editor.askHeading')}</SheetTitle>
-              <AskPanel
-                canvasId={canvasId}
-                host={{ in: 'sheet', onClose: () => useStore.getState().setAskSheetOpen(false) }}
-                {...(readOnly ? {} : { onConnect: openConnect })}
-              />
-            </SheetContent>
-          </Sheet>
-        </>
-      )}
+        <Sheet
+          open={!readOnly && !!selectedFrame && inspectorOpen && !deferPanel && !uiHidden}
+          onOpenChange={(open) => {
+            if (!open) select(null)
+          }}
+        >
+          <SheetContent side="bottom" showCloseButton={false} className={PHONE_SHEET}>
+            <SheetTitle className="sr-only">{t('canvas.frameInspector')}</SheetTitle>
+            {selectedFrame && (
+              <Panel surface="inline" className="max-md:overflow-y-auto max-md:overscroll-contain">
+                <Inspector frame={selectedFrame} inSheet />
+              </Panel>
+            )}
+          </SheetContent>
+        </Sheet>
+        <Sheet open={askSheetOpen && !uiHidden} onOpenChange={(open) => useStore.getState().setAskSheetOpen(open)}>
+          <SheetContent side="bottom" showCloseButton={false} className={PHONE_SHEET}>
+            <SheetTitle className="sr-only">{t('editor.askHeading')}</SheetTitle>
+            <AskPanel
+              canvasId={canvasId}
+              host={{ in: 'sheet', onClose: () => useStore.getState().setAskSheetOpen(false) }}
+              {...(readOnly ? {} : { onConnect: openConnect })}
+            />
+          </SheetContent>
+        </Sheet>
+      </KeepsDialogs>
 
       {renaming && <RenameSelfModal current={me.name} onClose={() => setRenaming(false)} />}
       {/* ?connect=1 and ?import=1 can ask for these on any link; only an editor gets them */}
@@ -1379,6 +1392,15 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
       <LeaveUnsaved />
     </div>
   )
+}
+
+/** A phone's sheets close when the window grows out of them. The name of a frame asks for
+ *  its settings on a computer too, where the column has them: that is dropped as well. */
+function closeSheets() {
+  const s = useStore.getState()
+  s.setLayersSheetOpen(false)
+  s.setInspectorOpen(false)
+  s.setAskSheetOpen(false)
 }
 
 function ImportModal({

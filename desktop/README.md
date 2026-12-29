@@ -51,6 +51,16 @@ When a deploy ships a new client bundle, long-running windows get a
 "doop was updated — Reload" toast on WebSocket reconnect (see `serverBuild`
 in the `init` message).
 
+## Unsaved work
+
+A page that holds unsaved work tells the shell so (`page_hold`, for shells that advertise
+`__DIAZO_PAGE_HOLD__`). Quitting, closing the window and the update dialog's **Restart Now** then
+reach the page as a `page-leave` event, the page asks its question, and `page_leave` does what was
+asked for when the person leaves after all (`src-tauri/src/page_hold.rs`, `src/lib/desktopHold.ts`).
+A page load clears it, a page older than this never sets it, and a page that does not answer within
+five seconds is taken for frozen: the shell goes on without it. On macOS the Chromium build also
+asks for Quit in the Dock and at the end of the session; the WebKit build ends there without asking.
+
 ## Updates
 
 Official release builds update themselves through `tauri-plugin-updater`

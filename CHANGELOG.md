@@ -9,6 +9,26 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- A tip no longer takes a click meant for the button under it. On a phone, a long press on the empty canvas opens
+  nothing for somebody who cannot edit. Inserting a template that is a whole frame says that it is on the page.
+- Press ⌘Z three times quickly and three things are undone, also on a slow connection. ⌘Z no longer puts an older
+  design over what somebody else drew in the meantime, and a frame that you undo, then redo, comes back with
+  everything that was drawn in it.
+- Change several settings of a layer quickly and each one is kept, also on a slow connection or while an agent
+  writes in the same frame. One ⌘Z takes back one of them.
+- A dialog that is open stays open when the window becomes narrow or wide, across the 900px where the editor changes
+  its layout. What you typed, what was on its way and its place in the text are still there. No panel opens by itself
+  when the window changes width.
+- On a phone, "Getting started" can be read and opened: it is under the name of the canvas, no longer behind it. A
+  menu row that is off says why in the row, and a long menu scrolls. On Windows and Linux, every shortcut is written
+  with Ctrl, Alt and Shift, also in a sentence.
+- Help & docs opens the README of Diazo, and an address that does not exist says so, with a button back to your
+  canvases. Both opened Home, without a word.
+- Leaving an automation with changes that are not saved asks first: save and leave, leave without them, or stay.
+  Closing or reloading the tab brings the browser's own question.
+- The desktop app asks the same before it quits, closes its window or restarts to update. What you write in an
+  automation while it saves is kept, its name stops at 80 letters, and the time of its next run is on the clock
+  of its schedule, with the time zone when it is not yours.
 - Claude Code, Devin and Grok go on working while the window of the desktop app is hidden, in the Dock or under another
   app. Before, their runs failed after a while. The app does not need an update: the server brings it.
 - When the desktop app is gone, the card says so: "The desktop app stopped responding. Open it, then retry." When Claude
@@ -235,6 +255,10 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - "Skills", beside the "+" of the line, opens the list of your skills. Each one says when to use it, and "New skill" makes
   one without leaving your words.
 - Until you have opened that line once, picking something shows its key above the bar.
+- Layers and the canvas agree. ⌫ in Layers deletes all that is picked, the row you click or touch stays where it is,
+  and an arrow answers the first click after a drag. A double-click with nothing typed changes nothing. A screen
+  reader hears what the checks found. The editor answers your keys at once while an agent draws a frame of a thousand
+  elements with its layers open.
 - Nothing covers that line any more: with a thing low on the page, the cards of the agents and the line of a tool
   leave it its place.
 - A file that is not an image says so when you attach it to a request. It was left out without a word.
