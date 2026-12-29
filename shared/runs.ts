@@ -77,6 +77,9 @@ export interface RunAsked {
   /** the id of the ask (reviews.id) */
   id: string
   comments: AskedComment[]
+  /** comments that went out of the ask while it had them: not done, asked back, or given to
+   *  somebody else. What is said of the run at its end counts those still open */
+  left?: string[]
   /** the account behind the outside agent that took it last */
   account?: string
   /** the connection of that agent was taken away while it had them: they wait for it again */

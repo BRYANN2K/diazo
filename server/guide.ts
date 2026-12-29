@@ -383,8 +383,9 @@ Answer a thread with reply_to_comment({ canvas_id, comment_id, text, agent_name 
 reply inherits the root's element anchor. An @mention of a resident role in it asks that role
 for the comment you answer, with its whole thread. The name of an outside agent is only a word
 there: only a person asks one. Close the thread with resolve_comment once the
-request is carried out; resolving an @mention thread also records the exchange in the
-canvas Memory. Writing is metered only when a reply @mentions a resident role, exactly
+request is carried out, saying in done what you did, in one sentence: it is written as
+your answer, and the person reads it on the comment's pin. Resolving a thread that an agent was asked for, or had taken,
+also records what was asked in the canvas Memory; a note that no agent had is taken first, so it is recorded too. Writing is metered only when a reply @mentions a resident role, exactly
 like a comment left in the browser. To tag a person, write @ and their name as a comment's
 \`from\` spells it ("@Ana Souza"): they are emailed at once. Reading does not claim work or
 resolve it; task feedback is separate (get_feedback).
@@ -495,7 +496,8 @@ The loop, start to finish:
    there once, or read the frame with get_frame.
 4. Check: check_frame({ frame_id }) on each frame you changed, and fix what it reports
    (content past the frame's edge, text cut off by its box, overlapping text or controls).
-5. Resolve: resolve_comment(commentId) as soon as that comment is done, then the next one.
+5. Resolve: resolve_comment(commentId, done: "what you did") as soon as that comment is done, then
+   the next one. done is one sentence for the person, written as your answer in the thread.
    When the change is not possible here, end it with not_done: "why" instead. The reason is
    your answer in the thread, the comment stays open, and you go on.
 

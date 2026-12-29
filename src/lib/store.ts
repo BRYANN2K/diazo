@@ -315,8 +315,9 @@ export interface State {
   upsertProposal(proposal: MemoryProposal): void
   setAskView(view: AskView): void
   /** show `text` as a toast for a few seconds — or, with `busy`, with a
-   *  spinner until the next notice replaces it */
-  pushNotice(text: string, options?: { busy?: boolean; action?: NoticeAction }): void
+   *  spinner until the next notice replaces it, or, with `long`, for as long as one
+   *  with a word to press */
+  pushNotice(text: string, options?: { busy?: boolean; long?: boolean; action?: NoticeAction }): void
   setLimitWall(v: boolean): void
   allowanceChanged(): void
   requestFlyTo(frameId: string): void
@@ -878,7 +879,7 @@ export const useStore = create<State>((set, get) => ({
         setTimeout(leave, 1000)
       } else set({ notice: null })
     }
-    setTimeout(leave, action ? ACTION_NOTICE_MS : 5000)
+    setTimeout(leave, action || options?.long ? ACTION_NOTICE_MS : 5000)
   },
   setLimitWall: (limitWall) => set({ limitWall }),
   allowanceChanged: () => set((s) => ({ allowanceVersion: s.allowanceVersion + 1 })),

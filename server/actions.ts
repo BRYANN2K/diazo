@@ -55,6 +55,7 @@ import {
   type TransitionOptions,
 } from '../shared/runs.ts'
 import { waitsForAnswer, type CommentQuestion } from '../shared/questions.ts'
+import { isWaitingToBeSeen } from '../shared/solved.ts'
 import { routeAllows, routeNames, sameRoute, type CardRoute, type CardRouteChoice } from '../shared/cardRoute.ts'
 import {
   applyCompositionOps,
@@ -2305,10 +2306,18 @@ export function findReview(reviewId: string): Review | undefined {
   return undefined
 }
 
-/** The reviews a page needs: an ask that is over tells it nothing more, and a review
- *  that was never sent is nobody's business. */
-export const reviewsForRoom = (canvasId: string): Review[] =>
-  getReviews(canvasId).filter((r) => r.status !== 'draft' && (!isAskId(r.id) || r.status === 'sent'))
+/** The reviews a page needs: an ask that is over tells it nothing more, except who asked while the
+ *  pin of one of its comments may still wait to be seen (shared/solved.ts). A review that was
+ *  never sent is nobody's business. */
+export function reviewsForRoom(canvasId: string): Review[] {
+  const now = Date.now()
+  const told = new Set(
+    getComments(canvasId).flatMap((c) => (isWaitingToBeSeen(c, now) && c.reviewId ? [c.reviewId] : [])),
+  )
+  return getReviews(canvasId).filter(
+    (r) => r.status !== 'draft' && (!isAskId(r.id) || r.status === 'sent' || told.has(r.id)),
+  )
+}
 
 /** The marks of a review, or the comments of an ask, that are on the canvas now, oldest first. */
 export function reviewMarks(review: Review): ElementComment[] {
@@ -3434,6 +3443,18 @@ export function takeInHand(
     beginAsk(ask ?? written!, agent, person)
   }
   return { ...(busy ? { busy } : {}), left }
+}
+
+/**
+ * An agent solves a comment that no agent has: it takes it first, as with `takeInHand`, so that
+ * the canvas knows who did it and for whom. An agent with another thing in hand takes this one
+ * beside it, in an ask of its own that has no run. One step with nothing awaited.
+ */
+export function takeToSolve(canvasId: string, comment: ElementComment, agent: OutsideAgent, person: string): void {
+  takeInHand(canvasId, [comment], agent, person)
+  const now = findComment(comment.id)
+  if (!now || !canTake(now, agent)) return
+  takeComments([now], agent, askOf(now) ? undefined : writeAsk(canvasId, now, person, agent.account))
 }
 
 /** The oldest ask that these comments are in. */

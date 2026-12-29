@@ -717,6 +717,21 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   and did not send waits in its thread and in its line of the list, which share it, until the tab closes.
 - A Solve or a Retry that does not go through says why beside its button, in the thread and in the list (`useAskAction`), and
   the next press tries again. The thread closes only once the comment is solved.
+- **What an agent solved waits to be seen.** The pin of a comment that an agent was asked for, took and solved is black
+  (`bg-tag`) with a white tick, at the place it had, for its author and for whoever asked. Its edge is 1px of `--on-tag`,
+  white in both themes, so that it shows on something dark. It cannot be dragged. Nobody else sees it, and a comment that
+  a person solved has none. `unseenSolved` (`src/lib/solvedPins.ts`) is the one place that says which. It is not counted,
+  and ⇧C hides it with the others.
+  - Its tip says "Claude Code, 5 min ago", then what the agent said it did. Its thread has no field to answer: the words,
+    "Solved by Claude Code, 5 min ago" (`SolvedLines.tsx`, the same in the list) and "Open again".
+  - What the agent said it did is its last answer in the thread, else "Done, without a word.".
+  - Once opened and closed it is gone, in every tab of this browser. What one has seen is kept for each account and
+    canvas, and forgotten on log out. It goes by itself after seven days, or with the newest hundred.
+  - With its thing gone it stands where one clicked, else at the top left corner of its frame, in the row of the others.
+- **The end of an ask is one notice** (`src/lib/askNotice.ts`), to the person who asked, in the tabs they have open on the
+  canvas: "Claude Code solved your comment in 23 seconds", "solved 1 comment in 23 seconds" for somebody else's, "solved 3
+  comments", "solved 2 comments. 1 is still open.". It stays ten seconds. None solved, no notice. "Saved to Memory" is
+  not said for the comments it speaks of.
 - **A solved comment has "Open again"**, for who can comment: in its thread at the place of Solve, outlined, and in its line
   of the list under its answers, outlined and 28px (`OpenAgainButton`). The keyboard then goes to the field of the thread. When it cannot
   open, a notice says why.

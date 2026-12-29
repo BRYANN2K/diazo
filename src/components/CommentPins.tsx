@@ -30,6 +30,7 @@ import { pointing, stopPointing } from '../lib/pointedComment'
 import { WHO_COLOR, useWhoWrote, type Who } from '../lib/presence'
 import { useSliderHand } from '../lib/sliderHand'
 import { solveComment, tellProblem } from '../lib/solveComment'
+import { useSolvedPins } from '../lib/solvedPins'
 import { stageRoom } from '../lib/stageRoom'
 import { canCommentOpenCanvas, useStore } from '../lib/store'
 import { resolvePointerAction } from '../lib/tools'
@@ -41,11 +42,13 @@ import { IN_PIN_LAYER } from './PinLayer'
 import { PinTip } from './PinTip'
 import { faceLetters } from './ui/avatar'
 import { ContextMenu, ContextMenuTrigger } from './ui/context-menu'
+import { CheckIcon } from './ui/icons'
 import { Pressable } from './ui/pressable'
 import { Tooltip } from './ui/tooltip'
 
 /**
- * The pins of the page: one for each open comment, clicked or drawn. They are one
+ * The pins of the page: one for each open comment, clicked or drawn, and a black one for each
+ * that an agent solved and this person has not seen (src/lib/solvedPins.ts). They are one
  * layer over the frames, so that no edge of a frame cuts one and no frame covers it.
  * It comes before the frames in the page, for the keyboard, in the order of the list;
  * the newest is painted over the others. Each keeps its size through `--zoom`, so the
@@ -55,6 +58,9 @@ import { Tooltip } from './ui/tooltip'
 /** The place of a `pin-point`, a point of the canvas. */
 const pointAt = ({ x, y }: Point) => ({ '--pin-x': x, '--pin-y': y }) as CSSProperties
 const FACE = 'grid size-6 place-items-center pin-shape border border-on-mark text-micro font-medium text-on-mark'
+/* what an agent solved: black with a white tick in both themes, and a white edge so that it
+   shows on a dark page too */
+const DONE_FACE = 'border-on-tag bg-tag text-on-tag'
 /* a click has its pin on its point; a drawing has its own off the corner of its ink */
 const ON_POINT = 'absolute -left-3 -top-3'
 const OFF_CORNER = 'absolute bottom-0 left-0'
@@ -70,6 +76,7 @@ export function CommentPins({ layer }: { layer?: Ref<HTMLDivElement> }) {
   /* ⇧C hides them; Mark shows them */
   const isShown = useStore((s) => s.viewOptions.comments || s.tool === 'mark')
   const openId = useOpenThread((s) => s.id)
+  const done = useSolvedPins((s) => s.ids)
   const draggedId = useStore((s) => s.commentDrag?.id)
   const byFrame = useThings((s) => s.byFrame)
   /* a page that is written moves no pin, and may have lost a thing when it is over */
@@ -81,11 +88,11 @@ export function CommentPins({ layer }: { layer?: Ref<HTMLDivElement> }) {
   const pins = useMemo(() => {
     if (!canvas) return []
     return pageThreads(comments, canvas, pageId).flatMap(({ root, replies }) => {
-      if (root.resolvedAt && root.id !== openId) return []
+      if (root.resolvedAt && root.id !== openId && !done.has(root.id)) return []
       const place = placeOf(canvas, root, byFrame)
       return place && !place.hidden ? [{ root, replies, at: place.point }] : []
     })
-  }, [canvas, comments, pageId, byFrame, openId, streams]) // eslint-disable-line react-hooks/exhaustive-deps -- placeOf reads them
+  }, [canvas, comments, pageId, byFrame, openId, done, streams]) // eslint-disable-line react-hooks/exhaustive-deps -- placeOf reads them
   useRequestedThread()
   /* the pin being dragged stays: the drag is its own */
   const shown = pins.filter(({ root }) => isShown || root.id === openId || root.id === draggedId)
@@ -112,6 +119,7 @@ export function CommentPins({ layer }: { layer?: Ref<HTMLDivElement> }) {
             y={at.y}
             rank={shown.length - i}
             isOpen={root.id === openId}
+            isDone={done.has(root.id)}
           />
         )
       })}
@@ -176,17 +184,32 @@ interface PinProps {
   y: number
   rank: number
   isOpen: boolean
+  /** an agent solved it: it waits to be seen */
+  isDone?: boolean
   /** the server does not have it: this browser does */
   unsent?: Kept
   isRefused?: boolean
 }
 
-const Pin = memo(function Pin({ root, answers, agentSays, who, x, y, rank, isOpen, unsent, isRefused }: PinProps) {
+const Pin = memo(function Pin({
+  root,
+  answers,
+  agentSays,
+  who,
+  x,
+  y,
+  rank,
+  isOpen,
+  isDone,
+  unsent,
+  isRefused,
+}: PinProps) {
   const t = useT()
   const isDragged = useStore((s) => s.commentDrag?.id === root.id)
   /* the square of a slider on it has the pointer, and says its own name */
   const isUnderGrip = useSliderHand((s) => s.isOver)
-  const press = usePinPress(root, isOpen, !!unsent)
+  /* what an agent solved stays where the change was asked */
+  const press = usePinPress(root, isOpen, !!unsent || !!isDone)
   useEffect(() => () => stopPointing(root.id), [root.id])
   const pointed = pointing(root.id)
   const said = saidByColour(root, t)
@@ -198,6 +221,7 @@ const Pin = memo(function Pin({ root, answers, agentSays, who, x, y, rank, isOpe
     root.onlyYou && t('ink.onlyYou'),
     answers && t('stage.replies', { count: answers }),
     agentSays,
+    isDone && t('stage.threadSolved', { name: root.resolvedBy ?? '' }),
     unsent && t(isRefused ? 'ink.notSaved' : isPhone ? 'ink.savedPhone' : 'ink.savedComputer'),
   ]
 
@@ -208,7 +232,7 @@ const Pin = memo(function Pin({ root, answers, agentSays, who, x, y, rank, isOpe
     >
       <ContextMenu onOpenChange={(open) => open && press.abandon()}>
         <Tooltip
-          tip={<PinTip root={root} who={who} answers={answers} {...(unsent ? { unsent } : {})} />}
+          tip={<PinTip root={root} who={who} answers={answers} isDone={isDone} {...(unsent ? { unsent } : {})} />}
           disabled={isOpen || isDragged || isUnderGrip}
         >
           {/* its name says it all, so a reader does not hear the tip after it */}
@@ -217,6 +241,7 @@ const Pin = memo(function Pin({ root, answers, agentSays, who, x, y, rank, isOpe
               data-comment-pin={root.id}
               data-who={who}
               data-unsent={unsent ? (isRefused ? 'refused' : 'late') : undefined}
+              data-pin-done={isDone ? '' : undefined}
               layout="inline"
               focus="ring"
               aria-label={label.filter(Boolean).join('. ')}
@@ -229,11 +254,14 @@ const Pin = memo(function Pin({ root, answers, agentSays, who, x, y, rank, isOpe
                 isRefused && 'text-body text-on-ink',
                 /* where it comes from: a dashed black edge, with a white line round it for a dark page */
                 isDragged && 'border-dashed border-(--tag) text-transparent',
+                isDone && DONE_FACE,
               )}
               style={
                 isDragged
                   ? { background: 'none', boxShadow: '0 0 0 1px var(--on-tag)' }
-                  : { background: isRefused ? 'var(--danger)' : WHO_COLOR[who] }
+                  : isDone
+                    ? undefined
+                    : { background: isRefused ? 'var(--danger)' : WHO_COLOR[who] }
               }
               {...pointed}
               onFocus={(e) => {
@@ -247,7 +275,7 @@ const Pin = memo(function Pin({ root, answers, agentSays, who, x, y, rank, isOpe
               /* the pointer is read above; this is a key, or a reader */
               onClick={(e) => e.detail === 0 && toggle(root.id, isOpen, true)}
             >
-              {isRefused ? '!' : letter(root.from, who)}
+              {isDone ? <CheckIcon size={14} /> : isRefused ? '!' : letter(root.from, who)}
             </Pressable>
           </ContextMenuTrigger>
         </Tooltip>

@@ -2,6 +2,7 @@ import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, use
 import { createPortal, flushSync } from 'react-dom'
 import type { Frame } from '../../shared/types'
 import { canEditOpenCanvas, pickedSelectors, useStore } from '../lib/store'
+import { useSolvedPins } from '../lib/solvedPins'
 import { isCanvasElement } from '../lib/drawing'
 import { isGithubPlaceholder } from '../lib/github'
 import { isLayerLocked, setFrameHidden, standaloneSelector } from '../lib/layerEdits'
@@ -1270,11 +1271,16 @@ export const FrameView = memo(function FrameView({
   }, [runtimeDocument, frame, streaming, editing])
 
   /* ---- element comments ---- */
-  /* the things here that an open comment is on: the document says where each one is
-     and says it again when it moves, and the pins stand on it (CommentPins.tsx) */
+  /* the things here that a pin stands on, of an open comment or a solved one that waits to be
+     seen: the document says where each one is and says it again when it moves (CommentPins.tsx) */
+  const solved = useSolvedPins((s) => s.ids)
   const commented = useStore((s) =>
     s.comments
-      .flatMap((c) => (c.frameId === frame.id && c.elementId && !c.parentId && !c.resolvedAt ? [c.elementId] : []))
+      .flatMap((c) =>
+        c.frameId === frame.id && c.elementId && !c.parentId && (!c.resolvedAt || solved.has(c.id))
+          ? [c.elementId]
+          : [],
+      )
       .sort()
       .join(' '),
   )

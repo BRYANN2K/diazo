@@ -587,7 +587,18 @@ inside `progress`, so it needs no column. A run from before has no `asked`, and 
 - **What it says and writes.** `set_status` is a step of that run and opens no other. The frames it writes are in
   its `frame_touched`, as for a card. Nobody is asked to review them, while it goes on or after.
 - **"2 of 3".** The comments that are solved, and the one it is on. A comment that is deleted, or given to another agent, leaves
-  the run, and the total goes down. A comment that comes back is in it again.
+  the run, and the total goes down. A comment that comes back is in it again. `asked.left` has the ids that went out.
+- **What it did.** `resolve_comment` takes `done`, one sentence, cut at 500 letters (`shared/solved.ts`). The server writes
+  it as the agent's answer, then solves: both or none, since a solved thread takes no answer. It is one `comment.replied`
+  and one `comment.resolved`, and what the agent has just answered is not written twice. An agent that sends no `done` is
+  answered as before, and its last answer says what it did.
+- **A comment that nobody had.** An agent that solves it takes it first (`takeToSolve`), so it has an ask, an agent and an
+  account. With another thing in hand it takes it beside, in an ask of its own with no run. It goes to Memory as one taken
+  with `claim` does.
+- **The end, on the page.** The person who asked reads one notice (`src/lib/askNotice.ts`): the solves of the run, the
+  comments of `asked.comments` and `asked.left` still open, and the time from `claimedAt` to `resolvedAt` when one is
+  alone. The server sends nothing more for it. The black pins are in [DESIGN.md](DESIGN.md#pins-and-threads); a done ask is in
+  `init` while one of its pins may still wait (`reviewsForRoom`).
 - **One it cannot finish** has its reason and its Retry, as before. The run goes on with the others.
 - **One it did not do.** The agent that has a comment ends it with `resolve_comment` and `not_done`, the reason
   (`leaveNotDone` in `server/actions.ts`). It is for a change that is not possible here, and never for a question.

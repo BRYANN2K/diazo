@@ -266,6 +266,21 @@ export const stage = {
   readHere: 'You can read here.',
   readHereAsk: 'You can read here. To reply, ask {name}.',
   threadSolved: 'Solved by {name}',
+  solvedByYou: 'Solved by you',
+  /** an agent's: "Solved by Claude Code, 5 min ago" */
+  solvedByAgent: 'Solved by {name}, {when}',
+  minutesAgo: '{count} min ago',
+  /** what an agent that said nothing did */
+  doneWithoutAWord: 'Done, without a word.',
+  /* what an ask ended with, to the person who asked */
+  askSolvedYours: '{agent} solved your comment',
+  askSolvedYoursIn: '{agent} solved your comment in {time}',
+  askSolved: { one: '{agent} solved {count} comment', other: '{agent} solved {count} comments' },
+  askSolvedIn: '{agent} solved 1 comment in {time}',
+  askStillOpen: { one: '{count} is still open.', other: '{count} are still open.' },
+  tookSeconds: { one: '{count} second', other: '{count} seconds' },
+  tookMinutes: { one: '{count} minute', other: '{count} minutes' },
+  tookHours: { one: '{count} hour', other: '{count} hours' },
   openAgain: 'Open again',
   openAgainFailed: 'Could not open it again. Try again.',
   openAgainRefused: 'You cannot open it again: you can only look at this canvas.',

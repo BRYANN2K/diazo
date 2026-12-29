@@ -46,6 +46,7 @@ import { NamedTextarea } from './NameTags'
 import { OnlineButton } from './OnlineButton'
 import { OnlyYou } from './OnlyYou'
 import { OpenAgainButton } from './OpenAgainButton'
+import { AgentDidLine } from './SolvedLines'
 import { faceLetters } from './ui/avatar'
 import { Button } from './ui/button'
 import { ContextMenu, ContextMenuTrigger } from './ui/context-menu'
@@ -522,6 +523,7 @@ export function SolvedRow({
             className={cn('text-ink-2', !isUnfolded && 'line-clamp-3')}
           />
           <SolvedWhere {...thread} />
+          <AgentDidLine comment={root} inThread={isUnfolded} />
           {replies.length > 0 && (
             <span className="mt-1.5 flex items-center gap-1.5 text-ink-2">
               {t('stage.replies', { count: replies.length })}
