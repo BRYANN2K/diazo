@@ -476,8 +476,9 @@ has at most one live run per canvas, which its `set_status` lines and frame edit
   answer (comment access). One function chooses them (`server/commentChoice.ts`), and choosing, taking and reading are one
   synchronous step, so of two agents one gets a comment and the other is told who has it. The taking writes
   `claimedBy` alone, never `forAgent`: Diazo does not start, `diazo wait` does not wake, and no webhook or email leaves for it. A request that waited for
-  Diazo gives its task back. A comment has no run of its own. `wasAsked` (`shared/comments.ts`) is what the pin, Memory and
-  the thread ask. An agent of the same name for another account is another agent, which the server knows until it restarts;
+  Diazo gives its task back. A comment has no run of its own. `agentWork` (`shared/agentWork.ts`) says which of
+  its comments the agent is on, for the pin, the list, the thread and the ink: the first one still open, in the order of
+  `claimedAt`. Memory asks `wasAsked` (`shared/comments.ts`). An agent of the same name for another account is another agent, which the server knows until it restarts;
   a restart stops every comment an agent had, and it can be taken again. A resident role's name cannot take one.
 - **Comments a person asks it for.** `POST /api/canvases/:id/asks` with `{ agent, commentIds }` (edit access) asks one
   agent, by name, to do open comments. `askAgent` (`server/commentAsks.ts`) is the one way in, and `whoHas`

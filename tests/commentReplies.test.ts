@@ -3,7 +3,7 @@ import { main } from '../cli/src/main.ts'
 import { fakeIo, sandbox } from '../cli/test/helpers.ts'
 import { Client, startServer, until, type Server } from './harness.ts'
 import { editFrame, RUN_ENV, RunBoard } from './runRig.ts'
-import { StubModel, type StubReply } from './stubModel.ts'
+import { solvesComments, StubModel, type StubReply } from './stubModel.ts'
 import type { ElementComment, Frame } from '../shared/types.ts'
 
 /* Replies are persisted and broadcast like any comment; the unit tests only
@@ -216,7 +216,14 @@ describe('a name in an answer, over the real server', () => {
   it('gives the comment to Diazo, for whoever answers, up to the comment solved', async () => {
     const root = await onHero('Too small')
     stub.says((turn) =>
-      turn.since.length ? { text: 'Hero is bigger now.' } : { calls: [editFrame(hero.id, '<h1>', '<h1 id="big">')] },
+      turn.since.length
+        ? { text: 'All done.' }
+        : {
+            calls: [
+              editFrame(hero.id, '<h1>', '<h1 id="big">'),
+              ...(solvesComments(turn, { said: 'Hero is bigger now.' }).calls ?? []),
+            ],
+          },
     )
     const said = await answer(root, '@diazo make it bigger', noe)
     expect(said).toMatchObject({ parentId: root.id, targetAgent: 'Diazo' })

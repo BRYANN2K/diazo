@@ -15,6 +15,7 @@ const { TooltipProvider } = await import('../src/components/ui/tooltip')
 const { api } = await import('../src/lib/api')
 const { useOpenThread } = await import('../src/lib/openThread')
 const { useStore } = await import('../src/lib/store')
+const { setLocale } = await import('../src/lib/i18n')
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 let container: HTMLDivElement
@@ -59,7 +60,12 @@ const show = (node: ReactNode, over: Partial<ElementComment>) =>
 const pin = (over: Partial<ElementComment>) => {
   show(<CommentPins />, over)
   const face = container.querySelector<HTMLElement>('[data-comment-pin]')!
-  return { mark: face.textContent, hasRing: face.className.includes('after:border-life') }
+  const squares = [...container.querySelectorAll<HTMLElement>('[data-agent-square]')]
+  return {
+    letter: face.textContent,
+    squares: squares.map((el) => el.dataset.agentSquare),
+    name: face.getAttribute('aria-label'),
+  }
 }
 const thread = (over: Partial<ElementComment>) => {
   show(<ThreadWindow stage={{ current: container }} />, over)
@@ -70,17 +76,53 @@ const thread = (over: Partial<ElementComment>) => {
 const TAKEN = { claimedBy: 'Claude Code', claimedAt: 2 }
 const STOPPED = { ...TAKEN, failedAt: 3, failureReason: 'It went away' }
 
-it('has its ring while the agent works on it, and "!" when it stopped', () => {
-  expect(pin({})).toEqual({ mark: 'M', hasRing: false })
-  expect(pin(TAKEN)).toEqual({ mark: 'M', hasRing: true })
-  expect(pin(STOPPED)).toEqual({ mark: '!', hasRing: false })
+it('has one square on its pin, which keeps its letter, and its name says the same', () => {
+  expect(pin({})).toEqual({ letter: 'M', squares: [], name: 'Maya: Softer' })
+  const asked = pin({ forAgent: true, targetAgent: 'Claude Code' })
+  expect(asked).toEqual({ letter: 'M', squares: ['waiting'], name: 'Maya: Softer. Waiting for Claude Code' })
+  expect(pin(TAKEN)).toEqual({ letter: 'M', squares: ['on'], name: 'Maya: Softer. Claude Code is on it' })
+  expect(pin(STOPPED)).toEqual({
+    letter: 'M',
+    squares: ['failed'],
+    name: 'Maya: Softer. Claude Code did not finish',
+  })
 })
 
 it('names the agent that has it, or that stopped, never Diazo', () => {
   expect(thread(TAKEN)).toContain('Claude Code is on it')
   const stopped = thread(STOPPED)
-  expect(stopped).toContain('Claude Code')
+  expect(stopped).toContain('Claude Code did not finish')
+  expect(stopped).toContain('It went away')
+  expect(stopped).toContain('Retry')
   expect(stopped).not.toContain('Diazo')
+})
+
+it('the reason that the agent left in the thread too is said once', () => {
+  const said = { ...comment, id: 'r', parentId: 'a', from: 'Claude Code', text: 'It went away', at: 3 }
+  act(() => useStore.setState({ canvas, activePageId: 'p', comments: [{ ...comment, ...STOPPED }, said] }))
+  act(() => root.render(<ThreadWindow stage={{ current: container }} />))
+  act(() => useOpenThread.setState({ id: comment.id }))
+  expect(container.textContent!.split('It went away')).toHaveLength(2)
+})
+
+it('says since when it waits, to the minute, and that line alone follows the clock', () => {
+  vi.useFakeTimers({ now: new Date(2026, 11, 27, 23, 55) })
+  try {
+    const at = Date.now() - 30_000
+    const line = () => container.querySelector('[data-agent-line]')!.textContent
+    thread({ forAgent: true, targetAgent: 'Claude Code', at })
+    expect(line()).toBe('Waiting for Claude CodeAsked just now, not picked up yet.')
+    /* past midnight */
+    act(() => void vi.advanceTimersByTime(9 * 60_000))
+    expect(line()).toBe('Waiting for Claude CodeAsked 9 min ago, not picked up yet.')
+    act(() => void vi.advanceTimersByTime(60 * 60_000))
+    expect(line()).toContain('Asked 1 h ago')
+    act(() => setLocale('pt-BR'))
+    expect(line()).toBe('Aguardando Claude CodePedido há 1 h, ainda sem resposta.')
+  } finally {
+    act(() => setLocale('en'))
+    vi.useRealTimers()
+  }
 })
 
 it('has "Open again" at the place of Solve once it is solved, for who can comment', () => {

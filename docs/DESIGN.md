@@ -644,14 +644,23 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   (`pin-point` in `src/styles.css`, `src/lib/wholePixels.ts`). While the camera moves nothing is written for it.
 - With the Hand, Space or the middle button, a press on a pin moves the view, and with the pen a stroke may start
   on one. A press that stays still opens it, but not with Space.
-- An agent on it is a cyan ring that pulses; one that stopped is "!" on danger.
 - **A mark that was never sent** (`OnlyYou.tsx`) is on the page of its author alone, with the pin of any comment. Its
   tip, its row in the list and its thread say "Only you see this". The row and the thread have Share, outlined, and the
   bin. It has no Solve, no field to answer and no link, its words do not open again, and "Ask an agent" does not count
   it.
+- **Who is on it is one square of 10px at the top right corner of its pin** (`AgentSquare`), 3px out of it: white when an
+  agent was asked, cyan when it is on it, danger when it did not finish. The pin keeps its letter and its colour. The squares
+  are drawn after every pin, so a neighbour hides none; only an open pin covers one. The name of the pin says it in words.
+- **An agent does its comments one at a time.** It is on the first one still open, in the order it took them, and the
+  others are next. `agentWork()` (`shared/agentWork.ts`) is the one place that says so, for the pin, the list, the thread,
+  the ink and the server. The ink of the one it is on shows for everybody, as long as it is on it and the pins are shown.
+- **One line says it in the list and in the thread** (`AgentLine`): "Waiting for Claude Code", "Claude Code is on it" with
+  a small cyan mark that pulses, "Next" for each one after it, or "Diazo did not finish" in danger, with why and Retry for who
+  can edit. "Did not start" is for a request that nobody took. A reader hears "Next for Claude Code", there and on the pin. In the
+  thread, one that waits adds "Asked 9 min ago, not picked up yet."
 - **A click opens its thread** (`ThreadWindow.tsx`), one at a time: 340px, the surface, the corners and the place of the
   window for two words (`useWindowPlace`), beside the pin and never over it. At its head, the thing, "in" and its
-  frame, Solve, the link and a cross. Then the messages, with what an agent does with them. At its foot, one field:
+  frame, Solve, the link and a cross. Then the messages, and under them who is on it. At its foot, one field:
   Enter sends, Shift and Enter starts a line.
 - What does not go stays in the field, under "Not sent. It may be solved already." and "Try again". What one typed
   and did not send waits in its thread until the tab closes.
@@ -729,7 +738,7 @@ One window for what one drew and what one clicked, at every width until DIA-153:
 ### What the server does not have yet
 
 - Its pin is a pin like the others, and a button (`data-unsent`): its name ends with "Saved on this computer", it opens the
-  window, and it cannot be dragged. Refused, it is "!" on danger, as one that an agent left. When its frame is gone it stays
+  window, and it cannot be dragged. Refused, it is "!" on danger: nothing else has that mark. When its frame is gone it stays
   where it was put on the page.
 - In the list it has its row (`UnsentRow`), with the author, the words, and under them `UnsentLine`: the same words as the
   window, or "Not saved." and why. New words on a comment that the server has show in its own row and in its thread.

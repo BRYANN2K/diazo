@@ -47,6 +47,20 @@ export class StubRefusal extends Error {
   }
 }
 
+/** What Diazo does with the comments of its run: for each one, in the order it was told them, it
+ *  says what it changed and closes it; then it ends its run. `only` leaves the others open. */
+export function solvesComments(turn: StubTurn, { said = 'Done.', only }: { said?: string; only?: string[] } = {}) {
+  if (turn.since.length) return { text: 'The comments are done.' }
+  const told = [...turn.kickoff.matchAll(/^- comment (\S+) from /gm)].map(([, id = '']) => id)
+  const calls = told
+    .filter((id) => only?.includes(id) ?? true)
+    .flatMap((comment_id) => [
+      { name: 'reply_to_comment', args: { comment_id, text: said } },
+      { name: 'resolve_comment', args: { comment_id } },
+    ])
+  return { calls }
+}
+
 export type StubScript = (turn: StubTurn) => StubReply | Promise<StubReply>
 
 interface WireMessage {

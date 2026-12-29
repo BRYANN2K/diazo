@@ -482,12 +482,14 @@ The loop, start to finish:
    canvas, and the Diazo Agent leaves it alone. One that another agent has, or was
    asked for, is listed apart: leave it. When more than 20 are open the answer lists the
    others: ask for them next.
-3. Fix: change each frame as its comments say. The code under a comment goes to
+3. Fix: do the comments one at a time, in the order they were taken, the oldest first. The
+   canvas shows you on the first one still open: solve it (5) before you begin the next.
+   Change its frame as it says. The code under a comment goes to
    edit_frame_html as it is. When it is cut, the answer says so: use a piece of it that is
    there once, or read the frame with get_frame.
 4. Check: check_frame({ frame_id }) on each frame you changed, and fix what it reports
    (content past the frame's edge, text cut off by its box, overlapping text or controls).
-5. Resolve: resolve_comment(commentId) for each comment you finished.
+5. Resolve: resolve_comment(commentId) as soon as that comment is done, then the next one.
 
 - The number of a comment is the same in the JSON, in the words and on the pictures.
 - \`bbox\` is where the comment is now, in the px of the frame's HTML and picture, whatever the

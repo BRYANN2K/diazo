@@ -59,6 +59,7 @@ import {
   whoHas,
   type Standing,
 } from '../shared/asks.ts'
+import { commentInHand as firstInHand, oldestFirst } from '../shared/agentWork.ts'
 import {
   FRAME_COMMENT_SELECTOR,
   FRAME_WAS_GONE_REASON,
@@ -595,8 +596,8 @@ export function nextReview(
 ): (Pick<NextWork, 'payer' | 'runner' | 'ask'> & { comments: ElementComment[]; feedback: TaskFeedback[] }) | undefined {
   const comments = openCommentsFor(canvasId, agentName, userId)
   const feedback = openFeedbackFor(canvasId, agentName, userId)
-  /* newest first, both of them */
-  const comment = comments.at(-1)
+  const comment = comments[0]
+  /* newest first */
   const reply = feedback.at(-1)
   const first = reply && (!comment || reply.at < comment.at) ? reply : comment
   const ask = requestsFor(canvasId, agentName)
@@ -1828,7 +1829,7 @@ export function commentThread(comment: ElementComment): ElementComment[] {
     .sort((a, b) => a.at - b.at)
 }
 
-/** Open comments for this agent, newest first: those of one ask, else those whose words
+/** Open comments for this agent, oldest first: those of one ask, else those whose words
  *  @mention it. A comment carries no pick, so it is claimed only by a run on the Settings
  *  default (`runner` '' or unset). */
 function openCommentsFor(
@@ -1839,9 +1840,9 @@ function openCommentsFor(
   ask?: string,
 ): ElementComment[] {
   if (runner) return []
-  return requestsFor(canvasId, agentName).filter(
-    (c) => askOf(c)?.id === ask && (payer === undefined || (requesterOf(c).userId ?? '') === payer),
-  )
+  return requestsFor(canvasId, agentName)
+    .filter((c) => askOf(c)?.id === ask && (payer === undefined || (requesterOf(c).userId ?? '') === payer))
+    .sort(oldestFirst)
 }
 
 /* when the last comment was taken: each is taken later than the one before, so the moment
@@ -1861,8 +1862,9 @@ export function stillHas(taken: ElementComment): boolean {
   return !!now && now.claimedBy === taken.claimedBy && now.claimedAt === taken.claimedAt
 }
 
-/** The open comments (openCommentsFor), claimed by the agent: each as it was taken, which
- *  is what `stillHas` compares. */
+/** The open comments (openCommentsFor), claimed by the agent one after the other, the oldest
+ *  first: that is the order it does them in (`commentInHand`). Each as it was taken, which is
+ *  what `stillHas` compares. */
 export function takeAgentCommentsFor(
   canvasId: string,
   agentName: string,
@@ -2931,6 +2933,17 @@ export interface OutsideAgent {
 export function isWithAnother(comment: ElementComment, agent: OutsideAgent | undefined): boolean {
   if (!isTaken(comment)) return false
   return !isSameAgent(comment.claimedBy, agent?.name) || (takenFor.get(comment.id) ?? agent?.account) !== agent?.account
+}
+
+/** The comment this agent is on now, on a canvas: the first one still open, in the order it took
+ *  them (shared/agentWork.ts, which the screens read too). An outside agent of the same name on
+ *  another account has its own. */
+export function commentInHand(canvasId: string, agent: OutsideAgent): ElementComment | undefined {
+  const others = (c: ElementComment) => isTaken(c) && isWithAnother(c, agent)
+  return firstInHand(
+    getComments(canvasId).filter((c) => !others(c)),
+    agent.name,
+  )
 }
 
 /** An agent takes comments, because a person told it to: they read "on it" on the

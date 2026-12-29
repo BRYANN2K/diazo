@@ -528,7 +528,7 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   `edit_frame_html`), and as pictures. A frame, a page, an
   author ("me") or a list narrows it. Reading takes nothing. `claim` takes the comments of that answer when the
   person named them, `claim_all` every open one. What another agent has is listed apart. A taken comment has its
-  ring on the canvas, goes to Memory once solved, and Retry asks the same agent again.
+  square on the canvas, goes to Memory once solved, and Retry asks the same agent again.
 - **Ask one agent for some comments** — a person who can edit asks Diazo, or an outside agent by its name, to do some
   open comments, and that one alone is told. The server saves the whole ask or none of it, and answers which comments
   were no longer free. For Diazo it is one task, however many comments; for an outside agent it is free, and the agent
@@ -542,6 +542,10 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   comment with its whole thread, on the task of whoever wrote the name. Naming another agent moves the comment. Only a
   person asks: in the words of an agent, the name of an outside agent is a word. Somebody who can only comment sees the
   people alone.
+- **See who is on a comment** — a square at the corner of the pin: white when an agent was asked, cyan when it is on it, danger
+  when it did not finish. The list and the thread say it in one line, and the thread how long a request has waited. An agent does its
+  comments one at a time, in the order it took them, and the drawing of the one it is on shows for everybody. Diazo takes the
+  oldest first, says in each thread what it changed, then solves that comment. One it leaves open can be retried.
 - **Frame statuses and the review loop** — a workspace lists its own frame statuses, each in a
   fixed category (draft, review, approved, done); the defaults are Draft, Changes requested,
   Ready for review, Approved and Implemented, and old `ready_for_dev` / `needs_review` data reads

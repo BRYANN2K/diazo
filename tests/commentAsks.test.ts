@@ -29,7 +29,7 @@ vi.mock('../server/distill.ts', () => ({ onDecision: () => {} }))
 
 const persist = await import('../server/db/persist.ts')
 const actions = await import('../server/actions.ts')
-const { settleComments } = await import('../server/resident.ts')
+const { diazoSolves } = await import('./diazoSolves.ts')
 const { store } = await import('../server/store.ts')
 const { askAgent } = await import('../server/commentAsks.ts')
 const { askNote } = await import('../server/askNotes.ts')
@@ -232,13 +232,12 @@ describe('the work is for whoever asked', () => {
     expect(actions.takeAgentCommentsFor(canvas.id, DIAZO, 'ben', '')).toHaveLength(10)
   })
 
-  it('settleComments moves the frame in the name of the asker', async () => {
+  it('Diazo, once it has solved the last one, moves the frame in the name of the asker', async () => {
     const { mine, waiting, ask } = await benAsks()
     for (const c of waiting) actions.resolveComment(c.id, 'Ann')
     const taken = actions.takeAgentCommentsFor(canvas.id, DIAZO, 'ben', '', ask.id)
-    const threads = { repliedThreads: new Set<string>(), awaitingThreads: new Set<string>() }
     const agent = actions.resolveActor({ name: DIAZO, kind: 'agent' })
-    settleComments(canvas.id, taken, agent, { ok: true, summary: 'Done.' }, threads)
+    await diazoSolves(canvas.id, taken, agent)
     expect(actions.findComment(mine.id)?.resolvedBy).toBe(DIAZO)
     expect(store.getFrame(frameId)!.approval).toMatchObject({
       statusId: 'review',

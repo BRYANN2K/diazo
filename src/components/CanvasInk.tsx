@@ -15,6 +15,7 @@ import {
 } from '../../shared/reviewInk'
 import { addThingAt, commentToAddTo, isWindow, nameUnder, OWN_PRESS } from '../lib/addThing'
 import { placeOfClick } from '../lib/commentMove'
+import { useAgentWork } from '../lib/agentWork'
 import { shownComments } from '../lib/comments'
 import { IS_MAC } from '../lib/actions/chords'
 import { drawingOf, lightStroke, penPage, samePage, type PenPage } from '../lib/drawings'
@@ -427,8 +428,9 @@ function InkSheets({ inks, page }: { inks: readonly InkOf[]; page: ResolvedTheme
 
 /**
  * The ink one looks at: the stroke under the pen, and the drawing whose window or
- * thread is open, or whose pin or row one points at. At any other time the page shows
- * the designs and the pins alone, with the pen on too.
+ * thread is open, or whose pin or row one points at. Also the one an agent is on, for
+ * everybody and as long as it is, unless the pins are hidden. At any other time the page
+ * shows the designs and the pins alone, with the pen on too.
  */
 function InkLayer({ live }: { live: InkStroke | null }) {
   const canvas = useStore((s) => s.canvas)
@@ -439,6 +441,8 @@ function InkLayer({ live }: { live: InkStroke | null }) {
   useKept((s) => s.list)
   const openId = useOpenThread((s) => s.id)
   const { hovered, focused } = usePointed()
+  const work = useAgentWork()
+  const isWorkShown = useStore((s) => s.viewOptions.comments || s.tool === 'mark')
   const whoOf = useWhoWrote()
   const paper = usePaper()
 
@@ -448,7 +452,8 @@ function InkLayer({ live }: { live: InkStroke | null }) {
   }
   const writtenId = written?.queue.view().id
   if (canvas) {
-    const ids = new Set([openId, hovered, focused].filter((id) => id !== null && id !== writtenId))
+    const inHand = isWorkShown ? [...work].flatMap(([id, { is }]) => (is === 'on' ? [id] : [])) : []
+    const ids = new Set([openId, hovered, focused, ...inHand].filter((id) => id !== null && id !== writtenId))
     for (const c of ids.size ? shown : [])
       if (c.ink && ids.has(c.id)) add(c.id, WHO_COLOR[whoOf(c)], placeOf(canvas, c))
   }
