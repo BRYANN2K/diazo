@@ -111,6 +111,8 @@ const lettersMoved = (page: Page) =>
 /** How many points of the letters are at another place than those that the field itself would
  *  draw: its own letters are shown for one picture, without the layer. */
 async function lettersOff(page: Page, field: string): Promise<number> {
+  /* the two pictures are of one place: a list that has just opened may still move */
+  await stillBox(page, field)
   const box: Area = await page.$eval(field, (el) => {
     const { x, y } = el.getBoundingClientRect()
     /* inside its edge, and without its scroll bar and the button beside its words */
@@ -178,7 +180,12 @@ describe.skipIf(!findBrowserPath())('the list behind @', { timeout: 60_000 }, ()
       (await (
         await cat.client.post(`/api/frames/${frame.id}/comments`, { selector: 'h1', x: 60, y, text })
       ).json()) as ElementComment
-    return { id, note }
+    /* a line of the list has its field once somebody answered */
+    const answered = async (text: string) => {
+      const root = await note(text)
+      await cat.client.post(`/api/comments/${root.id}/replies`, { text: 'Like this?' })
+    }
+    return { id, note, answered }
   }
   type Board = Awaited<ReturnType<typeof board>>
 
@@ -403,7 +410,7 @@ describe.skipIf(!findBrowserPath())('the list behind @', { timeout: 60_000 }, ()
     await press(page, 'Escape', 'Backspace', 'Escape', 'Escape')
     await page.waitForSelector(WINDOW, { hidden: true })
 
-    await on.note('Too small')
+    await on.answered('Too small')
     await page.locator(pinOf('Too small')).click()
     await page.locator(THREAD_FIELD).click()
     await type(page, '@')
@@ -419,7 +426,7 @@ describe.skipIf(!findBrowserPath())('the list behind @', { timeout: 60_000 }, ()
     })
     const small = await open(maya, on, { width: 901, height: 700 })
     await small.locator('[data-head-comments]').click()
-    const field = `${COLUMN} [data-ask-view="comments"] input`
+    const field = `${COLUMN} [data-ask-view="comments"] textarea`
     await small.waitForSelector(field)
     await small.focus(field)
     const width = () => small.$eval(COLUMN, (el) => el.getBoundingClientRect().width)
@@ -431,11 +438,11 @@ describe.skipIf(!findBrowserPath())('the list behind @', { timeout: 60_000 }, ()
 
   it('scrolls and picks under a finger in the sheet of a phone', async () => {
     const on = await board(...HELPERS.slice(0, 8))
-    await on.note('Too small')
+    await on.answered('Too small')
     const page = await open(maya, on, { width: 390, height: 844 })
     await page.locator('[data-editor-more]').click()
     await page.locator('[role="menu"] > [role="menuitem"]:last-of-type').click()
-    const field = '[data-slot="sheet-content"] input'
+    const field = '[data-slot="sheet-content"] textarea'
     await page.locator(field).click()
     await type(page, '@')
     await page.waitForSelector('[data-mention-group="agent"]')
@@ -448,10 +455,9 @@ describe.skipIf(!findBrowserPath())('the list behind @', { timeout: 60_000 }, ()
     await page.waitForFunction((list) => document.querySelector(list)!.scrollTop > 100, {}, LIST)
     await page.locator(`${LIST} [data-mention-option="agent:copy"]`).click()
     await isClosed(page)
-    expect(await page.$eval(field, (el) => [el === document.activeElement, (el as HTMLInputElement).value])).toEqual([
-      true,
-      '@copy ',
-    ])
+    expect(await page.$eval(field, (el) => [el === document.activeElement, (el as HTMLTextAreaElement).value])).toEqual(
+      [true, '@copy '],
+    )
   })
 
   it('gives somebody who can only comment the people alone, and their words ask nobody', async () => {
@@ -477,7 +483,7 @@ describe.skipIf(!findBrowserPath())('the list behind @', { timeout: 60_000 }, ()
     await rig.signUp('list-long@test.dev', LONG_PERSON)
     const on = await board('Design Bot')
     await maya.client.post(`/api/canvases/${on.id}/members`, { email: 'list-long@test.dev' })
-    await on.note('Too small')
+    await on.answered('Too small')
     const page = await open(maya, on)
     await page.locator(pinOf('Too small')).click()
     await page.locator(THREAD_FIELD).click()
@@ -575,19 +581,20 @@ describe.skipIf(!findBrowserPath())('the list behind @', { timeout: 60_000 }, ()
       '@Maya 日本',
     ])
 
-    /* the one line of the list's own field, which goes sideways */
+    /* the list's own field, which grows to four lines and then scrolls */
     await write('')
     await page.keyboard.press('Escape')
     await page.locator('[data-head-comments]').click()
-    const row = `${COLUMN} [data-ask-view="comments"] input`
+    const row = `${COLUMN} [data-ask-view="comments"] textarea`
     await page.locator(row).click()
     await write('Hey @Maya', row)
     expect([await lettersOff(page, row), await tagsOnScreen(page, LAYER)]).toEqual([0, [['@Maya', 'you, black']]])
-    await write('@Maya or @Noé, this is an answer that goes well past the end of its row @Noé ok', row)
-    await page.$eval(row, (el) => (el.scrollLeft = 90))
-    await nextFrames(page)
-    expect(await page.$eval(row, (el) => el.scrollLeft)).toBe(90)
-    expect(await lettersOff(page, row)).toBe(0)
+    await write(`@Maya or @Noé, ${'this is an answer that goes well past the end of its row '.repeat(4)}@Noé ok`, row)
+    for (const top of [0, 30]) {
+      await page.$eval(row, (el, top) => (el.scrollTop = top), top)
+      await nextFrames(page)
+      expect([await page.$eval(row, (el) => el.scrollTop), await lettersOff(page, row)]).toEqual([top, 0])
+    }
   })
 
   it('gives the names of one thread their colour, by who reads: in the thread and in the list', async () => {
@@ -622,7 +629,7 @@ describe.skipIf(!findBrowserPath())('the list behind @', { timeout: 60_000 }, ()
       'you, black',
       'others, black',
     ])
-    /* the list has the first words alone */
-    expect([mine.list, his.list]).toEqual([mine.thread.slice(0, 2), his.thread.slice(0, 2)])
+    /* the list has the first words, then the last answer: all there is here */
+    expect([mine.list, his.list]).toEqual([mine.thread, his.thread])
   })
 })

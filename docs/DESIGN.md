@@ -626,6 +626,15 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
 - The pin of a click is on its point, and can be dragged. With several things it is on the last one added, and goes back when that
   one is taken out. Dragged to another thing of the frame, it takes that one in place of the last. The pin of a drawing is off the top right corner of its
   ink, and moves only with its frame.
+- **While one drags a pin**, what is under it has the thin line and the name of a thing under the pointer, and the line above
+  the bar says "Let go to move it. Esc puts it back." (`src/lib/pinDrag.ts`). A dashed pin stays where it was,
+  black with a white line round it, so that it shows on any page. Esc puts it back and does nothing else. When the server does not take it, a notice says "Could not move it. Try again." No line above the
+  bar at 900px and under.
+- **A comment has one menu** (`CommentMenu.tsx`), on its pin and on its line in the list, with a right click, the menu key or
+  Shift F10: Open, Copy the link, then Solve under a line. A solved one has Open again, Go to it and Copy the link. Who can only
+  look has neither Solve nor Open again.
+- **Going to a drawn comment**, from the list or a link, shows the whole drawing with room for its thread
+  (`src/lib/drawingView.ts`). The view zooms out when it has to, and never in.
 - All the pins are one layer over the frames: no edge of a frame cuts one, and no frame covers one. In the page
   they come before the frames, in the order of the list; the newest is painted on top, and the one under the pointer
   or with the focus over all but the squares of the sliders. So two at one place are two stops of Tab. The columns, the bar and the head stay over them.
@@ -663,9 +672,11 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   frame, Solve, the link and a cross. Then the messages, and under them who is on it. At its foot, one field:
   Enter sends, Shift and Enter starts a line.
 - What does not go stays in the field, under "Not sent. It may be solved already." and "Try again". What one typed
-  and did not send waits in its thread until the tab closes.
+  and did not send waits in its thread and in its line of the list, which share it, until the tab closes.
+- A Solve or a Retry that does not go through says why beside its button, in the thread and in the list (`useAskAction`), and
+  the next press tries again. The thread closes only once the comment is solved.
 - **A solved comment has "Open again"**, for who can comment: in its thread at the place of Solve, outlined, and in its line
-  of the list under its answers, plain (`OpenAgainButton`). The keyboard then goes to the field of the thread. When it cannot
+  of the list under its answers, outlined and 28px (`OpenAgainButton`). The keyboard then goes to the field of the thread. When it cannot
   open, a notice says why.
 - **A link to a solved comment** goes to its place, opens no thread, and a notice says "This comment is solved" with "Show
   it": the list opens in the tab of the solved ones, and the line is on `bg-sub` until the next press. A link to one that is
@@ -696,6 +707,28 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
 - **The thread, the window for two words and the line that asks are never open together**: they stand at the same
   place, and the one that opens closes the other. What was not sent is kept. Words that nobody has, neither the server nor
   the browser, keep their window, and no line opens. When a save fails after its window closed, the window comes back once the line is closed.
+
+## The list of comments
+
+`CommentsPanel.tsx` and `CommentRow.tsx`, the same in the right column and in the sheet of a phone.
+
+- Two tabs, "Open 4" and "Solved 1" (`TabsList variant="line"`), count the page one looks at. They stay in place and the list
+  scrolls under them.
+- **An open line** has the pin of its author, 24px, then the name in 500 and when, the words in ink, and the thing and its frame in
+  soft ink: "Title, Landing Hero". Without words, what was shown takes their place, and the last line has the frame alone. Words past
+  three lines end in "…". A line of 1px stands between two comments. A click or Enter goes to the comment and opens its thread.
+- **Once somebody answered**, the last answer is under it with a `RowMark`, "2 replies" when there are more, then the field "Reply",
+  which grows to four lines, and Solve. With no answer yet, both are in the thread, and Solve in the menu.
+- Under the words and before the field there is one place, `RowStanding`, for what a comment says of itself: who is on it, then
+  the thing that left, or who changed it since.
+- When somebody else solves a comment while there are words in its field, its line stays with the open ones: "Solved by Noé", and Open
+  again in place of Solve. It goes once the words are gone.
+- **A solved line** is in soft ink: "Landing Hero, solved by Noé yesterday". A click or a key unfolds it in its place: the answers,
+  Open again, and "Go to it", which goes to its place and opens nothing.
+- **An empty tab says why**: "No comments yet" with "Add a comment", which takes Mark; "Nothing open"; "Nothing solved yet". Who
+  cannot comment reads the first line alone.
+- The list comes back where it was: its tab, how far down, the unfolded lines, and the line that had the keyboard.
+- `useWhen` writes the age of a line again only when it may read otherwise. A date is slow to write, and a list has two hundred.
 
 ## The window for two words
 

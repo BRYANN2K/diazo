@@ -71,7 +71,7 @@ it('starts each line of the activity with who did it, you by your name', () => {
   expect(container.innerHTML).not.toContain(SERVER)
 })
 
-it('gives the author of a comment the face of who they are', () => {
+it('gives the author of a comment the pin of who they are', () => {
   const comment = (id: string, from: string, fromUserId?: string) =>
     ({
       id,
@@ -99,10 +99,10 @@ it('gives the author of a comment the face of who they are', () => {
     ],
   })
   show(<CommentsPanel filter="open" onFilter={() => {}} />)
-  const faces = [...container.querySelectorAll<HTMLElement>('[data-slot="avatar"]')]
-  expect(Object.fromEntries(faces.map((face) => [face.textContent, face.dataset.who]))).toEqual({
-    MO: 'you',
-    RC: 'others',
+  const faces = [...container.querySelectorAll<HTMLElement>('[data-author-pin]')]
+  expect(Object.fromEntries(faces.map((face) => [face.textContent, face.dataset.authorPin]))).toEqual({
+    M: 'you',
+    R: 'others',
     C: 'agent',
     D: 'agent',
   })

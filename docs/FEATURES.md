@@ -51,6 +51,8 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
 - **Pins and threads** — every comment, clicked or drawn, is one round pin with the letter of its author, in one
   layer over the frames (`CommentPins.tsx`). What was drawn shows when one points at its pin or its row, or opens it,
   and follows its frame (`shared/commentPlace.ts`). A click opens the thread beside the pin (`ThreadWindow.tsx`).
+- **One clean list of comments** — the open ones and the solved ones in two tabs, with a menu on each line and each pin
+  (`CommentsPanel.tsx`, `CommentRow.tsx`, `CommentMenu.tsx`). One answers and solves there or in the thread, with the same words.
 - **The thing of a comment left** — the list and the thread say it, and "Point at it again" puts the comment on another
   thing (`GoneLine.tsx`, `src/lib/pointAgain.ts`). A page an agent writes whole keeps the ids of the things that have an
   open comment (`server/keptThings.ts`).

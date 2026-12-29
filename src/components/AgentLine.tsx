@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react'
 import { askedAt, type AgentWork, type WorkState } from '../../shared/agentWork'
-import { reportLimit } from '../lib/agentUi'
+import { useAskAction } from '../hooks/use-ask-action'
 import { askedAgo, whyStopped, workName, workWords } from '../lib/agentWork'
 import { api } from '../lib/api'
 import { useClock } from '../lib/clock'
 import { useT } from '../lib/i18n'
 import { canEditOpenCanvas, useStore } from '../lib/store'
 import { cn } from '../lib/utils'
+import { FailureLine } from './FailureLine'
 import { OnlineButton } from './OnlineButton'
 import { RowMark } from './ui/row-mark'
 
@@ -26,6 +27,7 @@ export function AgentLine({ work, since, className }: { work: AgentWork; since?:
   const t = useT()
   const canEdit = useStore(canEditOpenCanvas)
   const isFailed = work.is === 'failed'
+  const retry = useAskAction(isFailed && canEdit)
   const shown = workWords(work, t)
   const name = workName(work, t)
   return (
@@ -47,10 +49,11 @@ export function AgentLine({ work, since, className }: { work: AgentWork; since?:
         {since && work.is === 'waiting' && <AskedSince work={work} />}
         {isFailed && <span className="max-w-full break-words text-ink-2">{whyStopped(work, t)}</span>}
         {isFailed && canEdit && (
-          <OnlineButton size="sm" onClick={() => void api.retryComment(work.request.id).catch(reportLimit)}>
+          <OnlineButton size="sm" onClick={() => retry.act(() => api.retryComment(work.request.id))}>
             {t('stage.retry')}
           </OnlineButton>
         )}
+        {retry.problem && <FailureLine className="text-label">{retry.problem}</FailureLine>}
       </div>
     </div>
   )

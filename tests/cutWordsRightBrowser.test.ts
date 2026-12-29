@@ -30,6 +30,7 @@ import {
   type Visit,
   type Words,
 } from './cutWordsRig.ts'
+import { stillBox } from './pinRig.ts'
 import { openSettings, toRuns } from './doors.ts'
 import { openAgent } from './editorRig.ts'
 import { RunBoard } from './runRig.ts'
@@ -41,6 +42,8 @@ import { hang } from './stubModel.ts'
 /** The widths of that column: 320px, which it also has at 1024, then the three it has in
  *  a small window. */
 const COLUMN = [WIDE, ...NARROW]
+/** The widest and the narrowest of them, and a phone: the lists of the comments. */
+const LISTS = [WIDE, ...NARROW.slice(-1), PHONE]
 
 /* four options of a frame that is really made, and the longest values with their units */
 const SEASONS = ['Late summer', 'Early spring', 'First snow', 'Golden autumn']
@@ -279,6 +282,37 @@ async function openChanged(visit: Visit, words: Words): Promise<Page> {
   return page
 }
 
+/** The list, with a comment that somebody answered, and a solved one with an answer too. */
+async function openAnswered(visit: Visit, words: Words): Promise<Page> {
+  const board = await RunBoard.open(words.person.client, ASKING)
+  for (const isSolved of [true, false]) {
+    const { id } = await board.comment(REMARK)
+    for (const text of [NOTE, REMARK]) await board.client.post(`/api/comments/${id}/replies`, { text })
+    if (isSolved) await board.client.post(`/api/comments/${id}/resolve`, {})
+  }
+  const page = await openAgentView(visit, words, 'comments', board, ASKING)
+  await waitForRow(page, 'comments', '[data-comment-row]', PERSON, REMARK)
+  await page.waitForSelector('[data-row-reply]')
+  return page
+}
+
+/** The list with nothing in it: no comment at all, none that is open, or none that is solved. */
+async function openEmpty(visit: Visit, words: Words, which: 'none' | 'open' | 'solved'): Promise<Page> {
+  const board = await RunBoard.open(words.person.client, ASKING)
+  for (let i = 0; which !== 'none' && i < 2; i++) {
+    const { id } = await board.comment(REMARK)
+    if (which === 'open') await board.client.post(`/api/comments/${id}/resolve`, {})
+  }
+  const page = await openAgentView(visit, words, 'comments', board, ASKING)
+  if (which === 'solved') {
+    /* a press while the list still comes in lands beside its tab */
+    await stillBox(page, '[data-comments-tab="resolved"]')
+    await page.locator('[data-comments-tab="resolved"]').click()
+  }
+  await page.waitForSelector('[data-comments-empty]')
+  return page
+}
+
 async function openInColumn(page: Page, view: string): Promise<Page> {
   const first = ['memory', 'usage', 'activity']
   if (view === 'runs') await toRuns(page)
@@ -429,17 +463,21 @@ const SCREENS: Record<string, Screen> = {
       return page
     },
   },
-  'the comments': {
-    /* not PHONE: the sheet still cuts the placeholder of the reply there, for the same
-       reason and until the same lot */
-    views: COLUMN,
+  'the comments': { views: LISTS, open: openAnswered },
+  'the solved comments': {
+    views: LISTS,
     async open(visit, words) {
-      const page = await openAgentView(visit, words, 'comments')
-      await waitForRow(page, 'comments', '[role="button"]', PERSON, REMARK)
-      await page.waitForSelector('[data-ask-view="comments"] input')
+      const page = await openAnswered(visit, words)
+      await stillBox(page, '[data-comments-tab="resolved"]')
+      await page.locator('[data-comments-tab="resolved"]').click()
+      await page.locator('[data-comment-row][aria-expanded="false"]').click()
+      await page.waitForSelector('[data-row-unfolded] [data-open-again]')
       return page
     },
   },
+  'no comment yet': { views: LISTS, open: (visit, words) => openEmpty(visit, words, 'none') },
+  'no open comment': { views: LISTS, open: (visit, words) => openEmpty(visit, words, 'open') },
+  'no solved comment': { views: LISTS, open: (visit, words) => openEmpty(visit, words, 'solved') },
   /* on a canvas where one agent drew the page and another only passed. The menu has one width: the most room
      beside it, then the least */
   'the agents to ask for the comments': {

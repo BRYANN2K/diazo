@@ -5,12 +5,11 @@ import { agentOn, drawingLock, elementCommentPosition, wasAsked } from '../../sh
 import type { Mentionable } from '../../shared/personMentions'
 import { commentFrameId } from '../../shared/reviewInk'
 import type { ElementComment } from '../../shared/types'
+import { useAskAction } from '../hooks/use-ask-action'
 import { useCanvasOwner } from '../hooks/use-canvas-owner'
 import { useWindowPlace } from '../hooks/use-window-place'
 import { aboutComment, saidByColour, wordsOf } from '../lib/aboutComment'
-import { reportLimit } from '../lib/agentUi'
 import { useAgentWork } from '../lib/agentWork'
-import { api } from '../lib/api'
 import { authClient } from '../lib/auth'
 import { copyCommentLink } from '../lib/commentLink'
 import { useNoConnection } from '../lib/connection'
@@ -21,14 +20,15 @@ import { openWindow, useShownWindow } from '../lib/markWindow'
 import { closeThread, useOpenThread } from '../lib/openThread'
 import { besideComment } from '../lib/pinBox'
 import { placeOf, useThings } from '../lib/pinPlaces'
-import { posthog } from '../lib/posthog'
 import { useWhoWrote } from '../lib/presence'
+import { solveComment, tellProblem } from '../lib/solveComment'
 import { canCommentOpenCanvas, canEditOpenCanvas, useStore } from '../lib/store'
 import { sendDraft, useDraft, writeDraft } from '../lib/threadDrafts'
 import { timeAgo } from '../lib/time'
 import { cn } from '../lib/utils'
 import { AgentLine } from './AgentLine'
 import { ChangedLine } from './ChangedLine'
+import { FailureLine } from './FailureLine'
 import { GoneLine } from './GoneLine'
 import { MentionText, useAgentMention, useAuthors, useMentionPicker } from './MentionPicker'
 import { NamedTextarea } from './NameTags'
@@ -153,12 +153,18 @@ function Thread({
     stops[(next + stops.length) % stops.length]?.focus()
   }
 
+  const solving = useAskAction(canComment && !root.resolvedAt)
+  /* it closes once the server has done it, unless one has closed it meanwhile */
   function solve() {
-    api
-      .resolveComment(root.id)
-      .then(() => posthog.capture('element_comment_resolved'))
-      .catch(reportLimit)
-    closeThread({ giveBack: true })
+    solving.act(() =>
+      solveComment(root.id).then(
+        () => closeIfOpen(root.id),
+        (err: unknown) => {
+          if (isOpenThread(root.id)) throw err
+          tellProblem(err)
+        },
+      ),
+    )
   }
 
   const isSolved = !!root.resolvedAt
@@ -204,6 +210,7 @@ function Thread({
           <XIcon size={16} />
         </IconButton>
       </div>
+      {solving.problem && <FailureLine className="flex-none px-3 pt-3 text-label">{solving.problem}</FailureLine>}
       <Messages root={root} thread={withoutTheReason(thread, work)} authors={authors} isTight={!!work} />
       {work && <AgentLine work={work} since className="flex-none px-3 pb-3" />}
       <div className="flex-none border-t border-line p-3">
@@ -217,6 +224,13 @@ function Thread({
       </div>
     </div>
   )
+}
+
+const isOpenThread = (id: string) => useOpenThread.getState().id === id
+
+/** Close a thread that was solved, unless one has closed it meanwhile. */
+function closeIfOpen(id: string) {
+  if (isOpenThread(id)) closeThread({ giveBack: true })
 }
 
 /** An agent that stops leaves its reason in the thread too. The line under the messages says it. */
@@ -305,7 +319,7 @@ function Message({
         </div>
         {isRoot && <UnsentWords id={comment.id} />}
         {isRoot && <GoneLine root={comment} className="mt-1.5" />}
-        {isRoot && <ChangedLine root={comment} onSolve={() => closeThread({ giveBack: true })} className="mt-1.5" />}
+        {isRoot && <ChangedLine root={comment} onSolved={() => closeIfOpen(comment.id)} className="mt-1.5" />}
         {solvedAlone && (
           <div className="mt-1 flex items-center gap-1 text-label font-medium text-ink">
             <CheckIcon size={12} />
@@ -400,7 +414,7 @@ function ReadOnlyLine() {
 function AnswerField({ root, authors }: { root: ElementComment; authors: readonly Mentionable[] }) {
   const { id } = root
   const t = useT()
-  const { text, sending, failed } = useDraft(id)
+  const { text, picked, sending, failed } = useDraft(id)
   const isOffline = useNoConnection()
   const field = useRef<HTMLTextAreaElement>(null)
   const canAskAgents = useStore(canEditOpenCanvas)
@@ -409,6 +423,8 @@ function AnswerField({ root, authors }: { root: ElementComment; authors: readonl
     onChange: (next) => writeDraft(id, next),
     fieldRef: field,
     frameId: commentFrameId(root),
+    initial: picked,
+    onPicked: (next, names) => writeDraft(id, next, names),
     authors,
   })
   const agent = useAgentMention(text, mentions.picked(text))

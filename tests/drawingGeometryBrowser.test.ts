@@ -567,14 +567,20 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     expect(Math.abs(home.x + home.width / 2 - (box.x + 16))).toBeLessThan(8)
     let pin = home
 
-    /* onto empty canvas, right of the frame: the ghost rides along, the pin hides */
+    /* onto empty canvas, right of the frame: the ghost rides along, a dashed pin stays where it was */
     await page.mouse.move(pin.x + pin.width / 2, pin.y + pin.height / 2)
     await page.mouse.down()
     await page.mouse.move(box.x + box.width + 100, box.y + 100, { steps: 6 })
     await page.waitForSelector('[data-comment-drag]')
     expect(
-      await page.$eval('[data-comment-pin][aria-label="Alice: Move me"]', (el) => getComputedStyle(el).opacity),
-    ).toBe('0')
+      await page.$eval('[data-comment-pin][aria-label="Alice: Move me"]', (el) => {
+        const { borderTopStyle, backgroundColor, color } = getComputedStyle(el)
+        return [borderTopStyle, backgroundColor, color]
+      }),
+    ).toEqual(['dashed', 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)'])
+    const left = (await (await page.$('[data-comment-pin][aria-label="Alice: Move me"]'))!.boundingBox())!
+    expect(Math.abs(left.x - home.x)).toBeLessThan(1)
+    expect(Math.abs(left.y - home.y)).toBeLessThan(1)
     const ghost = (await (await page.$('[data-comment-drag]'))!.boundingBox())!
     expect(Math.abs(ghost.x + ghost.width / 2 - (box.x + box.width + 100))).toBeLessThan(3)
     expect(Math.abs(ghost.y + ghost.height / 2 - (box.y + 100))).toBeLessThan(3)

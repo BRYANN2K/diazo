@@ -33,6 +33,9 @@ export const IMAGE = 'northern-region-hero-photograph.png'
 const ELEMENT = 'Pay yearly and save two months of the twelve'
 const RULE = 'Buttons and calls to action'
 const REFERENCE = 'The hero that everybody liked in the spring round'
+/** No space to break it at. */
+export const LONG_WORD = 'Donaudampfschifffahrtselektrizitätenhauptbetriebswerkbauunter'
+const LAST_ANSWER = `Not before ${LONG_WORD}`
 export const TYPED = [
   FRAME,
   OTHER_FRAME,
@@ -47,11 +50,11 @@ export const TYPED = [
   ELEMENT,
   RULE,
   REFERENCE,
+  /* the last answer to a comment, on three lines in its list */
+  LAST_ANSWER,
 ]
 
 /* ---- what the agent wrote: it is never cut ---- */
-/** No space to break it at. */
-export const LONG_WORD = 'Donaudampfschifffahrtselektrizitätenhauptbetriebswerkbauunter'
 const PATH = 'src/components/marketing/northern-region/LandingHeroWithTwoCallsToAction.tsx'
 export const TABLE = [
   '| Plan | Price a month | What it holds |',
@@ -352,6 +355,7 @@ const aComment = (id: string, extra: Partial<ElementComment>): ElementComment =>
 })
 export const COMMENTS: ElementComment[] = [
   aComment('m1', { text: `The button is too close to ${LONG_WORD}` }),
+  aComment('m4', { parentId: 'm1', text: LAST_ANSWER, from: 'Diazo' }),
   aComment('m2', { resolvedBy: PERSON, resolvedAt: NOW, text: `The title is too close to ${LONG_WORD}` }),
   aComment('m3', { parentId: 'm2', text: 'Done in the last round', from: 'Diazo' }),
 ]

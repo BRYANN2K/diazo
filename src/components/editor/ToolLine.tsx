@@ -84,6 +84,16 @@ export function ToolLine({ tool, path, isSaved }: { tool: ToolWithLine; path: Pa
   )
 }
 
+/** What a pin in the hand does, over whatever tool is in use. */
+export function PinLine() {
+  const t = useT()
+  return (
+    <div data-pin-line="" className={cn(LINE, 'h-auto min-h-8 py-1.5 whitespace-normal')}>
+      {t('stage.howMovePin')}
+    </div>
+  )
+}
+
 /** What somebody who can only comment may do, in the place and the look of a tool's
  *  line. Its cross alone takes the pointer. */
 export function CommentLine({ onDismiss }: { onDismiss: () => void }) {
