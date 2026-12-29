@@ -45,6 +45,13 @@ describe('a click', () => {
     expect(targets[0]!.facts).toMatchObject({ does: 'point', frame: 'Landing' })
   })
 
+  it('says the path too when the id was written by hand, since several may have it', () => {
+    const on = (elementId: string) =>
+      clickedOn(frame, { ...hit, about: { ...about, things: [page, { ...button, elementId }, label] } }).targets[0]
+    expect(on('hero-title')).toMatchObject({ elementId: 'hero-title', selector: 'button' })
+    expect(on('cta000')).not.toHaveProperty('selector')
+  })
+
   it('is on the whole page beside everything', () => {
     const { thing: found, targets } = clickedOn(frame, null)
     expect(found).toBeUndefined()

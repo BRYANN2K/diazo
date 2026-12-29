@@ -122,6 +122,70 @@ function resolve(doc: Tree.Document, selector: string): Element | undefined {
 /** The element a selector names in a parsed document, for callers that hold the tree. */
 export const resolveElement = resolve
 
+/** What a comment kept of its thing. */
+export interface ThingRef {
+  elementId?: string
+  /** the path of an old comment: whatever stands there now must still look like it */
+  selector?: string
+  tag?: string
+  text?: string
+  /** for a drawing: the frame is still the one that was drawn on. A click does not say */
+  isUnchanged?: boolean
+}
+
+/** The start of what is written in an element. */
+export function startOfText(el: Element, most: number): string {
+  let text = ''
+  const stack: Tree.ChildNode[] = [...el.childNodes].reverse()
+  for (let node = stack.pop(); node && text.length < most * 4; node = stack.pop()) {
+    if ('value' in node) text += node.value
+    else if (isElement(node) && node.tagName !== 'script' && node.tagName !== 'style')
+      stack.push(...[...node.childNodes].reverse())
+  }
+  return text.replace(/\s+/g, ' ').trim().slice(0, most)
+}
+
+/** Whether what stands at an old path is still the thing: the same tag, and the same
+ *  first words, whatever their case, since the browser read them as they show. */
+export function looksLike(el: Element, thing: ThingRef): boolean {
+  if (thing.tag && thing.tag.toLowerCase() !== el.tagName.toLowerCase()) return false
+  if (!thing.text || attr(el, 'alt') === thing.text || attr(el, 'aria-label') === thing.text) return true
+  const bare = (words: string) => words.replace(/\s+/g, '').toLowerCase()
+  return bare(startOfText(el, 200)).startsWith(bare(thing.text).slice(0, 40))
+}
+
+/** Every element with an id, whoever wrote it. */
+const holdersOf = (doc: Tree.Document, id: string | undefined) =>
+  [...walk(doc)].filter((el) => attr(el, ELEMENT_ID_ATTR)?.trim() === id)
+
+/** The element that has an id, whoever wrote it: `newElementId` or a hand. Several may have
+ *  the same. For a drawing it is then the only one that looks like its thing, in the frame
+ *  that was drawn on: after an edit, one that looks the same may be another. */
+export function holderOf(doc: Tree.Document, id: string, thing: ThingRef): Element | 'several' | undefined {
+  const holders = holdersOf(doc, id)
+  if (holders.length < 2 || thing.isUnchanged === undefined) return holders[0]
+  const alike = thing.isUnchanged ? holders.filter((el) => looksLike(el, thing)) : []
+  return alike.length === 1 ? alike[0] : 'several'
+}
+
+/** Whether a thing shares its id with another element, and stands at this path. */
+export function sharesItsId(html: string, selector: string, thing: ThingRef): boolean {
+  const doc = parseDocument(html)
+  const at = resolve(doc, selector)
+  const holders = holdersOf(doc, thing.elementId)
+  return holders.length > 1 && !!at && holders.includes(at) && looksLike(at, thing)
+}
+
+/** Which of these things are the element a selector names, when somebody wrote its id by
+ *  hand. A stamp takes the place of such an id. */
+export function byHandWrittenId<T extends ThingRef>(html: string, selector: string, things: readonly T[]): T[] {
+  const doc = parseDocument(html)
+  const el = resolve(doc, selector)
+  const id = el && attr(el, ELEMENT_ID_ATTR)?.trim()
+  if (!id || isElementId(id)) return []
+  return things.filter((thing) => thing.elementId === id && holderOf(doc, id, thing) === el)
+}
+
 function parseDocument(html: string): Tree.Document {
   return parse(html, { sourceCodeLocationInfo: true })
 }

@@ -1,6 +1,7 @@
 import * as actions from './actions.ts'
 import type { Choice } from './commentChoice.ts'
-import { findThings, type FoundThing, type ThingRef } from './frameCode.ts'
+import { findThings, type FoundThing } from './frameCode.ts'
+import type { ThingRef } from './elementIds.ts'
 import { thingOf, type ReadComment } from './reviewWords.ts'
 import { store } from './store.ts'
 import { renderFrame, renderFrameWithBoxes, type FrameBox } from './screenshot.ts'
@@ -137,10 +138,13 @@ const briefFrame = ({ name, updatedAt }: Frame): BriefFrame => ({ name, updatedA
 
 /** The things of a comment, as it kept them. A click has the id of its thing, or, when the
  *  thing had left before it came, what it was: no way to it, so it is never found. */
-function thingsOf(comment: ElementComment): ThingRef[] {
-  if (!isMark(comment) && comment.elementId) return [{ elementId: comment.elementId }]
-  return (comment.targets ?? []).filter(isElement)
+function thingsOf(comment: ElementComment, frame?: Frame): ThingRef[] {
+  if (!isMark(comment)) return comment.elementId ? [{ elementId: comment.elementId }] : targetsIn(comment)
+  const isUnchanged = !!frame && comment.ink.frameVersion === frame.updatedAt
+  return targetsIn(comment).map((target) => ({ ...target, isUnchanged }))
 }
+
+const targetsIn = (comment: ElementComment) => (comment.targets ?? []).filter(isElement)
 
 /** An element of a frame, and not the whole of it. */
 const isElement = (target: MarkTarget) => target.kind === 'element' && !isWholeFrame(target)
@@ -163,7 +167,7 @@ export function readComments(canvas: Canvas, comments: readonly ElementComment[]
     if (!frame) continue
     const asked = comments
       .filter((c) => commentFrameId(c) === frameId)
-      .flatMap((c) => thingsOf(c).map((thing, i) => ({ key: key(c, i), thing })))
+      .flatMap((c) => thingsOf(c, frame).map((thing, i) => ({ key: key(c, i), thing })))
     const things = findThings(
       frame,
       asked.map((a) => a.thing),

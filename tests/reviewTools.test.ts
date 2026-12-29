@@ -1,7 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import sharp from 'sharp'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { inkOnFrame } from '../shared/commentPlace.ts'
 import { INTENT_OF_COLOR, type InkGround, type MarkColor, type Review } from '../shared/reviewInk.ts'
 import { commentPlace, inkBox } from '../shared/commentPlace.ts'
@@ -22,6 +22,7 @@ vi.mock('../server/db/persist.ts', () => ({
   deleteComment: () => {},
   readComment: async () => undefined,
   saveCommentNow: async () => {},
+  moveDrawnVersion: () => {},
   isDeletedComment: () => false,
   saveReview: () => {},
   saveAsk: async () => [],
@@ -1250,6 +1251,153 @@ describe('the open comments, for an agent', () => {
         expect(words).toContain('It is not in the frame any more, so there is no code.')
         expect(words).toMatch(/2 Small line.*, Quests\n {2}struck: take it away/)
       })
+    })
+  })
+
+  describe('a drawing on a thing whose id was written by hand', () => {
+    const GONE = 'It is not in the frame any more'
+    const SEVERAL = 'Several elements of the frame have its id'
+    const page = (...body: string[]) =>
+      ['<!doctype html>', '<html>', '<body>', ...body, '</body>', '</html>'].join('\n')
+    const TITLE = '<h1 data-doop-id="hero-title">Plan your week</h1>'
+    const under = {
+      ...{ frameId: 'f1', kind: 'element' as const, relation: 'encloses' as const },
+      bbox: { x: 40, y: 60, width: 90, height: 20 },
+    }
+    const title = { ...under, elementId: 'hero-title', tag: 'h1', text: 'Plan your week' }
+    const card = (text: string, more: object = {}) => ({ ...under, elementId: 'card', tag: 'p', text, ...more })
+    /** the code of each comment, by its place in the answer */
+    const codes = (words: string) => [...words.matchAll(/```html\n([\s\S]*?)\n```/g)].map((m) => m[1])
+    const reading = (run: (read: Reader) => Promise<void>) => withComments(actions.getComments(BOARD.id), run)
+    const words = async () => {
+      let said = ''
+      await reading(async (read) => void (said = (await read()).words))
+      return said
+    }
+    /* a version is never used twice */
+    let version = 1_000
+    const holds = (...body: string[]) => Object.assign(HOME, { html: page(...body), updatedAt: ++version })
+
+    const { html, updatedAt } = HOME
+    beforeEach(() => {
+      vi.spyOn(store, 'updateFrame').mockImplementation((_id, patch) =>
+        Object.assign(HOME, patch, { updatedAt: ++version }),
+      )
+    })
+    afterEach(() => void Object.assign(HOME, { html, updatedAt }))
+
+    it('gives its name, its line and its code, as for a click', async () => {
+      holds(TITLE)
+      const path = { selector: 'body:nth-of-type(1) > h1:nth-of-type(1)' }
+      await draw({ ...LOOP, targets: [{ ...title, ...path }] })
+      /* a tab that was open before says no path */
+      await draw({ ...LOOP, targets: [title] })
+      const said = await words()
+      for (const n of [1, 2]) expect(said).toContain(`${n} “Plan your week”, Quests\n  circled “Plan your week”`)
+      expect(said.match(/Code, line 4 of the HTML of frame f1:/g)).toHaveLength(2)
+      expect(codes(said)).toEqual([TITLE, TITLE])
+      /* the id somebody wrote stays */
+      expect(HOME.html).toContain(TITLE)
+    })
+
+    it('is found when it was saved before, also once its words changed', async () => {
+      holds(TITLE)
+      const saved = loop('a', { targets: [title] })
+      await withComments([saved], async (read) => expect(codes((await read()).words)).toEqual([TITLE]))
+      const edited = TITLE.replace('Plan your week', 'Your week')
+      holds('<p>New</p>', edited)
+      await withComments([saved], async (read) => {
+        const { words: said } = await read()
+        expect(codes(said)).toEqual([edited])
+        expect(said).toContain('Code, line 5 of')
+      })
+    })
+
+    it('is found after a click on it gave it another id', async () => {
+      holds(TITLE)
+      await draw({ ...LOOP, targets: [title] })
+      const at = { selector: 'body > h1', elementId: 'hero-title', snippet: TITLE, x: 50, y: 70, text: 'Bigger' }
+      const clicked = await actions.addElementComment('f1', at, 'Ann', OWNER_ID)
+      expect(clicked!.elementId).toMatch(/^[a-z0-9]{6}$/)
+      const said = await words()
+      expect(said).not.toContain(GONE)
+      expect(codes(said)).toEqual(Array(2).fill(`<h1 data-doop-id="${clicked!.elementId}">Plan your week</h1>`))
+    })
+
+    it('is said to be gone once it was deleted', async () => {
+      holds(TITLE, '<p>Plan your week</p>')
+      const saved = loop('a', { targets: [title] })
+      holds('<h1>Plan your week</h1>')
+      await withComments([saved], async (read) => {
+        const { words: said } = await read()
+        expect(said).toContain(GONE)
+        expect(codes(said)).toEqual([])
+      })
+    })
+
+    const TWINS = ['<p data-doop-id="card">Buy</p>', '<p data-doop-id="card">Buy</p>']
+    const second = { selector: 'body:nth-of-type(1) > p:nth-of-type(2)' }
+
+    it('is the one that was drawn on when several have its id, also after an edit', async () => {
+      holds(...TWINS)
+      const drawn = await draw({ ...LOOP, targets: [card('Buy', second)] })
+      const own = `<p data-doop-id="${drawn.targets![0]!.elementId}">Buy</p>`
+      expect(HOME.html).toContain(`${TWINS[0]}\n${own}`)
+      expect(codes(await words())).toEqual([own])
+      holds('<p data-doop-id="card">Buy</p>', ...TWINS, own)
+      expect(codes(await words())).toEqual([own])
+      holds(...TWINS)
+      expect(await words()).toContain(GONE)
+    })
+
+    it('names each thing of one drawing when they share an id', async () => {
+      holds('<p data-doop-id="card">One</p>', '<p data-doop-id="card">Two</p>', '<p data-doop-id="card">Three</p>')
+      const nth = (n: number) => ({ selector: `body:nth-of-type(1) > p:nth-of-type(${n})` })
+      const drawn = await draw({ ...LOOP, targets: [card('One', nth(1)), card('Two', nth(2)), card('Three', nth(3))] })
+      expect(new Set(drawn.targets!.map((t) => t.elementId)).size).toBe(3)
+      const said = await words()
+      expect(codes(said)).toEqual([`<p data-doop-id="${drawn.targets![0]!.elementId}">One</p>`])
+      expect(said).toContain('Also: “Two” line 5; “Three” line 6.')
+    })
+
+    it('has no code when nothing says which of several it is', async () => {
+      const cards = ['<p data-doop-id="card">Free</p>', '<p data-doop-id="card">Pro</p>']
+      holds(...cards)
+      const pro = loop('a', { targets: [card('Pro')] })
+      /* by its words, while the frame is the one it was drawn on */
+      await withComments([pro], async (read) => expect(codes((await read()).words)).toEqual([cards[1]]))
+      const refused = async (comment: ElementComment) =>
+        withComments([comment], async (read) => {
+          const { words: said } = await read()
+          expect(said).toContain(SEVERAL)
+          expect(said).not.toContain(GONE)
+          expect(codes(said)).toEqual([])
+        })
+      holds(cards[0]!, '<p data-doop-id="card">Pro</p>')
+      await refused(pro)
+      holds(...TWINS)
+      await refused(loop('b', { targets: [card('Buy')] }))
+      await refused(loop('c', { targets: [card('Buy'), card('Buy')] }))
+    })
+
+    it('changes nothing for an id of six letters', async () => {
+      await withComments([loop('a')], async (read) => {
+        const { words: said, marks } = await read()
+        expect(said).toContain('Code, line 5 of the HTML of frame f1:')
+        expect(codes(said)).toEqual(['<p data-doop-id="price1">12 € a month</p>'])
+        expect(marks[0]!.targets).toMatchObject([{ elementId: 'price1', tag: 'p', text: '12 € a month' }])
+      })
+      const path = { selector: 'body > p:nth-of-type(1)' }
+      const drawn = await draw({ ...LOOP, targets: [{ ...under, ...path, elementId: 'price1', tag: 'p' }] })
+      expect(drawn.targets).toEqual([{ ...under, elementId: 'price1', tag: 'p' }])
+      expect(HOME.html).toBe(html)
+    })
+
+    it('gives no other thing that has the same id of six letters', async () => {
+      holds('<p data-doop-id="price1">9 € a month</p>', '<p data-doop-id="price1">12 € a month</p>')
+      await withComments([loop('b')], async (read) =>
+        expect(codes((await read()).words)).toEqual(['<p data-doop-id="price1">12 € a month</p>']),
+      )
     })
   })
 

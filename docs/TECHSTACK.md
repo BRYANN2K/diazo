@@ -1296,7 +1296,10 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   its facts (`shared/commentFacts.ts`), else by `whatWasDrawn` (`shared/markWords.ts`), for `get_review`,
   `get_comments` and Diazo. What people wrote stands on lines
   that start with ">", and code in a fence that it cannot close. The code is a piece of `compactFrameHtml`, found through
-  `compactWithPlaces`; a frame is parsed once per answer (500 KB: about 25 ms). Where a comment is comes from
+  `compactWithPlaces`; a frame is parsed once per answer (500 KB: about 25 ms).
+  An id written by hand counts as much as one of six letters (`holderOf`, `elementIds.ts`). Things under the ink that
+  share one each take their own as the drawing is saved (`tellApart`, `actions.ts`); an older drawing on one of several
+  gives code only while its frame is unchanged and one alone looks like it. Where a comment is comes from
   `shared/commentPlace.ts`: `commentPageId`, `inkOnFrame` and `commentBox`, in the px of the frame with its turn undone,
   as its HTML and its picture are. The page that is rendered for the pictures says where a clicked thing is now, as the
   frame does in the browser. `frameChanged` is for a new design (HTML or size): a new place, turn, page, name or status

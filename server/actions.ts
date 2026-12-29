@@ -113,7 +113,14 @@ import {
   type CanvasSkill,
 } from '../shared/skills.ts'
 import { parseRunnerPick, runnerKey, type RunnerPick } from '../shared/agentRunner.ts'
-import { describeSnippet, hasElementId, isAnotherElement, stampElementId } from './elementIds.ts'
+import {
+  describeSnippet,
+  byHandWrittenId,
+  hasElementId,
+  isAnotherElement,
+  sharesItsId,
+  stampElementId,
+} from './elementIds.ts'
 import { decodeEscapedHtml, looksEscapedHtml, repairEscapedHtml } from './escapedHtml.ts'
 import { fontsForCanvas } from './fonts.ts'
 import { withFontFaces } from '../shared/fonts.ts'
@@ -1061,8 +1068,35 @@ export async function ensureElementId(
     const current = store.getFrame(frameId)
     return current ? { id: stamped.id, frame: current } : undefined
   }
+  const drawn = drawnOnHandWritten(frame, selector)
   const next = await commitElementStamps(frame, stamped.html, [stamped.id], by)
+  if (next) await followStamp(drawn, stamped.id)
   return next ? { id: stamped.id, frame: next } : undefined
+}
+
+/** The targets of drawings that are the element at a path, by the id somebody wrote on it.
+ *  Read before a stamp takes the place of that id. */
+function drawnOnHandWritten(frame: Frame, selector: string): Map<MarkTarget, ElementComment> {
+  const things = allComments(frame.canvasId).flatMap((comment) => {
+    if (!isMark(comment)) return []
+    const isUnchanged = comment.ink.frameVersion === frame.updatedAt
+    return (comment.targets ?? [])
+      .filter((target) => target.frameId === frame.id && target.elementId)
+      .map((target) => ({ ...target, isUnchanged, target, comment }))
+  })
+  if (!things.length) return new Map()
+  return new Map(byHandWrittenId(frame.html, selector, things).map(({ target, comment }) => [target, comment]))
+}
+
+/** They keep their element: they take the id that it has now. */
+async function followStamp(drawn: ReadonlyMap<MarkTarget, ElementComment>, elementId: string) {
+  for (const comment of new Set(drawn.values())) {
+    /* deleted while the stamp was written */
+    if (findComment(comment.id) !== comment) continue
+    comment.targets = comment.targets?.map((target) => (drawn.has(target) ? { ...target, elementId } : target))
+    persist.saveComment(comment)
+    broadcast(comment.canvasId, { type: 'comment', comment })
+  }
 }
 
 /** An anchor inside a frame, as a client sent it. An element is kept by the
@@ -1840,7 +1874,8 @@ export async function addDrawnComment(
   fromUserId?: string,
 ): Promise<ElementComment | undefined> {
   if (!pageOfDrawing(canvasId, input)) return undefined
-  const named = await nameFirstTarget(input, from)
+  const targets = await tellApart(input, from)
+  const named = await nameFirstTarget({ ...input, targets }, from)
   const pageId = pageOfDrawing(canvasId, input)
   if (!pageId) return undefined
   const { ink } = input
@@ -1861,6 +1896,27 @@ export async function addDrawnComment(
       drawn: { ink: { ...ink, ...version }, ...named, refs: input.refs },
     },
   )
+}
+
+/** Things that share an id somebody wrote by hand each take one of their own, as under a
+ *  click: nothing else would tell them apart after an edit. An id that is on one element
+ *  stays. The path has then said what it had to. */
+async function tellApart({ ink, targets }: DrawingInput, by: string): Promise<MarkTarget[]> {
+  const apart: MarkTarget[] = []
+  for (const target of targets) {
+    const { selector, ...thing } = target
+    if (!selector || !thing.elementId) {
+      apart.push(target)
+      continue
+    }
+    const frame = thing.frameId === ink.frameId ? store.getFrame(thing.frameId) : undefined
+    const isUnchanged =
+      !!frame && ink.frameVersion !== undefined && drawnVersion(frame.id, ink.frameVersion) === frame.updatedAt
+    const isShared = isUnchanged && sharesItsId(frame.html, selector, thing)
+    const stamped = isShared ? await ensureElementId(frame.id, selector, by) : undefined
+    apart.push(stamped ? { ...thing, elementId: stamped.id } : thing)
+  }
+  return apart
 }
 
 /** The first thing under the ink takes a stable id, as it does under a click, so

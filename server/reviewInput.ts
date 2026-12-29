@@ -113,7 +113,9 @@ function target(value: unknown, frameOf: FrameOf): MarkTarget | null {
     frameId: value.frameId,
     kind: value.kind,
     relation: value.relation,
-    ...(elementId ? { elementId } : selector ? { selector } : {}),
+    ...(elementId ? { elementId } : {}),
+    /* an id written by hand may be on several elements: the path says which one */
+    ...(selector && !isElementId(elementId) ? { selector } : {}),
     ...likeOf(value),
     bbox,
   }
