@@ -21,7 +21,10 @@ const SHEET = `<!doctype html><html class="dark"><head><style>
   <p class="other">cp.other</p>
 </body></html>`
 
-describe.skipIf(!findBrowserPath())('⌘F snapshot', () => {
+/* 30s per test, the bound tests/browser.ts sizes its 15s step waits under:
+   each test loads a page and has it copy a card's styles, more than vitest's
+   5s default on a busy runner. */
+describe.skipIf(!findBrowserPath())('⌘F snapshot', { timeout: 30_000 }, () => {
   const pages = pagePerTest()
   let page: Page
 

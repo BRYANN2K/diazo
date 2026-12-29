@@ -1,10 +1,13 @@
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import sharp from 'sharp'
 import { findBrowserPath } from '../server/screenshot'
 import type { Frame } from '../shared/types'
 import { pagePerTest } from './browser'
 import { canvasFrame, prepareCanvasPage, showCanvasPage, type FixtureResponder } from './canvasPageFixture'
+
+/* a poll waits as long as the page's own steps: what it looks at comes once the page has drawn and asked */
+vi.setConfig({ expect: { poll: { timeout: 15_000 } } })
 
 /* A page of many screens zoomed out: every frame shows the server's picture
    of its design (here a solid colour the test serves), not a white box, and
@@ -321,7 +324,8 @@ describe.skipIf(!findBrowserPath())('frames on a zoomed-out canvas', { timeout: 
        first pass never needed, and the test counted them as a miss. */
     await typeZoom('8')
     await previewsSettled()
-    expect(await shown()).toBe(grid.length)
+    /* the frame that was live has a new <img>: the picture is in memory, and still has to load into it */
+    await expect.poll(shown).toBe(grid.length)
     expect(asked.length).toBe(before)
   })
 })

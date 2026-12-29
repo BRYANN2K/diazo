@@ -5,10 +5,12 @@ import {
   drawingPage,
   flowBoxes,
   flowImage,
+  holdReplies,
   layerFrame,
   page,
   patchRequests,
   rectangle,
+  releaseReplies,
   saved,
   seedFrames,
   visibleDrawing,
@@ -278,39 +280,27 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     },
   )
 
-  it.each(['doop:move-hit', 'doop:style-gesture', 'doop:move-target'])(
+  it.each(['doop:move-hit', 'doop:style-gesture', 'doop:move-target'] as const)(
     'keeps fast layer drags and cancellation correct while %s is delayed',
     async (message) => {
-      for (const cancel of [false, true]) {
+      /* the cancelled drag first: it saves nothing that could come back during the other one */
+      for (const cancel of [true, false]) {
         const source = layerFrame(rectangle)
         await seedFrames([source])
         await page.evaluate(() => window.drawingHarness.viewport({ x: 40, y: 20, zoom: 1 }))
         const before = await visibleDrawing('Layers', '#rect')
-        const iframe = (await (await page.$('iframe[title="Layers"]'))!.contentFrame())!
-        await iframe.evaluate((message) => {
-          delete document.body.dataset.replied
-          window.addEventListener(
-            'message',
-            function delay(event) {
-              if (event.data?.type !== message || (message === 'doop:style-gesture' && event.data.phase !== 'begin'))
-                return
-              event.stopImmediatePropagation()
-              window.removeEventListener('message', delay, true)
-              setTimeout(() => {
-                window.dispatchEvent(new MessageEvent('message', { data: event.data, source: event.source }))
-                document.body.dataset.replied = 'true'
-              }, 250)
-            },
-            true,
-          )
-        }, message)
+        await holdReplies(`${message}-result`)
         const savesBefore = patchRequests
         await page.mouse.move(before.x + 40, before.y + 40)
         await page.mouse.down()
         await page.mouse.move(before.x + 100, before.y + 70, { steps: 3 })
-        if (cancel) await page.keyboard.press('Escape')
+        if (cancel) {
+          /* cancelled while the answer is on its way: before the app asks, there would be none */
+          await page.waitForFunction(() => !!window.heldReplies?.events.length)
+          await page.keyboard.press('Escape')
+        }
         await page.mouse.up()
-        await iframe.waitForFunction(() => document.body.dataset.replied === 'true')
+        await releaseReplies()
         await expect
           .poll(async () => (await visibleDrawing('Layers', '#rect')).x)
           .toBeCloseTo(before.x + (cancel ? 0 : 60), 0)

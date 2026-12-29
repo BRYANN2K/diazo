@@ -66,8 +66,8 @@ beforeAll(async () => {
       res.end()
     }
   })
-  await new Promise<void>((resolve) => keys.listen(port, resolve))
-  jwksUrl = `http://localhost:${port}/keys`
+  await new Promise<void>((resolve) => keys.listen(port, '127.0.0.1', resolve))
+  jwksUrl = `http://127.0.0.1:${port}/keys`
   ;[native, webOnly] = await Promise.all([
     startServer({ APPLE_APP_BUNDLE_IDENTIFIER: BUNDLE_ID, APPLE_JWKS_URL: jwksUrl }),
     startServer({ APPLE_CLIENT_ID: 'design.doop.web', APPLE_CLIENT_SECRET: 'web-secret', APPLE_JWKS_URL: jwksUrl }),

@@ -5,7 +5,10 @@ import { fixtureUrl, pagePerTest } from './browser'
 /* A bundler writes a stylesheet's url()s relative to the sheet, which sits
    in another directory than the page. The snippet must resolve them against
    the sheet, or every font 404s and the frame renders in a fallback face. */
-describe.skipIf(!findBrowserPath())('design-sync stylesheet urls', () => {
+/* 30s per test, the bound tests/browser.ts sizes its 15s step waits under:
+   the page fetches every font and picture of its stylesheet and writes them
+   into one document, more than vitest's 5s default on a busy runner. */
+describe.skipIf(!findBrowserPath())('design-sync stylesheet urls', { timeout: 30_000 }, () => {
   const pages = pagePerTest()
 
   it('resolves url()s against their stylesheet, so its fonts are inlined', async () => {

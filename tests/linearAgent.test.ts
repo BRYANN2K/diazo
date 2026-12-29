@@ -83,11 +83,11 @@ beforeAll(async () => {
   await migrate(db as unknown as ReturnType<typeof pgliteDrizzle>, { migrationsFolder: 'server/db/migrations' })
   const app = express()
   app.use('/webhooks/linear', linearWebhookRouter())
-  webhookServer = app.listen(0)
+  webhookServer = app.listen(0, '127.0.0.1')
   await new Promise<void>((resolve) => webhookServer.once('listening', resolve))
   const address = webhookServer.address()
   if (!address || typeof address === 'string') throw new Error('no port')
-  base = `http://localhost:${address.port}`
+  base = `http://127.0.0.1:${address.port}`
 }, 30_000)
 
 beforeEach(async () => {
