@@ -5,6 +5,7 @@ import { forgetAccount } from './keptComments'
 import { purgeWords } from './parkedWords'
 import { posthog } from './posthog'
 import { isDesktopShell } from './shell'
+import { forgetSeen } from './solvedPins'
 
 /** What an account wrote, copied or is called does not stay in a browser it has left. How
  *  the app looks is the browser's, and stays. */
@@ -12,6 +13,7 @@ export function emptyBrowserOf(account: string) {
   posthog.reset()
   purgeWords()
   forgetAccount(account)
+  forgetSeen(account)
   forgetName()
   for (const key of [FRAME_CLIP_KEY, ELEMENT_CLIP_KEY, ELEMENT_CLIP_STYLE_KEY]) {
     try {

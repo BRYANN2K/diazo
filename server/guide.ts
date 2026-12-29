@@ -383,8 +383,9 @@ Answer a thread with reply_to_comment({ canvas_id, comment_id, text, agent_name 
 reply inherits the root's element anchor. An @mention of a resident role in it asks that role
 for the comment you answer, with its whole thread. The name of an outside agent is only a word
 there: only a person asks one. Close the thread with resolve_comment once the
-request is carried out; resolving an @mention thread also records the exchange in the
-canvas Memory. Writing is metered only when a reply @mentions a resident role, exactly
+request is carried out, saying in done what you did, in one sentence: it is written as
+your answer, and the person reads it on the comment's pin. Resolving a thread that an agent was asked for, or had taken,
+also records what was asked in the canvas Memory; a note that no agent had is taken first, so it is recorded too. Writing is metered only when a reply @mentions a resident role, exactly
 like a comment left in the browser. To tag a person, write @ and their name as a comment's
 \`from\` spells it ("@Ana Souza"): they are emailed at once. Reading does not claim work or
 resolve it; task feedback is separate (get_feedback).
@@ -422,6 +423,10 @@ edit access may take one instead:
 
 If you are silent for over ten minutes, the card goes back to the queue for another agent
 and a later tool result tells you so ("CARD RELEASED").
+
+You have one thing in hand on a canvas, a card or an ask on comments. Until it ends, claim_card
+and get_review with claim take nothing else and say what to end first. The result that ends it
+says what else waits for you.
 
 ## Human feedback — TOP PRIORITY
 
@@ -481,7 +486,9 @@ The loop, start to finish:
 2. Take what the person named, with your agent_name, as in the table. It reads "on it" on the
    canvas, and the Diazo Agent leaves it alone. One that another agent has, or was
    asked for, is listed apart: leave it. When more than 20 are open the answer lists the
-   others: ask for them next.
+   others: ask for them next. What you take is one run that people follow and can stop: until
+   its last comment is closed you take nothing else. If you are silent for over ten minutes on
+   the canvas its comments wait for you again ("COMMENTS RELEASED"): take them again.
 3. Fix: do the comments one at a time, in the order they were taken, the oldest first. The
    canvas shows you on the first one still open: solve it (5) before you begin the next.
    Change its frame as it says. The code under a comment goes to
@@ -489,7 +496,10 @@ The loop, start to finish:
    there once, or read the frame with get_frame.
 4. Check: check_frame({ frame_id }) on each frame you changed, and fix what it reports
    (content past the frame's edge, text cut off by its box, overlapping text or controls).
-5. Resolve: resolve_comment(commentId) as soon as that comment is done, then the next one.
+5. Resolve: resolve_comment(commentId, done: "what you did") as soon as that comment is done, then
+   the next one. done is one sentence for the person, written as your answer in the thread.
+   When the change is not possible here, end it with not_done: "why" instead. The reason is
+   your answer in the thread, the comment stays open, and you go on.
 
 - The number of a comment is the same in the JSON, in the words and on the pictures.
 - \`bbox\` is where the comment is now, in the px of the frame's HTML and picture, whatever the
@@ -511,8 +521,8 @@ The loop, start to finish:
   Hero. Shown together: one comment for both". It asks the same for each. The words give
   them one by one, a, b, c, each with its code, and \`targets\` has each with its own
   \`shows\`. Resolve the comment once all of them are done.
-- A comment you cannot read with confidence: ask with reply_to_comment(commentId) before
-  you change anything, and leave it open.
+- Two readings, and the thread does not say which: ask before you change anything, with
+  reply_to_comment and choices. That is a question, never a not_done.
 - A review is from before: marks sent together. get_review({ canvas_id, review_id }) reads
   one whole, and says what each mark asks for.
 

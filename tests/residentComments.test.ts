@@ -15,14 +15,18 @@ vi.mock('../server/db/persist.ts', () => ({
   saveActivity: () => {},
   saveDecision: () => {},
   saveProposal: () => {},
+  /* a question of an agent writes the ask that it waits in */
+  saveReview: () => {},
 }))
 
 const actions = await import('../server/actions.ts')
+const runs = await import('../server/runs.ts')
 const { onCanvasEvent } = await import('../server/events.ts')
 const { store } = await import('../server/store.ts')
 const { leftOpenNote, replyInThread, settleComments } = await import('../server/resident.ts')
 const { diazoCalls, diazoRun } = await import('./diazoSolves.ts')
 const { DEFAULT_ROLE_ID, roleName } = await import('../shared/agents.ts')
+const { waitsForAnswer } = await import('../shared/questions.ts')
 
 const AGENT = roleName(DEFAULT_ROLE_ID)
 const CANVAS = 'canvas-1'
@@ -41,6 +45,8 @@ const FRAME: Frame = {
 }
 
 beforeEach(() => {
+  runs.runDeps.saveRun = async () => {}
+  runs.runDeps.saveEvent = async () => {}
   actions.wire(
     () => {},
     () => {},
@@ -64,7 +70,7 @@ beforeEach(() => {
 })
 
 const actor = () => actions.resolveActor({ name: AGENT, kind: 'agent' })
-const run = () => ({ repliedThreads: new Set<string>(), awaitingThreads: new Set<string>() })
+const run = () => ({ repliedThreads: new Set<string>() })
 
 /** A human asks the resident agent for a change, and the run claims it. */
 async function ask(text = `@${DEFAULT_ROLE_ID} make it bigger`) {
@@ -119,7 +125,7 @@ describe('the resident agent replying in a thread', () => {
   it("keeps a person's mention whose name starts like an agent's, and queues no agent work", async () => {
     const c = await ask()
     const fan = { id: 'u-fan', name: `${DEFAULT_ROLE_ID} Fan` }
-    const posted = replyInThread(CANVAS, c.id, `Done. @${fan.name}, take a look`, actor(), run(), false, [fan])
+    const posted = replyInThread(CANVAS, c.id, `Done. @${fan.name}, take a look`, actor(), run(), [fan])
     expect(posted.ok).toBe(true)
     expect(texts(c.id)[1]).toBe(`${AGENT}: Done. @${fan.name}, take a look`)
     expect(posted.ok && posted.reply.forAgent).toBeFalsy()
@@ -228,14 +234,47 @@ describe('three comments, one after the other', () => {
     expect(actions.findComment(c.id)?.resolvedAt).toBeUndefined()
   })
 
-  it('a question gives its comment back at once, and the next one is in hand', async () => {
+  it('a question leaves its comment waiting at once, and the next one is in hand', async () => {
     const [one, two, three] = await askThree()
     const taken = actions.takeAgentCommentsFor(CANVAS, AGENT, 'alice')
     const as = { canvasId: CANVAS, by: actor(), run: diazoRun() }
-    await diazoCalls('reply_to_comment', { comment_id: one.id, text: 'How big?', awaiting_answer: true }, as)
+    await diazoCalls('reply_to_comment', { comment_id: one.id, text: 'How big?', choices: [] }, as)
     expect(states(one, two, three)).toEqual([undefined, 'on', 'next'])
     settleComments(CANVAS, taken, as.by, { ok: false, reason: 'It stopped.' }, as.run)
     expect(states(one, two, three)).toEqual([undefined, 'failed', 'failed'])
+    expect(texts(one.id)).toHaveLength(2)
+  })
+
+  it('one it says it did not do is over for it: a reason, once, and the next one is in hand', async () => {
+    const [one, two, three] = await askThree()
+    const taken = actions.takeAgentCommentsFor(CANVAS, AGENT, 'alice')
+    const as = { canvasId: CANVAS, by: actor(), run: diazoRun() }
+    const events = heard()
+    for (const not_done of ['', '  ', '...']) {
+      expect(await diazoCalls('resolve_comment', { comment_id: one.id, not_done }, as)).toContain(
+        'not_done is the reason',
+      )
+      expect(states(one, two, three)).toEqual(['on', 'next', 'next'])
+    }
+    expect(events).toEqual([])
+    const reason = `The photo is not on this canvas. @${DEFAULT_ROLE_ID} cannot find it.`
+    expect(await diazoCalls('resolve_comment', { comment_id: one.id, not_done: reason }, as)).toContain('stays open')
+    expect(events).toEqual([`comment.replied ${one.id}`])
+    expect(states(one, two, three)[1]).toBe('on')
+    expect(one).toMatchObject({ claimedBy: AGENT, targetAgent: AGENT, failedAt: expect.any(Number) })
+    expect([one.forAgent, one.failureReason, one.resolvedAt]).toEqual([undefined, undefined, undefined])
+    /* its own name in its own words asks nobody */
+    expect(texts(one.id).slice(1)).toEqual([
+      `${AGENT}: The photo is not on this canvas. ${DEFAULT_ROLE_ID} cannot find it.`,
+    ])
+    expect(actions.takeAgentCommentsFor(CANVAS, AGENT, 'alice')).toEqual([])
+
+    /* what is left is named without it, and the end of the run adds nothing to it */
+    const note = leftOpenNote(taken)!
+    expect(note).toContain(two.id)
+    expect(note).not.toContain(one.id)
+    settleComments(CANVAS, taken, as.by, { ok: false, reason: 'It stopped.' }, as.run)
+    expect([one, two, three].map((c) => c.failureReason)).toEqual([undefined, 'It stopped.', 'It stopped.'])
     expect(texts(one.id)).toHaveLength(2)
   })
 
@@ -244,12 +283,20 @@ describe('three comments, one after the other', () => {
     const taken = actions.takeAgentCommentsFor(CANVAS, AGENT, 'alice')
     const run = diazoRun()
     actions.resolveComment(one.id, AGENT)
-    run.awaitingThreads.add(two.id)
-    const note = leftOpenNote(taken, run)
+    await diazoCalls(
+      'reply_to_comment',
+      { comment_id: two.id, text: 'How big?', choices: [] },
+      {
+        canvasId: CANVAS,
+        by: actor(),
+        run,
+      },
+    )
+    const note = leftOpenNote(taken)
     expect(note).toContain(three.id)
     for (const { id } of [one, two]) expect(note).not.toContain(id)
     actions.resolveComment(three.id, AGENT)
-    expect(leftOpenNote(taken, run)).toBeUndefined()
+    expect(leftOpenNote(taken)).toBeUndefined()
   })
 })
 
@@ -297,16 +344,28 @@ describe('settling the comments a run was about', () => {
     for (const item of claimed) expect(actions.findComment(item.id)?.failedAt).toBeDefined()
   })
 
-  it('hands a thread back to the person when the agent asked and stopped', async () => {
+  it('leaves a question waiting when the agent asked and stopped', async () => {
     const c = await ask()
-    const state = run()
-    replyInThread(CANVAS, c.id, 'Bigger how — the heading, or the whole hero?', actor(), state, true)
+    const state = diazoRun()
+    const text = 'Bigger how — the heading, or the whole hero?'
+    await diazoCalls(
+      'reply_to_comment',
+      { comment_id: c.id, text, choices: [] },
+      {
+        canvasId: CANVAS,
+        by: actor(),
+        run: state,
+      },
+    )
     settleComments(CANVAS, [c], actor(), { ok: true, summary: 'Asked which part to enlarge.' }, state)
     const root = actions.findComment(c.id)!
     expect(texts(c.id)).toHaveLength(2)
     expect(root.resolvedAt).toBeUndefined()
     expect(root.claimedBy).toBeUndefined()
     expect(root.forAgent).toBeUndefined()
+    expect(root.failedAt).toBeUndefined()
+    expect(waitsForAnswer(root)).toBe(true)
+    expect(actions.takeAgentCommentsFor(CANVAS, AGENT, 'alice')).toEqual([])
     /* the thread takes their answer. A name in it asks again: tests/commentReplies.test.ts */
     expect(actions.openThread(c.id)?.root.id).toBe(c.id)
   })

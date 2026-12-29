@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import { canvasPages } from '../../shared/pages'
+import type { AgentWork } from '../../shared/agentWork'
 import type { Mentionable } from '../../shared/personMentions'
 import { commentFrameId } from '../../shared/reviewInk'
 import type { ElementComment } from '../../shared/types'
@@ -22,6 +23,7 @@ import type { CommentThreadGroup } from '../lib/comments'
 import { useNoConnection } from '../lib/connection'
 import { failureWords } from '../lib/failureWords'
 import { goToComment } from '../lib/goToComment'
+import { goToThread } from '../lib/goToThread'
 import { useIsGone } from '../lib/goneThing'
 import { useLocale, useT } from '../lib/i18n'
 import { toldRows, useKept } from '../lib/keptComments'
@@ -33,8 +35,10 @@ import { canCommentOpenCanvas, useStore } from '../lib/store'
 import { sendDraft, useDraft, writeDraft } from '../lib/threadDrafts'
 import { cn } from '../lib/utils'
 import { AgentLine } from './AgentLine'
+import { AskRunLine } from './AskRunLine'
 import { ChangedLine } from './ChangedLine'
 import { CommentMenuContent, openMenuByKey } from './CommentMenu'
+import { CommentQuestion, shownQuestion } from './CommentQuestion'
 import { FailureLine } from './FailureLine'
 import { GoneLine } from './GoneLine'
 import { MentionText, useAuthors, useMentionPicker } from './MentionPicker'
@@ -42,6 +46,7 @@ import { NamedTextarea } from './NameTags'
 import { OnlineButton } from './OnlineButton'
 import { OnlyYou } from './OnlyYou'
 import { OpenAgainButton } from './OpenAgainButton'
+import { AgentDidLine } from './SolvedLines'
 import { faceLetters } from './ui/avatar'
 import { Button } from './ui/button'
 import { ContextMenu, ContextMenuTrigger } from './ui/context-menu'
@@ -187,15 +192,36 @@ export function ThingAndFrame(of: Pick<CommentThreadGroup, 'root' | 'frame'>) {
 }
 
 /**
- * Where a comment stands, under its words and before its field: what an agent is doing or did
- * not do, then what became of its thing. Whatever else a
- * comment has to say of itself goes here, one component each.
+ * Where a comment stands, under its words and before its field: what an agent asked, what one is
+ * doing or did not do, with Stop, then what became of its thing. Whatever else a comment has to
+ * say of itself goes here, one component each.
  */
-function RowStanding({ root }: { root: ElementComment }) {
-  const work = useAgentWork().get(root.id)
+function RowStanding({
+  root,
+  asked,
+  work,
+  authors,
+  onSayAgain,
+}: {
+  root: ElementComment
+  /** the answer of an agent that asks something */
+  asked: ElementComment | undefined
+  work: AgentWork | undefined
+  authors: readonly Mentionable[]
+  onSayAgain: (from: HTMLElement) => void
+}) {
   return (
     <div data-row-standing="" className={cn('flex flex-col gap-2 pb-2 empty:hidden', UNDER)}>
-      {work && <AgentLine work={work} />}
+      {asked && (
+        <div data-comment-question="">
+          <Answer answer={asked} who="agent" authors={authors}>
+            <CommentQuestion asked={asked} />
+          </Answer>
+        </div>
+      )}
+      <AskRunLine comment={root}>
+        {work && <AgentLine work={work} authors={authors} onSayAgain={onSayAgain} />}
+      </AskRunLine>
       <GoneLine root={root} />
       <ChangedLine root={root} />
     </div>
@@ -270,10 +296,15 @@ export const OpenRow = memo(function OpenRow({ thread }: { thread: CommentThread
   const row = useRef<HTMLDivElement>(null)
   const solving = useAskAction(canComment && !root.resolvedAt)
   const last = replies.at(-1)
+  const work = useAgentWork().get(root.id)
+  const asked = shownQuestion(root, replies)
+  /* why an agent did not do it, what it asks and what one answered are answers too, and they
+     stand above already */
+  const said = [work?.is === 'not-done' && work.answer?.id, asked?.id, asked?.question?.ended?.answer]
+  const isLastSaid = !!last && said.includes(last.id)
 
-  function open(from: HTMLElement, byKeyboard: boolean) {
-    goToComment(root)
-    useStore.getState().requestOpenThread(root.id, { from, byKeyboard })
+  function open(from: HTMLElement, byKeyboard: boolean, naming?: string) {
+    goToThread(root, { from, byKeyboard, naming })
   }
   function solve() {
     solving.act(() =>
@@ -299,14 +330,24 @@ export const OpenRow = memo(function OpenRow({ thread }: { thread: CommentThread
           <ThingAndFrame {...thread} />
         </LineWords>
       </CommentLine>
-      <RowStanding root={root} />
+      <RowStanding
+        root={root}
+        asked={asked}
+        work={work}
+        authors={authors}
+        onSayAgain={(from) => open(from, true, work?.agent)}
+      />
       {last && (
         <div className={cn('flex flex-col gap-2 pb-2', UNDER)}>
-          <div data-row-answer={last.id} className="cursor-pointer" onClick={pressAnswer}>
+          <div
+            data-row-answer={last.id}
+            className="flex cursor-pointer flex-col gap-1 empty:hidden"
+            onClick={pressAnswer}
+          >
             {replies.length > 1 && (
-              <div className="mb-1 text-caption text-ink-2">{t('stage.replies', { count: replies.length })}</div>
+              <div className="text-caption text-ink-2">{t('stage.replies', { count: replies.length })}</div>
             )}
-            <Answer answer={last} who={whoOf(last)} authors={authors} isClamped />
+            {!isLastSaid && <Answer answer={last} who={whoOf(last)} authors={authors} isClamped />}
           </div>
           {canComment && !root.onlyYou && (
             <RowReply
@@ -336,11 +377,14 @@ function Answer({
   who,
   authors,
   isClamped,
+  children,
 }: {
   answer: ElementComment
   who: Who
   authors: readonly Mentionable[]
   isClamped?: boolean
+  /** what stands under its words */
+  children?: ReactNode
 }) {
   const t = useT()
   return (
@@ -359,6 +403,7 @@ function Answer({
         >
           <MentionText comment={answer} byAgent={who === 'agent'} authors={authors} />
         </p>
+        {children && <div className="mt-1.5 empty:hidden">{children}</div>}
       </div>
     </div>
   )
@@ -478,6 +523,7 @@ export function SolvedRow({
             className={cn('text-ink-2', !isUnfolded && 'line-clamp-3')}
           />
           <SolvedWhere {...thread} />
+          <AgentDidLine comment={root} inThread={isUnfolded} />
           {replies.length > 0 && (
             <span className="mt-1.5 flex items-center gap-1.5 text-ink-2">
               {t('stage.replies', { count: replies.length })}

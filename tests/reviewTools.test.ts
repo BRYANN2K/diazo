@@ -962,8 +962,14 @@ describe('the open comments, for an agent', () => {
       expect(marks.map((m) => [m.commentId, m.status, m.claimedBy])).toEqual([['b', 'claimed', 'Claude Code']])
       expect(words).toMatch(/^You have 1 comment now\./)
       expect(holders('a', 'b', 'c')).toEqual([undefined, 'Claude Code', undefined])
+      /* one thing in hand: until it ends, nothing more is taken */
+      expect((await read({ author: 'me', claim: true, ...AGENT })).words).toContain('Nothing else was taken')
+      expect(holders('a', 'b', 'c')).toEqual([undefined, 'Claude Code', undefined])
+      const solve = (id: string) => actions.resolveComment(id, 'Claude Code')
+      solve('b')
       await read({ author: 'me', claim: true, ...AGENT })
-      expect(holders('a', 'b', 'c')).toEqual(['Claude Code', 'Claude Code', undefined])
+      expect(holders('a', 'c')).toEqual(['Claude Code', undefined])
+      solve('a')
       await read({ claim_all: true, ...AGENT })
       expect(holders('c')).toEqual(['Claude Code'])
     })
@@ -1011,7 +1017,23 @@ describe('the open comments, for an agent', () => {
       try {
         const answer = json(await call('get_review', { canvas_id: BOARD.id, include_images: false, ...AGENT }))
         expect(answer.marks).toEqual([])
-        expect(answer.withAnotherAgent).toHaveLength(1)
+        expect(answer.withAnotherAgent).toMatchObject([{ claimedBy: 'Claude Code', forAnotherAccount: true }])
+        /* it cannot take, answer or close it, and hears why */
+        const taken = await call('get_review', {
+          canvas_id: BOARD.id,
+          include_images: false,
+          claim_all: true,
+          ...AGENT,
+        })
+        expect(JSON.stringify(taken)).toContain('An agent of your name, which works for another account, has it')
+        for (const [tool, args] of [
+          ['resolve_comment', {}],
+          ['reply_to_comment', { text: 'Done' }],
+        ] as const) {
+          const refused = await call(tool, { canvas_id: BOARD.id, comment_id: 'a', ...args, ...AGENT })
+          expect(JSON.stringify(refused)).toContain('which works for another account, has this comment')
+        }
+        expect(actions.findComment('a')?.resolvedAt).toBeUndefined()
       } finally {
         await close()
       }

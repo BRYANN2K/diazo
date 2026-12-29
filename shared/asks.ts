@@ -41,8 +41,9 @@ export const isSameAgent = (a: string | undefined, b: string | undefined): boole
 /** Whether this name is one of Diazo's own agents. A request without a name is for the first of them. */
 export const isResident = (name: string | undefined): boolean => name === undefined || !!roleByAgentName(name)
 
-/** Where a comment stands for the agents. `free` and `failed` can be asked for. */
-export type AgentStanding = 'free' | 'unfinished' | 'waiting' | 'taken' | 'failed' | 'solved'
+/** Where a comment stands for the agents. `free` and `failed` can be asked for. `asking` is one
+ *  whose agent asked a question, which waits for a person. */
+export type AgentStanding = 'free' | 'unfinished' | 'waiting' | 'asking' | 'taken' | 'failed' | 'solved'
 
 export interface Standing {
   is: AgentStanding
@@ -53,7 +54,7 @@ export interface Standing {
 function standingAlone(comment: ElementComment): Standing {
   const agent = comment.claimedBy ?? comment.targetAgent ?? roleName(DEFAULT_ROLE_ID)
   if (comment.resolvedAt) return { is: 'solved', ...(comment.resolvedBy ? { agent: comment.resolvedBy } : {}) }
-  if (!comment.claimedBy && !comment.forAgent) return { is: 'free' }
+  if (!comment.claimedBy && !comment.forAgent) return comment.questionId ? { is: 'asking', agent } : { is: 'free' }
   if (comment.failedAt) return { is: 'failed', agent }
   return { is: comment.claimedBy ? 'taken' : 'waiting', agent }
 }
@@ -67,7 +68,7 @@ export function whoHas(
   { answers = [], isUnfinished = false }: { answers?: readonly ElementComment[]; isUnfinished?: boolean } = {},
 ): Standing {
   const own = standingAlone(comment)
-  if (own.is === 'solved' || own.is === 'taken' || own.is === 'waiting') return own
+  if (own.is === 'solved' || own.is === 'taken' || own.is === 'waiting' || own.is === 'asking') return own
   const inThread = answers.map(standingAlone)
   const withAgent = inThread.find(({ is }) => is === 'taken') ?? inThread.find(({ is }) => is === 'waiting')
   if (withAgent) return withAgent
@@ -79,9 +80,15 @@ type Askable = 'free' | 'failed'
 
 export const canBeAsked = (is: AgentStanding): is is Askable => is === 'free' || is === 'failed'
 
-/** The agent an ask keeps this comment for, until it is solved: nobody else takes it. */
+/** The same for a person who takes the comments that wait for an outside agent, `insteadOf`, to
+ *  give them to another one. What that agent has begun stays with it. */
+export const canBeGiven = ({ is, agent }: Standing, insteadOf: string | undefined): boolean =>
+  canBeAsked(is) || (is === 'waiting' && !isResident(agent) && isSameAgent(agent, insteadOf))
+
+/** The agent an ask keeps this comment for, until it is solved: nobody else takes it. One that
+ *  asked about it keeps it while the answer is awaited. */
 export const keptFor = (comment: ElementComment): string | undefined =>
-  isAskId(comment.reviewId) && comment.forAgent && !comment.resolvedAt
+  isAskId(comment.reviewId) && (comment.forAgent || comment.questionId) && !comment.resolvedAt
     ? (comment.targetAgent ?? roleName(DEFAULT_ROLE_ID))
     : undefined
 

@@ -29,6 +29,8 @@ export interface Choice {
   others: ElementComment[]
   /** another agent has them, or was asked for them */
   withAnother: ElementComment[]
+  /** the ids of those that an agent of the same name has, which works for another account */
+  withNamesake: ReadonlySet<string>
   /** asked for by id, and not open on this canvas */
   notOpen: string[]
 }
@@ -84,6 +86,7 @@ export function chooseComments(
     comments: mine.filter((c) => first.has(c)),
     others: mine.filter((c) => !first.has(c)),
     withAnother,
+    withNamesake: new Set(withAnother.filter((c) => actions.isWithNamesake(c, agent)).map((c) => c.id)),
     notOpen: (asked.commentIds ?? []).filter((id) => !inPool.has(actions.findComment(id)?.parentId ?? id)),
   }
 }

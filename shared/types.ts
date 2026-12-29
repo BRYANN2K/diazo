@@ -8,6 +8,7 @@ import type { ComponentDef } from './components.ts'
 import type { DesignToken } from './designTokens.ts'
 import type { RunnerPick } from './agentRunner.ts'
 import type { CardRoute } from './cardRoute.ts'
+import type { CommentQuestion } from './questions.ts'
 import type { PendingFrames, Run, RunEvent, RunFrame } from './runs.ts'
 import type { PulledSlider } from './sliderPull.ts'
 import type { FrameLint } from './slopRules.ts'
@@ -349,7 +350,7 @@ export interface MemoryReference {
 }
 
 /** A resolved design decision, captured automatically when an agent addresses
- *  human feedback or an @agent element comment gets resolved. Raw material
+ *  human feedback, or a comment an agent was asked for or had taken gets resolved. Raw material
  *  the distiller condenses into rule proposals. */
 export interface DesignDecision {
   id: string
@@ -359,7 +360,7 @@ export interface DesignDecision {
    *  capture (e.g. "Prefer white and blue; no italic serif") — what the UI
    *  leads with; absent until the summarizer has run (or without an API key) */
   summary?: string
-  /** where the decision came from: task feedback, an @agent element comment,
+  /** where the decision came from: task feedback, an element comment an agent had,
    *  or the human's own conversation with a connected agent (save_decision) */
   source: 'feedback' | 'comment' | 'chat' | 'duel'
   frameId?: string
@@ -640,6 +641,11 @@ export interface ElementComment {
   reviewId?: string
   /** a mark that was never sent, as its author alone gets it. Never stored */
   onlyYou?: boolean
+  /** only on an answer of an agent that asks something (shared/questions.ts) */
+  question?: CommentQuestion
+  /** on the first comment of a thread: the answer whose question waits for a person. The server
+   *  says it, and reads it back from the answers at a start */
+  questionId?: string
 }
 
 export interface ActivityItem {

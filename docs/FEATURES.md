@@ -303,6 +303,10 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   closes it with `finish_card`. Stop reaches it in its next tool result; a claimer silent for ten
   minutes hands the card back to the queue as a new attempt. See
   [runs.md, Outside agents](runs.md#outside-agents).
+- **An ask on comments is one run** — the comments a person asks an agent to do, or that an outside agent takes, are one
+  `review` run that knows each of them (`Run.asked`). Stop in the run, the list and the thread leaves what is solved and frees
+  the rest; ten minutes of silence put them back to waiting for the same agent. See
+  [runs.md, An ask is one run](runs.md#an-ask-is-one-run).
 - **Durable agent queue** — the resident's runs are leased by a runner (migration 0087: a
   compare-and-set lease renewed every 15 s), capped at two executions and 20 minutes each by
   default. A run whose runner stopped is queued again with `attempt + 1` and a note of what the
@@ -531,6 +535,14 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   comment comes back for everybody with its pin and the answers that closed with it. Nobody is asked, nobody is told, and
   the status of its frame stays. A link to a solved comment goes to its place and says so, with "Show it" for its line in
   the list; a link to one that is gone says that too.
+- **What an agent did waits to be seen** — the pin of a comment an agent solved is black with a tick for its author and
+  for whoever asked, with what was done under the pointer and in its thread. It goes once opened, or after seven days.
+  The one who asked reads one notice when the run ends, and `resolve_comment` takes the sentence (`done`).
+- **The page before a comment** — in the menu of a comment that an agent did, on its black pin and on its line in Solved,
+  "Look at before" shows its frames as they were for as long as one presses, to that person alone, and "Put it back" puts
+  them back for everybody and opens the comment again. The notice has "Undo" for all of an ask. It says first who changed the
+  page since, which other comments go too, and which comments go with a frame. For who can edit
+  ([runs.md](runs.md#putting-a-comment-back)).
 - **An agent reads the open comments** — "take my comments on Landing Hero", said to an agent in its own window.
   `get_review` gives them oldest first, twenty at most, drawn or left by a click: as JSON, in words that say
   what the ink means ("struck: take it away") with the code each one touches (the HTML of `get_frame`, ready for
@@ -555,6 +567,17 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   when it did not finish. The list and the thread say it in one line, and the thread how long a request has waited. An agent does its
   comments one at a time, in the order it took them, and the drawing of the one it is on shows for everybody. Diazo takes the
   oldest first, says in each thread what it changed, then solves that comment. One it leaves open can be retried.
+- **Give a comment that waits to Diazo** — a comment asked of an outside agent has "Give it to Diazo" under it while it waits, in
+  the list and in the thread, for who can edit. Diazo starts at once, for one task of the person who presses, and the other
+  agent reads who has it when it comes back. After ten minutes the run says that the agent has not looked yet and for how long
+  the comments have waited, or at once that it was disconnected when its connection is taken away, with "Connect it again".
+- **An agent asks a question about a comment** — with two to four answers to press, or none (`choices` of
+  `reply_to_comment`). The comment waits and nobody is on it, while the agent goes on with its others. A person who can edit
+  answers with one press or in words, at no task, and the same agent does the comment, in the same run.
+- **An agent says that it did not do a comment** — when the change is not possible here, Diazo or an outside agent ends the
+  comment with a reason (`not_done` of `resolve_comment`). The reason is its answer in the thread, and the comment stays
+  open, out of its ask. The list says "Claude Code did not do it" with the last answer of that agent, and "Say it again"
+  opens the thread with its name in the field, for who can edit.
 - **Frame statuses and the review loop** — a workspace lists its own frame statuses, each in a
   fixed category (draft, review, approved, done); the defaults are Draft, Changes requested,
   Ready for review, Approved and Implemented, and old `ready_for_dev` / `needs_review` data reads

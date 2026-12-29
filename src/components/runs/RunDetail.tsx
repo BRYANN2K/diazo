@@ -3,6 +3,7 @@ import { formatTokens } from '../../../shared/agentRuns'
 import type { ListedRun } from '../../../shared/runList'
 import { isWorkOver, type Run } from '../../../shared/runs'
 import { formatClock } from '../../lib/agentUi'
+import { isAsked } from '../../lib/askedRun'
 import { useClock } from '../../lib/clock'
 import { failureWords } from '../../lib/failureWords'
 import { effortLabel } from '../../lib/effortLabels'
@@ -26,11 +27,14 @@ import {
   type Reader,
   type RunTold,
 } from '../../lib/runWords'
+import { givenWords } from '../../lib/waitingAsk'
 import { cn } from '@/lib/utils'
 import { AskHostContext } from '../ask/AskParts'
 import { Button } from '../ui/button'
 import { Skeleton } from '../ui/skeleton'
+import { NobodyCame } from './NobodyCame'
 import { RunActions } from './RunActions'
+import { RunComments } from './RunComments'
 import { RunLines } from './RunLines'
 import { RunStateMark, RunTile } from './RunMark'
 import { runTone } from '../../lib/runTone'
@@ -40,7 +44,7 @@ import { runTone } from '../../lib/runTone'
  * everything that happened, then what it leaves the person and what can be
  * done with it now. Live while the run is.
  */
-export function RunDetail({ canvasId, runId }: { canvasId: string; runId: string }) {
+export function RunDetail({ canvasId, runId, onConnect }: { canvasId: string; runId: string; onConnect?: () => void }) {
   const t = useT()
   const story = useRunStory(runId)
   const { snapshot } = useRunList(canvasId)
@@ -55,7 +59,7 @@ export function RunDetail({ canvasId, runId }: { canvasId: string; runId: string
 
   return (
     <section
-      aria-label={t('runs.detail', { title: run ? runTitle(run, t) : runId })}
+      aria-label={t('runs.detail', { title: run ? runTitle(run, reader, t) : runId })}
       data-run-detail={run?.state ?? ''}
       /* in the column all of it scrolls when a question or a failure leaves the timeline no room */
       className="flex min-h-0 flex-1 flex-col in-data-right-column:overflow-y-auto"
@@ -63,7 +67,9 @@ export function RunDetail({ canvasId, runId }: { canvasId: string; runId: string
       {run && told ? (
         <>
           <RunHead run={run} told={told} reader={reader} place={listed} timed={timed} />
+          <NobodyCame run={run} reader={reader} onConnect={onConnect} className="mx-5 mb-3 flex-none" />
           {!timed && <RunFigures figures={figures} />}
+          {isAsked(run) && <RunComments run={run} />}
           <RunStory run={run} story={story} />
           <RunActions run={run} events={events} runs={snapshot.runs} canEdit={reader.canEdit} />
         </>
@@ -109,13 +115,15 @@ function RunHead({
     /* the time stays with its word when the line wraps */
     return (timed ? `${began} · ${lastedWords(run, told, now)}` : began).replaceAll(' ', '\u00a0')
   })
-  const title = runTitle(run, t)
-  const about = [agentWords(run, reader, t), frameWords(run, names, t), when].filter(Boolean).join(' · ')
+  const title = runTitle(run, reader, t)
+  const about = [isAsked(run) ? '' : agentWords(run, reader, t), frameWords(run, names, t), when]
+    .filter(Boolean)
+    .join(' · ')
   /* its place in line is only in the list */
   const then =
     run.state === 'queued'
       ? placeWords({ ...run, ...(place?.queuePosition ? { queuePosition: place.queuePosition } : {}) }, t)
-      : outcomeWords(run, t)
+      : (givenWords(run, t) ?? outcomeWords(run, t))
   const standing = [standingWords(run, told, reader, t), then].filter(Boolean).join(' · ')
   return (
     <header className="grid flex-none grid-cols-[auto_minmax(0,1fr)_fit-content(46%)] items-start gap-x-3 px-5 pt-4 pb-3.5 @max-[460px]:grid-cols-[auto_minmax(0,1fr)]">
@@ -123,7 +131,11 @@ function RunHead({
         <RunTile run={run} />
       </span>
       <div className="flex min-w-0 flex-col">
-        <h3 title={title} className="m-0 line-clamp-2 text-body font-medium break-words text-ink">
+        <h3
+          title={title}
+          /* what somebody asked may end in "…"; the title of an ask is our words */
+          className={cn('m-0 text-body font-medium break-words text-ink', !isAsked(run) && 'line-clamp-2')}
+        >
           {title}
         </h3>
         <p

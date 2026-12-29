@@ -8,6 +8,7 @@ import { keepEscape } from '../lib/keys'
 import { openAgain } from '../lib/openAgain'
 import { canCommentOpenCanvas, useStore } from '../lib/store'
 import { ContextMenuRow } from './ContextMenuRow'
+import { PutBackLines } from './PutBackLines'
 import { ContextMenuContent, ContextMenuSeparator } from './ui/context-menu'
 import { CheckIcon, CommentIcon, LinkIcon, TargetIcon } from './ui/icons'
 
@@ -27,7 +28,8 @@ export function openMenuByKey(e: KeyboardEvent<HTMLElement>): boolean {
 
 /**
  * The one menu of a comment, on its line in the list and on its pin: open it, copy its link,
- * solve it. A solved one has "Open again" and "Go to it" in their place.
+ * solve it. A solved one has "Open again" and "Go to it" in their place, between the two lines
+ * of the page before it when an agent did it.
  */
 export function CommentMenuContent({
   root,
@@ -59,26 +61,28 @@ export function CommentMenuContent({
         isLeaving.current = false
       }}
     >
-      {root.resolvedAt ? (
-        <>
-          {canComment && (
-            <ContextMenuRow
-              icon={<CommentIcon />}
-              label={t('stage.openAgain')}
-              blocked={offline}
-              onSelect={() => void openAgain(root.id)}
-            />
-          )}
-          <ContextMenuRow icon={<TargetIcon />} label={t('stage.goToIt')} onSelect={() => goToComment(root)} />
-        </>
-      ) : (
-        <ContextMenuRow icon={<CommentIcon />} label={t('stage.openThread')} keys="Enter" onSelect={open} />
-      )}
-      <ContextMenuRow
-        icon={<LinkIcon />}
-        label={t('stage.copyCommentLink')}
-        onSelect={() => void copyCommentLink(root)}
-      />
+      <PutBackLines comment={root}>
+        {root.resolvedAt ? (
+          <>
+            {canComment && (
+              <ContextMenuRow
+                icon={<CommentIcon />}
+                label={t('stage.openAgain')}
+                blocked={offline}
+                onSelect={() => void openAgain(root.id)}
+              />
+            )}
+            <ContextMenuRow icon={<TargetIcon />} label={t('stage.goToIt')} onSelect={() => goToComment(root)} />
+          </>
+        ) : (
+          <ContextMenuRow icon={<CommentIcon />} label={t('stage.openThread')} keys="Enter" onSelect={open} />
+        )}
+        <ContextMenuRow
+          icon={<LinkIcon />}
+          label={t('stage.copyCommentLink')}
+          onSelect={() => void copyCommentLink(root)}
+        />
+      </PutBackLines>
       {canComment && !root.resolvedAt && (
         <>
           <ContextMenuSeparator />

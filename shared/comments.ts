@@ -195,6 +195,19 @@ export function isTaken(comment: Pick<ElementComment, 'claimedBy' | 'failedAt' |
   return comment.claimedBy !== undefined && !comment.failedAt && !comment.resolvedAt
 }
 
+/** Whether the agent that had it said that it did not do it. Why is its last answer in the
+ *  thread. A run that ended by itself leaves `failureReason`, and this never does: that is what
+ *  tells the two apart, in memory and in a row. */
+export function isNotDone(
+  comment: Pick<ElementComment, 'claimedBy' | 'failedAt' | 'resolvedAt' | 'forAgent' | 'failureReason'>,
+): boolean {
+  const { claimedBy, failedAt, resolvedAt, forAgent, failureReason } = comment
+  return claimedBy !== undefined && !!failedAt && !resolvedAt && !forAgent && failureReason === undefined
+}
+
+/** The most letters an agent has to say why it did not do a comment. It is read in a list. */
+export const MAX_NOT_DONE = 1000
+
 /** How far apart the answers and the comment that one Solve closed can be, in rows from
  *  before they shared one time: each read the clock for itself, a moment after the other. */
 export const SOLVED_TOGETHER_MS = 250
