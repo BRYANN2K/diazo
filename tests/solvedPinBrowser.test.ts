@@ -80,8 +80,13 @@ describe.skipIf(!findBrowserPath())('the pin of a comment that an agent solved',
 
   const words = (page: Page, selector: string) =>
     page.$$eval(selector, (all) => all.map((el) => (el as HTMLElement).innerText))
+  /** The words of the notice, without the one to press. */
   const notice = (page: Page, pattern: RegExp) =>
-    expect.poll(async () => (await words(page, NOTICE)).join(' | '), { timeout: 8000 }).toMatch(pattern)
+    expect
+      .poll(async () => (await words(page, NOTICE)).map((said) => said.replace(/\s*Undo$/, '')).join(' | '), {
+        timeout: 8000,
+      })
+      .toMatch(pattern)
   const donePins = (page: Page) =>
     page.$$eval(DONE, (all) => all.map((el) => el.getAttribute('aria-label')!.split(':')[1]!.split('.')[0]!.trim()))
   const expectDone = (page: Page, wanted: string[]) =>
@@ -233,6 +238,95 @@ describe.skipIf(!findBrowserPath())('the pin of a comment that an agent solved',
     await tool('resolve_comment', { comment_id: stays.id, not_done: 'This comes from the code of the app.' })
     await notice(pages.ann, /Claude Code solved 2 comments\. 1 is still open\./)
     for (const page of [pages.ben, pages.cat]) expect(await words(page, NOTICE)).toEqual([])
+  })
+
+  describe('the page before it, from the menu of its pin', () => {
+    const LOOK = '[data-look-before]'
+    const PUT = '[data-put-back]'
+    const READY = `${LOOK}:not([aria-disabled])`
+    const UNDO = `${NOTICE} [data-notice-action] button`
+    const shown = async (page: Page) => {
+      const frame = await (await page.$('iframe[title="Hero"]'))!.contentFrame()
+      return frame!.evaluate(() => document.querySelector('[data-doop-id="thing7"]')?.textContent)
+    }
+    const says = (page: Page, words: string) => expect.poll(() => shown(page)).toBe(words)
+    const thing7 = (words: string) => thing('thing7', THINGS.indexOf('thing7')).replace('>thing7<', `>${words}<`)
+    const rewrite = (from: string, to: string) =>
+      tool('edit_frame_html', { frame_id: frameId, old_str: `>${from}</button>`, new_str: `>${to}</button>` })
+    /** The agent takes it, writes other words on the thing, and solves it. */
+    async function does(c: ElementComment, from: string, to: string) {
+      await give(c)
+      await rewrite(from, to)
+      await solve(c, `Wrote ${to}.`)
+    }
+    async function openMenu(page: Page, said: string) {
+      await page.bringToFront()
+      await stillBox(page, pinOf(said))
+      await page.click(pinOf(said), { button: 'right' })
+    }
+
+    it('shows it to the one who presses, with the pointer and with the keys, and to nobody else', async () => {
+      expect(thing7('thing7')).toBe(thing('thing7', 7))
+      const [annPage, benPage] = [pages.ann, pages.ben]
+      await does(await comment(ben, 'thing7', 'Say welcome'), 'thing7', 'Welcome')
+      await expectDone(benPage, [...(await donePins(benPage)).filter((said) => said !== 'Say welcome'), 'Say welcome'])
+      for (const page of [annPage, benPage]) await says(page, 'Welcome')
+
+      /* who can only comment has the menu, and neither of the two lines */
+      await openMenu(benPage, 'Say welcome')
+      await benPage.waitForSelector('[data-comment-menu]')
+      expect(await benPage.$(LOOK)).toBeNull()
+      expect(await benPage.$(PUT)).toBeNull()
+      await benPage.keyboard.press('Escape')
+
+      await openMenu(annPage, 'Say welcome')
+      const line = centre(await stillBox(annPage, READY))
+      await annPage.mouse.move(line.x, line.y)
+      await annPage.mouse.down()
+      await says(annPage, 'thing7')
+      expect(await shown(benPage)).toBe('Welcome')
+      await annPage.mouse.up()
+      await says(annPage, 'Welcome')
+
+      await annPage.focus(LOOK)
+      for (const key of ['Enter', 'Space'] as const) {
+        await annPage.keyboard.down(key)
+        await says(annPage, 'thing7')
+        expect(await shown(benPage)).toBe('Welcome')
+        await annPage.keyboard.up(key)
+        await says(annPage, 'Welcome')
+      }
+      expect(await annPage.$('[data-comment-menu]')).not.toBeNull()
+    })
+
+    it('puts it back for everybody, and the comment is open again', async () => {
+      const [annPage, benPage] = [pages.ann, pages.ben]
+      await annPage.click(PUT)
+      for (const page of [annPage, benPage]) {
+        await says(page, 'thing7')
+        await expect.poll(async () => (await donePins(page)).includes('Say welcome')).toBe(false)
+        await page.waitForSelector(pinOf('Say welcome'))
+      }
+    })
+
+    it('goes back with "Undo" in the notice too, and with none when nothing was changed', async () => {
+      const [annPage, benPage] = [pages.ann, pages.ben]
+      const shorter = await comment(ben, 'thing7', 'Shorter')
+      await does(shorter, 'thing7', 'Hi')
+      await notice(annPage, /Claude Code solved 1 comment/)
+      await says(annPage, 'Hi')
+      await annPage.waitForSelector(`${UNDO}:not([aria-disabled])`)
+      expect(await words(annPage, UNDO)).toEqual(['Undo'])
+      await annPage.click(UNDO)
+      for (const page of [annPage, benPage]) await says(page, 'thing7')
+      await expect.poll(async () => (await donePins(annPage)).includes('Shorter')).toBe(false)
+
+      const same = await comment(ben, 'thing6', 'As it is')
+      await give(same)
+      await solve(same, 'Nothing to change.')
+      await notice(annPage, /Claude Code solved 1 comment/)
+      await annPage.waitForSelector(UNDO, { hidden: true })
+    })
   })
 
   it('goes by itself after seven days', async () => {

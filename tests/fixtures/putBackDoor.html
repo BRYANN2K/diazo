@@ -1,0 +1,64 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module">
+      import React from 'react'
+      import { createRoot } from 'react-dom/client'
+      import { CanvasPage } from '/src/pages/CanvasPage.tsx'
+      import { CommentMenuContent } from '/src/components/CommentMenu.tsx'
+      import { ContextMenu, ContextMenuTrigger } from '/src/components/ui/context-menu.tsx'
+      import { TooltipProvider } from '/src/components/ui/tooltip.tsx'
+      import { useStore } from '/src/lib/store.ts'
+      import '/src/styles.css'
+
+      window.canvasPageHarness = {
+        seed: (frames) =>
+          useStore.getState().setCanvas({
+            id: 'c',
+            name: 'Canvas',
+            pages: [{ id: 'c:page1', name: 'Home' }],
+            frames,
+            role: 'edit',
+            createdAt: 0,
+            updatedAt: 0,
+          }),
+        set: (state) => useStore.setState(state),
+        get: () => useStore.getState(),
+      }
+
+      /* the menu of the comment, on a button of its own: a black pin is for an account, and this page has none */
+      function CommentMenu() {
+        const id = new URLSearchParams(location.search).get('comment')
+        const comment = useStore((s) => s.comments.find((c) => c.id === id))
+        if (!comment) return null
+        return React.createElement(
+          'div',
+          { style: { position: 'fixed', top: 70, left: 340, zIndex: 100 } },
+          React.createElement(
+            ContextMenu,
+            null,
+            React.createElement(
+              ContextMenuTrigger,
+              { asChild: true },
+              React.createElement('button', { 'data-menu-door': '' }, 'Comment menu'),
+            ),
+            React.createElement(CommentMenuContent, { root: comment, onOpen() {}, onSolve() {} }),
+          ),
+        )
+      }
+
+      createRoot(document.getElementById('root')).render(
+        React.createElement(
+          TooltipProvider,
+          null,
+          React.createElement(CanvasPage, { canvasId: 'c' }),
+          React.createElement(CommentMenu),
+        ),
+      )
+    </script>
+  </body>
+</html>

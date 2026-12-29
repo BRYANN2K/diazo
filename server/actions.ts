@@ -4782,6 +4782,15 @@ type PriorState = Pick<Frame, 'id' | 'canvasId' | 'html' | 'width' | 'height' | 
   finished?: string
 }
 
+/** Who wrote the design that a frame holds, and when: a move or a rename changes neither. Not
+ *  known since the start of the server, it is who touched the frame last. */
+export function designAuthor(frameId: string): { name: string; kind: ActorKind | undefined; at: number } | undefined {
+  const burst = bursts.get(frameId)
+  if (burst) return { name: burst.actor.name, kind: burst.actor.kind, at: burst.lastAt }
+  const frame = store.getFrame(frameId)
+  return frame && { name: frame.updatedBy, kind: undefined, at: frame.updatedAt }
+}
+
 /** The store mutates frames in place, so what a write replaces has to be
  *  captured before the write. */
 function priorState(f: Frame): PriorState {
@@ -5467,6 +5476,9 @@ const pageNow: PageOf = (frameId) => {
   if (!frame) return null
   return isDrawnInPieces(frameId) ? undefined : readPage(frame.html)
 }
+
+/** The agent whose drawing of this frame is arriving now. */
+export const drawnBy = (frameId: string): string | undefined => streams.get(frameId)?.actor.name
 
 /** Whether what is kept of a frame is only the start of a drawing. The playback of a page that was
  *  written whole is not that. */

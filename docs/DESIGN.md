@@ -660,8 +660,9 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   black with a white line round it, so that it shows on any page. Esc puts it back and does nothing else. When the server does not take it, a notice says "Could not move it. Try again." No line above the
   bar at 900px and under.
 - **A comment has one menu** (`CommentMenu.tsx`), on its pin and on its line in the list, with a right click, the menu key or
-  Shift F10: Open, Copy the link, then Solve under a line. A solved one has Open again, Go to it and Copy the link. Who can only
-  look has neither Solve nor Open again.
+  Shift F10: Open, Copy the link, then Solve under a line. A solved one has Open again, Go to it and Copy the link,
+  between the two lines of [the page before it](#the-page-before-a-comment) when an agent did it. Who can only look has neither
+  Solve nor Open again.
 - **Going to a drawn comment**, from the list or a link, shows the whole drawing with room for its thread
   (`src/lib/drawingView.ts`). The view zooms out when it has to, and never in.
 - All the pins are one layer over the frames: no edge of a frame cuts one, and no frame covers one. In the page
@@ -795,6 +796,26 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   cannot comment reads the first line alone.
 - The list comes back where it was: its tab, how far down, the unfolded lines, and the line that had the keyboard.
 - `useWhen` writes the age of a line again only when it may read otherwise. A date is slow to write, and a list has two hundred.
+
+## The page before a comment
+
+- `PutBackLines` (`src/components/PutBackLines.tsx`) is the two lines of a comment that an agent did, inside a menu:
+  "Look at before", with "As long as you press", first, and "Put it back" last, under a line. The lines of the menu are its
+  children. The one menu of a comment holds it (`CommentMenu.tsx`), on the black pin and on a solved line of the list. Who
+  cannot edit has neither, and neither shows for a comment with no page from before.
+- **The notice that ends an ask has "Undo"** (`UndoWord.tsx`), for who can edit and while the page from before is here: it puts
+  back all that this ask did, and opens its comments again.
+- A line that is off is soft ink with `aria-disabled` and stays reachable. "Look at before" is off until the version is
+  here. "Put it back" and "Undo" are off while an agent is on the page or without a network, and their tip says why. At 900px
+  and under the line says it itself.
+- **Another page for a moment** (`src/lib/pageShown.ts`, `showPages` and `showPagesOfNow`): the frame's document is told
+  another page and nothing is loaded again. Nothing on the canvas moves, the frame keeps its size, and checks, pins and
+  thumbnails read the page of now. A frame that was not there is not shown. The ink of the comment is on the page.
+  `useHoldToShow` holds it with the pointer, a finger, Enter or the space bar, and ends it however the press ends. A screen
+  reader presses once to look and once more to come back.
+- `PutBackAsk` is the window that asks before more than the comment's own work goes: one sentence for each thing that goes
+  with it, then "Cancel" and "Put it back" in danger. `putBack` (`src/lib/putBack.ts`) is the one way in, from a menu or a
+  notice.
 
 ## The window for two words
 

@@ -9,6 +9,7 @@ import { savePage } from './pageSaves'
 import type { StackWrite } from '../../shared/frameStack'
 import type { UsageReport } from '../../shared/agentRuns'
 import type { RollbackResult, RunTimeline } from '../../shared/runReplay'
+import type { PutBackFacts } from '../../shared/putBack'
 import type { DuelView, ModelDuel } from '../../shared/duel'
 import type { ClaudeCatalogModel, LocalAgentPreference, LocalAgentJob, LocalAgentResult } from '../../shared/localAgent'
 import type { AcpAgent, AcpAgentPreference, AcpCatalogModel } from '../../shared/acpAgent'
@@ -985,6 +986,16 @@ export const api = {
   /* design history: the states earlier edits replaced, newest first (no HTML) */
   frame: (frameId: string) => req<Frame>(`/api/frames/${frameId}`),
   frameVersions: (frameId: string) => req<FrameVersionInfo[]>(`/api/frames/${frameId}/versions`),
+  /* "Look at before" and "Put it back" (server/putBack.ts) */
+  putBackFacts: (canvasId: string, commentIds: readonly string[]) =>
+    req<{ facts: PutBackFacts | null }>(
+      `/api/canvases/${canvasId}/put-back?${new URLSearchParams(commentIds.map((id) => ['comment', id]))}`,
+    ),
+  putBack: (canvasId: string, commentIds: readonly string[], told: string) =>
+    req<RollbackResult>(`/api/canvases/${canvasId}/put-back`, {
+      method: 'POST',
+      body: JSON.stringify({ commentIds, told, actor: actor() }),
+    }),
   frameVersion: (frameId: string, versionId: string) =>
     req<FrameVersion>(`/api/frames/${frameId}/versions/${versionId}`),
   /* `replaced` is the complete state the server swapped out — the undo copy */

@@ -131,6 +131,7 @@ import { askAgent, retryAsk } from './commentAsks.ts'
 import { giveTaskBack, type TaskLimit } from './commentTasks.ts'
 import * as commentWords from './commentWords.ts'
 import { inOrder } from './inOrder.ts'
+import { PutBackRefused, putBack, putBackFacts } from './putBack.ts'
 import * as commentWrites from './commentWrites.ts'
 import { mentionablePeople, pickedIds } from './canvasPeople.ts'
 import { notificationsRouter } from './notifications.ts'
@@ -4660,6 +4661,40 @@ app.post(
     const comment = actions.openAgain(id, req.user!.name)!
     await Promise.all(actions.commentThread(comment).map(persist.commentStored))
     res.json(comment)
+  }),
+)
+
+/* "Look at before" and "Put it back", for one comment or for those of one ask (server/putBack.ts) */
+const commentIdsOf = (given: unknown): string[] | undefined => {
+  const ids = (Array.isArray(given) ? given : [given]).filter((id): id is string => typeof id === 'string' && !!id)
+  return ids.length && ids.length <= MAX_PUT_BACK ? [...new Set(ids)] : undefined
+}
+const MAX_PUT_BACK = 100
+
+app.get(
+  '/api/canvases/:id/put-back',
+  answered<{ id: string }>(async (req, res) => {
+    if (!requireCanvas(req, res, req.params.id, 'edit')) return
+    const ids = commentIdsOf(req.query.comment)
+    if (!ids) return res.status(400).json({ error: 'comment is required' })
+    res.json({ facts: (await putBackFacts(req.params.id, ids, req.user!.name)) ?? null })
+  }),
+)
+
+app.post(
+  '/api/canvases/:id/put-back',
+  answered<{ id: string }>(async (req, res) => {
+    if (!requireCanvas(req, res, req.params.id, 'edit')) return
+    const ids = commentIdsOf(req.body?.commentIds)
+    const told = req.body?.told
+    if (!ids || typeof told !== 'string') return res.status(400).json({ error: 'commentIds and told are required' })
+    try {
+      const by = { userId: req.user!.id, name: req.user!.name, actor: userActor(req) }
+      res.json(await putBack(req.params.id, ids, told, by))
+    } catch (err) {
+      if (!(err instanceof PutBackRefused)) throw err
+      res.status(409).json(err.refusal)
+    }
   }),
 )
 

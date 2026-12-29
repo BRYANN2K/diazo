@@ -15,6 +15,8 @@ export interface AskEnded {
   told: string[]
   solved: number
   open: number
+  /** the comments of this ask, done or not: what its "Undo" puts back */
+  undo: string[]
   /** the one that was solved is one's own comment */
   isOwn: boolean
   /** how long the one that was solved took, when it is alone and the time says something */
@@ -49,7 +51,8 @@ export function askEnded(
   const [first] = solved
   if (!first) return undefined
   /* one that was given to somebody else is in their ask, and they say what becomes of it */
-  const open = theirs.filter((c) => !c.resolvedAt && (c.reviewId === undefined || c.reviewId === asked.id)).length
+  const own = theirs.filter((c) => c.reviewId === asked.id || (!c.resolvedAt && c.reviewId === undefined))
+  const open = own.filter((c) => !c.resolvedAt).length
   /* the time is not said when it asked a question meanwhile: the person took some of it */
   const questions = comments.flatMap((c) => (c.parentId === first.id && c.question ? [c.at] : []))
   const took = solved.length === 1 && !open ? solveTime(first, questions) : undefined
@@ -58,6 +61,7 @@ export function askEnded(
     told: solved.map(keyOf),
     solved: solved.length,
     open,
+    undo: own.map((c) => c.id),
     isOwn: first.fromUserId === me,
     ...(took === undefined ? {} : { took }),
   }

@@ -316,8 +316,11 @@ export interface State {
   setAskView(view: AskView): void
   /** show `text` as a toast for a few seconds — or, with `busy`, with a
    *  spinner until the next notice replaces it, or, with `long`, for as long as one
-   *  with a word to press */
-  pushNotice(text: string, options?: { busy?: boolean; long?: boolean; action?: NoticeAction }): void
+   *  with a word to press. `undo` are the comments that its "Undo" puts back (UndoWord.tsx) */
+  pushNotice(
+    text: string,
+    options?: { busy?: boolean; long?: boolean; action?: NoticeAction; undo?: readonly string[] },
+  ): void
   setLimitWall(v: boolean): void
   allowanceChanged(): void
   requestFlyTo(frameId: string): void
@@ -409,6 +412,7 @@ interface Notice {
   at: number
   busy?: boolean
   action?: NoticeAction
+  undo?: readonly string[]
 }
 
 /** The list with one more: a comment that comes back, by itself or with its frame, has the place it had. */
@@ -862,7 +866,8 @@ export const useStore = create<State>((set, get) => ({
     const busy = options?.busy === true
     const action = options?.action
     const at = Date.now()
-    set({ notice: { text, at, busy, ...(action ? { action } : {}) } })
+    const undo = options?.undo
+    set({ notice: { text, at, busy, ...(action ? { action } : {}), ...(undo ? { undo } : {}) } })
     if (busy) {
       /* a backstop for a request that never settles (a stalled Canva
          export) — normally the outcome replaces a busy notice long before */
@@ -875,7 +880,7 @@ export const useStore = create<State>((set, get) => ({
       /* only clear our own notice — a newer one restarts the clock */
       if (get().notice?.at !== at) return
       /* somebody is about to press its word */
-      if (action && document.querySelector('[data-notice-action]:is(:hover, :focus-within)')) {
+      if ((action || undo) && document.querySelector('[data-notice-action]:is(:hover, :focus-within)')) {
         setTimeout(leave, 1000)
       } else set({ notice: null })
     }

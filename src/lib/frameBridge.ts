@@ -4,6 +4,7 @@
  * page (the element properties panel) reaches the live document through
  * these calls instead of holding an iframe ref of its own.
  */
+import { isShownAnotherPage } from './pageShown'
 import type { Backdrop } from './backdrop'
 import type { DropTarget, FlowPlacement } from './layers'
 import type { Interaction } from '../../shared/prototype'
@@ -192,13 +193,14 @@ function listen() {
     if (data?.type === 'doop:frame-updated' || data?.type === 'doop:text-selection') {
       const listeners = data.type === 'doop:frame-updated' ? changeListeners : selectionListeners
       for (const [frameId, win] of windows) {
-        if (ev.source === win) listeners.get(frameId)?.forEach((cb) => cb())
+        /* a page shown for a moment is nobody's to read */
+        if (ev.source === win && !isShownAnotherPage(frameId)) listeners.get(frameId)?.forEach((cb) => cb())
       }
       return
     }
     if (data?.type === 'doop:grips-moved') {
       for (const [frameId, win] of windows)
-        if (ev.source === win) gripFollowers.get(frameId)?.onMove(readGrips(ev.data))
+        if (ev.source === win && !isShownAnotherPage(frameId)) gripFollowers.get(frameId)?.onMove(readGrips(ev.data))
       return
     }
     if (typeof data?.type !== 'string' || typeof data.reqId !== 'number') return

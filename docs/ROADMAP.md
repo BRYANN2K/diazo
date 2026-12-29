@@ -51,6 +51,7 @@ Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, the laye
 | [DIA-145] | One sees who is on a comment, and an agent does them one by one.       | now   |
 | [DIA-146] | An agent can say that it did not do a comment, and why.                | now   |
 | [DIA-147] | What an agent did waits on a black pin until one has seen it.          | now   |
+| [DIA-148] | One looks at the page before a comment was done, and puts it back.     | now   |
 | [DIA-151] | One draws without a network, and the comments leave when it is back.   | now   |
 | [DIA-152] | A comment says that its thing left the page, and is put on it again.   | now   |
 | [DIA-168] | One agent is asked to do some comments, and that one only is told.     | now   |
@@ -67,7 +68,7 @@ Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, the laye
 | [DIA-178] | A comment says who changed its thing since, with Solve beside it.      | now   |
 | [DIA-180] | A canvas opens on the agent, and shows a page of twelve wide frames.   | now   |
 
-The first eight are the look, the next twelve the shell of the editor. [DIA-130] to [DIA-147], with [DIA-151], [DIA-152], [DIA-166], [DIA-167], [DIA-168], [DIA-169], [DIA-170], [DIA-171], [DIA-172], [DIA-173], [DIA-74], [DIA-176], [DIA-177] and [DIA-178], are the first steps of the new Mark, where a stroke is a comment at once. Each half is tried on `staging` before the next one starts.
+The first eight are the look, the next twelve the shell of the editor. [DIA-130] to [DIA-148], with [DIA-151], [DIA-152], [DIA-166], [DIA-167], [DIA-168], [DIA-169], [DIA-170], [DIA-171], [DIA-172], [DIA-173], [DIA-74], [DIA-176], [DIA-177] and [DIA-178], are the first steps of the new Mark, where a stroke is a comment at once. Each half is tried on `staging` before the next one starts.
 
 The first piece of the sliders is under way. An agent leaves a few of them in its drawing, and the hand says how much.
 
@@ -225,6 +226,7 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 [DIA-145]: https://linear.app/bryann2k/issue/DIA-145
 [DIA-146]: https://linear.app/bryann2k/issue/DIA-146
 [DIA-147]: https://linear.app/bryann2k/issue/DIA-147
+[DIA-148]: https://linear.app/bryann2k/issue/DIA-148
 [DIA-151]: https://linear.app/bryann2k/issue/DIA-151
 [DIA-152]: https://linear.app/bryann2k/issue/DIA-152
 [DIA-154]: https://linear.app/bryann2k/issue/DIA-154

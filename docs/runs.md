@@ -410,7 +410,8 @@ instead of `done`. It then waits for a person: nothing is ever kept by a timer o
 ### The page before each comment
 
 When an agent does a comment, the server keeps each frame as it was just before the first write for
-that comment. Nothing shows it yet but the history of the frame, which has one version for each.
+that comment: a version in the history of the frame, which the page can be [put back](#putting-a-comment-back)
+to.
 
 - **Which comment.** The one the agent is on: `commentInHand` in `server/actions.ts`. It holds for an
   outside agent and for Diazo, in both modes.
@@ -431,6 +432,36 @@ that comment. Nothing shows it yet but the history of the frame, which has one v
   the canvas counts as something done, and the comment then has none. `server/agentSteps.ts` counts
   them, in memory: after a restart nothing is known, so there is none.
 - **Done twice.** The first "before" stays. A new one takes its place only after `reverted`.
+
+### Putting a comment back
+
+`server/putBack.ts` puts the frames of a comment back as they were before it, and opens the comment
+again. All of it moves, or nothing does. It takes the right to edit.
+
+- `GET /api/canvases/:id/put-back?comment=<id>` answers `facts`, or `null` when there is nothing to put
+  back: no agent did the comment, its "before" is lost or put back already, or one of its frames is
+  deleted. `facts.before` names the version of each frame, none for a frame the agent made: it is what
+  "Look at before" shows. The browser reads each version by the route of the frame's history.
+- `POST /api/canvases/:id/put-back` takes `{ commentIds, told }`. Several ids are the comments of one
+  ask: all that it did goes back, also what it wrote for one that it did not finish.
+- **What goes with it.** Comments solved with the same "before" (`along`). Comments that an agent solved
+  on these frames since (`since`), with their own frames. Each frame goes to the earliest "before" of
+  them all. A comment that a person solved stays solved.
+- **What is told first.** `changedBy` names who wrote what a frame holds since its "before", and is not
+  the work of an agent for one of these comments. A person who edited while the agent was at it is one.
+  A move, a rename, a lock, an approval and a stamp are no change. After a restart of the server, a
+  move may count as one: the last writer is then read from the frame. `goingComments` counts the
+  comments on a frame that goes away.
+- **The server compares.** `told` is a hash of what was answered and of the design of each frame. When
+  it is not what is true at the write, the answer is 409 with the new `facts`, and nothing moved.
+- **At work.** While an agent is on a comment of one of these frames, or a card that it is running has
+  one, the answer is 409 with `busy`.
+- **What it writes.** The comments open again as with "Open again": no agent is asked, and nothing is
+  sent. Then each frame goes back as a restore from its history does, so the status moves as after any
+  edit, the ids of the things with an open comment are written again, and what was there is a version.
+  A frame that was made is removed with its history kept, so ⌘Z brings it back with its comments. The
+  rows of the "befores" become `reverted`.
+- **⌘Z** of who pressed puts the agent's work back on the page. The comments stay open.
 
 ## The runs list
 

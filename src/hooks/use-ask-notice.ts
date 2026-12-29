@@ -17,7 +17,7 @@ export function useAskNotice(account: string | undefined) {
         const ended = askEnded(run, s.comments, { me: account, reviews: s.reviews, told })
         if (!ended) continue
         ended.told.forEach((one) => told.add(one))
-        s.pushNotice(askNotice(ended, t), { long: true })
+        s.pushNotice(askNotice(ended, t), { long: true, undo: ended.undo })
       }
     })
   }, [account])

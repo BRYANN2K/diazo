@@ -538,6 +538,11 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
 - **What an agent did waits to be seen** — the pin of a comment an agent solved is black with a tick for its author and
   for whoever asked, with what was done under the pointer and in its thread. It goes once opened, or after seven days.
   The one who asked reads one notice when the run ends, and `resolve_comment` takes the sentence (`done`).
+- **The page before a comment** — in the menu of a comment that an agent did, on its black pin and on its line in Solved,
+  "Look at before" shows its frames as they were for as long as one presses, to that person alone, and "Put it back" puts
+  them back for everybody and opens the comment again. The notice has "Undo" for all of an ask. It says first who changed the
+  page since, which other comments go too, and which comments go with a frame. For who can edit
+  ([runs.md](runs.md#putting-a-comment-back)).
 - **An agent reads the open comments** — "take my comments on Landing Hero", said to an agent in its own window.
   `get_review` gives them oldest first, twenty at most, drawn or left by a click: as JSON, in words that say
   what the ink means ("struck: take it away") with the code each one touches (the HTML of `get_frame`, ready for

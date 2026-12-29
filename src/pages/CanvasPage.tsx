@@ -70,6 +70,7 @@ import { AskHint, AskHintSaid, useAskHint } from '../components/ask/AskHint'
 import { InsertedBlockBox } from '../components/InsertedBlockBox'
 import { pickInsertedBlock } from '../lib/insertedBox'
 import { LinkDialog } from '../components/LinkDialog'
+import { PutBackAsk } from '../components/PutBackAsk'
 import { FrameHistoryModal } from '../components/FrameHistoryModal'
 import { getIdentity, setName } from '../lib/identity'
 import {
@@ -121,6 +122,7 @@ import { MOTION_TIMELINE_H, MotionTimeline } from '../components/motion/MotionTi
 import { FailureLine } from '../components/FailureLine'
 import { Checkbox, CheckboxCard } from '../components/ui/checkbox'
 import { NoticeWord } from '../components/StoreNotice'
+import { UndoWord } from '../components/UndoWord'
 import { useAskNotice } from '../hooks/use-ask-notice'
 import { useSolvedPinsWatch } from '../hooks/use-solved-pins'
 import { isSaidByNotice } from '../lib/askNotice'
@@ -1287,6 +1289,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
       )}
       {shortcutsOpen && <ShortcutsSheet onClose={() => setShortcutsOpen(false)} />}
       {linkOpen && <LinkDialog onClose={() => setLinkOpen(false)} />}
+      <PutBackAsk />
       {historyFrame && <FrameHistoryModal frame={historyFrame} onClose={() => setHistoryFrame(null)} />}
       {linkedDrift && (
         <DriftModal frame={linkedDrift.frame} initial={linkedDrift.comparison} onClose={() => setLinkedDrift(null)} />
@@ -1393,6 +1396,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
               {storeNotice.busy && <ToastSpinner />}
               {storeNotice.text}
               {storeNotice.action && <NoticeWord {...storeNotice.action} />}
+              {storeNotice.undo && <UndoWord commentIds={storeNotice.undo} />}
             </Toast>
           )}
           {toast && <Toast key="toast">{toast}</Toast>}

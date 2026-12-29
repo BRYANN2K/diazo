@@ -72,6 +72,10 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   how many are still open.
 - An agent says what it did when it solves a comment, in one sentence that the thread keeps.
 - A note that an agent solves goes to Memory also when the agent did not take it first.
+- Look at the page as it was before a comment that an agent did: press "Look at before" in the menu of its pin or of its line
+  in Solved, for as long as you want to look. "Put it back" gives that page back to everybody and opens the comment again,
+  and "Undo" does so in the notice. When that takes away what somebody changed since, it says who and asks first. ⌘Z brings
+  the work of the agent back.
 - An agent can say that it did not do a comment, and why. The list says "Claude Code did not do it" in red with the reason,
   which is its answer in the thread. The comment stays open, and the agent goes on with the others. "Say it again" opens the
   thread with the name of the agent in the field: add a word, or send the name alone.

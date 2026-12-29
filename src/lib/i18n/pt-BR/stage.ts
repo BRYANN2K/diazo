@@ -280,6 +280,38 @@ export const stage: Catalog['stage'] = {
   openAgainRefused: 'Você não pode reabrir: só pode ver este canvas.',
   openAgainNoFrame: 'O frame foi excluído, por isso o comentário continua resolvido.',
   openAgainNoPage: 'A página foi excluída, por isso o comentário continua resolvido.',
+  /* a comment that an agent did: the page from before it (PutBackLines.tsx) */
+  lookBefore: 'Ver como era antes',
+  lookHold: 'Enquanto você pressiona',
+  lookBack: 'Pressione de novo para voltar',
+  putItBack: 'Voltar como era',
+  putsBackToo: 'Também traz de volta “{name}”',
+  putsBackTwo: 'Também traz de volta “{name}” e “{other}”',
+  putsBackMore: {
+    one: 'Também traz de volta “{name}” e mais {count}',
+    other: 'Também traz de volta “{name}” e mais {count}',
+  },
+  putBackQuestion: 'Voltar como era?',
+  youChangedSince: 'Você mudou este frame desde então. Voltar como era também desfaz isso.',
+  changedSince: {
+    one: '{names} mudou este frame desde então. Voltar como era também desfaz isso.',
+    other: '{names} mudaram este frame desde então. Voltar como era também desfaz isso.',
+  },
+  didSince: {
+    one: '{agents} fez {count} outro comentário aqui desde então. Ele também volta, e abre de novo.',
+    other: '{agents} fez {count} outros comentários aqui desde então. Eles também voltam, e abrem de novo.',
+  },
+  theyDidSince: {
+    one: '{agents} fizeram {count} outro comentário aqui desde então. Ele também volta, e abre de novo.',
+    other: '{agents} fizeram {count} outros comentários aqui desde então. Eles também voltam, e abrem de novo.',
+  },
+  goingComments: {
+    one: 'Esta página tem {count} comentário. Ele vai junto.',
+    other: 'Esta página tem {count} comentários. Eles vão junto.',
+  },
+  stillOnPage: '{agent} ainda está nesta página.',
+  putBackGone: 'A página de antes deste comentário não está mais aqui.',
+  putBackFailed: 'Não foi possível voltar como era. Tente de novo.',
   linkSolved: 'Este comentário está resolvido',
   linkShow: 'Mostrar',
   linkGone: 'Este comentário não está mais aqui.',
