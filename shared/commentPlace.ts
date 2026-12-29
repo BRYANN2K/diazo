@@ -4,6 +4,7 @@ import {
   boxOf,
   clipBox,
   commentFrameId,
+  isPointedAgain,
   roundBox,
   toLocal,
   unionBox,
@@ -80,7 +81,7 @@ export function commentPlace(
   const pageId = commentPageId(canvas, comment)
   if (pageId === undefined) return null
   const hidden = !!frame?.hidden
-  if (comment.ink) {
+  if (comment.ink && !isPointedAgain(comment)) {
     const strokes = inkNow(comment.ink, frame)
     return { pageId, hidden, strokes, point: inkCorner(inkBox(strokes)) }
   }
@@ -97,7 +98,7 @@ function savedPoint({ x, y }: Placed): InkPoint | undefined {
  *  past it, or the point of a click. In the px of its frame, its turn undone; world px off
  *  every frame. Null when no point is known. */
 export function commentBox(comment: Placed, frame: TurnedRect | undefined): InkBox | null {
-  if (!comment.ink) {
+  if (!comment.ink || isPointedAgain(comment)) {
     const point = savedPoint(comment)
     return point ? roundBox({ ...point, width: 0, height: 0 }) : null
   }

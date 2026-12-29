@@ -476,15 +476,18 @@ describe('the task of a request', () => {
   }
   const answered = async (payer: string) => {
     const root = await say('Too small')
-    const answer = actions.replyToComment(root.id, ASK, 'Ben', 'ben')!
-    actions.holdTask(answer, payer)
-    return answer
+    const at = Date.now()
+    const by = { authorName: 'Ben', authorUserId: 'ben', createdAt: at, sentAt: at }
+    const ask = { id: `ask_name.${root.id}`, canvasId, pageId: root.pageId ?? '', status: 'sent' as const, ...by }
+    actions.replyToComment(root.id, ASK, 'Ben', 'ben', 'user', { ids: [], agents: ['Diazo'] }, 'Diazo')
+    actions.placeAsk(ask, 'Diazo', [root.id], { held: payer, how: 'name' })
+    return root
   }
   const drawn = async (payer: string) => {
     const comment = await draw()
     actions.writeWords(comment, ASK)
     const { change } = actions.lifeOf(comment)
-    actions.tellWords(comment.id, { change, mentions: { ids: [], roleText: ASK }, paid: true, held: payer })
+    actions.tellWords(comment.id, { change, people: [], agent: 'Diazo', held: payer })
     return comment
   }
   const retried = async (payer: string) => {

@@ -46,14 +46,22 @@ Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, the laye
 | [DIA-140] | A click or a stroke says in a few words what it shows.                 | now   |
 | [DIA-141] | A thin line shows what an open comment is about, on the page.          | now   |
 | [DIA-142] | One tool, Mark, to click a thing or to draw on it.                     | now   |
+| [DIA-143] | One reads the comments in one clean list, the solved ones apart.       | now   |
+| [DIA-144] | One calls an agent by its name in a comment.                           | now   |
+| [DIA-145] | One sees who is on a comment, and an agent does them one by one.       | now   |
 | [DIA-151] | One draws without a network, and the comments leave when it is back.   | now   |
+| [DIA-152] | A comment says that its thing left the page, and is put on it again.   | now   |
 | [DIA-168] | One agent is asked to do some comments, and that one only is told.     | now   |
 | [DIA-74]  | One chooses the agent that does the open comments, from their list.    | now   |
+| [DIA-166] | One comment is about several things, added with Shift and a click.     | now   |
+| [DIA-167] | One opens a solved comment again, and a link to one says it is solved. | now   |
+| [DIA-169] | A name in a comment is a tag, in the colour of who it is.              | now   |
 | [DIA-176] | The program knows what a sketch is made of: a photo, a line.           | now   |
 | [DIA-177] | A comment that arrives late is taken once, and in its place.           | now   |
+| [DIA-178] | A comment says who changed its thing since, with Solve beside it.      | now   |
 | [DIA-180] | A canvas opens on the agent, and shows a page of twelve wide frames.   | now   |
 
-The first eight are the look, the next twelve the shell of the editor. [DIA-130] to [DIA-142], with [DIA-151], [DIA-168], [DIA-74], [DIA-176] and [DIA-177], are the first steps of the new Mark, where a stroke is a comment at once. Each half is tried on `staging` before the next one starts.
+The first eight are the look, the next twelve the shell of the editor. [DIA-130] to [DIA-145], with [DIA-151], [DIA-152], [DIA-166], [DIA-167], [DIA-168], [DIA-169], [DIA-74], [DIA-176], [DIA-177] and [DIA-178], are the first steps of the new Mark, where a stroke is a comment at once. Each half is tried on `staging` before the next one starts.
 
 The first piece of the sliders is under way. An agent leaves a few of them in its drawing, and the hand says how much.
 
@@ -171,6 +179,7 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 [DIA-33]: https://linear.app/bryann2k/issue/DIA-33
 [DIA-34]: https://linear.app/bryann2k/issue/DIA-34
 [DIA-74]: https://linear.app/bryann2k/issue/DIA-74
+[DIA-166]: https://linear.app/bryann2k/issue/DIA-166
 [DIA-83]: https://linear.app/bryann2k/issue/DIA-83
 [DIA-84]: https://linear.app/bryann2k/issue/DIA-84
 [DIA-85]: https://linear.app/bryann2k/issue/DIA-85
@@ -205,7 +214,11 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 [DIA-140]: https://linear.app/bryann2k/issue/DIA-140
 [DIA-141]: https://linear.app/bryann2k/issue/DIA-141
 [DIA-142]: https://linear.app/bryann2k/issue/DIA-142
+[DIA-143]: https://linear.app/bryann2k/issue/DIA-143
+[DIA-144]: https://linear.app/bryann2k/issue/DIA-144
+[DIA-145]: https://linear.app/bryann2k/issue/DIA-145
 [DIA-151]: https://linear.app/bryann2k/issue/DIA-151
+[DIA-152]: https://linear.app/bryann2k/issue/DIA-152
 [DIA-154]: https://linear.app/bryann2k/issue/DIA-154
 [DIA-155]: https://linear.app/bryann2k/issue/DIA-155
 [DIA-156]: https://linear.app/bryann2k/issue/DIA-156
@@ -218,7 +231,10 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 [DIA-163]: https://linear.app/bryann2k/issue/DIA-163
 [DIA-164]: https://linear.app/bryann2k/issue/DIA-164
 [DIA-165]: https://linear.app/bryann2k/issue/DIA-165
+[DIA-167]: https://linear.app/bryann2k/issue/DIA-167
 [DIA-168]: https://linear.app/bryann2k/issue/DIA-168
+[DIA-169]: https://linear.app/bryann2k/issue/DIA-169
 [DIA-176]: https://linear.app/bryann2k/issue/DIA-176
 [DIA-177]: https://linear.app/bryann2k/issue/DIA-177
+[DIA-178]: https://linear.app/bryann2k/issue/DIA-178
 [DIA-180]: https://linear.app/bryann2k/issue/DIA-180

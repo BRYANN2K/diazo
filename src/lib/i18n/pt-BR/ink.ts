@@ -41,6 +41,7 @@ export const ink: Catalog['ink'] = {
   whyPage: 'A página não existe mais.',
   whyDeleted: 'Este comentário foi excluído.',
   whyLong: 'Este texto é longo demais.',
+  fullOfThings: 'No máximo doze itens.',
   whyOther: 'O servidor não aceitou.',
   whyNoAnswer: 'O servidor não responde, e este navegador não consegue guardar.',
   whyNotTaken: 'O servidor não aceitou, e este navegador não consegue guardar.',

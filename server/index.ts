@@ -38,8 +38,9 @@ import { normalizePageBackground } from '../shared/pageBackground.ts'
 import { MAX_STACK_WRITES, type StackWrite } from '../shared/frameStack.ts'
 import { normalizeRotation } from '../shared/frameRotation.ts'
 import { lintDocKey } from '../shared/lintDocument.ts'
-import { askedName, MAX_AGENT_NAME, MAX_ASKED } from '../shared/asks.ts'
-import type { CommentAnchorInput, DrawingLock } from '../shared/comments.ts'
+import { askedName, isResident, MAX_AGENT_NAME, MAX_ASKED } from '../shared/asks.ts'
+import type { CommentAnchorInput, DrawingLock, StaysSolved } from '../shared/comments.ts'
+import { commentFrameId, isOnItsInk } from '../shared/reviewInk.ts'
 import type { CommentRefusal } from '../shared/commentRefusals.ts'
 import type { LocaleConfig } from '../shared/locales.ts'
 import { FIRST_CANVAS_PATH, SIGNUP_PARAM, parseSignupMethod } from '../shared/firstCanvas.ts'
@@ -116,7 +117,7 @@ import { parsePreviewWidth } from '../shared/framePreview.ts'
 import * as actions from './actions.ts'
 import { changeCardRoute, ROUTE_PROBLEM } from './cardRouting.ts'
 import { messageWithoutCost, pageWithoutCost, withoutCost } from './runCost.ts'
-import { outsideAgentRuns } from './outsideAgents.ts'
+import { outsideAgentRuns, wireAgentsHere } from './outsideAgents.ts'
 import { parseRunListQuery, runList, RunListError } from './runList.ts'
 import { parseCardRoute } from '../shared/cardRoute.ts'
 import { checkAndStore } from './frameChecks.ts'
@@ -127,9 +128,11 @@ import * as imageDescriptions from './imageDescriptions.ts'
 import * as commentNotifications from './commentNotifications.ts'
 import { answered, answerInTime } from './commentAnswers.ts'
 import { askAgent, retryAsk } from './commentAsks.ts'
+import { giveTaskBack, type TaskLimit } from './commentTasks.ts'
 import * as commentWords from './commentWords.ts'
+import { inOrder } from './inOrder.ts'
 import * as commentWrites from './commentWrites.ts'
-import { mentionablePeople, threadAuthorIds } from './canvasPeople.ts'
+import { mentionablePeople, pickedIds } from './canvasPeople.ts'
 import { notificationsRouter } from './notifications.ts'
 import * as webhooks from './webhooks.ts'
 import { webhooksRouter } from './webhookRoutes.ts'
@@ -254,7 +257,7 @@ import type {
   Presence,
   ServerMessage,
 } from '../shared/types.ts'
-import { parseArrival, parseClicked, parseMarkInput, parseWords } from './reviewInput.ts'
+import { parseArrival, parseClicked, parseMarkInput, parseThings, parseTogether, parseWords } from './reviewInput.ts'
 
 const PORT = env.PORT
 
@@ -394,6 +397,7 @@ for (const sig of ['SIGINT', 'SIGTERM'] as const) {
     Promise.all([agentRunner.drain(), drainJobs(env.DOOP_RUNNER_GRACE_MS)])
       .catch((err) => console.error('runner drain on shutdown failed', err))
       .then(() => Promise.all([flushRuns(), flushRunFrames()]))
+      .then(() => actions.settleThings())
       .then(() => persist.flush((id) => store.getFrame(id)))
       .catch((err) => console.error('flush on shutdown failed', err))
       .finally(() => process.exit(0))
@@ -609,6 +613,7 @@ function tellAccount(canvasId: string, userId: string, msg: ServerMessage) {
 }
 
 actions.wire(broadcast, agentTouch, tellAccount)
+wireAgentsHere((canvasId) => [...(agentPresences.get(canvasId)?.values() ?? [])])
 wireRuns(broadcast)
 wireRunFrames(broadcast)
 wireDevTasks(broadcast)
@@ -1173,7 +1178,7 @@ app.use('/api/live-activities', logLiveActivityRequests)
 /* what a browser asks of a comment is written before it is answered: it does not
    wait for ever for a database that is slow, the one behind the session included */
 app.post(['/api/frames/:id/comments', '/api/canvases/:id/comments', '/api/canvases/:id/marks'], answerInTime())
-app.post(['/api/comments/:id/restore', '/api/comments/:id/share'], answerInTime())
+app.post(['/api/comments/:id/restore', '/api/comments/:id/share', '/api/comments/:id/open-again'], answerInTime())
 app.patch('/api/comments/:id/mark', answerInTime())
 app.delete('/api/comments/:id/mark', answerInTime())
 app.use('/api', async (req, res, next) => {
@@ -1355,11 +1360,13 @@ app.post('/api/mcp-consent/:code', async (req, res, next) => {
  *  tab's own writes from everyone else's (the remote-edit flash). */
 function userActor(req: express.Request) {
   const clientId = req.body?.actor?.clientId
-  return actions.resolveActor({
+  const actor = actions.resolveActor({
     name: req.user!.name,
     kind: 'user',
     clientId: typeof clientId === 'string' ? clientId.slice(0, 64) : undefined,
   })
+  /* on a symbol key: nobody is sent it */
+  return externalRuns.actingFor(actor, req.user!.id)
 }
 
 function requireCanvas(req: express.Request, res: express.Response, canvasId: string, need: CanvasRole) {
@@ -3919,7 +3926,7 @@ async function bringFrameBack(req: express.Request<{ id: string; versionId: stri
 
 type ClickWords = { text: string } & Pick<
   Parameters<typeof actions.addCanvasComment>[1],
-  'id' | 'unfinished' | 'mentions'
+  'id' | 'unfinished' | 'mentions' | 'asks'
 >
 
 const REFUSED: Record<commentWrites.Refused, { status: number; error: string }> = {
@@ -3934,7 +3941,7 @@ function refuseId(res: express.Response, refused: commentWrites.Refused) {
 
 /** Answer with a comment that is saved. When its words named a role and no task was
  *  left, in the words of a refused request: the page opens its wall on them. */
-function answerComment(res: express.Response, comment: ElementComment, limit: commentWords.TaskLimit | undefined) {
+function answerComment(res: express.Response, comment: ElementComment, limit: TaskLimit | undefined) {
   if (limit) return res.status(403).json({ error: 'resident_limit', ...limit, comment })
   return res.json(comment)
 }
@@ -3957,13 +3964,19 @@ async function answerClick(
   const made = await commentWrites.once(id, { canvasId: canvas.id, userId: user.id, drawn: false }, async () => {
     if (unfinished) return { comment: await add({ text, id, unfinished }) }
     const read = await commentWords.readNames(canvas, user.id, text, { picked: req.body?.mentions })
+    /* an outside agent is asked for a comment that is there: nobody hears of it before */
+    if (read.agent && !isResident(read.agent)) {
+      const comment = await add({ text, id, unfinished: { picked: pickedIds(req.body?.mentions), whole: true } })
+      if (comment) await commentWords.finishLater(comment.id)
+      return { comment: comment && (actions.findComment(comment.id) ?? comment) }
+    }
     let comment: ElementComment | undefined
     try {
-      comment = await add({ text, id, mentions: read.mentions })
+      comment = await add({ text, id, mentions: read.mentions, asks: read.agent })
       if (comment) actions.holdTask(comment, read.held)
     } finally {
       /* its place went away meanwhile, or the database refused it */
-      if (!comment) await commentWords.giveTaskBack(read.held)
+      if (!comment) await giveTaskBack(read.held)
     }
     return { comment, limit: read.limit }
   })
@@ -3974,7 +3987,7 @@ async function answerClick(
 }
 
 /** The same answer, once the database has the comment as it is now. */
-async function answerStored(res: express.Response, comment: ElementComment, limit?: commentWords.TaskLimit) {
+async function answerStored(res: express.Response, comment: ElementComment, limit?: TaskLimit) {
   await persist.commentStored(comment)
   answerComment(res, comment, limit)
 }
@@ -4018,11 +4031,13 @@ app.post(
     if (!frame) return
     const { selector, elementId, snippet, x, y, elementOrigin } = req.body ?? {}
     const clicked = parseClicked(req.body?.targets, frame)
+    /* its author put several together before its first word */
+    const targets = parseTogether(req.body?.targets, frame) ?? (clicked ? [clicked] : undefined)
     const canvas = store.getCanvas(frame.canvasId)!
     await answerClick(req, res, canvas, FRAME_GONE, (words) =>
       actions.addElementComment(
         frame.id,
-        { selector, elementId, snippet, x, y, elementOrigin, ...(clicked ? { targets: [clicked] } : {}), ...words },
+        { selector, elementId, snippet, x, y, elementOrigin, ...(targets ? { targets } : {}), ...words },
         req.user!.name,
         req.user!.id,
       ),
@@ -4163,19 +4178,10 @@ app.post('/api/comments/:id/replies', async (req, res) => {
   /* an answer says that the comment it answers is finished: that one is told first,
      and has the last task when both name a role */
   await commentWords.finishBeforeAnswer(found)
-  const read = await commentWords.readNames(canvas, user.id, text, {
-    authorIds: threadAuthorIds(found),
-    picked: req.body?.mentions,
-  })
-  const reply = actions.replyToComment(req.params.id, text, user.name, user.id, 'user', read.mentions)
-  if (!reply) {
-    /* the thread closed meanwhile */
-    await commentWords.giveTaskBack(read.held)
-    return res.status(409).json({ error: 'thread resolved meanwhile' })
-  }
-  actions.holdTask(reply, read.held)
-  if (read.limit) commentWords.wentUnasked(reply.id)
-  answerComment(res, reply, read.limit)
+  const by = { id: user.id, name: user.name }
+  const { reply, limit } = await commentWords.answer({ canvas, to: found, text, by, picked: req.body?.mentions })
+  if (!reply) return res.status(409).json({ error: 'thread resolved meanwhile' })
+  answerComment(res, reply, limit)
 })
 
 /* ------------------------------------------------------------------ */
@@ -4626,38 +4632,74 @@ app.post('/api/comments/:id/resolve', (req, res) => {
   res.json(actions.resolveComment(req.params.id, req.user!.name, { user: { id: req.user!.id, name: req.user!.name } }))
 })
 
-/* drag a thread's pin somewhere else: onto an element, a frame as a whole
-   or the canvas. The whole thread moves, and anyone who may comment may move */
-app.patch('/api/comments/:id/anchor', async (req, res) => {
-  const found = actions.findComment(req.params.id)
-  if (!found) return res.status(404).json({ error: 'comment not found' })
-  if (!requireCanvas(req, res, found.canvasId, 'comment')) return
-  /* a drawing is pinned where its ink is */
-  if (found.ink) return res.status(400).json({ error: 'a drawing stays where it was drawn' })
-  const { frameId, selector, elementId, snippet, pageId, x, y, elementOrigin } = req.body ?? {}
-  let anchor: CommentAnchorInput
-  if (typeof frameId === 'string') {
-    if (!Number.isFinite(x) || !Number.isFinite(y)) return res.status(400).json({ error: 'x and y must be numbers' })
-    const frame = store.getFrame(frameId)
-    const clicked = frame && parseClicked(req.body?.targets, frame)
-    anchor = {
-      frameId,
-      ...(clicked ? { targets: [clicked] } : {}),
-      ...(typeof selector === 'string' ? { selector } : {}),
-      ...(typeof elementId === 'string' ? { elementId } : {}),
-      elementOrigin,
-      snippet: String(snippet ?? ''),
-      x: Number(x),
-      y: Number(y),
-    }
-  } else if (typeof pageId === 'string') {
-    if (!Number.isFinite(x) || !Number.isFinite(y)) return res.status(400).json({ error: 'x and y must be numbers' })
-    anchor = { pageId, x: Number(x), y: Number(y) }
-  } else return res.status(400).json({ error: 'frameId or pageId required' })
-  const moved = await actions.moveComment(req.params.id, anchor, req.user!.name)
-  if (!moved) return res.status(404).json({ error: 'frame or page not found' })
-  res.json(moved)
-})
+const STAYS_SOLVED: Record<StaysSolved, { status: number; error: string }> = {
+  comment: { status: 404, error: 'comment not found' },
+  frame: { status: 409, error: 'The frame of this comment is deleted, so it stays solved.' },
+  page: { status: 409, error: 'The page of this comment is deleted, so it stays solved.' },
+}
+
+/* Solved, then open again, for whoever may comment (openAgain in server/actions.ts). It
+   answers once the database has it; asked again after an error, it writes what is missing. */
+app.post(
+  '/api/comments/:id/open-again',
+  answered<{ id: string }>(async (req, res) => {
+    const { id } = req.params
+    const found = actions.findComment(id)
+    if (found && !requireCanvas(req, res, found.canvasId, 'comment')) return
+    const gone = actions.whyStaysSolved(id)
+    if (gone) return res.status(STAYS_SOLVED[gone].status).json({ error: STAYS_SOLVED[gone].error, gone })
+    const comment = actions.openAgain(id, req.user!.name)!
+    await Promise.all(actions.commentThread(comment).map(persist.commentStored))
+    res.json(comment)
+  }),
+)
+
+/** A request about one comment, after those that came before it. */
+const inTurn = (route: (req: express.Request<{ id: string }>, res: express.Response) => Promise<unknown>) =>
+  answered<{ id: string }>((req, res) => inOrder(req.params.id, () => route(req, res)))
+
+/** Whether a comment stays where it is. A drawing is pinned where its ink is, until what it
+ *  was drawn on left the page: then somebody may point at the thing again, in a frame. */
+function staysPut(comment: ElementComment, frameId: unknown): boolean {
+  if (!comment.ink) return false
+  return typeof frameId !== 'string' || (isOnItsInk(comment) && !actions.hasThingLeft(comment))
+}
+
+/* put a thread somewhere else, by its pin or with "Point at it again": onto an element, a
+   frame as a whole or the canvas. The whole thread moves, and anyone who may comment may move */
+app.patch(
+  '/api/comments/:id/anchor',
+  inTurn(async (req, res) => {
+    const found = actions.findComment(req.params.id)
+    const root = found?.parentId ? actions.findComment(found.parentId) : found
+    if (!root) return res.status(404).json({ error: 'comment not found' })
+    if (!requireCanvas(req, res, root.canvasId, 'comment')) return
+    if (staysPut(root, req.body?.frameId)) return res.status(400).json({ error: 'a drawing stays where it was drawn' })
+    const { frameId, selector, elementId, snippet, pageId, x, y, elementOrigin } = req.body ?? {}
+    let anchor: CommentAnchorInput
+    if (typeof frameId === 'string') {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return res.status(400).json({ error: 'x and y must be numbers' })
+      const frame = store.getFrame(frameId)
+      const clicked = frame && parseClicked(req.body?.targets, frame)
+      anchor = {
+        frameId,
+        ...(clicked ? { targets: [clicked] } : {}),
+        ...(typeof selector === 'string' ? { selector } : {}),
+        ...(typeof elementId === 'string' ? { elementId } : {}),
+        elementOrigin,
+        snippet: String(snippet ?? ''),
+        x: Number(x),
+        y: Number(y),
+      }
+    } else if (typeof pageId === 'string') {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return res.status(400).json({ error: 'x and y must be numbers' })
+      anchor = { pageId, x: Number(x), y: Number(y) }
+    } else return res.status(400).json({ error: 'frameId or pageId required' })
+    const moved = await actions.moveComment(req.params.id, anchor, req.user!.name)
+    if (!moved) return res.status(404).json({ error: 'frame or page not found' })
+    res.json(moved)
+  }),
+)
 
 /* ---- Ink (shared/reviewInk.ts): what a person draws is a comment, saved at
    once. Drawing needs what a comment needs, asks no agent and spends nothing.
@@ -4697,10 +4739,6 @@ app.post(
     refuseGone(res, { status: gone === 'frame' ? 404 : 409, error, gone })
   }),
 )
-
-/** A request about one comment, after those that came before it. */
-const inTurn = (route: (req: express.Request<{ id: string }>, res: express.Response) => Promise<unknown>) =>
-  answered<{ id: string }>((req, res) => commentWrites.inOrder(req.params.id, () => route(req, res)))
 
 const LOCKED: Record<DrawingLock, { status: number; error: (drawn: boolean) => string }> = {
   author: {
@@ -4744,7 +4782,18 @@ async function ownWords(req: express.Request, res: express.Response): Promise<El
   return mayChange(req, res, found) ? found : undefined
 }
 
+/** What a request puts a comment on, all of it, when it says so. Answers the refusal itself. */
+function newThings(req: express.Request, res: express.Response, found: ElementComment) {
+  if (req.body?.targets === undefined) return { things: undefined }
+  const frame = store.getFrame(commentFrameId(found) ?? '')
+  const read = frame ? parseThings(req.body.targets, frame) : { error: 'This comment is on no frame.' }
+  if ('things' in read) return read
+  res.status(400).json(read)
+  return undefined
+}
+
 /* The one route for the words of a comment, drawn or clicked: `note` is the words,
+   `targets` all the things it is on when its author added one or took one out,
    `done: false` says that they may still change, and `done: true` that they are
    finished, with new words or alone. Without `done` they are, as from an older tab.
    They are saved in every case; who they name is told once they are finished. */
@@ -4759,7 +4808,8 @@ app.patch(
     if ('error' in words) return res.status(400).json(words)
     /* "finished" alone changes nothing: once somebody answered or took it, the wait is over already */
     const said = actions.findComment(req.params.id)
-    if (words.text === undefined && said?.fromUserId === req.user!.id && actions.lockOf(said, req.user!.id)) {
+    const isEnd = words.text === undefined && req.body.targets === undefined
+    if (isEnd && said?.fromUserId === req.user!.id && actions.lockOf(said, req.user!.id)) {
       if (requireCanvas(req, res, said.canvasId, 'comment')) await answerStored(res, said)
       return
     }
@@ -4769,16 +4819,24 @@ app.patch(
     /* only ink says something by itself */
     if (!text && !found.ink) return res.status(400).json({ error: 'empty text' })
     const what = actions.lostPlace(found)
-    if (words.text !== undefined && what)
+    if (!isEnd && what)
       return refuseGone(res, {
         status: 409,
-        error: `This ${what} is gone, so the words could not be saved.`,
+        error: `This ${what} is gone, so the ${words.text === undefined ? 'comment' : 'words'} could not be saved.`,
         gone: what,
       })
+    const on = newThings(req, res, found)
+    if (!on) return
     const waiting = actions.isUnfinished(found.id)
     const others = waiting && picked && picked.join() !== actions.lifeOf(found).picked.join()
     if (text !== found.text || others) {
       const lock = await commentWrites.saveWords(found, text, picked, req.user!.id)
+      if (lock) return refuseLocked(res, found, lock)
+    }
+    if (on.things) {
+      const { id, name } = req.user!
+      const now = actions.findComment(found.id) ?? found
+      const lock = await commentWrites.saveThings(now, on.things, name, id)
       if (lock) return refuseLocked(res, found, lock)
     }
     const limit = words.done ? await commentWords.finishWords(found.id) : undefined
@@ -4907,7 +4965,7 @@ app.post(
     const isStopped = !!actions.findComment(found.id)?.failedAt
     const asked = actions.retryComment(found.id, req.user!.name)
     if (isStopped && asked) actions.holdTask(asked, held)
-    else await commentWords.giveTaskBack(held)
+    else await giveTaskBack(held)
     res.json(asked)
   }),
 )
@@ -5381,6 +5439,15 @@ function sendFrameHtml(conn: Conn, msg: Extract<ClientMessage, { type: 'frames:l
   for (const batch of frameHtmlBatches(frames)) send(conn.ws, { type: 'frames:html', frames: batch })
 }
 
+/** Answer a `comment:standing`: where the comment of a link stands, for whoever may look at
+ *  the canvas, a guest too. One word: open, solved or gone. Never its words, a name or a
+ *  date, and one of another canvas is gone like one that never was. */
+function sendStanding(conn: Conn, { id }: Extract<ClientMessage, { type: 'comment:standing' }>) {
+  if (!connRole(conn)) return conn.ws.close(4403, 'no access')
+  if (typeof id !== 'string') return
+  send(conn.ws, { type: 'comment:standing', id, is: actions.commentStanding(conn.canvasId, id) })
+}
+
 wss.on('connection', (ws, upgradeReq) => {
   ws.on('error', () => {})
   /* the session cookie rides the upgrade request; resolve it once */
@@ -5512,6 +5579,10 @@ wss.on('connection', (ws, upgradeReq) => {
       sendFrameHtml(conn, msg)
       return
     }
+    if (msg.type === 'comment:standing') {
+      sendStanding(conn, msg)
+      return
+    }
     if (conn.silent) return // view-as connections receive updates but never emit
     const { canvasId, presence } = conn
     /* view and comment visitors share cursors and viewports; claiming a
@@ -5605,6 +5676,7 @@ server.listen(PORT, () => {
     },
     Math.min(60_000, Math.max(1_000, env.CANVAS_IDLE_MS / 2)),
   ).unref()
+  actions.catchUpThings().catch((err) => console.error('[comments] who changed what, at the start, failed:', err))
   /* comments anchored before element ids: stamped now, while serving, so a
      slow or failing row can never keep the server from coming up */
   if (data.legacyCommentSelectors.size > 0) {

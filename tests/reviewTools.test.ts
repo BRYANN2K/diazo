@@ -60,11 +60,12 @@ vi.mock('../server/screenshot.ts', async (importOriginal) => ({
 }))
 
 const actions = await import('../server/actions.ts')
+const allowance = await import('../server/allowance.ts')
 const { retryAsk } = await import('../server/commentAsks.ts')
 const { store } = await import('../server/store.ts')
 const { describeCommentAnchor } = await import('../server/resident.ts')
 const { buildMcpServer } = await import('../server/mcp.ts')
-const { parseClicked, parseMarkInput } = await import('../server/reviewInput.ts')
+const { parseClicked, parseMarkInput, parseTogether } = await import('../server/reviewInput.ts')
 const { drawOverlay, overlaySvg, numberPath, numberWidth, badgeCenter } = await import('../server/reviewImages.ts')
 
 const OWNER_ID = 'owner-1'
@@ -509,7 +510,7 @@ describe('what comes late', () => {
     expect(left).not.toHaveProperty('elementId')
     expect(left).not.toHaveProperty('ink')
     const read = describeCommentAnchor(left, canvas)
-    expect(read).toContain('no longer in the frame')
+    expect(read).toContain('not on the page any more')
     expect(read).toContain(BADGE)
     /* moved to a place of its own, it is about that */
     const moved = await actions.moveComment(left.id, { pageId: PAGE, x: 1, y: 2 }, 'Bryan')
@@ -524,16 +525,15 @@ describe('what comes late', () => {
 })
 
 describe('changing one’s mind', () => {
-  /** Finished words, as the route writes and tells them. Returns who gets a task back. */
+  /** Finished words, as the route writes and tells them. */
   function reword(
     comment: ElementComment,
     text: string,
-    { ids = [], before = [], held }: { ids?: string[]; before?: string[]; held?: string } = {},
+    { ids = [], ...read }: { ids?: string[]; before?: string[]; agent?: string; held?: string } = {},
   ) {
     actions.writeWords(comment, text)
     const { change } = actions.lifeOf(comment)
-    const read = { change, mentions: { ids, roleText: text }, before, paid: held !== undefined, held }
-    return actions.tellWords(comment.id, read)?.released
+    return actions.tellWords(comment.id, { change, people: ids, ...read })?.asked
   }
 
   it('lets its author change the words or delete it, until somebody answers or an agent has it', async () => {
@@ -578,8 +578,7 @@ describe('changing one’s mind', () => {
       if (event.type === 'comment.mentioned') told.push(event.mentions)
     })
     const mine = await draw(LOOP)
-    const say = (text: string, ids: string[], before: string[] = [], held?: string) =>
-      reword(mine, text, { ids, before, held })
+    const say = (text: string, ids: string[], before: string[] = []) => reword(mine, text, { ids, before })
     try {
       say('@Fan look', ['u-fan'])
       say('look', [], ['u-fan'])
@@ -590,23 +589,27 @@ describe('changing one’s mind', () => {
     }
     expect(told).toEqual([['u-fan'], ['u-zoe']])
     expect(mine.forAgent).toBeUndefined()
-    expect(say('@ux tighten', [], [], 'u-payer')).toBeUndefined()
+    const back = vi.spyOn(allowance, 'giveBackResidentTask').mockResolvedValue()
+    expect(reword(mine, '@ux tighten', { agent: 'UX Lead', held: 'u-payer' })).toBe(true)
     expect(mine).toMatchObject({ forAgent: true, targetAgent: 'UX Lead' })
-    expect(say('@brand tighten', [])).toBeUndefined()
+    expect(reword(mine, '@brand tighten', { agent: 'Brand Compliance' })).toBe(false)
     expect(mine.targetAgent).toBe('Brand Compliance')
-    expect(say('tighten', [])).toBe('u-payer')
+    expect(back).not.toHaveBeenCalled()
+    expect(say('tighten', [])).toBe(false)
+    expect(back.mock.calls).toEqual([['u-payer']])
     for (const key of ['forAgent', 'targetAgent']) expect(mine).not.toHaveProperty(key)
   })
 
   it('gives a task back only while no agent has started on it', async () => {
     const mine = await draw(LOOP)
-    const say = (text: string, held?: string) => reword(mine, text, { held })
-    say('@ux tighten', 'u-payer')
+    const back = vi.spyOn(allowance, 'giveBackResidentTask').mockResolvedValue()
+    reword(mine, '@ux tighten', { agent: 'UX Lead', held: 'u-payer' })
     actions.takeAgentCommentsFor(mine.canvasId, 'UX Lead')
     expect(mine.claimedBy).toBe('UX Lead')
     actions.failComment(mine.id, 'It stopped')
-    expect(say('tighten')).toBeUndefined()
+    reword(mine, 'tighten')
     expect(actions.deleteDrawing(mine)).toBeUndefined()
+    expect(back).not.toHaveBeenCalled()
   })
 })
 
@@ -625,12 +628,12 @@ describe('@mentions in mark notes', () => {
     }
     expect(actions.findComment(drawn.id)).toMatchObject({ forAgent: true, targetAgent: 'Claude Code' })
     expect(heard).not.toContain('comment.created')
-    /* the words change after it: the agent that was asked stays */
-    actions.writeWords(drawn, '@diazo tighten the spacing')
+    /* the words change after it, and name nobody: the agent that was asked stays */
+    actions.writeWords(drawn, 'tighten the spacing')
     expect(
       actions.tellWords(drawn.id, {
         change: actions.lifeOf(drawn).change,
-        mentions: { ids: [], roleText: '@diazo tighten the spacing' },
+        people: [],
       }),
     ).toMatchObject({ asked: false })
     expect(actions.findComment(drawn.id)?.targetAgent).toBe('Claude Code')
@@ -1052,7 +1055,7 @@ describe('the open comments, for an agent', () => {
       expect(cut).toMatch(/(<\/?i>|word)$/)
       expect(words).toMatch(/line 8 of the HTML of frame f1, the first \d+ of \d+ characters:/)
       expect(words).toContain('3 A thing that is gone, Quests')
-      expect(words).toContain('It is not in the frame any more, so there is no code.')
+      expect(words).toContain('It is not on the page any more, so there is no code.')
     })
   })
 
@@ -1095,6 +1098,11 @@ describe('the open comments, for an agent', () => {
         OWNER_ID,
       )
     }
+    /** The thing of a click that said nothing of it: which one it is, and the HTML it had. */
+    const bare = (elementId: string, tag: string, { x, y }: { x: number; y: number }) => ({
+      ...{ frameId: 'f1', elementId, kind: 'element', relation: 'points', tag },
+      ...{ bbox: { x, y, width: 0, height: 0 }, was: expect.any(String) },
+    })
     const reading = (run: (read: Reader) => Promise<void>) => withComments(actions.getComments(BOARD.id), run)
 
     it('is in the words, in the JSON and in get_comments, with what it means', async () => {
@@ -1122,7 +1130,7 @@ describe('the open comments, for an agent', () => {
         expect(words).toContain('4 Quests\n  the whole page: the comment is about all of it\n  Ann wrote:\n  > Bigger')
         /* the whole page is no element: neither its code nor a thing that is gone */
         expect(words.match(/```html/g)).toHaveLength(3)
-        expect(words).not.toContain('not in the frame any more')
+        expect(words).not.toContain('not on the page any more')
         expect(marks[3]!.targets).toEqual([])
       })
       const { call, close } = await connect()
@@ -1160,7 +1168,7 @@ describe('the open comments, for an agent', () => {
       })
       expect((await first({ does: 'explode', thing })).facts).toMatchObject({ does: 'mark' })
       for (const nonsense of [null, 'strike', [], { does: 'strike' }, { does: 'many', count: 1e9 }, { does: 7 }])
-        expect(await first(nonsense)).toEqual({ ...under, elementId: 'price1' })
+        expect(await first(nonsense)).toEqual({ ...under, elementId: 'price1', was: expect.any(String) })
       /* a page that is not where the line goes, or no page at all */
       const opens = { does: 'open', thing: { kind: 'button' }, to: 'My bank', frame: 'Quests' }
       expect((await first(opens, {}, toNext)).facts).toMatchObject({ does: 'open', to: 'Next' })
@@ -1182,9 +1190,12 @@ describe('the open comments, for an agent', () => {
       expect(await first(struck, { goes })).not.toHaveProperty('goes')
       expect(await first(move, { goes: { side: 'left', bbox } })).not.toHaveProperty('goes')
       /* a click says one of two things, and not that it is on the page when it is on a thing */
-      expect(await clickWith([{ ...under, facts: struck }])).not.toHaveProperty('targets')
-      expect(await clickWith([{ ...under, facts: { does: 'page' } }])).not.toHaveProperty('targets')
-      expect(await clickWith([{ ...under, frameId: 'f2', facts: { does: 'page' } }])).not.toHaveProperty('targets')
+      for (const thing of [
+        { ...under, facts: struck },
+        { ...under, facts: { does: 'page' } },
+        { ...under, frameId: 'f2', facts: { does: 'page' } },
+      ])
+        expect((await clickWith([thing]))!.targets).toEqual([bare('buynow', 'button', { x: 50, y: 70 })])
       await reading(async (read) => {
         const { words, ids } = await read()
         expect(ids).toHaveLength(19)
@@ -1219,6 +1230,73 @@ describe('the open comments, for an agent', () => {
       }
     })
 
+    /** A click on the first of these, then the others with Shift. */
+    const clickAll = (things: Array<{ id: string; tag?: string; text: string; kind?: string; snippet: string }>) => {
+      const targets = things.map(({ id, tag = 'button', text, kind = 'button', snippet }, i) => ({
+        ...{ ...under, relation: 'points', elementId: id, tag, text, click: { x: 50 + i, y: 70, snippet } },
+        alone: { does: 'point', thing: { kind, text }, frame: 'Quests' },
+        ...(i ? {} : { facts: { does: 'many', count: things.length, together: true } }),
+      }))
+      const at = { snippet: '', x: 1, y: 1, text: 'Same size', targets: parseTogether(targets, HOME)! }
+      return actions.addElementComment('f1', at, 'Ann', OWNER_ID)
+    }
+
+    it('names each of several things, with its code, wherever an agent reads', async () => {
+      const comment = (await clickAll([
+        { id: 'buynow', text: 'Buy', snippet: '<button>Buy</button>' },
+        { id: 'price1', tag: 'p', kind: 'smallLine', text: '12 € a month', snippet: '<p>12 € a month</p>' },
+      ]))!
+      await reading(async (read) => {
+        const { words, marks } = await read()
+        expect(words).toContain('1 2 things, Quests\n  shown together: one comment for both')
+        expect(words).toMatch(
+          / {2}a\. Buy \(button\).*\n.*line \d+ of the HTML.*\n```html\n<button data-doop-id="buynow">/,
+        )
+        expect(words).toMatch(/ {2}b\. Small line.*\n.*line \d+ of the HTML.*\n```html\n<p data-doop-id="price1">/)
+        expect(marks[0]!.targets).toMatchObject([{ elementId: 'buynow' }, { elementId: 'price1' }])
+      })
+      const { call, close } = await connect()
+      const [read] = json(await call('get_comments', { canvas_id: BOARD.id })) as unknown as Array<{ things: object[] }>
+      await close()
+      expect(read!.things).toMatchObject([
+        { elementId: 'buynow', text: 'Buy', snippet: '<button>Buy</button>' },
+        { elementId: 'price1', text: '12 € a month', snippet: '<p>12 € a month</p>' },
+      ])
+      const kickoff = describeCommentAnchor(comment, BOARD)
+      expect(kickoff).toContain('on 2 things at once')
+      for (const id of ['buynow', 'price1']) expect(kickoff).toContain(id)
+    })
+
+    it('stays within what one comment gives with twelve things of 2,000 characters', async () => {
+      const { html } = HOME
+      const ids = Array.from({ length: 12 }, (_, i) => `big${String(i).padStart(3, '0')}`)
+      const piece = (id: string) => `<div data-doop-id="${id}">${'<i>word</i>'.repeat(180)}</div>`
+      HOME.html = `<body>${ids.map(piece).join('\n')}</body>`
+      try {
+        const comment = (await clickAll(
+          ids.map((id) => ({ id, tag: 'div', text: id, kind: 'card', snippet: piece(id) })),
+        ))!
+        const pieces = (words: string) => [...words.matchAll(/```html\n([\s\S]*?)\n```/g)].map((m) => m[1]!.length)
+        const sum = (sizes: number[]) => sizes.reduce((all, size) => all + size, 0)
+        await reading(async (read) => {
+          const { words } = await read()
+          expect(pieces(words)).toHaveLength(12)
+          expect(sum(pieces(words))).toBeLessThanOrEqual(2_000)
+          expect(words.length).toBeLessThan(6_500)
+          for (const id of ids) expect(words).toContain(`data-doop-id="${id}"`)
+        })
+        const { call, close } = await connect()
+        const answer = JSON.stringify(json(await call('get_comments', { canvas_id: BOARD.id })))
+        await close()
+        for (const words of [answer, describeCommentAnchor(comment, BOARD)]) {
+          expect(words.length).toBeLessThan(7_500)
+          for (const id of ids) expect(words).toContain(id)
+        }
+      } finally {
+        HOME.html = html
+      }
+    })
+
     it('goes with a pin that is dragged: the old facts leave, and the answers have none', async () => {
       const on = (facts: object, over: object = {}) => parseClicked([{ ...under, ...over, facts }], HOME)!
       const comment = (await clickWith([
@@ -1235,7 +1313,8 @@ describe('the open comments, for an agent', () => {
       expect(actions.findComment(answer.id)).toMatchObject({ elementId: 'title1' })
       expect(actions.findComment(answer.id)).not.toHaveProperty('targets')
       /* an older tab says nothing: the comment goes by the name of its thing again */
-      expect(await moveTo({ ...spot, elementId: 'price1', snippet: '<p>' })).not.toHaveProperty('targets')
+      const older = await moveTo({ ...spot, elementId: 'price1', snippet: '<p>' })
+      expect(older!.targets).toEqual([bare('price1', 'p', { x: 1, y: 2 })])
       const page = on({ does: 'page', frame: 'x' }, { selector: 'body', tag: 'body' })
       expect((await moveTo({ ...spot, targets: [page] }))!.targets).toMatchObject([{ facts: { frame: 'Quests' } }])
       expect(await moveTo({ pageId: PAGE, x: 1, y: 2 })).not.toHaveProperty('targets')
@@ -1252,14 +1331,14 @@ describe('the open comments, for an agent', () => {
       await reading(async (read) => {
         const { words } = await read()
         expect(words).toContain('1 Sell (button), Quests\n  pointed at: the comment is about it')
-        expect(words).toContain('It is not in the frame any more, so there is no code.')
+        expect(words).toContain('It is not on the page any more, so there is no code.')
         expect(words).toMatch(/2 Small line.*, Quests\n {2}struck: take it away/)
       })
     })
   })
 
   describe('a drawing on a thing whose id was written by hand', () => {
-    const GONE = 'It is not in the frame any more'
+    const GONE = 'It is not on the page any more'
     const SEVERAL = 'Other elements have had its id'
     const page = (...body: string[]) =>
       ['<!doctype html>', '<html>', '<body>', ...body, '</body>', '</html>'].join('\n')
@@ -1270,8 +1349,9 @@ describe('the open comments, for an agent', () => {
     }
     const title = { ...under, elementId: 'hero-title', tag: 'h1', text: 'Plan your week' }
     const card = (text: string, more: object = {}) => ({ ...under, elementId: 'card', tag: 'p', text, ...more })
-    /** the code of each comment, by its place in the answer */
-    const codes = (words: string) => [...words.matchAll(/```html\n([\s\S]*?)\n```/g)].map((m) => m[1])
+    /** the code of each comment, by its place in the answer, and not the HTML of a thing that left */
+    const codes = (words: string) =>
+      [...words.matchAll(/of the HTML of frame [^\n]*\n```html\n([\s\S]*?)\n```/g)].map((m) => m[1])
     const reading = (run: (read: Reader) => Promise<void>) => withComments(actions.getComments(BOARD.id), run)
     const words = async () => {
       let said = ''
@@ -1356,6 +1436,51 @@ describe('the open comments, for an agent', () => {
       expect(codes(await words())).toEqual([own])
       holds(...TWINS)
       expect(await words()).toContain(GONE)
+    })
+
+    describe('on several things put together with Shift', () => {
+      const nth = (n: number) => ({ selector: `body:nth-of-type(1) > p:nth-of-type(${n})` })
+      const together = (count: number) => ({ facts: { does: 'many', count, together: true } })
+
+      it('gives a drawing the code of each one, though they shared their id', async () => {
+        holds('<p data-doop-id="card">One</p>', '<p data-doop-id="card">Two</p>')
+        const targets = [{ ...card('One', nth(1)), ...together(2) }, card('Two', nth(2))]
+        const drawn = await draw({ ...LOOP, targets })
+        const [one, two] = drawn.targets!.map((t) => t.elementId)
+        expect(one).not.toBe(two)
+        expect(codes(await words())).toEqual([`<p data-doop-id="${one}">One</p>`, `<p data-doop-id="${two}">Two</p>`])
+        expect(drawn.targets!.every((t) => !('selector' in t) && !('alike' in t))).toBe(true)
+      })
+
+      it('says which one has no code when others have had its id', async () => {
+        holds(TITLE, ...TWINS)
+        const saved = loop('a', { targets: [{ ...title, ...together(2) }, card('Buy')] as never })
+        await withComments([saved], async (read) => {
+          const { words: said } = await read()
+          expect(codes(said)).toEqual([TITLE])
+          expect(said).toContain(SEVERAL)
+        })
+      })
+
+      it('gives each thing that was clicked its own id, and other comments on it follow', async () => {
+        holds(TITLE, ...TWINS)
+        await draw({ ...LOOP, targets: [title] })
+        const click = (snippet: string) => ({ relation: 'points', click: { x: 50, y: 70, snippet } })
+        const targets = [
+          { ...title, selector: 'body > h1', ...click(TITLE), ...together(2) },
+          { ...card('Buy', second), idWas: 'shared', alike: 2, ...click(TWINS[1]!) },
+        ]
+        const input = { snippet: '', text: 'Same size', targets: parseTogether(targets, HOME)! }
+        const clicked = (await actions.addElementComment('f1', input, 'Ann', OWNER_ID))!
+        const [one, two] = clicked.targets!.map((t) => t.elementId)
+        const own = [`<h1 data-doop-id="${one}">Plan your week</h1>`, `<p data-doop-id="${two}">Buy</p>`]
+        expect(HOME.html).toContain(`${own[0]}\n${TWINS[0]}\n${own[1]}`)
+        expect(clicked.elementId).toBe(two)
+        expect(clicked.targets!.every((t) => !('selector' in t) && !('idWas' in t) && !('alike' in t))).toBe(true)
+        const said = codes(await words())
+        /* the drawing on the title, then the two things of the click */
+        expect(said.sort()).toEqual([own[0], ...own].sort())
+      })
     })
 
     it('names each thing of one drawing when they share an id', async () => {
@@ -1543,7 +1668,7 @@ describe('the open comments, for an agent', () => {
       })
       const path = { selector: 'body > p:nth-of-type(1)' }
       const drawn = await draw({ ...LOOP, targets: [{ ...under, ...path, elementId: 'price1', tag: 'p' }] })
-      expect(drawn.targets).toEqual([{ ...under, elementId: 'price1', tag: 'p' }])
+      expect(drawn.targets).toEqual([{ ...under, elementId: 'price1', tag: 'p', was: expect.any(String) }])
       expect(HOME.html).toBe(html)
     })
 

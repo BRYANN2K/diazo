@@ -35,7 +35,8 @@ doop config                     # where the URL and key come from (the key is ne
 - `wait` polls the linked canvas (`get_review` and `get_comments`, every `--interval` seconds,
   3 by default) until a person leaves a comment that names an agent's role, drawn or by a click. A
   drawing that names none wakes nothing, nor does a comment whose words are not finished. It wakes at once too when a
-  person asks an outside agent to do some comments, and that is a `review` in what it prints. It prints one
+  person asks an outside agent to do some comments, with the button or by its name in a comment or an answer, and that is
+  a `review` in what it prints. It prints one
   line, such as `review ask_hirrssVDWw from Ann for Claude Code: 2 marks on “Home”, “Pricing”`,
   and exits 0; `--json` prints `{ type, summary, review | comments }` instead. It records what
   it has seen as `seenAt` in the project file, so the next `wait` only wakes on something newer.

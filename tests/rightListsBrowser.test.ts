@@ -16,7 +16,7 @@ const COLUMN = '[data-right-column]'
 const LIST = '[data-right-list]'
 const FOLD = `${HEAD} [data-right-toggle]`
 const CROSS = `${COLUMN} [data-column-close]`
-const REPLY = `${LIST} input[aria-label^="Reply"]`
+const REPLY = `${LIST} textarea[aria-label^="Reply"]`
 const MENU = '[role="menu"]'
 const MORE = '[data-column-menu]'
 const HTML =
@@ -32,6 +32,8 @@ const EMPTY = { x: 340, y: 560 }
 const RULE = { name: 'brand', title: 'Brand', markdown: 'Yellow once.', updatedAt: 1, updatedBy: 'Ann' }
 const NOTES = [
   thread(0, { pageId: undefined, frameId: 'one', x: 20, y: 20, text: 'Warmer' }),
+  /* a line has its field once somebody answered */
+  thread(6, { pageId: undefined, frameId: 'one', parentId: 't0', text: 'Like this?' }),
   thread(4, { text: 'On the canvas' }),
   thread(1, { resolvedAt: 2, text: 'Settled' }),
 ] as ElementComment[]
@@ -149,7 +151,10 @@ describe.skipIf(!findBrowserPath())('a list in the right column', { timeout: 60_
           await shows(list, `${door}, over ${before}`)
           const said = await page.$eval(COLUMN, (el) => ({
             name: el.querySelector('[data-ask-line] h2')?.textContent,
-            tabs: [...el.querySelectorAll('[role="tablist"]')].filter((one) => one.checkVisibility()).length,
+            /* those of the column: the list of comments has two of its own */
+            tabs: [...el.querySelectorAll('[role="tablist"][aria-label="Right column"]')].filter((one) =>
+              one.checkVisibility(),
+            ).length,
             back: el.querySelectorAll('[data-right-list] [data-ask-back]').length,
             lists: el.querySelectorAll('[data-right-list]').length,
           }))
@@ -321,7 +326,7 @@ describe.skipIf(!findBrowserPath())('a list in the right column', { timeout: 60_
     it('goes to a comment without closing, also when that picks its frame', async () => {
       await open()
       await comments()
-      await page.click(`${LIST} [role="button"][title*="One"]`)
+      await page.click(`${LIST} [data-comment-row="t0"]`)
       await expect.poll(picked).toEqual(['one'])
       await shows('comments')
       /* the camera is on its way there */
@@ -426,11 +431,11 @@ describe.skipIf(!findBrowserPath())('a list in the right column', { timeout: 60_
       await page.click(COMMENTS)
       const value = (selector: string) => page.$eval(selector, (el) => (el as HTMLInputElement).value)
       expect(await value(REPLY)).toBe('In the')
-      const resolved = `${LIST} [role="group"] button:nth-child(2)`
+      const resolved = `${LIST} [data-comments-tab="resolved"]`
       await page.click(resolved)
       await page.click(CROSS)
       await page.click(COMMENTS)
-      expect(await page.$eval(resolved, (el) => el.getAttribute('aria-pressed'))).toBe('true')
+      expect(await page.$eval(resolved, (el) => el.getAttribute('aria-selected'))).toBe('true')
 
       /* a rule being written, and ⌘/ pressed in the middle of it */
       await fromMore('Memory')
@@ -501,7 +506,7 @@ describe.skipIf(!findBrowserPath())('a list in the right column', { timeout: 60_
       await press('Escape')
       expect(await onCanvas()).toBe(true)
       expect(await picked()).toEqual(['one'])
-      await page.focus(`${LIST} [role="group"] button`)
+      await page.focus(`${LIST} [role="tab"]`)
       await press('Escape')
       expect(await onCanvas()).toBe(true)
       expect(await picked()).toEqual(['one'])
@@ -525,7 +530,9 @@ describe.skipIf(!findBrowserPath())('a list in the right column', { timeout: 60_
       /* the first time its button opens on the comments */
       await page.click(FOLD)
       await shows('comments')
-      expect(await page.$$(`${COLUMN} [role="tablist"], ${LIST} [data-ask-back]`)).toHaveLength(0)
+      expect(
+        await page.$$(`${COLUMN} [role="tablist"][aria-label="Right column"], ${LIST} [data-ask-back]`),
+      ).toHaveLength(0)
       await page.locator(MORE).click()
       await page.waitForSelector(row('Conversation'))
       for (const not of ['Memory', 'Usage']) expect(await page.$(row(not)), not).toBeNull()
@@ -542,7 +549,7 @@ describe.skipIf(!findBrowserPath())('a list in the right column', { timeout: 60_
           ['a click on it again', () => page.click(name('One')), 'comments'],
           ['a click in Layers', () => page.click(layer('two')), 'comments'],
           ['a click on the empty canvas', () => page.mouse.click(EMPTY.x, EMPTY.y), 'comments'],
-          ['a comment of the list', () => page.click(`${LIST} [role="button"][title*="One"]`), 'comments'],
+          ['a comment of the list', () => page.click(`${LIST} [data-comment-row="t0"]`), 'comments'],
           ['⌘. and back', () => press('.', 'Meta').then(() => press('.', 'Meta')), 'comments'],
           ['the cross', () => page.click(CROSS), 'folded'],
           ['the button of the head', () => page.click(COMMENTS), 'folded'],

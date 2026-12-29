@@ -27,14 +27,27 @@ export interface MovePlace {
 export const isWholeFrame = (target: MarkTarget): boolean => target.selector === FRAME_COMMENT_SELECTOR
 
 /** A target as it was before it had facts, for who reads the words made from them. */
-export const bareTarget = ({ facts: _facts, goes: _goes, idWas: _idWas, ...target }: MarkTarget): MarkTarget => target
+export const bareTarget = ({
+  facts: _facts,
+  goes: _goes,
+  idWas: _idWas,
+  alone: _alone,
+  click: _click,
+  was: _was,
+  changed: _changed,
+  ...target
+}: MarkTarget): MarkTarget => target
 
 /** What the comment shows, for an agent, on one line whatever the page says:
  *  "Small line, Landing Hero. Struck: take it away". Undefined without facts. */
 export function shownToAgent(comment: Pick<ElementComment, 'targets'>): string | undefined {
-  const facts = factsIn(comment.targets)
-  return facts ? oneLine(agentSentence(facts), MAX_SENTENCE) : undefined
+  return sentenceOf(factsIn(comment.targets))
 }
+
+/** The same for one thing of a comment on several. */
+export const aloneToAgent = ({ alone }: MarkTarget): string | undefined => sentenceOf(parseFacts(alone))
+
+const sentenceOf = (facts: StrokeFacts | null) => (facts ? oneLine(agentSentence(facts), MAX_SENTENCE) : undefined)
 
 /* longer than any sentence made of names of eighty letters */
 const MAX_SENTENCE = 600

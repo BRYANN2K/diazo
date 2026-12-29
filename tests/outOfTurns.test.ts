@@ -63,6 +63,11 @@ const noText = {
 /** The `subtype` of Claude Code 2.1.354 at its `--max-turns`, read from a real run. */
 const stopped = { ...noText, subtype: 'error_max_turns' }
 
+/* A run ends in a tenth of a second, and later on a slow machine. The three waits of a test fit
+   in its time, so that the one that gives up says what it waited for. */
+const WAIT = { timeout: 8_000 }
+vi.setConfig({ testTimeout: 30_000 })
+
 let server: HttpServer
 let origin = ''
 beforeAll(async () => {
@@ -80,14 +85,31 @@ beforeAll(async () => {
 })
 afterAll(() => new Promise<void>((resolve) => void server.close(() => resolve())))
 
-async function post(path: string, body: unknown) {
-  const res = await fetch(origin + path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  })
-  expect(res.status).toBe(200)
-  return res.json()
+const underway = new Set<Promise<unknown>>()
+function post(path: string, body: unknown): Promise<unknown> {
+  const answer = (async () => {
+    const res = await fetch(origin + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    expect(res.status).toBe(200)
+    return res.json()
+  })()
+  underway.add(answer)
+  const drop = () => void underway.delete(answer)
+  answer.then(drop, drop)
+  return answer
+}
+
+/** Waits for the last request of the page that was left: a result it hands in is followed by one
+ *  more poll. One that lands after `cancel` would hold the place of the one desktop for 30
+ *  seconds, and the desktop of the next test would get no work. */
+async function quiet() {
+  while (underway.size) {
+    await Promise.allSettled(underway)
+    await new Promise((resolve) => setImmediate(resolve))
+  }
 }
 
 let events: RunEvent[] = []
@@ -126,12 +148,14 @@ beforeEach(() => {
 })
 afterEach(async () => {
   leave()
+  await quiet()
   await localAgentRuns.cancel('ann')
   vi.unstubAllGlobals()
 })
 
-/** The desktop app, whose CLI ends each run on `output` once it has drawn. */
-function desktop(output: object, draw?: (job: LocalAgentJob) => Promise<unknown>) {
+/** The desktop app, whose CLI ends each run on `output` once it has drawn. It has polled when this
+ *  is done, as pickModel asks before it sends it work: the sweep gives up on one that never did. */
+async function desktop(output: object, draw?: (job: LocalAgentJob) => Promise<unknown>) {
   const invoke = async (command: string, args?: { job: LocalAgentJob }) => {
     if (command === 'claude_status') return { installed: true, connected: true, enabled: true }
     if (command !== 'claude_run') return undefined
@@ -141,10 +165,11 @@ function desktop(output: object, draw?: (job: LocalAgentJob) => Promise<unknown>
   vi.stubGlobal('__DOOP_CLAUDE_CLI__', true)
   vi.stubGlobal('__TAURI__', { core: { invoke }, event: { listen: async () => () => {} } })
   leave = startLocalAgent('ann')
+  await vi.waitFor(() => expect(localAgentRuns.online('ann'), 'the desktop has polled').toBe(true), WAIT)
 }
 
 async function failed(run: Run) {
-  await vi.waitFor(() => expect(runs.getRun(run.id)?.state).toBe('failed'), { timeout: 5000 })
+  await vi.waitFor(() => expect(runs.getRun(run.id)?.state).toBe('failed'), WAIT)
   await runs.flushRuns()
   return runs.getRun(run.id)!.error
 }
@@ -164,7 +189,7 @@ const ask = () => {
 
 describe('Claude Code stopped at its limit of turns', () => {
   it('says so on the card, as a connected account does, and keeps what it drew', async () => {
-    desktop(stopped, (job) =>
+    await desktop(stopped, (job) =>
       localAgentRuns.execute(job.id, job.token, 'edit_frame_html', {
         frame_id: frameId,
         find: 'Hello',
@@ -185,7 +210,7 @@ describe('Claude Code stopped at its limit of turns', () => {
   })
 
   it('says so once in the thread of an ask', async () => {
-    desktop(stopped)
+    await desktop(stopped)
     const { message, run } = ask()
     expect(await failed(run)).toBe(OUT_OF_TURNS)
     const chat = actions.getChat(canvasId)
@@ -205,22 +230,18 @@ describe('any other end', () => {
       'Usage limit reached.',
     ],
   ])('is told as it was: %s', async (_what, output, reason) => {
-    desktop(output)
+    await desktop(output)
     expect(await failed(card().run)).toBe(reason)
     expect(await failed(ask().run)).toBe(reason)
   })
 
   it('stays a Stop when a person stops it', async () => {
-    let started = () => {}
-    const working = new Promise<void>((resolve) => (started = resolve))
-    desktop(stopped, () => {
-      started()
-      return new Promise(() => {})
-    })
+    const draw = vi.fn(() => new Promise(() => {}))
+    await desktop(stopped, draw)
     const { task, run } = card()
-    await working
+    await vi.waitFor(() => expect(draw).toHaveBeenCalled(), WAIT)
     actions.stopCard(canvasId, task.id, 'Ann')
-    await vi.waitFor(() => expect(runs.getRun(run.id)?.state).toBe('stopped'))
+    await vi.waitFor(() => expect(runs.getRun(run.id)?.state).toBe('stopped'), WAIT)
     expect(runs.getRun(run.id)?.error).toBeUndefined()
   })
 
@@ -232,7 +253,7 @@ describe('any other end', () => {
       const answer = (await post('/poll', { deviceId })) as { job: LocalAgentJob | null }
       expect(answer.job).not.toBeNull()
       return answer.job!
-    })
+    }, WAIT)
     const { cliUsage: _usage, ...output } = stopped
     await post(`/finish/${job.id}`, { deviceId, ...output })
     expect(await failed(run)).toBe(SNAG)

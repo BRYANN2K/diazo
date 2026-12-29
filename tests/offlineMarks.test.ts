@@ -431,3 +431,34 @@ describe('Log out', () => {
     expect(ann.shown()).toEqual([])
   })
 })
+
+describe('a comment that somebody put on a thing of another frame', () => {
+  it('is about that frame, at the point of the click, in its window too', async () => {
+    const page = await openPage(ANN)
+    const frame = (id: string, x: number) => ({ id, name: id, x, y: 0, width: 100, height: 100, html: '<p>Hi</p>' })
+    const canvas = { ...canvasOf('c1'), frames: [frame('f1', 0), frame('f2', 500)] } as unknown as Canvas
+    const bbox = { x: 1, y: 1, width: 9, height: 9 }
+    const ink = { strokes: [], bbox, frameId: 'f1' }
+    const drawn = {
+      id: 'd1',
+      canvasId: 'c1',
+      pageId: 'p1',
+      from: 'Ann',
+      at: 1,
+      text: 'Hi',
+      snippet: '',
+      x: 1,
+      y: 1,
+      ink,
+    }
+    page.useStore.setState({ canvas, comments: [drawn as ElementComment] })
+    const kept = page.keepComment(drawn as ElementComment, 'p1')
+    expect(page.frameOf(kept)).toBe('f1')
+    /* somebody else points at a thing of the other frame while the window is open */
+    const moved = { ...drawn, pageId: undefined, frameId: 'f2', x: 20, y: 30 } as ElementComment
+    page.useStore.setState({ comments: [moved] })
+    expect(page.frameOf(kept)).toBe('f2')
+    expect(page.placeOfKept(kept)).toMatchObject({ point: { x: 520, y: 30 } })
+    expect(page.frameOf(page.keepComment(moved, 'p1'))).toBe('f2')
+  })
+})

@@ -20,6 +20,7 @@ import {
   type WebhookInfo,
 } from '../shared/webhooks.ts'
 import { isInternalEvent, type CanvasEvent, type InternalEvent } from './events.ts'
+import { asksInAnswer } from '../shared/comments.ts'
 import type { AgentTask, Canvas, ElementComment, Frame } from '../shared/types.ts'
 
 /**
@@ -355,7 +356,7 @@ function publicComment(c: ElementComment) {
     from: c.from,
     text: c.text,
     at: c.at,
-    forAgent: c.forAgent ?? false,
+    forAgent: c.forAgent ?? asksInAnswer(c),
     targetAgent: c.targetAgent ?? null,
     resolvedBy: c.resolvedBy ?? null,
     resolvedAt: c.resolvedAt ?? null,

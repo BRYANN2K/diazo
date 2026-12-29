@@ -134,6 +134,33 @@ export interface MarkTarget {
   facts?: StrokeFacts
   /** beside the facts of a move: where it goes */
   goes?: MovePlace
+  /** in a comment on several things: what was said of this one (shared/commentThings.ts) */
+  alone?: StrokeFacts
+  /** where this one was clicked, in the px of its frame */
+  click?: ThingClick
+  /** a short hash of its HTML when somebody commented on it (server/changedThings.ts) */
+  was?: string
+  /** set while its HTML is not what it was then */
+  changed?: ThingChange
+}
+
+/** The last change of a thing. */
+export interface ThingChange {
+  /** the hash of its HTML since */
+  now: string
+  at: number
+  /** who made it; missing when nobody knows, and then nothing is said */
+  by?: string
+  /** their account, for a person */
+  userId?: string
+}
+
+/** A click on a thing: its point, where the thing was then, and the start of its HTML. */
+export interface ThingClick {
+  x: number
+  y: number
+  origin?: InkPoint
+  snippet?: string
 }
 
 /** Another frame a stroke ended on: a reference to match, or where something goes. */
@@ -172,6 +199,15 @@ export type MarkComment = ElementComment & { ink: MarkInk }
 export function isMark(comment: ElementComment): comment is MarkComment {
   return comment.ink !== undefined && !comment.parentId
 }
+
+/** Whether a drawing was put on another thing since ("Point at it again"): it stands there as
+ *  a click does, by its `frameId`, which no other drawing has. Its ink is kept, and shows no more. */
+export const isPointedAgain = (comment: Pick<ElementComment, 'ink' | 'frameId'>): boolean =>
+  comment.ink !== undefined && comment.frameId !== undefined
+
+/** A drawn comment that is still where its ink is. */
+export const isOnItsInk = (comment: ElementComment): comment is MarkComment =>
+  isMark(comment) && !isPointedAgain(comment)
 
 /** A mark of a review, from before a drawing was a comment. */
 export type ReviewMark = MarkComment & { intent: MarkIntent; reviewId: string }
@@ -678,7 +714,10 @@ export function markStatus(c: ElementComment): MarkStatus {
 }
 
 /** What a comment is about, for an agent: what was drawn on it, or a click. */
-export type BriefTarget = MarkTarget | (Omit<MarkTarget, 'relation' | 'bbox'> & { relation: 'clicked' })
+export type BriefTarget = (MarkTarget | (Omit<MarkTarget, 'relation' | 'bbox'> & { relation: 'clicked' })) & {
+  /** in a comment on several things: what is said of this one */
+  shows?: string
+}
 
 /** One line of the thread under a comment. */
 export interface BriefAnswer {
@@ -757,9 +796,9 @@ export function briefEntry(
     answers = [],
   }: { box: InkBox | null; frame?: BriefFrame; targets?: BriefTarget[]; answers?: readonly ElementComment[] },
 ): BriefEntry {
-  const mark = isMark(comment) ? comment : undefined
+  const mark = isOnItsInk(comment) ? comment : undefined
   const version = mark?.ink.frameVersion
-  const color = mark?.ink.color ?? (comment.intent && COLOR_OF_INTENT[comment.intent])
+  const color = comment.ink?.color ?? (comment.intent && COLOR_OF_INTENT[comment.intent])
   return {
     n,
     ...(comment.intent ? { intent: comment.intent } : {}),

@@ -248,6 +248,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   tool has two keys, as Mark has M and C, it shows the first. Mark says "Click a thing, or draw on it.", then "It is saved.
   Draw the next one, or stop here." as soon as the server has what one just left, until the next one. Its
   sentence is never cut: in a small window it takes a second line, and the whole is 48px tall.
+  While the list of names is open with the pen on, Mark's says the keys of the list, with @ in place of its own key.
   Mark, Frame, Rectangle, Circle, Vector path and Text have one. Select, Hand and Zoom have none.
   While a path is being drawn it ends with Finish and Cancel, the only two things in it that take the pointer. When
   the room is short the sentence of the others ends in "…", and nothing else gives way.
@@ -613,6 +614,11 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   name under the pointer puts a line round the whole frame.
 - **It picks nothing**: what is picked, the settings and the list at the right stay as they are. It closes the window
   that is open and opens its own. No ink shows before a press is a stroke.
+- **Shift and a click adds a thing** of the same frame to the comment whose window is open, or takes it out
+  (`commentToAddTo`, `src/lib/addThing.ts`, is the only place that says which comment a press adds to). The window stays, with
+  its words and the keyboard. The comment's own pin lets that press through. The frame itself, by its ground or its name, is a thing like another. A card and the
+  title in it are two. With no window open, on another frame, on the canvas, on the pin of another comment, or when the comment is not one's own
+  to change any more, it is a plain click.
 - Space, the middle button and two fingers move the page, and a right click opens its menu: none of them leaves a dot. A
   press on a button in the line over a frame, on a ruler or on the small bar of a thing is theirs.
 - Mark moves no pin: a press on one opens it, and a stroke may start there. Select drags it.
@@ -646,8 +652,18 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
 - **One pin for every comment**, clicked or drawn (`CommentPins.tsx`): 24px, round but for its bottom left corner
   (`pin-shape`), a 1px black edge, one letter, on the colour of who wrote it. It has no number, no colour of an
   intent, and one size at every zoom. A mark from before that was green or blue says "Keep" or "Idea" before its words.
-- The pin of a click is on its point, and can be dragged. The pin of a drawing is off the top right corner of its
+- The pin of a click is on its point, and can be dragged. With several things it is on the last one added, and goes back when that
+  one is taken out. Dragged to another thing of the frame, it takes that one in place of the last. The pin of a drawing is off the top right corner of its
   ink, and moves only with its frame.
+- **While one drags a pin**, what is under it has the thin line and the name of a thing under the pointer, and the line above
+  the bar says "Let go to move it. Esc puts it back." (`src/lib/pinDrag.ts`). A dashed pin stays where it was,
+  black with a white line round it, so that it shows on any page. Esc puts it back and does nothing else. When the server does not take it, a notice says "Could not move it. Try again." No line above the
+  bar at 900px and under.
+- **A comment has one menu** (`CommentMenu.tsx`), on its pin and on its line in the list, with a right click, the menu key or
+  Shift F10: Open, Copy the link, then Solve under a line. A solved one has Open again, Go to it and Copy the link. Who can only
+  look has neither Solve nor Open again.
+- **Going to a drawn comment**, from the list or a link, shows the whole drawing with room for its thread
+  (`src/lib/drawingView.ts`). The view zooms out when it has to, and never in.
 - All the pins are one layer over the frames: no edge of a frame cuts one, and no frame covers one. In the page
   they come before the frames, in the order of the list; the newest is painted on top, and the one under the pointer
   or with the focus over all but the squares of the sliders. So two at one place are two stops of Tab. The columns, the bar and the head stay over them.
@@ -666,18 +682,51 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   (`pin-point` in `src/styles.css`, `src/lib/wholePixels.ts`). While the camera moves nothing is written for it.
 - With the Hand, Space or the middle button, a press on a pin moves the view, and with the pen a stroke may start
   on one. A press that stays still opens it, but not with Space.
-- An agent on it is a cyan ring that pulses; one that stopped is "!" on danger.
 - **A mark that was never sent** (`OnlyYou.tsx`) is on the page of its author alone, with the pin of any comment. Its
   tip, its row in the list and its thread say "Only you see this". The row and the thread have Share, outlined, and the
   bin. It has no Solve, no field to answer and no link, its words do not open again, and "Ask an agent" does not count
   it.
+- **Who is on it is one square of 10px at the top right corner of its pin** (`AgentSquare`), 3px out of it: white when an
+  agent was asked, cyan when it is on it, danger when it did not finish. The pin keeps its letter and its colour. The squares
+  are drawn after every pin, so a neighbour hides none; only an open pin covers one. The name of the pin says it in words.
+- **An agent does its comments one at a time.** It is on the first one still open, in the order it took them, and the
+  others are next. `agentWork()` (`shared/agentWork.ts`) is the one place that says so, for the pin, the list, the thread,
+  the ink and the server. The ink of the one it is on shows for everybody, as long as it is on it and the pins are shown.
+- **One line says it in the list and in the thread** (`AgentLine`): "Waiting for Claude Code", "Claude Code is on it" with
+  a small cyan mark that pulses, "Next" for each one after it, or "Diazo did not finish" in danger, with why and Retry for who
+  can edit. "Did not start" is for a request that nobody took. A reader hears "Next for Claude Code", there and on the pin. In the
+  thread, one that waits adds "Asked 9 min ago, not picked up yet."
 - **A click opens its thread** (`ThreadWindow.tsx`), one at a time: 340px, the surface, the corners and the place of the
   window for two words (`useWindowPlace`), beside the pin and never over it. At its head, the thing, "in" and its
-  frame, Solve, the link and a cross. Then the messages, with what an agent does with them. At its foot, one field:
+  frame, Solve, the link and a cross. Then the messages, and under them who is on it. At its foot, one field:
   Enter sends, Shift and Enter starts a line.
 - What does not go stays in the field, under "Not sent. It may be solved already." and "Try again". What one typed
-  and did not send waits in its thread until the tab closes.
+  and did not send waits in its thread and in its line of the list, which share it, until the tab closes.
+- A Solve or a Retry that does not go through says why beside its button, in the thread and in the list (`useAskAction`), and
+  the next press tries again. The thread closes only once the comment is solved.
+- **A solved comment has "Open again"**, for who can comment: in its thread at the place of Solve, outlined, and in its line
+  of the list under its answers, outlined and 28px (`OpenAgainButton`). The keyboard then goes to the field of the thread. When it cannot
+  open, a notice says why.
+- **A link to a solved comment** goes to its place, opens no thread, and a notice says "This comment is solved" with "Show
+  it": the list opens in the tab of the solved ones, and the line is on `bg-sub` until the next press. A link to one that is
+  gone says "This comment is not here any more." A guest, who has no list, reads the notice without "Show it".
 - A click on one's own first words opens the window for two words on them, until somebody answers or an agent has them.
+- **A thing that left the page** (`GoneLine.tsx`): "Button, not here any more" in soft ink, then "Point at it again", outlined,
+  28px, under the words of the comment in the list and in the thread. The name alone ends in "…". Who can only look has the
+  sentence without the button. It says nothing while an agent writes the page or has the comment, and goes with nothing to
+  press when the thing is back. A thing that is hidden has not left.
+- **A thing that somebody changed since** (`ChangedLine.tsx`): "Inès changed it 5 min ago", or "You changed it 5 min ago", in soft
+  ink at the same place, then "Solve", outlined, 28px. The name alone ends in "…", and the time moves by itself. Who can only look
+  has the sentence without the button. It is about the HTML of the thing and what is in it: a change elsewhere in the page, a style
+  written elsewhere and the place of the frame are none. It comes two seconds after the writing stops, and goes with nothing to
+  press when the thing is what it was. It says nothing while an agent writes the page or has the comment, and never stands beside
+  the line of a thing that left. With several things, it is about the last one that changed.
+- Its pin stays where one had clicked, at its ink for a drawing, or at the top left corner of the frame without a point.
+  There, the pins stand side by side. While an agent writes the page, no pin moves.
+- "Point at it again" closes the thread, goes to the frame and takes the pencil. The line above the bar says "Click the thing
+  this comment is about. Esc leaves it as it is." The next click on a thing moves the comment to it, and the tool one had
+  comes back. A click on nothing and a press that moves do nothing. A drawing put on another thing has the pin of a
+  click, and its ink shows no more.
 - Who can only look has no Solve, and reads "You can read here. To reply, ask …" with the owner's name in place of
   the field.
 - Esc puts one thing away at a time: the slider in the hand, which goes back to its value, or the field that asks for
@@ -687,6 +736,28 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
 - **The thread, the window for two words and the line that asks are never open together**: they stand at the same
   place, and the one that opens closes the other. What was not sent is kept. Words that nobody has, neither the server nor
   the browser, keep their window, and no line opens. When a save fails after its window closed, the window comes back once the line is closed.
+
+## The list of comments
+
+`CommentsPanel.tsx` and `CommentRow.tsx`, the same in the right column and in the sheet of a phone.
+
+- Two tabs, "Open 4" and "Solved 1" (`TabsList variant="line"`), count the page one looks at. They stay in place and the list
+  scrolls under them.
+- **An open line** has the pin of its author, 24px, then the name in 500 and when, the words in ink, and the thing and its frame in
+  soft ink: "Title, Landing Hero". Without words, what was shown takes their place, and the last line has the frame alone. Words past
+  three lines end in "…". A line of 1px stands between two comments. A click or Enter goes to the comment and opens its thread.
+- **Once somebody answered**, the last answer is under it with a `RowMark`, "2 replies" when there are more, then the field "Reply",
+  which grows to four lines, and Solve. With no answer yet, both are in the thread, and Solve in the menu.
+- Under the words and before the field there is one place, `RowStanding`, for what a comment says of itself: who is on it, then
+  the thing that left, or who changed it since.
+- When somebody else solves a comment while there are words in its field, its line stays with the open ones: "Solved by Noé", and Open
+  again in place of Solve. It goes once the words are gone.
+- **A solved line** is in soft ink: "Landing Hero, solved by Noé yesterday". A click or a key unfolds it in its place: the answers,
+  Open again, and "Go to it", which goes to its place and opens nothing.
+- **An empty tab says why**: "No comments yet" with "Add a comment", which takes Mark; "Nothing open"; "Nothing solved yet". Who
+  cannot comment reads the first line alone.
+- The list comes back where it was: its tab, how far down, the unfolded lines, and the line that had the keyboard.
+- `useWhen` writes the age of a line again only when it may read otherwise. A date is slow to write, and a list has two hundred.
 
 ## The window for two words
 
@@ -698,6 +769,12 @@ One window for what one drew and what one clicked, at every width until DIA-153:
   the line is too long the name is cut first, down to four letters, and "goes away" never. A thing whose frame did not
   answer has its name in Layers (`src/lib/thingName.ts`). Under it, one field of 36px that grows to six lines. At its foot, in 13px, whether the server has
   the words.
+- It stands beside its thing, so it may lie on the next one to add. When the pointer moves over it with Shift held, or is pressed there, it is out
+  of sight and lets the click through (`useStepAside`). It keeps the keyboard, and is back as soon as Shift is let go or the
+  pointer has left. Over a field that has words it stays, since Shift and a click selects there.
+- With several things, its head counts them, "2 buttons" then "one comment for both", or "3 things" then "one comment for all"
+  when they are not of one kind. Each has its line. The last one cannot be taken out: the bin is for that. After twelve, the
+  foot says "Twelve things at most." until the next key or the next change.
 - It stands beside the thing, then under it, then over it (`src/lib/windowPlace.ts`), 12px away: never on what was drawn or on
   its pin, and whole in the room between the columns and over the bar. It keeps its side while it grows, and
   follows its thing when the view moves. It goes over the cards of the agents, never under one, unless
@@ -712,13 +789,34 @@ One window for what one drew and what one clicked, at every width until DIA-153:
   did not take it, …" when it answers and cannot save.
 - Enter, Esc, ⌘↵ and a press elsewhere close it, and the tool stays. Tab goes round the field, the bin and "Try again".
   Esc closes the list of names first. After it, the keyboard is the canvas's.
+- **@ opens one list of names** (`MentionList.tsx`), the same in this window, in a thread and in the Comments list:
+  "People", "Your agents", then "Diazo and its roles". A group with nobody in it is not there, and somebody who can only
+  comment has the people alone. It is 320px wide, 402px tall at most, then it scrolls. It stands under its field, or
+  under this whole window, else over it, whole on the screen, and clear of the bar and of the line over it.
+- A person has a round and "here now" or "away". An agent has a square, cyan when it is here and white when not, and
+  "drew this page", "connected" or when it was last here. Diazo has its square, and each role says what it does. A long name ends in "…",
+  and what is said of it stays whole.
+- **A name in a comment is a tag** (`NameTags.tsx`): black words on `--you` for whoever reads, `--others` for somebody else,
+  `--life` for an agent, in the face, the size and the weight of the words around it. So one comment has two looks for two
+  readers. It is so in the window, a thread, the list and the fields of the three. The tip of a pin keeps plain words.
+- A name has its colour when whoever wrote it can call the one it names (`src/lib/nameTags.ts`, over `namedPieces`). An
+  agent's name stays plain in the words of somebody who can only comment, and an outside agent's in the words of an agent.
+  So does a name that two people share, once it is sent, and a name inside an e-mail address.
+- The ground takes no room. It goes 2px past the letters on a side where there is a space, and a name on two lines has it on both.
+- In a field the tags are a layer behind it (`NamedTextarea`, `NamedInput`), hidden from a screen reader. The layer draws all the
+  letters, since those of a name are black in the dark too, and those of the field are see-through (`letters-behind`).
+  It scrolls with the field. While one composes letters, the field shows its own, and in the dark no tag.
+- The letters narrow the three groups at once. The first line is on fill 2. Up and Down move it, Enter and Tab pick it, and Esc
+  closes the list alone. A mouse at rest does not take the line from the keys, one that moves does. The
+  keyboard stays in the field. The agent that drew the page comes first, and one that nobody saw for thirty days has no line until
+  one types its name.
 - For 1.4 s after a stroke the pen goes through it, except on its field and its bin, so that a second stroke can join.
 - While a comment is on its way, the layer of the pins draws its pin (`data-click-pin`, `data-drawn-pin`).
 
 ### What the server does not have yet
 
 - Its pin is a pin like the others, and a button (`data-unsent`): its name ends with "Saved on this computer", it opens the
-  window, and it cannot be dragged. Refused, it is "!" on danger, as one that an agent left. When its frame is gone it stays
+  window, and it cannot be dragged. Refused, it is "!" on danger: nothing else has that mark. When its frame is gone it stays
   where it was put on the page.
 - In the list it has its row (`UnsentRow`), with the author, the words, and under them `UnsentLine`: the same words as the
   window, or "Not saved." and why. New words on a comment that the server has show in its own row and in its thread.

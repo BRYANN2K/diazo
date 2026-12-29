@@ -1,9 +1,15 @@
 import * as actions from './actions.ts'
 import * as allowance from './allowance.ts'
+import { begin } from './changedThings.ts'
 import { changed } from './commentLife.ts'
-import { finishWords, giveTaskBack, type TaskLimit } from './commentWords.ts'
+import { giveTaskBack, type TaskLimit } from './commentTasks.ts'
+import { finishWords } from './commentWords.ts'
+import { inOrder } from './inOrder.ts'
 import * as persist from './db/persist.ts'
+import { store } from './store.ts'
 import type { DrawingLock } from '../shared/comments.ts'
+import { isSameThing, onThings, thingFields, thingsOf } from '../shared/commentThings.ts'
+import type { MarkTarget } from '../shared/reviewInk.ts'
 import type { ElementComment } from '../shared/types.ts'
 
 /**
@@ -13,21 +19,6 @@ import type { ElementComment } from '../shared/types.ts'
  * refused happened to nobody. The requests of one comment are served one after the
  * other: the last one is the last one in the database too.
  */
-
-/* ---- one after the other ---- */
-
-const serving = new Map<string, Promise<unknown>>()
-
-/** Serve a request once those before it, about the same comment, are over. */
-export function inOrder<T>(id: string, serve: () => Promise<T>): Promise<T> {
-  const mine = (serving.get(id) ?? Promise.resolve()).then(serve, serve)
-  serving.set(id, mine)
-  const over = () => {
-    if (serving.get(id) === mine) serving.delete(id)
-  }
-  mine.then(over, over)
-  return mine
-}
 
 /* ---- make it, once ---- */
 
@@ -127,6 +118,43 @@ export async function saveWords(
   else actions.writeWords(now, text, picked)
   return lock
 }
+
+/**
+ * What a comment is on, by its author, under the same lock: `sent` is all its things, in
+ * the order they were picked, and the last request wins. What it was on already stays as
+ * it was saved. Each new one takes its id in the frame first: that is on disk before the
+ * comment that names it, and stays there when the thing is taken out.
+ */
+export async function saveThings(
+  comment: ElementComment,
+  sent: readonly MarkTarget[],
+  by: string,
+  userId: string,
+): Promise<DrawingLock | undefined> {
+  const { id } = comment
+  const [{ frameId } = { frameId: '' }] = sent
+  const before = thingsOf(comment)
+  const things = sent.map((thing) => before.find((one) => isSameThing(one, thing)) ?? thing)
+  const named = await actions.nameThings(frameId, things, by)
+  /* the frame has another version since, and the ink on it goes along */
+  const seen = actions.findComment(id) ?? comment
+  const first = actions.lockOf(seen, userId)
+  if (first) return first
+  const fields = thingFields(seen, named)
+  const onNow = (at: ElementComment) => ({ ...fields, targets: begin(fields.targets ?? [], frameOf, at.targets) })
+  const on = onNow(seen)
+  if (JSON.stringify(on.targets) === JSON.stringify(seen.targets)) return undefined
+  if (actions.isUnfinished(id)) actions.startRest(id)
+  await persist.saveCommentNow(onThings(seen, on))
+  const now = actions.findComment(id) ?? seen
+  const lock = actions.lockOf(now, userId)
+  /* somebody may have changed a thing while the database wrote */
+  if (lock) await persist.saveCommentNow(now)
+  else actions.writeThings(now, onNow(now))
+  return lock
+}
+
+const frameOf = (frameId: string) => store.getFrame(frameId)
 
 /** Delete it, for good after a few minutes. The answer is a lock when somebody
  *  answered, solved it or took it while the database wrote. */

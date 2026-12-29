@@ -46,7 +46,7 @@ import { LayersPanel } from '../components/LayersPanel'
 import { GettingStartedSheet } from '../components/GettingStarted'
 import { AccessBanner } from '../components/AccessBanner'
 import { AccessNote, AccessNoteSaid, useLimitedTo } from '../components/editor/AccessNote'
-import { CommentLine, GuideLine } from '../components/editor/ToolLine'
+import { CommentLine, GuideLine, PinLine } from '../components/editor/ToolLine'
 import { AskSliderLine, TuneLine, TuneLineSaid } from '../components/editor/TuneLine'
 import { SliderAskSaid } from '../components/tune/TuneAsks'
 import { ShareModal } from '../components/ShareModal'
@@ -134,6 +134,7 @@ import { readColumnWidth, saveColumnWidth } from '../lib/panelWidths'
 import { useOpenShell } from '../lib/stageRoom'
 import { ABOVE_BAR, BAR_BOTTOM, EDGE, HEAD_H, editorShell } from '../lib/editorShell'
 import { barLine } from '../lib/barLine'
+import { usePinDrag } from '../lib/pinDrag'
 import { useSliderHand } from '../lib/sliderHand'
 import { SLIDER_AGENT, placeKey } from '../lib/askForSlider'
 import { inField, useSliderAsks, watchSliderAsks } from '../lib/sliderAsks'
@@ -833,7 +834,9 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
     field === null ? null : (asks.find((ask) => inField(ask) && placeKey(ask.place) === field)?.words ?? null),
   )
   /* the one black line above the bar */
+  const isMovingPin = usePinDrag((s) => s.isHeld)
   const line = barLine({
+    isMovingPin,
     tool,
     isGuiding,
     isPulling: !!held,
@@ -1151,6 +1154,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
                 {tuneWords && <TuneLine words={tuneWords} />}
                 {line === 'ask' && askedFor !== null && <AskSliderLine words={askedFor} agent={SLIDER_AGENT} />}
                 {line === 'hint' && toAsk && <AskHint name={toAsk} />}
+                {line === 'pin' && <PinLine />}
                 {line === 'guide' && <GuideLine />}
                 {line === 'comment' && <CommentLine onDismiss={() => setAccessRead(true)} />}
                 {!columnOpen && guest && <AccessNote place="bar" guest onSignUp={onSignUp} onSignIn={onSignIn} />}

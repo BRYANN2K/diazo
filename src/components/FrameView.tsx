@@ -74,6 +74,7 @@ import { CodePanel } from './CodePanel'
 import { TextFormatToolbar } from './TextFormatToolbar'
 import type { TextFormatState } from '../lib/richText'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from './ui/context-menu'
+import { usePinDrag } from '../lib/pinDrag'
 import { posthog } from '../lib/posthog'
 import { clickedOn } from '../lib/frameThings'
 import { keepClick, type Kept } from '../lib/keptComments'
@@ -1317,12 +1318,15 @@ export const FrameView = memo(function FrameView({
   /* Mark over the frame's name: the whole frame is outlined,
      as an element under the pointer is */
   const [nameHovered, setNameHovered] = useState(false)
+  /* or a pin that is dragged would be on all of it */
+  const isUnderPin = usePinDrag((s) => s.frameId === frame.id)
+  const isPinHeld = usePinDrag((s) => s.isHeld)
+  const frameCommentHover = (nameHovered && tool === 'mark') || isUnderPin
   /* the pointer is on it, name included, while it is locked */
   const [lockHovered, setLockHovered] = useState(false)
   const seeLock = (e: React.PointerEvent) => {
     if (frame.locked && e.pointerType !== 'touch') setLockHovered(true)
   }
-  const frameCommentHover = nameHovered && tool === 'mark'
   const probeReq = useRef(0)
   const probeTimer = useRef<number | null>(null)
   /* what the pending probe is for: the element toolbar, or (⇧-click)
@@ -1636,6 +1640,7 @@ export const FrameView = memo(function FrameView({
   const hoverOnSelected =
     !!hover &&
     selected &&
+    !isPinHeld &&
     (picked.includes(hover.selector) || probe?.selector === hover.selector || hover.selector === shellSel)
   const [pickRects, setPickRects] = useState<Record<string, Pick<ProbeHit, 'rect' | 'backdrop'> | null>>({})
   /* the name Layers gives what is under the pointer: a component's own name, a

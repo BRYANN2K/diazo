@@ -1,12 +1,14 @@
 import { hasToolLine, type Tool } from './tools'
 
-/** The one black line above the bar of a computer: how a tool works, what a guide one drags can do, what a pull does, the slider one
- *  asks for, the sliders of the frame that is picked, the key that asks beside it, what a commenter may do. */
-export type BarLine = 'tool' | 'guide' | 'pull' | 'ask' | 'sliders' | 'hint' | 'comment'
+/** The one black line above the bar of a computer: how to let go of a pin, how a tool works, what a guide one drags can do,
+ *  what a pull does, the slider one asks for, the sliders of the frame that is picked, the key that asks beside it, what a
+ *  commenter may do. */
+export type BarLine = 'pin' | 'tool' | 'guide' | 'pull' | 'ask' | 'sliders' | 'hint' | 'comment'
 
 /** Which one stands there now. Only one ever does, and this is the only place that says which goes first.
  *  A tool with a line, Mark among them, has the place as long as it is in the hand. */
 export function barLine({
+  isMovingPin,
   tool,
   isGuiding,
   isPulling,
@@ -15,6 +17,8 @@ export function barLine({
   hasHint,
   isCommenter,
 }: {
+  /** a pin is in the hand (pinDrag.ts) */
+  isMovingPin: boolean
   tool: Tool
   /** a guide of the rulers is in the hand */
   isGuiding: boolean
@@ -26,6 +30,7 @@ export function barLine({
   hasHint: boolean
   isCommenter: boolean
 }): BarLine | null {
+  if (isMovingPin) return 'pin'
   if (hasToolLine(tool)) return 'tool'
   if (isGuiding) return 'guide'
   if (isPulling) return 'pull'

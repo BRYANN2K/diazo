@@ -4,6 +4,7 @@ import { barLine } from '../src/lib/barLine'
 describe('the one line above the bar', () => {
   const all = {
     tool: 'select',
+    isMovingPin: false,
     isGuiding: true,
     isPulling: true,
     isAsking: true,
@@ -22,6 +23,10 @@ describe('the one line above the bar', () => {
     const quiet = { ...still, isAsking: false, hasSliders: false, hasHint: false }
     expect(barLine(quiet)).toBe('comment')
     expect(barLine({ ...quiet, isCommenter: false })).toBeNull()
+  })
+  it('is the pin in the hand before all, and the tool again once it is let go', () => {
+    expect(barLine({ ...all, tool: 'mark', isMovingPin: true })).toBe('pin')
+    expect(barLine({ ...all, tool: 'mark' })).toBe('tool')
   })
   it('is the one of Mark too, over a pull and the field that asks for a slider', () => {
     expect(barLine({ ...all, tool: 'mark' })).toBe('tool')

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cutHtml, findThings, MAX_CODE } from '../server/frameCode.ts'
+import { cutHtml, findThings, MAX_CODE, sharesOf } from '../server/frameCode.ts'
 import type { Frame } from '../shared/types.ts'
 
 const frame = (html: string): Frame => ({
@@ -62,5 +62,17 @@ describe('the code a comment is about', () => {
   it('stays whole up to the limit', () => {
     const html = `<p>${'x'.repeat(MAX_CODE - 7)}</p>`
     expect(cutHtml(html)).toBe(html)
+  })
+
+  it('is shared by the things of one comment, and a short one leaves its room to the others', () => {
+    expect(sharesOf([100, 5_000, 5_000], 2_000)).toEqual([100, 950, 950])
+    expect(sharesOf([10, 20], 2_000)).toEqual([10, 20])
+    const html = `<body>${Array.from({ length: 12 }, (_, i) => `<p data-doop-id="long${10 + i}">${`${i}`.repeat(2_000)}</p>`).join('')}</body>`
+    const refs = Array.from({ length: 12 }, (_, i) => ({ elementId: `long${10 + i}`, group: 'c1' }))
+    const sizes = findThings(frame(html), refs).map((thing) => thing!.code!.html.length)
+    expect(Math.min(...sizes)).toBeGreaterThan(100)
+    expect(sizes.reduce((sum, size) => sum + size)).toBeLessThanOrEqual(MAX_CODE)
+    /* one alone has all of it */
+    expect(findThings(frame(html), refs.slice(0, 1))[0]!.code!.html.length).toBeGreaterThan(MAX_CODE - 60)
   })
 })

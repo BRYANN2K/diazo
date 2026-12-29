@@ -52,6 +52,13 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
 - **Pins and threads** — every comment, clicked or drawn, is one round pin with the letter of its author, in one
   layer over the frames (`CommentPins.tsx`). What was drawn shows when one points at its pin or its row, or opens it,
   and follows its frame (`shared/commentPlace.ts`). A click opens the thread beside the pin (`ThreadWindow.tsx`).
+- **One clean list of comments** — the open ones and the solved ones in two tabs, with a menu on each line and each pin
+  (`CommentsPanel.tsx`, `CommentRow.tsx`, `CommentMenu.tsx`). One answers and solves there or in the thread, with the same words.
+- **The thing of a comment left** — the list and the thread say it, and "Point at it again" puts the comment on another
+  thing (`GoneLine.tsx`, `src/lib/pointAgain.ts`). A page an agent writes whole keeps the ids of the things that have an
+  open comment (`server/keptThings.ts`).
+- **Who changed the thing of a comment** — "Inès changed it 5 min ago", with Solve, in the list and in the thread, and
+  `changedSince` for an agent (`server/changedThings.ts`, `ChangedLine.tsx`).
 - **Comments without a network** — what one draws or writes is kept in the browser, per account and canvas, until the
   server has it (`src/lib/commentEntries.ts`, `src/lib/commentLine.ts`). It leaves once, in order, when the network is back.
 - **Abyss dialogs** — every dialog, sheet and confirm shares one language: a 15px title with
@@ -502,11 +509,14 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   it. Its words come after, in the window for two words.
 - **The window for two words** — it opens beside what one drew, or clicked with Mark: one field and a
   bin, no Save and no Send. Words are saved one second after the last key and when the window closes, also when one
-  leaves for another page, Home or another site. A person or a role they name with @ is told once, when the
+  leaves for another page, Home or another site. A person or an agent they name with @ is told once, when the
   window closes or two minutes after the last key. What the server does not take stays in the window, which says why.
   A click without words leaves nothing. The bin has an Undo that brings the same comment back.
-  The name of a role is only a word from somebody who cannot edit, or when no task is left. Its author may change
+  The name of an agent is only a word from somebody who cannot edit, and so is a role's when no task is left. Its author may change
   the words or delete the comment until somebody answers or an agent has it.
+- **One comment on several things** — while its window is open, Shift and a click adds a thing of the same frame, and a
+  second one takes it out, twelve at most. It is still one comment, with a line round each thing, and an agent reads
+  them all.
 - **What a drawing tells an agent** — the hit-test records the elements the ink encloses, crosses or points
   at (`data-doop-id` or a selector, tag, text, box in frame px), an image region on a pasted screenshot, and
   the frame a stroke ran on to. `get_comments` gives agents an `ink` summary with what was drawn in words, and `reply_to_comment` and
@@ -517,13 +527,17 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   see this" on the page and in the list, with Share and the bin. Shared, it is an open comment under their name, and
   nobody is told. Deleted, Undo brings it back, still private. One with no known account is shown to nobody and stays
   in the database.
+- **Open a solved comment again** — in its line of the Comments list and in its thread, for whoever can comment. The
+  comment comes back for everybody with its pin and the answers that closed with it. Nobody is asked, nobody is told, and
+  the status of its frame stays. A link to a solved comment goes to its place and says so, with "Show it" for its line in
+  the list; a link to one that is gone says that too.
 - **An agent reads the open comments** — "take my comments on Landing Hero", said to an agent in its own window.
   `get_review` gives them oldest first, twenty at most, drawn or left by a click: as JSON, in words that say
   what the ink means ("struck: take it away") with the code each one touches (the HTML of `get_frame`, ready for
   `edit_frame_html`), and as pictures. A frame, a page, an
   author ("me") or a list narrows it. Reading takes nothing. `claim` takes the comments of that answer when the
   person named them, `claim_all` every open one. What another agent has is listed apart. A taken comment has its
-  ring on the canvas, goes to Memory once solved, and Retry asks the same agent again.
+  square on the canvas, goes to Memory once solved, and Retry asks the same agent again.
 - **Ask one agent for some comments** — a person who can edit asks Diazo, or an outside agent by its name, to do some
   open comments, and that one alone is told. The server saves the whole ask or none of it, and answers which comments
   were no longer free. For Diazo it is one task, however many comments; for an outside agent it is free, and the agent
@@ -531,6 +545,16 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   "Ask an agent", at the head of the Comments list, makes one for the open comments of the list that nobody has. Its menu
   gives the agent that drew the page, Diazo, then the others that have worked on the canvas, each with when it was last
   here. It also copies a text for any other agent, and opens Connect AI.
+- **Call an agent by its name** — @ in a comment, in an answer or in the list opens one list: the people, the outside
+  agents of the canvas, then Diazo and its roles. An outside agent that is named has the comment once the words are finished, as
+  with "Ask an agent", but no frame moves and `review.sent` does not leave. A name in an answer asks for the
+  comment with its whole thread, on the task of whoever wrote the name. Naming another agent moves the comment. Only a
+  person asks: in the words of an agent, the name of an outside agent is a word. Somebody who can only comment sees the
+  people alone.
+- **See who is on a comment** — a square at the corner of the pin: white when an agent was asked, cyan when it is on it, danger
+  when it did not finish. The list and the thread say it in one line, and the thread how long a request has waited. An agent does its
+  comments one at a time, in the order it took them, and the drawing of the one it is on shows for everybody. Diazo takes the
+  oldest first, says in each thread what it changed, then solves that comment. One it leaves open can be retried.
 - **Frame statuses and the review loop** — a workspace lists its own frame statuses, each in a
   fixed category (draft, review, approved, done); the defaults are Draft, Changes requested,
   Ready for review, Approved and Implemented, and old `ready_for_dev` / `needs_review` data reads

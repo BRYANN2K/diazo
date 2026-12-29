@@ -13,7 +13,9 @@ import {
   type InkPoint,
   type InkStroke,
 } from '../../shared/reviewInk'
+import { addThingAt, commentToAddTo, isWindow, nameUnder, OWN_PRESS } from '../lib/addThing'
 import { placeOfClick } from '../lib/commentMove'
+import { useAgentWork } from '../lib/agentWork'
 import { shownComments } from '../lib/comments'
 import { IS_MAC } from '../lib/actions/chords'
 import { drawingOf, lightStroke, penPage, samePage, type PenPage } from '../lib/drawings'
@@ -200,7 +202,7 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
     const target = e.target as Element
     if (isWindow(target) || target.closest(OWN_PRESS)) return
     const pin = target.closest<HTMLElement>('[data-comment-pin]')?.dataset.commentPin
-    const named = target.closest<HTMLElement>('[data-frame-title]')?.dataset.frameTitle
+    const named = nameUnder(target)
     /* ⌃ and a click is a right click on a Mac */
     if (!e.isPrimary || gesture.pinching || (IS_MAC && e.ctrlKey)) return
     const action = resolvePointerAction({
@@ -216,6 +218,8 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
     e.stopPropagation()
     /* words that are not saved come first */
     if (!mayWrite()) return
+    /* asked now: the window is still open, and Shift may be let go before the button */
+    const adding = commentToAddTo(e.nativeEvent)
     stopTimer()
     presses.current++
     const startedAt = Date.now()
@@ -228,11 +232,17 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
       reach = Math.max(reach, Math.hypot(to.clientX - from.x, to.clientY - from.y))
     }
     let under = ground.at(start)
-    const joins = !!joined(boxOf(points), startedAt, pressed, s.viewport.zoom)
+    /* with Shift a press that stays still is a thing, also beside ink that takes a dot */
+    const joins = !adding && !!joined(boxOf(points), startedAt, pressed, s.viewport.zoom)
     const was = () => markPress({ reach, pointerType: e.pointerType, joins })
     const drawn = (): InkStroke => ({ kind: 'pen', points: [...points], ground: under })
     /* a click leaves no ink, so there is none before it is a stroke */
-    const show = () => setLive(was() === 'click' ? null : drawn())
+    const show = () => {
+      const isClick = was() === 'click'
+      /* a stroke is another comment, unless it joins the ink */
+      if (!isClick && adding && !useMarkWindow.getState().joining) closeWindow()
+      setLive(isClick ? null : drawn())
+    }
     show()
     const el = e.currentTarget
     const pointerId = e.pointerId
@@ -250,7 +260,7 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
       drop()
       const press = was()
       /* a pin has its own click, also beside ink that takes a dot */
-      if (press !== 'stroke' && pin) {
+      if (press !== 'stroke' && pin && !adding) {
         commit()
         closeWindow()
         togglePin(pin)
@@ -258,6 +268,10 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
       }
       if (press === 'click') {
         commit()
+        if (adding) {
+          void addThingAt(adding, start, named)
+          return
+        }
         /* the window lets the pen through while a stroke may join, and is no page to click on */
         if (isInWindow(from)) return
         closeWindow()
@@ -312,12 +326,6 @@ export function useMarkTool(stage: RefObject<HTMLDivElement | null>) {
 
   return { layer: <InkLayer live={live} />, isSaved, onPointerDown, onPointerMove }
 }
-
-/** What stands over the page and is not a pin: the pen does not draw in it. */
-const isWindow = (target: Element) => !!target.closest('[data-comment-ui]') && !target.closest('[data-comment-pin]')
-
-/** What has a press of its own among what the pen goes over: a ruler, a button in the line over a frame. */
-const OWN_PRESS = '[data-ruler], [data-frame-title] button'
 
 function isInWindow({ x, y }: InkPoint) {
   const box = document.querySelector('[data-mark-window]')?.getBoundingClientRect()
@@ -420,8 +428,9 @@ function InkSheets({ inks, page }: { inks: readonly InkOf[]; page: ResolvedTheme
 
 /**
  * The ink one looks at: the stroke under the pen, and the drawing whose window or
- * thread is open, or whose pin or row one points at. At any other time the page shows
- * the designs and the pins alone, with the pen on too.
+ * thread is open, or whose pin or row one points at. Also the one an agent is on, for
+ * everybody and as long as it is, unless the pins are hidden. At any other time the page
+ * shows the designs and the pins alone, with the pen on too.
  */
 function InkLayer({ live }: { live: InkStroke | null }) {
   const canvas = useStore((s) => s.canvas)
@@ -432,6 +441,8 @@ function InkLayer({ live }: { live: InkStroke | null }) {
   useKept((s) => s.list)
   const openId = useOpenThread((s) => s.id)
   const { hovered, focused } = usePointed()
+  const work = useAgentWork()
+  const isWorkShown = useStore((s) => s.viewOptions.comments || s.tool === 'mark')
   const whoOf = useWhoWrote()
   const paper = usePaper()
 
@@ -441,7 +452,8 @@ function InkLayer({ live }: { live: InkStroke | null }) {
   }
   const writtenId = written?.queue.view().id
   if (canvas) {
-    const ids = new Set([openId, hovered, focused].filter((id) => id !== null && id !== writtenId))
+    const inHand = isWorkShown ? [...work].flatMap(([id, { is }]) => (is === 'on' ? [id] : [])) : []
+    const ids = new Set([openId, hovered, focused, ...inHand].filter((id) => id !== null && id !== writtenId))
     for (const c of ids.size ? shown : [])
       if (c.ink && ids.has(c.id)) add(c.id, WHO_COLOR[whoOf(c)], placeOf(canvas, c))
   }

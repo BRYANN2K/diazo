@@ -6,7 +6,7 @@ import { ASKS, BAR, LINE } from './barStackRig.ts'
 import { nextFrames } from './browser.ts'
 import { openSettings } from './doors.ts'
 import { EditorRig, frameDrawn, type EditorPerson } from './editorRig.ts'
-import { holdJoining, onScreen } from './pinRig.ts'
+import { centre, holdJoining, onScreen, stillBox } from './pinRig.ts'
 
 /* One tool to point and to draw (docs/DESIGN.md, "What one draws"), with the real pointer
    and keys over the real server: what each press leaves, on what, and that it picks
@@ -229,6 +229,245 @@ describe.skipIf(!findBrowserPath())('one tool to click and to draw', { timeout: 
     await expect.poll(drawings, { timeout: 8_000 }).toHaveLength(3)
     expect(await comments()).toHaveLength(clicks.length + 3)
     expect(await picked(page)).toEqual(before)
+  })
+
+  /* ---- several things in one comment ---- */
+
+  const LINES = '[data-about-line="thing"]'
+  const PIN = '[data-comment-pin], [data-click-pin]'
+  /** Where each thing of the open comment has its line, on the canvas, from the left. */
+  const linesOn = async (page: Page, count: number) => {
+    await page.waitForFunction((el, n) => document.querySelectorAll(el).length === n, {}, LINES, count)
+    await nextFrames(page)
+    const zero = await onScreen(page, { x: 0, y: 0 })
+    const zoom = (await onScreen(page, { x: 100, y: 0 })).x - zero.x
+    const boxes = await page.$$eval(LINES, (all) => all.map((el) => el.getBoundingClientRect().toJSON() as DOMRect))
+    return boxes
+      .map(({ x, y, width }) => [x - zero.x, y - zero.y, width].map((n) => Math.round((n * 100) / zoom)))
+      .sort(([a = 0, b = 0], [c = 0, d = 0]) => b - d || a - c)
+  }
+  const heading = (page: Page) => page.$eval(`${WINDOW} [data-thing-line]`, (el) => (el as HTMLElement).innerText)
+  const headIs = (page: Page, words: RegExp) => expect.poll(() => heading(page), { timeout: 8_000 }).toMatch(words)
+  const shiftClick = async (page: Page, { x, y }: { x: number; y: number }) => {
+    await page.keyboard.down('Shift')
+    await page.mouse.click(x, y)
+    await page.keyboard.up('Shift')
+    await nextFrames(page)
+  }
+  /** The point of the canvas under the middle of the only pin. */
+  const pinSpot = async (page: Page) => {
+    const [at, zero, far] = [
+      centre(await stillBox(page, PIN)),
+      await onScreen(page, { x: 0, y: 0 }),
+      await onScreen(page, { x: 100, y: 0 }),
+    ]
+    const zoom = (far.x - zero.x) / 100
+    return [Math.round((at.x - zero.x) / zoom), Math.round((at.y - zero.y) / zoom)]
+  }
+  /** A click and a pin are on whole pixels of the screen, so a little beside on the canvas. */
+  const pinIsAt = (page: Page, wanted: number[]) =>
+    expect
+      .poll(async () => (await pinSpot(page)).map((n, i) => (Math.abs(n - wanted[i]!) <= 3 ? wanted[i] : n)), {
+        timeout: 8_000,
+      })
+      .toEqual(wanted)
+  const TITLE = [40, 40, 300]
+  const DOOR = [40, 140, 120]
+  const FILM = [40, 220, 200]
+
+  it('adds a thing to the comment one writes with Shift and a click, and takes it out with another', async () => {
+    const { id, ids, comments } = await board('comment')
+    const page = await open(ann, id)
+    const other = await open(ben, id)
+    const at = (name: Name, x: number, y: number) => onScreen(page, { x: FRAMES[name].x + x, y: FRAMES[name].y + y })
+    await press(page, 'm')
+
+    /* with no window open it is a plain click */
+    await shiftClick(page, await at('landing', 60, 150))
+    await isTyping(page)
+    expect(await linesOn(page, 1)).toEqual([DOOR])
+    /* before its first word nothing is on the server, and the window, its field and its words stay */
+    await shiftClick(page, await at('landing', 330, 90))
+    expect(await linesOn(page, 2)).toEqual([TITLE, DOOR])
+    expect(await heading(page)).toMatch(/^2 things\s+one comment for both$/)
+    await pinIsAt(page, [330, 90])
+    expect(await comments()).toEqual([])
+    await isTyping(page)
+    await page.keyboard.type('Same size')
+    await expect.poll(comments, { timeout: 8_000 }).toMatchObject([{ text: 'Same size', elementId: 'title1' }])
+    expect((await comments())[0]!.targets!.map(({ elementId }) => elementId)).toEqual(['door01', 'title1'])
+    await other.waitForSelector(PIN)
+    await pinIsAt(other, [330, 90])
+
+    /* once it is saved: one more, seen by another person without a reload, then out again */
+    await shiftClick(page, await at('landing', 140, 250))
+    expect(await linesOn(page, 3)).toEqual([TITLE, DOOR, FILM])
+    await headIs(page, /^3 things\s+one comment for all$/)
+    await pinIsAt(other, [140, 250])
+    /* on the same point, where its pin is now */
+    await shiftClick(page, await at('landing', 140, 250))
+    expect(await linesOn(page, 2)).toEqual([TITLE, DOOR])
+    await pinIsAt(other, [330, 90])
+    await shiftClick(page, await at('landing', 60, 60))
+    expect(await linesOn(page, 1)).toEqual([DOOR])
+    await headIs(page, /^Start/)
+    /* the last one stays */
+    await shiftClick(page, await at('landing', 60, 170))
+    expect(await linesOn(page, 1)).toEqual([DOOR])
+    await isTyping(page)
+    expect(await page.$eval(FIELD, (el) => (el as HTMLTextAreaElement).value)).toBe('Same size')
+    await expect.poll(async () => (await comments())[0]!.targets, { timeout: 8_000 }).toHaveLength(1)
+    expect(await comments()).toMatchObject([{ elementId: 'door01', text: 'Same size' }])
+
+    /* on another frame and on the canvas it is a plain click: one more comment, on that */
+    for (const [where, on] of [
+      [await at('turned', 100, 60), ids.turned],
+      [await at('landing', 650, 440), undefined],
+    ] as const) {
+      const before = (await comments()).length
+      await shiftClick(page, where)
+      await page.waitForFunction((el) => document.querySelector<HTMLTextAreaElement>(el)?.value === '', {}, FIELD)
+      await page.keyboard.type(`On ${on ?? 'the canvas'}`)
+      await expect.poll(comments, { timeout: 8_000 }).toHaveLength(before + 1)
+      expect((await comments()).find(({ text }) => text === `On ${on ?? 'the canvas'}`)?.frameId).toBe(on)
+    }
+    await press(page, 'Enter')
+    await closed(page)
+    const first = (await comments()).find(({ text }) => text === 'Same size')!
+    expect(first.targets).toHaveLength(1)
+
+    /* no word at the end: nothing is left anywhere. */
+    await page.mouse.click(...(Object.values(await at('landing', 140, 250)) as [number, number]))
+    await isTyping(page)
+    await shiftClick(page, await at('landing', 330, 90))
+    await linesOn(page, 2)
+    await press(page, 'Escape')
+    await closed(page)
+    expect(await page.$$(PIN)).toHaveLength(3)
+    expect(await comments()).toHaveLength(3)
+  })
+
+  it('takes a thing that is under its own window, which is out of the way of a pointer with Shift, and never of a capital letter', async () => {
+    const { id, comments } = await board('comment')
+    const button = (left: number, words: string) =>
+      `<button style="position:absolute;left:${left}px;top:40px;width:120px;height:40px">${words}</button>`
+    const html = `<body style="margin:0;background:#fff">${button(40, 'Start')}${button(180, 'Tour')}</body>`
+    await ann.client.post(`/api/canvases/${id}/frames`, { ...FRAMES.landing, name: 'Pair', y: 700, html })
+    const page = await open(ann, id)
+    const at = (x: number, y: number) => onScreen(page, { x, y: 700 + y })
+    const isOver = (p: { x: number; y: number }) =>
+      page.evaluate((w, x, y) => !!document.elementFromPoint(x, y)?.closest(w), WINDOW, p.x, p.y)
+    const isSeen = () => page.$eval(WINDOW, (el) => el.checkVisibility({ opacityProperty: true }))
+    await press(page, 'm')
+    const [start, tour] = [await at(60, 60), await at(240, 60)]
+    await page.mouse.click(start.x, start.y)
+    await isTyping(page)
+    expect(await isOver(tour)).toBe(true)
+    await page.keyboard.down('Shift')
+    await page.mouse.move(tour.x, tour.y)
+    expect([await isOver(tour), await isSeen()]).toEqual([false, false])
+    await page.mouse.click(tour.x, tour.y)
+    await linesOn(page, 2)
+    await page.keyboard.up('Shift')
+    expect(await isSeen()).toBe(true)
+    /* it never lost the keyboard */
+    await page.keyboard.type('Same')
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.press('ArrowLeft')
+    await expect.poll(async () => (await comments())[0]?.targets, { timeout: 8_000 }).toHaveLength(2)
+    /* the pointer at rest over the name in its head: Shift alone is a capital, and it does not blink */
+    const line = (await (await page.$(`${WINDOW} [data-thing-line]`))!.boundingBox())!
+    const rest = { x: line.x + 10, y: line.y + line.height / 2 }
+    await page.mouse.move(rest.x, rest.y)
+    await page.evaluate((w) => {
+      const seen = { blinks: 0 }
+      new MutationObserver(() => seen.blinks++).observe(document.querySelector(w)!, { attributeFilter: ['data-aside'] })
+      Object.assign(window, { seen })
+    }, WINDOW)
+    await page.keyboard.down('Shift')
+    await page.keyboard.type('L')
+    await nextFrames(page)
+    expect(await isSeen()).toBe(true)
+    expect(await page.evaluate(() => (window as unknown as { seen: { blinks: number } }).seen.blinks)).toBe(0)
+    /* pressed there without a move, it goes to what is under it, here a thing or the ground */
+    const before = (await page.$$('[data-about-line]')).length
+    await page.mouse.down()
+    await page.mouse.up()
+    await page.waitForFunction((n) => document.querySelectorAll('[data-about-line]').length !== n, {}, before)
+    await page.keyboard.up('Shift')
+    expect(await isSeen()).toBe(true)
+    /* the cursor is where it was, between two letters */
+    await page.keyboard.type('x')
+    const words = () => page.$eval(FIELD, (el) => (el as HTMLTextAreaElement).value)
+    expect(await words()).toBe('SaLxme')
+    const count = (await page.$$('[data-about-line]')).length
+    /* over its words Shift is for the text: they are picked, and nothing is added */
+    const field = (await (await page.$(FIELD))!.boundingBox())!
+    await page.mouse.click(field.x + 4, field.y + field.height / 2)
+    await page.keyboard.down('Shift')
+    await page.mouse.click(field.x + field.width - 20, field.y + field.height / 2)
+    await page.keyboard.up('Shift')
+    expect(
+      await page.$eval(FIELD, (el) => {
+        const { selectionStart, selectionEnd } = el as HTMLTextAreaElement
+        return [selectionStart, selectionEnd]
+      }),
+    ).toEqual([0, 6])
+    expect(await page.$$('[data-about-line]')).toHaveLength(count)
+  })
+
+  it('adds to what one drew at once, keeps the pin at the ink, says when it has twelve, and keeps them without a network', async () => {
+    const { id, comments } = await board('comment')
+    const rows = Array.from(
+      { length: 14 },
+      (_, i) =>
+        `<button style="position:absolute;left:20px;top:${10 + 27 * i}px;width:100px;height:20px">B${i}</button>`,
+    )
+    const html = `<body style="margin:0;background:#fff">${rows.join('')}</body>`
+    const many = await (
+      await ann.client.post(`/api/canvases/${id}/frames`, { ...FRAMES.landing, name: 'Many', x: 0, y: 700, html })
+    ).json()
+    const page = await open(ann, id)
+    await page.click(`[data-layer-row="${String((many as Frame).id)}"]`).catch(() => {})
+    const button = (i: number) => onScreen(page, { x: 60, y: 700 + 20 + 27 * i })
+    await press(page, 'm')
+    const [from, to] = [await button(0), await onScreen(page, { x: 200, y: 720 })]
+    await page.mouse.move(from.x - 45, from.y)
+    await page.mouse.down()
+    await page.mouse.move(to.x, to.y, { steps: 6 })
+    await page.mouse.up()
+    await isTyping(page)
+    await expect.poll(comments, { timeout: 8_000 }).toHaveLength(1)
+    const [drawn] = await comments()
+    const spot = await pinSpot(page)
+    await shiftClick(page, await button(1))
+    await linesOn(page, 2)
+    /* at once, with no word */
+    await expect.poll(async () => (await comments())[0]!.targets, { timeout: 8_000 }).toHaveLength(2)
+    const [both] = await comments()
+    expect(both).toMatchObject({ text: '', ink: { strokes: drawn!.ink!.strokes } })
+    expect(both!.targets!.every(({ elementId }) => !!elementId)).toBe(true)
+    expect(await pinSpot(page)).toEqual(spot)
+    for (let i = 2; i < 12; i++) await shiftClick(page, await button(i))
+    await linesOn(page, 12)
+    await headIs(page, /one comment for all$/)
+    await shiftClick(page, await button(12))
+    const foot = () => page.$eval('#mark-window-foot', (el) => (el as HTMLElement).innerText)
+    await expect.poll(foot, { timeout: 8_000 }).toContain('Twelve things at most.')
+    expect(await page.$$(LINES)).toHaveLength(12)
+    await expect.poll(async () => (await comments())[0]!.targets, { timeout: 8_000 }).toHaveLength(12)
+
+    /* what is taken out without a network waits in this browser, also over a reload */
+    await page.setOfflineMode(true)
+    await shiftClick(page, await button(11))
+    await linesOn(page, 11)
+    expect(await foot()).not.toContain('Twelve')
+    await expect.poll(foot, { timeout: 8_000 }).toContain('Saved on this computer')
+    expect((await comments())[0]!.targets).toHaveLength(12)
+    await page.setOfflineMode(false)
+    await page.reload()
+    await expect.poll(async () => (await comments())[0]!.targets, { timeout: 15_000 }).toHaveLength(11)
+    expect(await comments()).toHaveLength(1)
   })
 
   it('leaves a press alone that moves the canvas or is for something else', async () => {

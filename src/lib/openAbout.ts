@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { factsIn, isWholeFrame, type MovePlace } from '../../shared/commentFacts'
+import { withPaths } from '../../shared/commentThings'
 import { FRAME_COMMENT_SELECTOR } from '../../shared/comments'
 import { elementIdSelector } from '../../shared/elementId'
 import { MAX_TARGETS } from '../../shared/strokeWords'
@@ -100,29 +101,17 @@ export function aboutOf(told: Told, frames: readonly Frame[]): OpenAbout {
 
 function goesTo(first: MarkTarget): MoveWay | undefined {
   const { goes } = first
-  const facts = factsIn([first])
+  const facts = first.alone ?? factsIn([first])
   if (!goes || facts?.does !== 'move') return undefined
   const isEnd = facts.where === 'top' || facts.where === 'bottom'
   return { ...wayTo(goes), side: goes.side, ...(isEnd ? { end: true } : {}) }
 }
 
-/** What is saved, with the paths that this page knows: a thing takes its id when the
- *  comment is saved, a moment before the document of its frame has it. */
-function withPaths(saved: readonly MarkTarget[] | undefined, drawn: readonly MarkTarget[] | undefined) {
-  return saved?.map((target, i) => {
-    const path = drawn?.[i]?.selector
-    return path && isSameTarget(target, drawn[i]!) ? { ...target, selector: path } : target
-  })
-}
-
-const isSameTarget = (a: MarkTarget, b: MarkTarget) =>
-  a.frameId === b.frameId && a.tag === b.tag && a.text === b.text && a.bbox.x === b.bbox.x && a.bbox.y === b.bbox.y
-
 /** What a comment being written is about: as it was drawn or clicked, then as it was saved. */
 function toldOf(kept: Kept, saved: ElementComment | undefined): Told {
-  const { drawing, place } = kept
-  const drawn = drawing?.about.targets ?? place?.targets
-  if (saved) return { ...saved, targets: withPaths(saved.targets, drawn) }
+  const { drawing, place, picked } = kept
+  const known = picked ?? drawing?.about.targets ?? place?.targets
+  if (saved) return { ...saved, ...(saved.targets ? { targets: withPaths(saved.targets, known) } : {}) }
   return drawing ? { targets: drawing.about.targets } : { ...place, snippet: '' }
 }
 

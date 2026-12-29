@@ -49,6 +49,54 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   changes nothing.
 - Pull a corner of a new group of freely placed things, and what it holds grows and shrinks with it. The size of the
   letters stays. Groups made before keep what they do today.
+- Read the comments in one clean list. Each line has the pin of its author, who, when, the words, then the thing and its frame.
+  Two tabs say how many are open and how many are solved on the page.
+- Answer and solve from the list, under a comment that somebody answered. What you typed waits there and in the thread, also when
+  the list was closed or when somebody solves the comment meanwhile.
+- A right click on a comment, on its line or on its pin, has Open, Copy the link and Solve.
+- A solved comment unfolds in its place: its answers, "Open again", and "Go to it", which goes there and opens nothing.
+- "Resolve" is "Solve" everywhere on the screen. The API, the webhooks and the tools of the agents keep their names.
+- While you drag a pin, the thing under it has a line and its name. Esc puts the pin back.
+- Going to a comment that was drawn shows the whole drawing, and the view zooms out when it has to.
+- When Solve or Retry does not go through, the list and the thread say why, and the next press works.
+- A comment says who changed its thing since: "Inès changed it 5 min ago", in the list and in its thread, with Solve beside it.
+  You look, then you close it. When the thing is again what it was, after ⌘Z or an older version, the line goes by itself. It
+  is about the thing and what is in it: a style written elsewhere in the page does not count. Agents read it too.
+- A comment says when its thing left the page: "Button, not here any more", in the list and in its thread. Its pin stays
+  where you had clicked. When the thing comes back, after ⌘Z or an older version, the line goes by itself.
+- "Point at it again", beside it, moves the comment to the thing you click next, with its words and its answers. Esc leaves
+  it as it is.
+- An agent that writes a page whole and leaves out the ids of its things no longer loses the comments on them. The server
+  finds each thing again before the page is saved, when there is no doubt which one it is.
+- See who is on a comment. A small square at the corner of its pin is white when an agent was asked, cyan when it is on it and
+  red when it did not finish. The list and the thread say it in one line: "Waiting for Claude Code", "Claude Code is on it",
+  "Next". The ring and the "!" of before are gone.
+- An agent is on one comment at a time, and everybody sees the drawing of that one on the page.
+- Diazo does your comments one by one, the oldest first. It says in each thread what it changed, then solves that comment. Before,
+  it solved them all when it ended. One it leaves open says "Diazo did not finish" and why, with Retry.
+- A thread says how long a request has waited: "Asked 9 min ago, not picked up yet."
+- A name in a comment is a small tag in the colour of who it is: yellow is you, pink is somebody else, cyan is an agent. So
+  you find the sentence that speaks to you, in the window, a thread and the list, and already while somebody types it.
+- "Open again" brings back a solved comment, from its line in the Comments list or from its thread, for whoever can comment.
+  Its answers and its pin come back with it, for everybody. An answer that was solved by itself before stays solved. No agent
+  is asked, no email and no webhook leaves, and the status of the frame does not move. A comment whose frame or page is
+  deleted stays solved, and Diazo says so.
+- A link to a solved comment opens the canvas on its place and says "This comment is solved". "Show it" opens the list on
+  its line. When the comment is deleted, or was solved long ago, the link opens its frame or its page and says "This comment
+  is not here any more." Before, nothing was said.
+- A link no longer takes you back to its page when you go to another one.
+- Talk about several things in one comment. With the window for two words open, hold Shift and click another thing of the
+  same frame: it is in the comment too, with a thin line round it, and the window says "2 buttons, one comment for both".
+  Click it again with Shift to take it out. Twelve things at most.
+- An agent reads every thing of such a comment, each by its name and with its code.
+- Call an agent by its name in a comment. Type @ in the window for two words, in a thread or in the list: one list has the
+  people, your agents, then Diazo and its roles. It says who is here now, which agent drew the page, and when each of the
+  others was last here. It scrolls, so every name can be reached; before, it stopped at six.
+- Your own agent, named in a comment, is asked for that comment once you are done writing, for no task. With several
+  names, the first one has it. The status of the frame does not move.
+- A name in an answer asks for the comment itself, with its whole thread, also for Diazo: once done, the comment is
+  solved. The task is the one of whoever wrote the name. Name another agent later and the comment goes to that one. The
+  first one is told, and leaves it alone.
 - "Ask an agent", at the head of the Comments list, gives the open comments that nobody has to the agent you choose: the
   one that drew the page, Diazo, or another agent that has worked on this canvas. The menu says who is here now, when
   each of the others was last here, and who connected it. It is for who can edit, on a computer.
