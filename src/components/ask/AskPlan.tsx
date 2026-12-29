@@ -5,6 +5,7 @@ import type { ChatMessage, ChatPlan, ChatPlanReference, ChatPlanScreen } from '.
 import { isFirstClick } from '../../lib/agentUi'
 import { api } from '../../lib/api'
 import { stoppedBy } from '../../lib/askRun'
+import { failureWords } from '../../lib/failureWords'
 import { goToFrame } from '../../lib/goTo'
 import { useT } from '../../lib/i18n'
 import { screenOfFrame } from '../../lib/planCards'
@@ -385,7 +386,9 @@ function PlanCard({
         />
       )}
       <ReviewNotes review={review} />
-      {run.state === 'failed' && run.error && <p className="m-0 text-meta break-words text-danger">{run.error}</p>}
+      {run.state === 'failed' && run.error && (
+        <p className="m-0 text-meta break-words text-danger">{failureWords(run.error, t)}</p>
+      )}
     </>
   )
 }

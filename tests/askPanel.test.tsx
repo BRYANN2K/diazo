@@ -713,6 +713,19 @@ describe('a design plan', () => {
     expect(waits()).toBe(0)
   })
 
+  it('says in the reader’s language that the desktop app was gone, under the screen that failed', async () => {
+    const failed = { kind: 'task', taskId: 't1', threadId: 'q1', error: DESKTOP_AWAY_REASON, endedAt: 3 } as const
+    await open({ ...shown({ status: 'launched', taskIds: ['t1', 't2'] }), runs: [aRun('failed', failed)] })
+    expect(find('[data-ask-plan]')?.textContent).toContain(DESKTOP_AWAY_REASON)
+    act(() => setLocale('pt-BR'))
+    try {
+      expect(find('[data-ask-plan]')?.textContent).toContain('O app de desktop parou de responder.')
+      expect(text()).not.toContain(DESKTOP_AWAY_REASON)
+    } finally {
+      act(() => setLocale('en'))
+    }
+  })
+
   it('launches on Go design', async () => {
     await open(shown())
     await press(button('Go design'))

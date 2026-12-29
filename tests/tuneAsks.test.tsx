@@ -29,6 +29,8 @@ const { watchSliderAsks, useSliderAsks } = await import('../src/lib/sliderAsks')
 const { TuneGroup } = await import('../src/components/tune/TuneGroup')
 const { SharedTune } = await import('../src/components/tune/SharedTune')
 const { SliderAskSaid } = await import('../src/components/tune/TuneAsks')
+const { setLocale } = await import('../src/lib/i18n')
+const { DESKTOP_AWAY_REASON } = await import('../shared/localAgent')
 const { TooltipProvider } = await import('../src/components/ui/tooltip')
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -347,6 +349,23 @@ describe('"Give me some"', () => {
     await click(some())
     expect(find('[data-tune-ask-why]')).toBeNull()
     expect(mocks.sendChat).toHaveBeenCalledTimes(2)
+  })
+
+  it('says in the reader’s language that the desktop app was gone', async () => {
+    await open([frame('a')], ['a'])
+    await click(some())
+    run('running', [moved('running')])
+    run('failed', [moved('failed', 'running')])
+    const chatMessageId = useSliderAsks.getState().asks[0]!.id
+    act(() => useStore.setState({ runs: [aRun('failed', { chatMessageId, error: DESKTOP_AWAY_REASON })] }))
+    const why = () => find('[data-tune-ask-why]')!.textContent
+    expect(why()).toBe(DESKTOP_AWAY_REASON)
+    act(() => setLocale('pt-BR'))
+    try {
+      expect(why()).toBe('O app de desktop parou de responder. Abra-o e tente de novo.')
+    } finally {
+      act(() => setLocale('en'))
+    }
   })
 
   it('ends with what is new, and the question on a value that somebody had set stands above it', async () => {
