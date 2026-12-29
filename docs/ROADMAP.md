@@ -9,7 +9,7 @@ The states: **now**, someone is on it; **next**, it comes after that; **later**,
 
 ## The new interface
 
-Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, the layers and the assets stand at the left. The chat is at the right, with the settings in the tab beside it. The bar holds only the tools. The rules, the colours and the measures are in [design/interface.md](design/interface.md).
+Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, the layers and the assets stand at the left. The settings are at the right, in the tab Design, with the chat in the tab beside it. The bar holds only the tools. The rules, the colours and the measures are in [design/interface.md](design/interface.md).
 
 | Issue     | Outcome                                                                | State |
 | --------- | ---------------------------------------------------------------------- | ----- |

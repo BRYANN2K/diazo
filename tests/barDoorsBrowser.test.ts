@@ -147,7 +147,7 @@ describe.skipIf(!findBrowserPath())('what left the bar', { timeout: 60_000 }, ()
   const becomes = (read: () => Promise<unknown>, to: unknown) => expect.poll(read).toEqual(to)
   const x = () => page.evaluate(() => window.canvasPageHarness.frames().find(({ id }) => id === 'one')!.x)
   const agent = async () => {
-    await page.click(`${RIGHT} [role="tab"]:nth-of-type(1)`)
+    await page.click(`${RIGHT} [role="tab"][id$="-trigger-agent"]`)
     await shows('agent')
   }
   const pick = (...selectedIds: string[]) =>
@@ -312,12 +312,12 @@ describe.skipIf(!findBrowserPath())('what left the bar', { timeout: 60_000 }, ()
       }),
     },
     {
-      what: 'Page settings: the tab Settings, with nothing picked',
+      what: 'Page settings: the tab Design, with nothing picked',
       roles: EDITOR,
       door: () => there(`${RIGHT} [role="tab"]`),
       works: async () => {
         await pick()
-        await page.click(`${RIGHT} [role="tab"]:nth-of-type(2)`)
+        await page.click(`${RIGHT} [role="tab"][id$="-trigger-settings"]`)
         await shows('page')
       },
     },
