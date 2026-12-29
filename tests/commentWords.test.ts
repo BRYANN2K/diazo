@@ -29,6 +29,6 @@ describe('whether a text says something', () => {
     ['大きい', true],
     ['@Noémie', true],
   ])('%j: %s', (text, said) => {
-    expect(hasWords(text, PEOPLE)).toBe(said)
+    expect(hasWords(text, { people: PEOPLE })).toBe(said)
   })
 })

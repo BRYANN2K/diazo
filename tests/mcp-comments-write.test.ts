@@ -19,6 +19,9 @@ vi.mock('../server/db/persist.ts', () => ({
   saveFeedback: () => {},
   saveComment: () => {},
   saveCommentNow: async () => {},
+  saveAsk: async () => [],
+  forgetAsk: () => {},
+  commentStored: async () => {},
   saveActivity: () => {},
   saveDecision: () => {},
   saveProposal: () => {},
@@ -172,10 +175,15 @@ describe('element-comment write MCP tools', () => {
       expect(parsed).toEqual(reply)
       /* the 4th arg is who pays, the 5th the actor kind: an agent reply must not log as a human;
          the 6th is the people the text @mentions (none here) */
-      expect(replySpy).toHaveBeenCalledWith('m1', '  Done  ', 'Claude', OWNER_ID, 'agent', {
-        ids: [],
-        roleText: 'Done',
-      })
+      expect(replySpy).toHaveBeenCalledWith(
+        'm1',
+        'Done',
+        'Claude',
+        OWNER_ID,
+        'agent',
+        { ids: [], agents: [] },
+        undefined,
+      )
       expect(heartbeat).toHaveBeenCalledTimes(1)
     } finally {
       await close()
@@ -207,6 +215,7 @@ describe('element-comment write MCP tools', () => {
         'mate-1',
         'agent',
         expect.objectContaining({ ids: [] }),
+        'Diazo',
       )
     } finally {
       await close()
@@ -269,7 +278,7 @@ describe('element-comment write MCP tools', () => {
     vi.spyOn(actions, 'findComment').mockReturnValue(root)
     vi.spyOn(actions, 'openThread').mockReturnValue({ root, frame: FRAME })
     const consume = vi.spyOn(allowance, 'consumeResidentTask').mockResolvedValue(gate())
-    const refund = vi.spyOn(allowance, 'refundResidentTask').mockResolvedValue(undefined)
+    const refund = vi.spyOn(allowance, 'giveBackResidentTask').mockResolvedValue(undefined)
     const replySpy = vi.spyOn(actions, 'replyToComment').mockReturnValue(comment({ id: 'm2', parentId: 'm1' }))
     const { client, close } = await connect()
     try {
@@ -295,7 +304,7 @@ describe('element-comment write MCP tools', () => {
       })
       expect(failed.isError).toBe(true)
       expect(refund).toHaveBeenCalledTimes(1)
-      expect(refund).toHaveBeenCalledWith(expect.objectContaining({ ok: true }), OWNER_ID)
+      expect(refund).toHaveBeenCalledWith(OWNER_ID)
     } finally {
       await close()
     }

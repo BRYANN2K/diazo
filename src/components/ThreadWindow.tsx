@@ -8,6 +8,7 @@ import {
   elementCommentPosition,
   wasAsked,
 } from '../../shared/comments'
+import { commentFrameId } from '../../shared/reviewInk'
 import type { ElementComment } from '../../shared/types'
 import { useCanvasOwner } from '../hooks/use-canvas-owner'
 import { useWindowPlace } from '../hooks/use-window-place'
@@ -82,7 +83,7 @@ function Thread({
   const box = useRef<HTMLDivElement>(null)
   const canvas = useStore((s) => s.canvas)
   const canComment = useStore(canCommentOpenCanvas)
-  const { above } = useWindowPlace({ stage, root: box, width: THREAD_W, shape: root.id }, () => {
+  useWindowPlace({ stage, root: box, width: THREAD_W, shape: root.id }, () => {
     const s = useStore.getState()
     const now = s.comments.find((c) => c.id === root.id)
     const place = s.canvas && now && placeOf(s.canvas, now)
@@ -105,7 +106,7 @@ function Thread({
       const isPan = e.button === 1 || s.panMode || s.tool === 'hand'
       if (isPan && stage.current?.contains(target)) return
       /* a pin says itself what its press does, and so does its menu */
-      if (target.closest('[data-comment-pin], [role="menu"], [data-slot="toast"]')) return
+      if (target.closest('[data-comment-pin], [role="menu"], [data-mention-list], [data-slot="toast"]')) return
       closeThread()
     }
     /* the focus may be on the pin, or on the page */
@@ -195,13 +196,7 @@ function Thread({
       </div>
       <Messages root={root} thread={thread} />
       <div className="flex-none border-t border-line p-3">
-        {root.onlyYou ? (
-          <OnlyYou mark={root} />
-        ) : canComment ? (
-          <AnswerField id={root.id} above={above} />
-        ) : (
-          <ReadOnlyLine />
-        )}
+        {root.onlyYou ? <OnlyYou mark={root} /> : canComment ? <AnswerField root={root} /> : <ReadOnlyLine />}
       </div>
     </div>
   )
@@ -244,7 +239,7 @@ function Message({ comment, isRoot }: { comment: ElementComment; isRoot: boolean
   const said = saidByColour(comment, t)
   const { locale } = useLocale()
   const shown = useStore((s) => wordsOf(s.canvas, comment, t, locale))
-  const words = comment.text ? <MentionText text={shown} /> : shown
+  const words = comment.text ? <MentionText text={shown} asked={comment.targetAgent} /> : shown
   return (
     <li className="flex gap-2.5">
       <Avatar aria-hidden name={comment.from} who={who} size={24} className="shadow-none" />
@@ -385,14 +380,20 @@ function ReadOnlyLine() {
   )
 }
 
-function AnswerField({ id, above }: { id: string; above: boolean }) {
+function AnswerField({ root }: { root: ElementComment }) {
+  const { id } = root
   const t = useT()
   const { text, sending, failed } = useDraft(id)
   const isOffline = useNoConnection()
   const field = useRef<HTMLTextAreaElement>(null)
   const canAskAgents = useStore(canEditOpenCanvas)
-  const mentions = useMentionPicker({ value: text, onChange: (next) => writeDraft(id, next), fieldRef: field, above })
-  const role = useAgentMention(text, mentions.picked(text))
+  const mentions = useMentionPicker({
+    value: text,
+    onChange: (next) => writeDraft(id, next),
+    fieldRef: field,
+    frameId: commentFrameId(root),
+  })
+  const agent = useAgentMention(text, mentions.picked(text))
   const send = () => void sendDraft(id, mentions.picked(text))
 
   useLayoutEffect(() => {
@@ -462,10 +463,10 @@ function AnswerField({ id, above }: { id: string; above: boolean }) {
           </OnlineButton>
         </div>
       )}
-      {role && !failed && (
+      {agent && !failed && (
         <div className="mt-2 flex min-w-0 items-center gap-1 text-label font-medium text-ink">
-          <RoleMark role={role} size={13} />
-          <span className="truncate">{t('stage.willPickUp', { name: role.name })}</span>
+          <RoleMark role={{ name: agent }} size={13} />
+          <span className="truncate">{t('stage.willPickUp', { name: agent })}</span>
         </div>
       )}
     </ControlScale>

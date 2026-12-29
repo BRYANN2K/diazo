@@ -494,13 +494,13 @@ describe('a frame deleted and brought back', () => {
 
   it.each<[string, (frameId: string) => Promise<string>]>([
     ['a clicked comment', async (id) => (await say(id, '@Diazo do this')).id],
-    ['an answer', async (id) => (await answer(await say(id, 'Too small'), '@Diazo do this')).id],
+    ['an answer', async (id) => (await answer(await say(id, 'Too small'), '@Diazo do this')).parentId!],
     [
       'an answer over MCP',
       async (id) => {
         const { id: comment_id } = await say(id, 'Too small')
         const said = { comment_id, text: '@Diazo do this', agent_name: 'Reader' }
-        return (JSON.parse(await agentReads<string>('reply_to_comment', said)) as ElementComment).id
+        return (JSON.parse(await agentReads<string>('reply_to_comment', said)) as ElementComment).parentId!
       },
     ],
     [

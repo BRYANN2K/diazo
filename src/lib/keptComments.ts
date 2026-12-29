@@ -35,9 +35,9 @@ import { hasWords } from './commentWords'
 import { hasNoConnection, setConnection, useConnection } from './connection'
 import { drawingBody, drawingInk, type Drawing } from './drawings'
 import { t, type PlainMessageKey } from './i18n'
+import { lastKnownNames } from './knownNames'
 import { leavingComments, unsentWords } from './leavingComments'
 import { navigate } from './navigate'
-import { lastKnownPeople } from '../hooks/use-mention-people'
 import { placeOf } from './pinPlaces'
 import { posthog } from './posthog'
 import { useStore } from './store'
@@ -402,7 +402,7 @@ function queueOf(
     port: portOf(kept),
     canMake: () => !!makingOf(kept),
     failureOf,
-    hasWords: (text) => hasWords(text, lastKnownPeople(kept.canvasId)),
+    hasWords: (text) => hasWords(text, lastKnownNames(kept.canvasId)),
     newId: () => nanoid(12),
     ready: () => {
       kept.waiting ??= Date.now()
@@ -762,7 +762,7 @@ export function forgetEmpty() {
   for (const kept of all) {
     if (kept.tab !== undefined) continue
     const { exists, gone, saved, text } = kept.queue.view()
-    if (!kept.drawing && !kept.comment && !exists && !gone && !saved && !hasWords(text, lastKnownPeople(kept.canvasId)))
+    if (!kept.drawing && !kept.comment && !exists && !gone && !saved && !hasWords(text, lastKnownNames(kept.canvasId)))
       all.delete(kept)
   }
   show()
@@ -806,7 +806,7 @@ function showAgain(kept: Kept) {
 export function binComment(kept: Kept) {
   own(kept)
   const { exists, text } = kept.queue.view()
-  const wasThere = exists || !!kept.drawing || hasWords(text, lastKnownPeople(kept.canvasId))
+  const wasThere = exists || !!kept.drawing || hasWords(text, lastKnownNames(kept.canvasId))
   hide(kept)
   kept.queue.remove()
   if (!wasThere) return forgetEmpty()

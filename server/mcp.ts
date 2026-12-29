@@ -67,6 +67,7 @@ import { imageNameFromUrl, placeImage, placedImageResult, placementError } from 
 import { extensions, type McpToolHelpers } from './extensions.ts'
 import { websiteAccessErrorMessage } from './websiteAccess.ts'
 import { roleName } from '../shared/agents.ts'
+import { asksInAnswer } from '../shared/comments.ts'
 import { previewOf, previewToolMeta, registerFramePreview, type CanvasPreview } from './chatgptApp.ts'
 import * as persist from './db/persist.ts'
 import type { FrameApproval } from '../shared/types.ts'
@@ -154,6 +155,8 @@ function commentForAgent(comment: ElementComment, canvas: Canvas, numbers: Reado
   const shows = shownToAgent(comment)
   return {
     ...rest,
+    /* an answer that named an agent: the request is on the comment it answers */
+    ...(asksInAnswer(comment) ? { forAgent: true } : {}),
     ...drawnPlace(comment, canvas),
     at: actions.agentMoment(comment),
     ...(actions.isUnfinished(comment.id) ? { unfinished: true } : {}),
@@ -494,12 +497,12 @@ export function buildMcpServer(
   const server = new McpServer({ name: 'diazo-canvas', version: packageJson.version }, { instructions: INSTRUCTIONS })
   /** The canvas and the name of an agent that may take comments there, read in what it sends:
    *  before the call, which may delete the frame that says which canvas it is. */
-  const askable = (input: unknown): { canvasId: string; agent: string } | undefined => {
+  const askable = (input: unknown): { canvasId: string; agent: actions.OutsideAgent } | undefined => {
     const { canvas_id, frame_id, agent_name } = (input ?? {}) as Record<string, unknown>
     const canvasId =
       typeof canvas_id === 'string' ? canvas_id : typeof frame_id === 'string' && store.getFrame(frame_id)?.canvasId
     if (typeof agent_name !== 'string' || !agent_name.trim() || !canvasId || !canvasFor(canvasId, 'comment')) return
-    return { canvasId, agent: actorFrom(agent_name).name }
+    return { canvasId, agent: { name: actorFrom(agent_name).name, ...(ownerId ? { account: ownerId } : {}) } }
   }
   /* whichever tool writes a frame, its answer says which values a person set and it did not
      change; whichever tool is called, its answer says what a person asked this agent for */

@@ -1,5 +1,5 @@
 import type { LibraryInfo } from '../shared/library.ts'
-import type { ResolvedMentions } from '../shared/personMentions.ts'
+import { resolveMentions, wordsBesideNames, type ResolvedMentions } from '../shared/personMentions.ts'
 import { createHash } from 'node:crypto'
 import { nanoid } from 'nanoid'
 import { MAX_DECISION_CHARS } from '../shared/designDecisions.ts'
@@ -53,15 +53,16 @@ import {
   canBeAsked,
   isAskId,
   isAskedOfAnother,
+  isNameAsk,
   isResident,
   isSameAgent,
-  keptFor,
   whoHas,
   type Standing,
 } from '../shared/asks.ts'
 import {
   FRAME_COMMENT_SELECTOR,
   FRAME_WAS_GONE_REASON,
+  asksInAnswer,
   commentsOnCanvas,
   drawingLock,
   isCanvasComment,
@@ -452,12 +453,13 @@ const queuedReviews = () => allOpenRuns().filter((run) => isReviewRun(run) && ru
 
 /** A card, a chat ask, a review run or an ask on comments waits for the resident here. A
  *  chat ask from before runs existed is left alone: nobody is waiting on it any more. So is
- *  a role that the words of a comment name, until something else wakes the canvas. */
+ *  a role that the words of a comment name, until something else wakes the canvas. An answer
+ *  that waits by itself is from before an answer asked for its comment: it starts now. */
 export function hasQueuedWork(canvasId: string): boolean {
   return (
     (taskLog.get(canvasId) ?? []).some(waitsForResident) ||
     queuedReviews().some((run) => run.canvasId === canvasId) ||
-    residentRequests(canvasId).some((c) => isAskId(c.reviewId)) ||
+    residentRequests(canvasId).some((c) => isAskId(c.reviewId) || c.parentId !== undefined) ||
     (chatLog.get(canvasId) ?? []).some((m) => m.forAgent && !m.claimedBy && runForChat(m.id)?.state === 'queued')
   )
 }
@@ -1266,8 +1268,8 @@ export async function addElementComment(
   const anchor = await frameAnchor(frame, input, from)
   /* a frame deleted while its element was being stamped takes no comment */
   if (!store.getFrame(frameId)) return undefined
-  const { text, id, unfinished, mentions } = input
-  const words = { text, from, fromUserId, kind, id, unfinished, mentions }
+  const { text, id, unfinished, mentions, asks } = input
+  const words = { text, from, fromUserId, kind, id, unfinished, mentions, asks }
   /* an agent does not wait for the database, a person does */
   return kind === 'agent' ? postComment(frame.canvasId, anchor, words) : postWritten(frame.canvasId, anchor, words)
 }
@@ -1477,13 +1479,22 @@ export async function addCanvasComment(
       ...(input.timeStart !== undefined ? { timeStart: input.timeStart } : {}),
       ...(input.timeEnd !== undefined ? { timeEnd: input.timeEnd } : {}),
     },
-    { text: input.text, from, fromUserId, id: input.id, unfinished: input.unfinished, mentions: input.mentions },
+    {
+      text: input.text,
+      from,
+      fromUserId,
+      id: input.id,
+      unfinished: input.unfinished,
+      mentions: input.mentions,
+      asks: input.asks,
+    },
   )
 }
 
 /** Reply inside a thread: the reply inherits the root comment's anchor (its
- *  element, or its point on the canvas) so an @mention in it gives the agent
- *  the same anchor the conversation is about. */
+ *  element, or its point on the canvas). `asks` is the agent its words ask for that
+ *  comment: the answer says so, and the caller places the request on the comment in the
+ *  same step (server/commentWords.ts, the way in for an answer that a person writes). */
 export function replyToComment(
   commentId: string,
   text: string,
@@ -1491,31 +1502,30 @@ export function replyToComment(
   fromUserId?: string,
   kind: ActorKind = 'user',
   mentions?: ResolvedMentions,
+  asks?: string,
 ): ElementComment | undefined {
   const open = openThread(commentId)
   if (!open) return undefined
   const anchor = replyAnchor(open)
   if (!anchor || !text.trim()) return undefined
   endWait(open.root)
-  const reply = postComment(open.root.canvasId, anchor, {
+  return postComment(open.root.canvasId, anchor, {
     text,
     from,
     fromUserId,
     kind,
     parentId: open.root.id,
     mentions,
+    asks,
   })
-  if (reply?.forAgent) giveToDiazo(open.root)
-  return reply
 }
 
-/** An answer names a role of Diazo: the comment does not wait any more for the outside agent
- *  that was asked for it. One that this agent has already stays with it. */
-function giveToDiazo(root: ElementComment) {
-  if (!keptFor(root) || isResident(keptFor(root)) || isTaken(root)) return
-  dropRequest(root)
-  persist.saveComment(root)
-  broadcast(root.canvasId, { type: 'comment', comment: root })
+/** An answer that is here already asks this agent now: its role went unasked when it came,
+ *  since no task was left. */
+export function answerAsks(answer: ElementComment, agent: string) {
+  answer.targetAgent = agent
+  persist.saveComment(answer)
+  broadcast(answer.canvasId, { type: 'comment', comment: answer })
 }
 
 function replyAnchor({ root, frame }: { root: ElementComment; frame?: Frame }): CommentAnchor | undefined {
@@ -1551,11 +1561,14 @@ export function openThread(commentId: string): { root: ElementComment; frame?: F
 interface ArrivingWords {
   /** chosen by the browser, and free (server/commentWrites.ts, `once`) */
   id?: string
-  /** they may still change: nothing leaves before `tellWords`. `picked` is who
-   *  their author chose in the list of names */
-  unfinished?: { picked: readonly string[] }
-  /** the people the text @mentions, read by the caller (server/canvasPeople.ts) */
+  /** nothing leaves before `tellWords`, as they may still change. `picked` is who their
+   *  author chose in the list of names; `whole` words do not change, and wait for a moment
+   *  alone, while the database writes whom they ask */
+  unfinished?: { picked: readonly string[]; whole?: boolean }
+  /** who the text @mentions, read by the caller (server/canvasPeople.ts) */
   mentions?: ResolvedMentions
+  /** the agent that these words ask, when their author may (server/commentWords.ts) */
+  asks?: string
 }
 
 interface NewComment extends ArrivingWords {
@@ -1628,13 +1641,14 @@ export function lostPlace(comment: ElementComment): 'frame' | 'page' | undefined
 function compose(
   canvasId: string,
   anchor: CommentAnchor,
-  { id, text, from, fromUserId, parentId, mentions, unfinished, drawn }: NewComment,
+  { id, text, from, fromUserId, parentId, mentions, asks, unfinished, drawn }: NewComment,
 ): ElementComment | undefined {
   const clean = text.trim()
   if (!clean && !drawn) return undefined
-  /* @Diazo, @brand, @a11y… — whichever resident agent is mentioned picks it
-     up; a person's name (`@Brand Smith`) is not an agent's */
-  const mentioned = unfinished ? undefined : mentionedRole(mentions?.roleText ?? clean)
+  /* a role of Diazo that the words of a new comment name picks it up. Words that nobody
+     read ask by the role that stands in them */
+  const named = asks ?? (mentions || parentId ? undefined : resolveMentions(clean, {}).agents[0])
+  const target = unfinished ? undefined : named
   /* a reply in a mark's thread belongs to its review, so it stays in memory as long as the
      review. An ask has the first comments of its threads alone */
   const rootReview = parentId ? findComment(parentId)?.reviewId : undefined
@@ -1647,10 +1661,10 @@ function compose(
     ...(fromUserId ? { fromUserId } : {}),
     text: clean,
     at: nextMoment(canvasId),
-    ...(mentioned ? { forAgent: true, targetAgent: mentioned.name } : {}),
+    ...(target ? { targetAgent: target, ...(parentId ? {} : { forAgent: true }) } : {}),
     ...(parentId ? { parentId } : {}),
     ...(reviewId ? { reviewId } : {}),
-    ...(drawn ?? (unfinished ? { changes: true } : {})),
+    ...(drawn ?? (unfinished && !unfinished.whole ? { changes: true } : {})),
   }
 }
 
@@ -1723,7 +1737,25 @@ function openCommentsFor(
   )
 }
 
-/** The open comments (openCommentsFor), claimed by the agent. */
+/* when the last comment was taken: each is taken later than the one before, so the moment
+   tells one taking from the next (`stillHas`) */
+let lastTaken = 0
+
+function claim(comment: ElementComment, agent: string) {
+  lastTaken = Math.max(Date.now(), lastTaken + 1)
+  comment.claimedBy = agent
+  comment.claimedAt = lastTaken
+}
+
+/** Whether a run still has a comment it took. It has not once a person named an agent for
+ *  it since, the same one or another: the comment is no longer its own to answer or close. */
+export function stillHas(taken: ElementComment): boolean {
+  const now = findComment(taken.id)
+  return !!now && now.claimedBy === taken.claimedBy && now.claimedAt === taken.claimedAt
+}
+
+/** The open comments (openCommentsFor), claimed by the agent: each as it was taken, which
+ *  is what `stillHas` compares. */
 export function takeAgentCommentsFor(
   canvasId: string,
   agentName: string,
@@ -1736,13 +1768,12 @@ export function takeAgentCommentsFor(
   for (const c of pending) {
     endWait(c)
     takenFor.delete(c.id)
-    c.claimedBy = agentName
-    c.claimedAt = Date.now()
+    claim(c, agentName)
     heldTasks.delete(c.id)
     persist.saveComment(c)
     broadcast(canvasId, { type: 'comment', comment: c }) // pins flip to "Diazo is on it"
   }
-  return pending
+  return pending.map((c) => ({ ...c }))
 }
 
 export function failComment(commentId: string, reason: string): ElementComment | undefined {
@@ -1797,34 +1828,55 @@ export function handBackComment(commentId: string, by: string): ElementComment |
   return undefined
 }
 
-/** Resolve a thread. `statusBy` is who a frame status move the review loop
+/** The words that asked an agent for this comment, to remember them once it is done: its
+ *  own, those of the last answer that asked for it, or both. An answer that has nothing but
+ *  names says nothing by itself: then the comment is what was asked. */
+function wordsThatAsked(root: ElementComment): ElementComment[] {
+  if (!wasAsked(root)) return []
+  const answer = commentThread(root)
+    .reverse()
+    .find((c) => c.parentId === root.id && asksInAnswer(c) && !c.forAgent)
+  const agents = answer?.targetAgent ? [answer.targetAgent] : []
+  const beside = answer ? wordsBesideNames(answer.text, { agents }).replace(/@\S+/gu, '') : ''
+  const says = /[\p{L}\p{N}]/u.test(beside)
+  const isOwn = !says || !isNameAsk(root.reviewId)
+  return [...(isOwn ? [root] : []), ...(answer && says ? [answer] : [])]
+}
+
+/** Resolve a thread. An answer that asked an agent for the comment stands for it. `statusBy` is who a frame status move the review loop
  *  makes is attributed to (the person, and the agent working for them); by
  *  default the resolver by name. */
 export function resolveComment(commentId: string, by: string, statusBy?: StatusBy): ElementComment | undefined {
   for (const [canvasId, list] of commentLog) {
-    const c = list.find((x) => x.id === commentId)
-    if (!c) continue
+    const named = list.find((x) => x.id === commentId)
+    if (!named) continue
+    const root = named.parentId && (named.forAgent || asksInAnswer(named)) ? findComment(named.parentId) : undefined
+    const c = root ?? named
     if (c.resolvedAt) return c
     /* resolving the root closes its whole thread: an open reply under a
        resolved pin would be invisible yet still queued for an agent */
     const closing = c.parentId ? [c] : list.filter((x) => x.id === c.id || (x.parentId === c.id && !x.resolvedAt))
     endWait(c)
+    /* a resolved @agent comment was an instruction that got carried out —
+       capture it as a decision (plain human-to-human notes are not; nor
+       is a mark with no note, whose words are its ink) */
+    const asked = new Set([
+      ...(c.parentId ? [] : wordsThatAsked(c)),
+      ...closing.filter((x) => x.parentId && wasAsked(x)),
+    ])
     for (const item of closing) {
       item.resolvedBy = by
       item.resolvedAt = Date.now()
       heldTasks.delete(item.id)
       persist.saveComment(item)
       broadcast(canvasId, { type: 'comment', comment: item })
-      /* a resolved @agent comment was an instruction that got carried out —
-         capture it as a decision (plain human-to-human notes are not; nor
-         is a mark with no note, whose words are its ink) */
-      if (wasAsked(item) && item.text.trim()) {
+      if (asked.has(item) && item.text.trim()) {
         captureDecision(canvasId, {
           text: item.text,
           source: 'comment',
           frameId: item.frameId,
           from: item.from,
-          agentName: item.claimedBy ?? (by !== item.from ? by : undefined),
+          agentName: item.claimedBy ?? c.claimedBy ?? (by !== item.from ? by : undefined),
         })
       }
     }
@@ -2217,49 +2269,80 @@ export function writeWords(comment: ElementComment, text: string, picked?: reado
 /** What was read in the words of one change (`CommentLife.change`). */
 export interface WordsRead {
   change: number
-  mentions: ResolvedMentions
+  /** the people that they name */
+  people: readonly string[]
   /** who the words from before this life named */
   before?: readonly string[]
-  /** a task was there to spend on a role, and the account whose free task it is */
-  paid?: boolean
+  /** the agent that they ask, when their author may ask it and a task was there for it */
+  agent?: string
+  /** the account whose free task a role of Diazo spends */
   held?: string
+  /** the ask of an outside agent, which the database has */
+  ask?: Review
 }
 
-/** The words are finished: tell who they name for the first time, and ask their
- *  role. Undefined when the comment is gone, its frame is deleted or its words
- *  changed since they were read. `released` is the account to give a task back to: the words name no role
- *  any more, and no agent had started. */
-export function tellWords(commentId: string, read: WordsRead): { asked: boolean; released?: string } | undefined {
+/** What the words of a comment asked before, and whether that request still stands. */
+function askedInWords(comment: ElementComment): { before?: string; stands: boolean } {
+  if (comment.forAgent && !isAskId(comment.reviewId))
+    return { before: comment.targetAgent ?? roleName(DEFAULT_ROLE_ID), stands: true }
+  const { asked: before } = lifeOf(comment)
+  return { before, stands: before !== undefined && isNameAsk(comment.reviewId) }
+}
+
+/** What finished words do to the request of their comment, whose author may ask `agent`. An
+ *  agent that waits already for this same person is not asked again. */
+export function requestInWords(comment: ElementComment, agent: string | undefined): ReturnType<typeof requestAfter> {
+  const request = requestAfter({
+    ...askedInWords(comment),
+    agent,
+    closed: !!comment.resolvedAt || isTaken(comment),
+  })
+  return request === 'ask' && agent && waitsFor(comment, agent, comment.fromUserId) ? undefined : request
+}
+
+/** Whether this person asked this agent for the comment, and it has not begun. */
+export const waitsFor = (comment: ElementComment, agent: string, userId: string | undefined): boolean =>
+  isWaiting(comment) &&
+  isSameAgent(comment.targetAgent ?? roleName(DEFAULT_ROLE_ID), agent) &&
+  requesterOf(comment).userId === userId
+
+/** The words are finished: tell who they name for the first time, and ask their agent.
+ *  Undefined when the comment is gone, its frame is deleted or its words changed since they
+ *  were read. `asked` says that the task or the ask that came with them was used. */
+export function tellWords(commentId: string, read: WordsRead): { asked: boolean } | undefined {
   const comment = findComment(commentId)
-  const step = comment && named(lifeOf(comment), { ...read, people: read.mentions.ids })
+  const step = comment && named(lifeOf(comment), read)
   /* its words wait for its frame (bringCommentsBack) */
   if (!step || !isCommentShown(comment)) return undefined
-  const role = mentionedRole(read.mentions.roleText)
-  const request = requestAfter({
-    role: !!role,
-    asked: comment.forAgent === true,
-    paid: read.paid === true,
-    /* and what an ask keeps for an agent, new words do not give to another */
-    closed: !!comment.resolvedAt || (!!comment.claimedBy && !comment.failedAt) || isAskId(comment.reviewId),
-  })
-  const released = request === 'withdraw' ? releaseTask(commentId) : undefined
-  if (role && (request === 'ask' || request === 'rename')) {
-    if (request === 'ask') {
-      askedAt.set(commentId, nextMoment(comment.canvasId))
-    }
-    comment.forAgent = true
-    comment.targetAgent = role.name
-    if (request === 'ask') holdTask(comment, read.held)
-  } else if (request === 'withdraw') {
-    dropRequest(comment)
-  }
+  const { agent, ask, held } = read
+  const request = requestInWords(comment, agent)
   stopRest(commentId)
-  stepLife(comment, step.life)
+  if (request === 'rename') comment.targetAgent = agent
+  else if (request) leaveRequest(comment)
+  if (request === 'ask' && agent && !ask) {
+    askedAt.set(commentId, nextMoment(comment.canvasId))
+    comment.forAgent = true
+    comment.targetAgent = agent
+    holdTask(comment, held)
+  }
+  /* solved or taken, they ask nobody else, and nobody less */
+  const isClosed = !!comment.resolvedAt || isTaken(comment)
+  stepLife(comment, { ...step.life, asked: isClosed ? step.life.asked : agent })
+  /* before the comment is told: `comment.created` says whom it asks */
+  if (request === 'ask' && agent && ask) placeAsk(ask, agent, [commentId], { how: 'name' })
   persist.saveComment(comment)
   if (request) broadcast(comment.canvasId, { type: 'comment', comment })
   leave(comment, step.leaves)
-  if (request === 'ask' && !step.leaves.created) wakeAgent(comment.canvasId)
-  return { asked: request === 'ask', ...(released ? { released } : {}) }
+  if (request === 'ask' && !ask && !step.leaves.created) wakeAgent(comment.canvasId)
+  return { asked: request === 'ask' }
+}
+
+/** Nobody is asked for a comment any more, or somebody else is about to be: the task of a
+ *  request that no agent had begun goes back. */
+function leaveRequest(comment: ElementComment) {
+  const waited = isWaiting(comment)
+  dropRequest(comment)
+  if (waited) returnTask(releaseTask(comment.id))
 }
 
 /** What a step of a comment's life sends. Only a browser gives the sign, so a
@@ -2458,7 +2541,7 @@ export function restoreComment(
     comment.canvasId,
     [...allComments(comment.canvasId), comment].sort((a, b) => b.at - a.at),
   )
-  if (life) stepLife(comment, life)
+  if (life) stepLife(comment, unasked ? { ...life, asked: undefined } : life)
   holdTask(comment, held)
   persist.saveComment(comment)
   broadcast(comment.canvasId, { type: 'comment', comment })
@@ -2500,23 +2583,28 @@ function forgetLife(commentId: string) {
   askedAt.delete(commentId)
 }
 
+/** How an ask was made: with the button, once more from a thread, or by a name in the
+ *  words of a comment. */
+export type AskedHow = 'button' | 'again' | 'name'
+
 /**
  * Give these comments to the agent that was asked, once the database has the ask
  * (server/commentAsks.ts, the one way in). One that is not free any more since then is left
- * out; when none is, nothing happens and the answer is empty. `again` is an ask from the
- * thread itself, Retry today: the frames stay in the status they have, and `review.sent`
- * does not leave.
+ * out; when none is, nothing happens and the answer is empty. The button alone moves the
+ * frames to another status and sends `review.sent`: a name says it in `comment.created` or
+ * `comment.replied`. A name also takes the comment from whoever has it or waits for it.
  */
 export function placeAsk(
   ask: Review,
   agent: string,
   commentIds: readonly string[],
-  { held, again = false }: { held?: string; again?: boolean } = {},
+  { held, how = 'button' }: { held?: string; how?: AskedHow } = {},
 ): ElementComment[] {
   const { canvasId, authorName, authorUserId = '' } = ask
   const comments = commentIds.flatMap((id) => {
     const now = findComment(id)
-    return now && isCommentShown(now) && canBeAsked(standingOf(now).is) ? [now] : []
+    const isFree = now && isCommentShown(now) && (how === 'name' ? !now.resolvedAt : canBeAsked(standingOf(now).is))
+    return isFree ? [now] : []
   })
   if (!comments.length) return []
   /* `diazo wait` may have told something newer while the database wrote */
@@ -2525,11 +2613,10 @@ export function placeAsk(
     persist.saveReview(ask)
   }
   const before = new Set(comments.flatMap((c) => c.reviewId ?? []))
+  for (const comment of comments) moveTo(agent, comment, authorName)
   reviewLog.set(canvasId, [ask, ...getReviews(canvasId)])
   if (held) heldAsks.set(ask.id, held)
   for (const comment of comments) {
-    takenFor.delete(comment.id)
-    dropClaim(comment)
     comment.reviewId = ask.id
     comment.forAgent = true
     comment.targetAgent = agent
@@ -2538,14 +2625,69 @@ export function placeAsk(
   broadcast(canvasId, { type: 'review', review: ask })
   for (const comment of comments) broadcast(canvasId, { type: 'comment', comment })
   const actor = resolveActor({ name: authorName, kind: 'user' })
-  if (again) logActivity(canvasId, actor, 'retried a comment', comments[0] && commentFrameId(comments[0]))
-  else {
+  if (how === 'again') logActivity(canvasId, actor, 'retried a comment', comments[0] && commentFrameId(comments[0]))
+  else if (how === 'button') {
     emitCanvasEvent(canvasId, { type: 'review.sent', review: ask, marks: comments, by: authorName, agent })
     logActivity(canvasId, actor, `asked ${agent} to do ${comments.length} comment${comments.length === 1 ? '' : 's'}`)
     requestChanges(canvasId, comments, { user: { id: authorUserId, name: authorName } })
   }
   if (isResident(agent)) wakeAgent(canvasId)
   return comments
+}
+
+/** The comment leaves whoever has it, for this agent: a request that nobody had begun gives
+ *  its task back, and an outside agent at work on it hears that it is no longer its own. */
+function moveTo(agent: string, comment: ElementComment, by: string) {
+  const { claimedBy } = comment
+  if (isTaken(comment) && claimedBy && externalRuns.isOutsideName(claimedBy) && !isSameAgent(claimedBy, agent))
+    noteMoved({ comment, agent: claimedBy, account: takenFor.get(comment.id), to: agent, by })
+  takenFor.delete(comment.id)
+  leaveRequest(comment)
+  /* an answer that waits by itself is from before an answer asked for its comment */
+  for (const answer of commentThread(comment)) {
+    if (answer.parentId !== comment.id || !(isWaiting(answer) || isTaken(answer))) continue
+    delete answer.forAgent
+    dropClaim(answer)
+    returnTask(releaseTask(answer.id))
+    persist.saveComment(answer)
+    broadcast(answer.canvasId, { type: 'comment', comment: answer })
+  }
+}
+
+/** A comment that a person gave to another agent while an outside one was at work on it. */
+export interface MovedAway {
+  comment: ElementComment
+  /** who had it, and the account that agent works for */
+  agent: string
+  account?: string
+  /** who has it now, and who asked */
+  to: string
+  by: string
+}
+
+/* until its agent calls a tool on the canvas, the newest five hundred. In memory, as `takenFor` */
+const movedAway = new Map<string, MovedAway>()
+const MOST_MOVED = 500
+
+function noteMoved(moved: MovedAway) {
+  const key = JSON.stringify([moved.comment.id, moved.agent.toLowerCase(), moved.account])
+  movedAway.delete(key)
+  movedAway.set(key, moved)
+  const [oldest] = movedAway.keys()
+  if (movedAway.size > MOST_MOVED && oldest !== undefined) movedAway.delete(oldest)
+}
+
+/** The comments that this agent does not have any more, told once. One that came back to it
+ *  meanwhile, or that is deleted, is not told. */
+export function takeMovedAway(canvasId: string, { name, account }: OutsideAgent): MovedAway[] {
+  return [...movedAway].flatMap(([key, moved]) => {
+    if (moved.comment.canvasId !== canvasId || !isSameAgent(moved.agent, name)) return []
+    if (moved.account !== undefined && moved.account !== account) return []
+    movedAway.delete(key)
+    const now = findComment(moved.comment.id)
+    const isBack = !now || isSameAgent(now.claimedBy ?? now.targetAgent, name)
+    return isBack ? [] : [moved]
+  })
 }
 
 /** The agent an ask is for. Undefined once every comment left it. */
@@ -2595,8 +2737,7 @@ export function takeComments(comments: readonly ElementComment[], agent: Outside
   giveBackWaitingTasks(free)
   for (const comment of free) {
     endWait(comment)
-    comment.claimedBy = agent.name
-    comment.claimedAt = Date.now()
+    claim(comment, agent.name)
     delete comment.failedAt
     delete comment.failureReason
     if (agent.account) takenFor.set(comment.id, agent.account)

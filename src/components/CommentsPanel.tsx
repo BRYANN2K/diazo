@@ -1,6 +1,7 @@
 import { useContext, useMemo, useRef, useState } from 'react'
 import { useKept } from '../hooks/use-kept'
 import { useUnsentHere } from '../hooks/use-open-threads'
+import { commentFrameId } from '../../shared/reviewInk'
 import type { ElementComment } from '../../shared/types'
 import { saidByColour, wordsOf } from '../lib/aboutComment'
 import { placeOf } from '../lib/pinPlaces'
@@ -200,7 +201,13 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
   const [failed, setFailed] = useState(false)
   const isOffline = useNoConnection()
   const fieldRef = useRef<HTMLInputElement>(null)
-  const mentions = useMentionPicker({ value: draft, onChange: setDraft, fieldRef, keep: `reply ${root.id} people` })
+  const mentions = useMentionPicker({
+    value: draft,
+    onChange: setDraft,
+    fieldRef,
+    frameId: commentFrameId(root),
+    keep: `reply ${root.id} people`,
+  })
 
   /* fly to the pin (its frame, or its point on the canvas) and pop it — the
      pin shows the whole conversation, this row is the index entry */
@@ -325,7 +332,7 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
                   <span className="shrink-0 text-caption text-ink-faint">{timeAgo(reply.at)}</span>
                 </div>
                 <p className="whitespace-pre-wrap break-words">
-                  <MentionText text={reply.text} />
+                  <MentionText text={reply.text} asked={reply.targetAgent} />
                 </p>
               </li>
             ))}
@@ -385,7 +392,7 @@ function RowWords({ root }: { root: ElementComment }) {
   return (
     <>
       {said && <span className="font-medium text-ink">{said} </span>}
-      <MentionText text={words} />
+      <MentionText text={words} asked={root.targetAgent} />
     </>
   )
 }

@@ -46,6 +46,7 @@ Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, the laye
 | [DIA-140] | A click or a stroke says in a few words what it shows.                 | now   |
 | [DIA-141] | A thin line shows what an open comment is about, on the page.          | now   |
 | [DIA-142] | One tool, Mark, to click a thing or to draw on it.                     | now   |
+| [DIA-144] | One calls an agent by its name in a comment.                           | now   |
 | [DIA-151] | One draws without a network, and the comments leave when it is back.   | now   |
 | [DIA-168] | One agent is asked to do some comments, and that one only is told.     | now   |
 | [DIA-74]  | One chooses the agent that does the open comments, from their list.    | now   |
@@ -53,7 +54,7 @@ Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, the laye
 | [DIA-177] | A comment that arrives late is taken once, and in its place.           | now   |
 | [DIA-180] | A canvas opens on the agent, and shows a page of twelve wide frames.   | now   |
 
-The first eight are the look, the next twelve the shell of the editor. [DIA-130] to [DIA-142], with [DIA-151], [DIA-168], [DIA-74], [DIA-176] and [DIA-177], are the first steps of the new Mark, where a stroke is a comment at once. Each half is tried on `staging` before the next one starts.
+The first eight are the look, the next twelve the shell of the editor. [DIA-130] to [DIA-142], with [DIA-144], [DIA-151], [DIA-168], [DIA-74], [DIA-176] and [DIA-177], are the first steps of the new Mark, where a stroke is a comment at once. Each half is tried on `staging` before the next one starts.
 
 The first piece of the sliders is under way. An agent leaves a few of them in its drawing, and the hand says how much.
 
@@ -205,6 +206,7 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 [DIA-140]: https://linear.app/bryann2k/issue/DIA-140
 [DIA-141]: https://linear.app/bryann2k/issue/DIA-141
 [DIA-142]: https://linear.app/bryann2k/issue/DIA-142
+[DIA-144]: https://linear.app/bryann2k/issue/DIA-144
 [DIA-151]: https://linear.app/bryann2k/issue/DIA-151
 [DIA-154]: https://linear.app/bryann2k/issue/DIA-154
 [DIA-155]: https://linear.app/bryann2k/issue/DIA-155

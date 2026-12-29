@@ -66,14 +66,14 @@ vi.mock('../server/allowance.ts', () => ({
   },
 }))
 vi.mock('../server/canvasPeople.ts', async () => {
-  const { resolvePersonMentions } = await import('../shared/personMentions.ts')
+  const { resolveMentions } = await import('../shared/personMentions.ts')
   const people = ['alice', 'bob', 'carol'].map((id) => ({ id, name: id }))
   return {
     pickedIds: (value: unknown) => value,
     threadAuthorIds: () => [],
     resolveCommentMentions: async (_canvas: unknown, text: string, { picked }: { picked?: string[] } = {}) => {
       await mocks.lookup()
-      return resolvePersonMentions(text, people, picked)
+      return resolveMentions(text, { people, picked })
     },
   }
 })
@@ -89,6 +89,7 @@ const notify = await import('../server/commentNotifications.ts')
 const { finishWords, readNames, finishBeforeAnswer } = await import('../server/commentWords.ts')
 const { once, remove, saveWords } = await import('../server/commentWrites.ts')
 const { store } = await import('../server/store.ts')
+const { resolveMentions } = await import('../shared/personMentions.ts')
 
 const CANVAS: Canvas = {
   id: 'c1',
@@ -308,12 +309,12 @@ describe('the email itself', () => {
 
 describe('@mentions', () => {
   const mails = () => mocks.sendMail.mock.calls.map(([m]) => m)
-  const tagged = (ids: string[], text: string) => ({ ids, roleText: text })
+  const tagged = (ids: string[]) => ({ ids, agents: [] })
 
   async function mention(text: string, ids: string[], from = 'alice') {
     return (await actions.addElementComment(
       FRAME.id,
-      { selector: 'h1', snippet: '<h1/>', text, mentions: tagged(ids, text) },
+      { selector: 'h1', snippet: '<h1/>', text, mentions: tagged(ids) },
       from,
       from,
     ))!
@@ -365,7 +366,7 @@ describe('@mentions', () => {
     const root = await comment('Can this be bigger?', 'dave')
     await deliver()
     mocks.sendMail.mockClear()
-    actions.replyToComment(root.id, 'Done, @dave', 'alice', 'alice', 'user', tagged(['dave'], 'Done, @dave'))
+    actions.replyToComment(root.id, 'Done, @dave', 'alice', 'alice', 'user', tagged(['dave']))
     await vi.advanceTimersByTimeAsync(0)
     expect(sentTo()).toEqual(['dave@example.com'])
   })
@@ -374,7 +375,7 @@ describe('@mentions', () => {
     const root = await comment('Make it pop', 'dave')
     await deliver()
     mocks.sendMail.mockClear()
-    actions.replyToComment(root.id, 'Done. @alice', 'Doop', 'alice', 'agent', tagged(['alice'], 'Done. @alice'))
+    actions.replyToComment(root.id, 'Done. @alice', 'Doop', 'alice', 'agent', tagged(['alice']))
     await vi.advanceTimersByTimeAsync(0)
     expect(mails().find((m) => m.to === 'alice@example.com')?.subject).toBe('Doop mentioned you on “Landing”')
   })
@@ -402,7 +403,8 @@ describe('a drawing', () => {
   const say = (drawn: Awaited<ReturnType<typeof draw>>, text: string, ids: string[] = [], before: string[] = []) => {
     actions.writeWords(drawn, text)
     const { change } = actions.lifeOf(drawn)
-    actions.tellWords(drawn.id, { change, mentions: { ids, roleText: text }, before, paid: true })
+    const [agent] = resolveMentions(text, {}).agents
+    actions.tellWords(drawn.id, { change, people: ids, before, agent })
   }
 
   it('is in one email, with the words written after the stroke', async () => {
@@ -728,11 +730,11 @@ describe('words that are not finished', () => {
 
   it('does not wait when a comment comes whole, by a click, from an agent or as an answer', async () => {
     const canvas = store.getCanvas(CANVAS.id)!
-    const { mentions } = await readNames(canvas, 'alice', '@bob ask @ux')
+    const { mentions, agent } = await readNames(canvas, 'alice', '@bob ask @ux')
     const at = { pageId: 'p1', x: 1, y: 2 }
     const whole = (await actions.addCanvasComment(
       CANVAS.id,
-      { ...at, text: '@bob ask @ux', mentions },
+      { ...at, text: '@bob ask @ux', mentions, asks: agent },
       'alice',
       'alice',
     ))!

@@ -38,7 +38,9 @@ after the last change. It still comes before `comment.replied` and
 and a comment deleted before its words are finished sends none. A comment that its
 author deletes and brings back sends nothing more.
 
-`review.sent` leaves once for each ask, after it is saved, for Diazo and for an outside agent. `actor` is the person who
+`review.sent` leaves once for each ask made with the button, after it is saved, for Diazo and for an outside agent. An
+agent that is named in a comment or an answer has no `review.sent`: `comment.created` or `comment.replied` says it, with
+`forAgent` and `targetAgent`. `actor` is the person who
 asks. `review` has the `id` of the ask, `pageId` (the page of its first comment), `sentAt`, `marks` (how many comments)
 and `agent`, the name of the one that was asked. `marks` lists these comments, each as in `comment.created`. Asking the
 same agent again with Retry sends nothing.

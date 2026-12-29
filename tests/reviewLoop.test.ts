@@ -184,7 +184,7 @@ describe('comments and the status of a frame', () => {
       actions.setFrameStatus(home.id, status, { user: OWNER })
       const drawn = await draw(pageId, home, over(home))
       actions.writeWords(drawn, 'Bigger title')
-      actions.tellWords(drawn.id, { change: actions.lifeOf(drawn).change, mentions: { ids: [], roleText: '' } })
+      actions.tellWords(drawn.id, { change: actions.lifeOf(drawn).change, people: [] })
       const clicked = await click(home)
       actions.replyToComment(clicked.id, 'On it', 'Claude', OWNER.id, 'agent')
       expect(statusOf(home)).toBe(status.name)

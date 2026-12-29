@@ -15,7 +15,7 @@ vi.mock('../src/lib/auth', () => ({
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
 vi.mock('../src/components/TeamAllowance', () => ({ isResidentLimit: () => false }))
 vi.mock('../src/lib/api', () => ({
-  api: { canvasPeople: () => Promise.resolve([]) },
+  api: { canvasPeople: () => Promise.resolve([]), outsideAgents: () => Promise.resolve({ runs: [] }) },
   errorMessage: (_err: unknown, fallback: string) => fallback,
 }))
 

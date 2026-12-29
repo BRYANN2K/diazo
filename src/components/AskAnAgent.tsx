@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { isSameAgent } from '../../shared/asks'
 import { DEFAULT_ROLE_ID, roleName } from '../../shared/agents'
 import type { OutsideAgent } from '../../shared/outsideAgents'
@@ -12,6 +12,7 @@ import {
   useAsking,
   useOutsideAgents,
 } from '../lib/askAgent'
+import { readOutsideAgents } from '../lib/knownNames'
 import { useClock } from '../lib/clock'
 import type { ThreadState } from '../lib/comments'
 import { useNoConnection } from '../lib/connection'
@@ -94,7 +95,8 @@ export function AskAnAgent({
   /* a comment is free once the server has it as it is here */
   useKept((s) => s.list)
   const free = askableComments({ comments, canvas, activePageId, unfinishedComments }, filter)
-  const { agents, isKnown, refresh } = useOutsideAgents(canvasId, frameOfMost(free, commentFrameId))
+  const { agents, isKnown } = useOutsideAgents(canvasId, frameOfMost(free, commentFrameId))
+  useEffect(() => void readOutsideAgents(canvasId), [canvasId])
   const { drew, others } = inOrder(agents, order)
   if (beside && isKnown && !order) setOrder({ names: agents.map(({ name }) => name), drew: drew?.name })
 
@@ -111,7 +113,7 @@ export function AskAnAgent({
     }
     const button = trigger.current?.getBoundingClientRect()
     if (reason !== null || !button) return
-    refresh()
+    void readOutsideAgents(canvasId)
     const column = trigger.current?.closest('[data-right-column]')?.getBoundingClientRect() ?? button
     setBeside({ sideOffset: button.left - column.left + BESIDE, alignOffset: button.height + 8 })
   }
