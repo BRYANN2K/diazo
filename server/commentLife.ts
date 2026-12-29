@@ -36,6 +36,9 @@ export interface CommentLife {
   readonly before?: string
   /** the agent that these words asked last: only another name asks again */
   readonly asked?: string
+  /** the change whose words were there when the comment was solved, then opened again: they
+   *  ask nobody, also when their names are still being read */
+  readonly closedAt?: number
 }
 
 /** A comment that comes with the sign that its words are not finished. */
@@ -64,6 +67,9 @@ export const changed = (life: CommentLife, picked: readonly string[] = life.pick
   picked,
   change: life.change + 1,
 })
+
+/** Whether these are still the words that a comment had when it was solved. */
+export const areClosed = (life: CommentLife): boolean => life.closedAt === life.change
 
 export interface Leaves {
   /** `comment.created`, with the line of the activity */
@@ -122,7 +128,7 @@ export function requestAfter(state: {
 const NOTE = 'life:'
 
 export function toNote(life: CommentLife): string {
-  const { change: _change, ...kept } = life
+  const { change: _change, closedAt: _closedAt, ...kept } = life
   return NOTE + JSON.stringify(kept)
 }
 

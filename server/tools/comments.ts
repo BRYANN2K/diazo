@@ -4,6 +4,7 @@ import { commentPeople, resolveCommentMentions, threadAuthorIds } from '../canva
 import { answer, finishBeforeAnswer } from '../commentWords.ts'
 import { recordAgentFeedback } from '../agentFeedback.ts'
 import { isAskedOfAnother, isResident, keptFor } from '../../shared/asks.ts'
+import { wasAsked } from '../../shared/comments.ts'
 import { quoted } from '../../shared/markWords.ts'
 import { resolveMentions, withoutAgentMentions, type Mentionable } from '../../shared/personMentions.ts'
 import {
@@ -73,14 +74,17 @@ function commentOn(ctx: ToolContext, canvasId: string, commentId: string): Eleme
 }
 
 /** The refusal for a comment that an ask keeps for somebody else (shared/asks.ts), or that a
- *  person asked for once more since this run took it. */
+ *  person asked for once more, or opened again, since this run took it. */
 function keptForAnother(ctx: ToolContext, found: ElementComment, agent: string): ToolFailure | undefined {
   const root = (found.parentId && actions.findComment(found.parentId)) || found
   if (isAskedOfAnother(root, agent))
     return failure(`${quoted(keptFor(root) ?? '')} was asked for this comment. Leave it.`)
-  return ctx.run?.hasLost(root.id)
-    ? failure('A person asked for this comment again. Leave it to the next run.')
-    : undefined
+  if (!ctx.run?.hasLost(root.id)) return undefined
+  return failure(
+    wasAsked(root)
+      ? 'A person asked for this comment again. Leave it to the next run.'
+      : 'This comment was solved, and a person opened it again. Nobody is asked to do it. Leave it.',
+  )
 }
 
 /**

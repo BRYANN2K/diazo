@@ -236,6 +236,15 @@ export const stage = {
   readHere: 'You can read here.',
   readHereAsk: 'You can read here. To reply, ask {name}.',
   threadSolved: 'Solved by {name}',
+  openAgain: 'Open again',
+  openAgainFailed: 'Could not open it again. Try again.',
+  openAgainRefused: 'You cannot open it again: you can only look at this canvas.',
+  openAgainNoFrame: 'Its frame is deleted, so it stays solved.',
+  openAgainNoPage: 'Its page is deleted, so it stays solved.',
+  /* a link to a comment that is not open */
+  linkSolved: 'This comment is solved',
+  linkShow: 'Show it',
+  linkGone: 'This comment is not here any more.',
   markResolved: 'Mark this thread as resolved',
   /* asking one agent for the open comments of the list */
   askAnAgent: 'Ask an agent',

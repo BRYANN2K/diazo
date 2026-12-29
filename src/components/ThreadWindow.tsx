@@ -34,6 +34,7 @@ import { cn } from '../lib/utils'
 import { MentionText, useAgentMention, useMentionPicker } from './MentionPicker'
 import { OnlineButton } from './OnlineButton'
 import { OnlyYou } from './OnlyYou'
+import { OpenAgainButton } from './OpenAgainButton'
 import { RoleMark } from './RoleMark'
 import { ThingLine } from './ThingLine'
 import { Avatar } from './ui/avatar'
@@ -184,6 +185,14 @@ function Thread({
           <OnlineButton size="sm" onClick={solve}>
             {t('stage.solve')}
           </OnlineButton>
+        )}
+        {isSolved && (
+          <OpenAgainButton
+            commentId={root.id}
+            size="sm"
+            /* the button goes away with the keyboard on it */
+            onOpened={() => box.current?.focus({ preventScroll: true })}
+          />
         )}
         {!root.onlyYou && (
           <IconButton aria-label={t('stage.copyCommentLink')} onClick={() => void copyCommentLink(root)}>

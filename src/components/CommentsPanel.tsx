@@ -1,4 +1,4 @@
-import { useContext, useMemo, useRef, useState } from 'react'
+import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useKept } from '../hooks/use-kept'
 import { useUnsentHere } from '../hooks/use-open-threads'
 import { commentFrameId } from '../../shared/reviewInk'
@@ -27,6 +27,7 @@ import { openWindow } from '../lib/markWindow'
 import { authClient } from '../lib/auth'
 import { OnlineButton } from './OnlineButton'
 import { OnlyYou } from './OnlyYou'
+import { OpenAgainButton } from './OpenAgainButton'
 import { UnsentLine } from './UnsentLine'
 import { cn } from '@/lib/utils'
 import { Avatar } from './ui/avatar'
@@ -39,6 +40,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/contex
 import { ContextMenuRow } from './ContextMenuRow'
 import { MentionText, useMentionPicker } from './MentionPicker'
 import { copyCommentLink } from '../lib/commentLink'
+import { useShownRow } from '../lib/commentRow'
 import { Disclosure } from './ui/collapsible'
 import { AskHostContext } from './ask/AskParts'
 import { reportLimit } from '../lib/agentUi'
@@ -66,6 +68,15 @@ export function CommentsPanel({
   const counts = { open: 0, resolved: 0 }
   for (const thread of threads) counts[threadState(thread)] += 1
   const shown = threads.filter((thread) => threadState(thread) === filter)
+
+  /* a line that somebody asked for is in one of the two tabs */
+  const row = useShownRow((s) => s.row)
+  const wanted = threads.find((thread) => thread.root.id === row?.id)
+  const tab = wanted && threadState(wanted)
+  const showTab = useEffectEvent(setFilter)
+  useEffect(() => {
+    if (row && tab) showTab(tab)
+  }, [row, tab])
 
   const unsent = useUnsentHere()
   const unread = useKeptComments((s) => s.unread).filter((one) => one.canvasId === canvas?.id)
@@ -253,6 +264,18 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
       .catch(reportLimit)
   }
 
+  const line = useRef<HTMLDivElement>(null)
+  const shownRow = useShownRow((s) => (s.row?.id === root.id ? s.row : null))
+  useEffect(() => {
+    if (!shownRow) return
+    /* after the list itself, which takes the keyboard as it opens (lib/askOpen.ts) */
+    const frame = requestAnimationFrame(() => {
+      line.current?.scrollIntoView({ block: 'nearest' })
+      if (shownRow.byKeyboard) line.current?.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [shownRow])
+
   return (
     <div className="mx-1.5 py-1">
       <ContextMenu>
@@ -260,6 +283,9 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
         to a mark that is its author's alone */}
         <ContextMenuTrigger asChild disabled={resolved || root.onlyYou}>
           <div
+            ref={line}
+            data-comment-row={root.id}
+            aria-current={shownRow ? true : undefined}
             role="button"
             tabIndex={0}
             title={frame ? t('stage.goToFrame', { name: frame.name }) : t('stage.goToPin')}
@@ -272,7 +298,7 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
                 goToThread(e.currentTarget, true)
               }
             }}
-            className="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-[2px] rounded-control px-1.5 py-2 text-label hover:bg-sub focus-visible:bg-sub focus-visible:outline-none"
+            className="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-[2px] rounded-control px-1.5 py-2 text-label hover:bg-sub focus-visible:bg-sub focus-visible:outline-none aria-current:bg-sub"
           >
             <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
               <Avatar aria-hidden name={root.from} who={who} size={18} className="shadow-none" />
@@ -340,6 +366,11 @@ function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
         </Disclosure>
       )}
       {root.onlyYou && <OnlyYou mark={root} className="py-1 pr-1.5 pl-[28px]" />}
+      {resolved && (
+        <div className="flex pb-1 pl-[28px] empty:hidden">
+          <OpenAgainButton commentId={root.id} variant="bare" className="-ml-2 font-normal" />
+        </div>
+      )}
       {!resolved && canComment && !root.onlyYou && (
         <div className="flex items-center gap-1.5 py-1 pr-1.5 pl-[28px] in-data-right-column:flex-wrap in-data-right-column:pl-1.5 in-data-right-column:justify-end">
           <div className="relative min-w-0 flex-1 in-data-right-column:basis-full">

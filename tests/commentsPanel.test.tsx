@@ -86,6 +86,68 @@ it.each(['frame', 'canvas'])('reads resolved %s replies in chronological order',
   expect(container.querySelector('input')).toBeNull()
 })
 
+describe('"Open again", in the line of a solved comment', () => {
+  const solved: ElementComment = {
+    ...{ id: 'k', canvasId: 'c', frameId: 'f', from: 'Bob', text: 'Too small', at: 1, snippet: '' },
+    ...{ resolvedAt: 5, resolvedBy: 'Ada' },
+  }
+  const show = async (role: 'edit' | 'comment' | 'view') => {
+    const frames = [{ id: 'f', pageId: 'p', name: 'Hero' }]
+    useStore.setState({
+      canvas: { id: 'c', role, pages: [{ id: 'p', name: 'Page' }], frames } as Canvas,
+      activePageId: 'p',
+      comments: [solved, { ...solved, id: 'open', text: 'Too dark', resolvedAt: undefined }],
+      notice: null,
+    })
+    await act(async () => root.render(<Panel />))
+    const tab = [...container.querySelectorAll('button')].find((el) => el.textContent?.startsWith('Resolved'))!
+    await act(async () => tab.click())
+    return container.querySelector<HTMLButtonElement>('[data-open-again]')
+  }
+
+  it('is for who can comment, and not for who can only look', async () => {
+    expect((await show('edit'))?.textContent).toBe('Open again')
+    expect((await show('comment'))?.dataset.openAgain).toBe('k')
+    expect(await show('view')).toBeNull()
+    expect(container.textContent).toContain('Too small')
+  })
+
+  it('asks the server, and says why when the comment stays solved', async () => {
+    const { api } = await import('../src/lib/api')
+    const open = vi.spyOn(api, 'openCommentAgain').mockResolvedValue({ ...solved })
+    const button = (await show('comment'))!
+    await act(async () => button.click())
+    expect(open).toHaveBeenCalledExactlyOnceWith('k')
+    expect(useStore.getState().notice).toBeNull()
+    for (const [status, gone, words] of [
+      [409, 'frame', 'Its frame is deleted, so it stays solved.'],
+      [409, 'page', 'Its page is deleted, so it stays solved.'],
+      [404, 'comment', 'This comment is not here any more.'],
+      [403, undefined, 'You cannot open it again: you can only look at this canvas.'],
+      [500, undefined, 'Could not open it again. Try again.'],
+      /* a server from before, which has no such route */
+      [404, undefined, 'Could not open it again. Try again.'],
+    ] as const) {
+      open.mockRejectedValueOnce(new ApiError(status, JSON.stringify({ gone })))
+      await act(async () => button.click())
+      expect(useStore.getState().notice?.text).toBe(words)
+    }
+  })
+
+  it('is off without a network, says so, and asks nothing', async () => {
+    const { api } = await import('../src/lib/api')
+    const { setConnection } = await import('../src/lib/connection')
+    const open = vi.spyOn(api, 'openCommentAgain').mockClear()
+    const button = (await show('edit'))!
+    await act(async () => setConnection({ room: false }))
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    expect(document.getElementById(button.getAttribute('aria-describedby')!)?.textContent).toBe('No connection')
+    await act(async () => button.click())
+    expect(open).not.toHaveBeenCalled()
+    await act(async () => setConnection({ room: true }))
+  })
+})
+
 /** Whom the list behind @ offers: ids of people, `agent:` and a name. */
 const namesOffered = () =>
   [...document.querySelectorAll('[data-mention-option]')].map((el) => el.getAttribute('data-mention-option'))
