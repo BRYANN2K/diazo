@@ -413,7 +413,7 @@ describe.skipIf(!findBrowserPath())('what one writes in it', { timeout: 60_000 }
 
   it('is saved from a phone, and renames no frame whose name was clicked', async () => {
     await click('[data-frame-title]')
-    await click('::-p-xpath(//*[@data-right-column]//*[@role="tab"][.="Settings"])')
+    await click('::-p-xpath(//*[@data-right-column]//*[@role="tab"][.="Design"])')
     await page.waitForSelector('::-p-xpath(//*[@data-right-column]//input[@value="Page one"])')
     await newToken()
     await page.keyboard.type('brand sun')
