@@ -44,7 +44,7 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   the canvas. Agents' runs are cards above the bar (two, then
   "n more"); L closes and opens the column, and the one at the right has two tabs, until its button
   folds it: Agent, open each time a canvas opens, with a yellow or a cyan square when a run waits or works, and Settings, of
-  what is picked or of the page when nothing is. Both lie on the window's edges, or float (Settings, Appearance). The line over a frame ends with the shape of its status; what the checks found shows on hover; the zoom level is a small
+  what is picked or of the page when nothing is. Both lie on the window's edges, or float (Settings, Appearance). The line over a frame ends with the shape of its status; what the checks found shows on hover, and a screen reader always has it; the zoom level is a small
   pill in the corner. With Mark on, the bar keeps its tools ([design/abyss.md](design/abyss.md)).
 - **The small bar over what is picked**: Ask with its key, then a comment, the words, the code and the link, then "…", which
   is the menu of a right click. While one writes, the bar of the text takes its place. In Prototype mode a yellow square
@@ -76,7 +76,8 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   `data-doop-id`s, the SVG symbols and gradients it points at (ids prefixed per insert), nothing
   that runs (no scripts, handlers or `javascript:` URLs), and `data-doop-ref` /
   `data-doop-ref-lib` / `data-doop-ref-rev` keeping the item, its library and its revision. You can also drag the
-  row onto any frame; a line shows the drop slot between elements. ⇧ click goes to the item,
+  row onto any frame; a line shows the drop slot between elements. A notice says that the copy is on the page, in
+  which frame and how to undo it; for an item lost in its sheet, that the whole sheet was copied. ⇧ click goes to the item,
   ↩ / ⇧↩ / ⌘C do the same from the keyboard. A box beside the copy sends an instruction to the
   chat (**Adapt**, through the plan → Go flow) or removes the copy (**Undo**).
 - **Sliders in a frame** — a frame says in its own HTML which of its values a hand may change: a number, a colour, a

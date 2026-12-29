@@ -149,8 +149,9 @@ export interface CanvasAction {
   enabled?: () => boolean
   /** a toggle's state, for the check a menu row wears */
   checked?: () => boolean
-  /** false when there was nothing to act on: the key is left to the browser */
-  run: () => boolean | void
+  /** false when there was nothing to act on: the key is left to the browser.
+   *  `held` is true for a repeat of a key held down (`REPEATABLE` only) */
+  run: (held?: boolean) => boolean | void
 }
 
 const store = () => useStore.getState()
@@ -333,10 +334,10 @@ export const ACTIONS: readonly CanvasAction[] = [
     section: 0,
     keys: [mod('z')],
     edit: true,
-    run: () => {
+    run: (held) => {
       /* the value of a held arrow is the last thing one did, saved or not */
       keepSlidersNow()
-      void undo()
+      void undo(held)
     },
   },
   {
@@ -346,7 +347,7 @@ export const ACTIONS: readonly CanvasAction[] = [
     section: 0,
     keys: [mod('z', { shift: true }), mod('y', { notMac: true })],
     edit: true,
-    run: () => void redo(),
+    run: (held) => void redo(held),
   },
   {
     id: 'paste-over',
@@ -1204,7 +1205,7 @@ export function dispatchActionKey(e: KeyEventLike, typing: boolean, mac = IS_MAC
       e.preventDefault()
       return true
     }
-    if (action.run() === false) continue
+    if (action.run(e.repeat) === false) continue
     e.preventDefault()
     return true
   }

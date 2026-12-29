@@ -115,10 +115,10 @@ function notifyFailure(error: unknown, fallback: string) {
   useStore.getState().pushNotice(error instanceof Error && error.message ? error.message : fallback)
 }
 
-/** A server-side change to one frame, adopted locally as one undo step. */
+/** A server-side change to one frame, adopted locally as one undo step; none when the page holds a newer frame. */
 function adopt(before: Frame, after: Frame) {
-  useStore.getState().refreshFrame(after)
-  if (before.html !== after.html) recordUpdate(after.id, { html: before.html }, { html: after.html }, true)
+  const taken = useStore.getState().refreshFrame(after)
+  if (taken && before.html !== after.html) recordUpdate(after.id, { html: before.html }, { html: after.html }, true)
 }
 
 /** Locked layers take no edits from here, the same as everywhere else on the stage. */

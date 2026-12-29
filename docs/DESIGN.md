@@ -209,8 +209,15 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
 - A row is 28px, on `--fill` under the pointer and fill 2 when chosen. A name starts 34px from the edge of the
   column, 14px more for each level, with the caret before it. Only a component has a glyph. The open page ends
   with the yellow square; `aria-current` says it to a screen reader.
-- While a page has the focus, ⌫, Delete and the arrows are the list's, and every other key is the canvas's. The
-  arrows, Home and End on a tab change the tab and stop there.
+- While a page has the focus, ⌫, Delete and the arrows are the list's, and every other key is the canvas's. A press
+  anywhere else, a frame included, takes the focus from it. The arrows, Home and End on a tab change the tab and stop
+  there.
+- A row that one clicks or touches stays where it is on the screen, in the sheet of a phone too (`holdRow`): its layers
+  open below it. What is picked on the canvas scrolls the list to its row.
+- A frame that an agent draws may list a thousand rows, and each piece of HTML makes the tree anew. Only the rows that
+  changed are drawn again (`sameNodeRow`), so what a row edits is read from the store at the click, never from its props.
+- ⌫ and Delete in Layers do what they do on the canvas (`deleteSelection`): all that is picked goes, a locked frame
+  stays, and one ⌘Z brings it back.
 - Assets has three parts (`TabsList variant="line"`): Components, Tokens and Libraries. Libraries comes last, once
   the answer says that there is one, so the two others never move. A guest is not asked for (`useHasLibraries`).
 - `editorShell()` (`src/lib/editorShell.ts`) is the only place for these measures: the columns, the room left, the
@@ -732,7 +739,10 @@ The rules are in [interface.md, Statuses](design/interface.md#statuses).
   The shape never goes. A new thing on the line takes its place there with `titlePart()`.
 - Under 8%, a frame that shows less than 26px wide or 22px tall has no line at all (`hasTitleLine()`), so that no name
   lies on another frame. Layers has its name.
-- What the checks found shows while the pointer or the focus is on the frame, and only in the room that is left.
+- What the checks found shows while the pointer or the focus is on the frame, and only in the room that is left. A
+  screen reader has it at rest too, once, whatever the room. It announces nothing by itself.
+- In dark, the disc of "Changes requested" on the picked row of Layers takes `--danger`: `--fix` on fill 2 is under 3:1
+  there.
 - In Layers the shape and the squares hold fixed places at the end of the row. The lock and the eye come before
   them.
 - The mark of GitHub is the full one, 13px (`BrandMark`): in ink once the frame is drawn, in soft ink while it waits.
@@ -993,7 +1003,8 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   when it deletes (`destructive`), with an outlined one whose words are in danger. `Sheet` is the same surface on
   its side's two corners; a plain width or height from its caller wins over its own. On a phone the actions share
   the foot, but one placed before a `ModalSpacer` keeps its size at the left. A `Tooltip` is white on black in
-  both themes, 24px tall, with its key in grey and no cap. A `Toast` is white on black too, 36px tall, with a dot
+  both themes, 24px tall, with its key in grey and no cap. It never takes the pointer: a click goes to what is
+  under it, so nothing in a tip can be pressed. A `Toast` is white on black too, 36px tall, with a dot
   (`tone`: white for done, cyan for an agent, light red for a failure) and at most one word to click, in 500,
   underlined in white (`ToastAction`). `pushNotice(words, { action })` gives it that word: such a notice stays ten
   seconds, and as long as the pointer or the keyboard is on it, and the first Tab on the page goes to the word. Both take their colours from the `on-black` utility, which turns the ink

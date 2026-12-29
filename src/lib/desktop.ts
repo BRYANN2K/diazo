@@ -8,6 +8,7 @@
 import { create } from 'zustand'
 import { navigate } from '../App'
 import { leavePage } from './navigate'
+import { askBeforeShellLeaves } from './desktopHold'
 import { authClient } from './auth'
 import {
   type DesktopSignInProvider,
@@ -305,6 +306,7 @@ export function initDesktopShell() {
      it as an event — the page never sees the keystroke. Windows has no menu
      bar, so Ctrl+W arrives as a plain keydown. Both close the active tab. */
   shellWindow.__TAURI__?.event?.listen?.('close-tab', closeActiveTab).catch(console.error)
+  askBeforeShellLeaves(leavePage)
   /* the macOS menu bar, built from the action registry (appMenu.ts); a shell
      older than that has only the View menu (view_menu.rs), which a reload
      leaves showing the last canvas until a canvas reports in again, so it

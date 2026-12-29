@@ -88,6 +88,17 @@ function dragRow(from: string, to: string | HTMLElement, atY = 14) {
 
 const flush = () => act(async () => {})
 
+/* a row that a drop took to another frame is gone before the browser could send
+   its click, so the next click is a press of its own */
+function clickCaret(key: string) {
+  const caret = row(key).querySelector<HTMLElement>('[data-icon]')!
+  act(() => {
+    caret.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    window.dispatchEvent(new PointerEvent('pointerup'))
+    caret.click()
+  })
+}
+
 describe('LayersPanel drag between frames', () => {
   beforeEach(() => {
     updateFrame.mockClear()
@@ -179,6 +190,18 @@ describe('LayersPanel drag between frames', () => {
     dragRow(`f2|${P}`, 'f1')
     expect(html('f1')).toMatch(/<p[^>]*>only<\/p>/)
     expect(html('f2')).not.toContain('<p>')
+  })
+
+  it('opens and closes a frame at the first click on its arrow after a layer was dragged onto it', () => {
+    act(() => row('f1').querySelector<HTMLElement>('[data-icon]')!.click())
+    dragRow('f1|body:nth-of-type(1) > p:nth-of-type(1)', 'f2')
+    const layers = () => container.querySelectorAll('[data-row-key^="f2|"]').length
+    /* the drop opened it, on what it was given */
+    expect(layers()).toBeGreaterThan(0)
+    clickCaret('f2')
+    expect(layers()).toBe(0)
+    clickCaret('f2')
+    expect(layers()).toBeGreaterThan(0)
   })
 
   it('lists a standalone element as one layer at the root, and takes it into a frame without its shell', async () => {

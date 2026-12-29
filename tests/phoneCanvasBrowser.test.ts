@@ -205,7 +205,7 @@ describe.skipIf(!findBrowserPath())('the canvas on a phone', { timeout: 30_000 }
   const menus = () =>
     page.$$eval(MENU, (all) => all.map((menu) => menu.querySelector('[role^="menuitem"]')!.textContent))
 
-  it('opens one menu under a held finger, and its reasons are in reach', async () => {
+  it('opens one menu under a held finger, its reasons in reach, and none on the canvas for a reader', async () => {
     await open('en')
     const title = (await (await page.$('[data-frame-title]'))!.boundingBox())!
     const at = [title.x + 12, title.y + title.height / 2] as const
@@ -237,5 +237,22 @@ describe.skipIf(!findBrowserPath())('the canvas on a phone', { timeout: 30_000 }
 
     await hold(330, 140, 60)
     expect(await menus(), 'after a finger that moves').toEqual([])
+
+    /* who can only look or comment has nothing in the menu of the canvas; the one of a frame stays */
+    for (const role of ['view', 'comment'] as const) {
+      await page.evaluate((role) => {
+        const frames = window.canvasPageHarness.frames()
+        const canvas = { id: 'c', name: 'Canvas', frames, role, createdAt: 0, updatedAt: 0 }
+        window.canvasPageHarness.set({ canvas })
+      }, role)
+      await hold(330, 140)
+      expect(await menus(), `on the empty canvas, to ${role}`).toEqual([])
+    }
+    await page.mouse.click(330, 140, { button: 'right' })
+    await nextFrames(page)
+    expect(await menus(), 'after a right click, to comment').toEqual([])
+    /* that finger moved the canvas, and the frame with it */
+    await hold(at[0], at[1] + 60)
+    expect(await menus(), 'on a frame, to comment').toEqual([expect.stringContaining(en.common.copy)])
   })
 })

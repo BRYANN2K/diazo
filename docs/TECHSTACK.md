@@ -791,8 +791,15 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   while integrations await I/O. Receipt lookup is batched. Later agent briefs include earlier
   draft-result links and completion summaries, so localization can build on generated sizes.
   The editor page holds its unsaved work with `holdPage` (`src/lib/navigate.ts`): `navigate`, the
-  back and forward buttons and the desktop tabs then ask before they leave. Tests:
-  `automationLeave.test.tsx`, `automationLeaveBrowser.test.ts`.
+  back and forward buttons and the desktop tabs then ask before they leave. So does the desktop
+  app: the page tells it that it holds something (`src/lib/desktopHold.ts`, `page_hold.rs`), and
+  quitting, closing the window and restarting into an update come back to the page as a question. A
+  page that does not answer within five seconds no longer holds the app. The answer of a save is
+  merged into the draft (`keepDraft`): what was changed since it was sent stays. The hours of a
+  schedule and of its next run are written on the clock of `schedule.tz`, whose name shows when the
+  reader is not in it (`otherZone`); a run that is over is on the reader's clock. Tests:
+  `automationLeave.test.tsx`, `automationLeaveBrowser.test.ts`, `automationClock.test.tsx`,
+  `automationClockBrowser.test.ts`.
 
 ## 4. Canvas Drawing
 
@@ -1042,6 +1049,19 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   that version without recording an undo step. Frame timestamps advance monotonically, even
   for multiple writes in the same millisecond, so concurrent saves cannot share a version.
   Delayed HTTP save responses cannot replace a newer frame received through the room.
+- Undo and redo (`src/lib/history.ts`) run one press at a time, in the order of the presses. The repeats of a
+  held key never wait. A press that waits goes away when something new is done, when the step before it fails,
+  when the canvas is left and when the person may no longer edit. A step that writes HTML or a size back is
+  recorded only when the page took the reply (`refreshFrame` says so); one that holds a page, a place or a
+  creation always is. A frame that undo or redo deletes is copied just before, so it comes back as it left.
+  Tests: `undoInTurn.test.ts`, `undoOlderAnswer.test.tsx`.
+- A page that came out of a frame's document is not posted back to it (`FrameView`, the effect that posts
+  `doop:html`), and a drawing older than the store posts nothing. The page of somebody else, of ⌘Z or of a restore
+  always is, also when the document has shown the same one before. When a setting comes from a document that did
+  not have that page yet, both changes are kept (`src/lib/pageMerge.ts`), unless they touch the same place: then
+  the setting wins. The saves of one frame's page leave one after another, and a page that the room sends from
+  before the last of them does not replace it (`src/lib/pageSaves.ts`). Tests: `settingsInARow.test.tsx`,
+  `frameLocalEdits.test.ts`.
 - Saves are serialized, tracked by undo/redo, and scoped to the originating canvas/page. Each
   completed gesture has its own undo entry. The Layers panel shows the drawing's `data-name`.
   Completed saves survive navigation; unfinished drafts are cancelled. Drawing shortcuts leave

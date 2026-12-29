@@ -64,6 +64,9 @@ describe.skipIf(!findBrowserPath())('layer visibility during text editing', () =
     await send({ type: 'doop:edit', on: true })
     await ask({ type: 'doop:visibility', selector: '#target', hidden: true })
     await ask({ type: 'doop:visibility', selector: '#target', hidden: false })
+    /* leaving with nothing typed sends nothing: a letter asks for the document */
+    await frame.click('#other')
+    await page.keyboard.type('!')
     const shown = await finishEdit()
     expect(shown).not.toContain('data-doop-hidden')
     expect(shown).not.toContain('data-doop-display')

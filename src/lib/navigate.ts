@@ -1,3 +1,5 @@
+import { tellShellHeld } from './desktopHold'
+
 /** What leaves the page. A promise that fails says that the page is still there. */
 type Leave = () => unknown
 
@@ -50,21 +52,33 @@ interface Traversals {
 /**
  * Hold the page: until the returned function is called, every way out asks
  * first. `ask` gets what the person was doing, to call if they leave after all.
- * A reload and a closed tab get the browser's own question.
+ * A reload and a closed tab get the browser's own question; the desktop app
+ * asks the page before it quits or closes its window.
  */
 export function holdPage(ask: (go: Leave) => void): () => void {
   const traversals = (window as { navigation?: Traversals }).navigation
   const place = () => traversals?.currentEntry?.key ?? location.href
   const home = place()
 
+  let over = false
+  function take() {
+    hold = held
+    window.addEventListener('beforeunload', onUnload)
+    tellShellHeld(true)
+  }
   function release() {
+    if (hold !== held) return
+    hold = null
     window.removeEventListener('beforeunload', onUnload)
-    if (hold === held) hold = null
+    tellShellHeld(false)
   }
   function askToLeave(leave: Leave) {
     ask(() => {
       release()
-      leave()
+      /* an update that could not be installed: the page is still there, and so is the work */
+      Promise.resolve(leave()).catch(() => {
+        if (!over) take()
+      })
     })
   }
   function traverse(to: string, delta: number) {
@@ -88,25 +102,25 @@ export function holdPage(ask: (go: Leave) => void): () => void {
   }
 
   const held = { ask: askToLeave, onPop }
-  hold = held
-  window.addEventListener('beforeunload', onUnload)
-  return release
+  take()
+  return () => {
+    over = true
+    release()
+  }
+}
+
+function onPopState(e: PopStateEvent) {
+  if (hold) return hold.onPop(e)
+  const target = location.href
+  if (canvasOf(target) === canvasOf(here) || !guard?.(() => go(target))) {
+    here = target
+    return
+  }
+  e.stopImmediatePropagation()
+  history.pushState(null, '', here)
 }
 
 /* Back and Forward have moved already when they are heard: the first to hear them
    goes back where it was, and nobody else knows. Pages listen on the same window,
    so this one is the first by being here before them. */
-window.addEventListener(
-  'popstate',
-  (e) => {
-    if (hold) return hold.onPop(e)
-    const target = location.href
-    if (canvasOf(target) === canvasOf(here) || !guard?.(() => go(target))) {
-      here = target
-      return
-    }
-    e.stopImmediatePropagation()
-    history.pushState(null, '', here)
-  },
-  true,
-)
+window.addEventListener('popstate', onPopState, true)

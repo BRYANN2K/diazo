@@ -342,14 +342,20 @@ describe.skipIf(!findBrowserPath())('a slider that is pulled', { timeout: 60_000
     expect(await seen(page)).toMatchObject({ time: '18', drawnTo: 90 })
   })
 
-  /** What the room says about a frame waits in `late`. */
-  const silenceRoom = (page: Page) =>
-    page.evaluate(() => {
-      const { upsertFrame } = window.sliderApp.useStore.getState()
-      window.late = []
-      const wait = (frame: Frame) => void window.late.push(() => upsertFrame(frame))
-      window.sliderApp.useStore.setState({ upsertFrame: wait })
+  /** What the room says about a frame waits in `late`, as it would on the network: the page has not heard it. */
+  async function silenceRoom(page: Page) {
+    await page.evaluate(() => void (window.late = []))
+    const sockets = await page.queryObjects(await page.evaluateHandle(() => WebSocket.prototype))
+    await sockets.evaluate((open) => {
+      for (const socket of open) {
+        const hear = socket.onmessage
+        socket.onmessage = (event) => {
+          if (JSON.parse(event.data as string).type !== 'frame:updated') hear?.call(socket, event)
+          else window.late.push(() => hear?.call(socket, event))
+        }
+      }
     })
+  }
 
   /** Something happens on the server while the first save of the page is on its way there. */
   async function holdFirstSave(page: Page, meanwhile: () => Promise<unknown>) {

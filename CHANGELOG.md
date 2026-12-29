@@ -9,6 +9,13 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- A tip no longer takes a click meant for the button under it. On a phone, a long press on the empty canvas opens
+  nothing for somebody who cannot edit. Inserting a template that is a whole frame says that it is on the page.
+- Press ⌘Z three times quickly and three things are undone, also on a slow connection. ⌘Z no longer puts an older
+  design over what somebody else drew in the meantime, and a frame that you undo, then redo, comes back with
+  everything that was drawn in it.
+- Change several settings of a layer quickly and each one is kept, also on a slow connection or while an agent
+  writes in the same frame. One ⌘Z takes back one of them.
 - A dialog that is open stays open when the window becomes narrow or wide, across the 900px where the editor changes
   its layout. What you typed, what was on its way and its place in the text are still there. No panel opens by itself
   when the window changes width.
@@ -19,6 +26,9 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   canvases. Both opened Home, without a word.
 - Leaving an automation with changes that are not saved asks first: save and leave, leave without them, or stay.
   Closing or reloading the tab brings the browser's own question.
+- The desktop app asks the same before it quits, closes its window or restarts to update. What you write in an
+  automation while it saves is kept, its name stops at 80 letters, and the time of its next run is on the clock
+  of its schedule, with the time zone when it is not yours.
 - "Ask an agent", at the head of the Comments list, gives the open comments that nobody has to the agent you choose: the
   one that drew the page, Diazo, or another agent that has worked on this canvas. The menu says who is here now, when
   each of the others was last here, and who connected it. It is for who can edit, on a computer.
@@ -222,6 +232,10 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - "Skills", beside the "+" of the line, opens the list of your skills. Each one says when to use it, and "New skill" makes
   one without leaving your words.
 - Until you have opened that line once, picking something shows its key above the bar.
+- Layers and the canvas agree. ⌫ in Layers deletes all that is picked, the row you click or touch stays where it is,
+  and an arrow answers the first click after a drag. A double-click with nothing typed changes nothing. A screen
+  reader hears what the checks found. The editor answers your keys at once while an agent draws a frame of a thousand
+  elements with its layers open.
 - Nothing covers that line any more: with a thing low on the page, the cards of the agents and the line of a tool
   leave it its place.
 - A file that is not an image says so when you attach it to a request. It was left out without a word.
