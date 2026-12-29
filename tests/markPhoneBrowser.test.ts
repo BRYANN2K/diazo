@@ -552,6 +552,99 @@ describe.skipIf(!findBrowserPath())('Mark on a phone', { timeout: 120_000 }, () 
     await page.close()
   })
 
+  it.each([
+    [390, 'en'],
+    [320, 'en'],
+    [390, 'pt-BR'],
+    [320, 'pt-BR'],
+  ] as const)('gives a finger every button of an agent in the thread, at %ipx in %s', async (width, locale) => {
+    const { id } = await board()
+    const room = await ann.client.room(id)
+    room.close()
+    const { canvas } = room.messages.find((m) => m.type === 'init') as unknown as { canvas: Canvas }
+    /* one comment on each frame, so that no two pins are close */
+    const ids: string[] = []
+    for (const { id: frameId } of canvas.frames) {
+      const place = { selector: 'body', snippet: '', x: 150, y: 60, text: 'Softer, and closer to the edge' }
+      const res = await ann.client.post(`/api/frames/${frameId}/comments`, place)
+      ids.push(((await res.json()) as ElementComment).id)
+    }
+    const [waits, asks, notDone, isOn] = ids as [string, string, string, string]
+    const LONG = `Agent ${'with a very long name '.repeat(4)}`.slice(0, 80).trim()
+    const send = (agent: string, commentIds: string[]) =>
+      ann.client.post(`/api/canvases/${id}/asks`, { agent, commentIds })
+    const does = (name: string, args: Record<string, unknown>) =>
+      rig.callTool(ann, name, { canvas_id: id, agent_name: 'Claude Code', ...args })
+    expect((await send(LONG, [waits])).status).toBe(200)
+    expect((await send('Claude Code', [asks, notDone, isOn])).status).toBe(200)
+    await does('get_review', { comment_ids: [asks, notDone, isOn], claim: true, include_images: false })
+    const choices = [
+      'Only this one',
+      'Both, and those on the four other pages',
+      'None',
+      'WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW',
+    ]
+    await does('reply_to_comment', { comment_id: asks, text: 'Which ones do you want softer?', choices })
+    await does('resolve_comment', { comment_id: notDone, not_done: 'The photo is not on this canvas.' })
+
+    const page = await phone(ann, id, width, locale)
+    /** Each of these is whole in the foot and under the finger, and the field has its place there. */
+    const isWhole = async (selector: string, count = 1) => {
+      expect(await unfit(page)).toEqual({ small: [], cut: [] })
+      const foot = await boxOf(page, FOOT)
+      expect(foot.height).toBeLessThanOrEqual((await page.evaluate(() => innerHeight)) / 2)
+      expect((await boxOf(page, `${THREAD} textarea`)).bottom).toBeLessThanOrEqual(foot.bottom)
+      const all = await page.$$(selector)
+      expect(all).toHaveLength(count)
+      for (const one of all) {
+        await one.scrollIntoView()
+        const { isUnderTheFinger, offMiddle } = await one.evaluate((el) => {
+          const { x, y, width, height } = el.getBoundingClientRect()
+          const words = document.createRange()
+          words.selectNodeContents(el)
+          const { top, bottom } = words.getBoundingClientRect()
+          return {
+            isUnderTheFinger: el.contains(document.elementFromPoint(x + width / 2, y + height / 2)),
+            offMiddle: Math.abs((top + bottom) / 2 - (y + height / 2)),
+          }
+        })
+        expect(isUnderTheFinger).toBe(true)
+        expect(offMiddle).toBeLessThan(1.5)
+      }
+    }
+    const open = async (comment: string, selector: string, count = 1) => {
+      /* the foot of the one before may lie on this pin */
+      const close = await page.$(`${THREAD} :is([aria-label="Close"], [aria-label="Fechar"])`)
+      await close?.tap()
+      await page.waitForSelector(THREAD, { hidden: true })
+      await still(page)
+      await page.tap(`[data-comment-pin="${comment}"]`)
+      const inside = `${FOOT} [data-comment-popover="${comment}"] ${selector}`
+      await page.waitForSelector(inside)
+      await isWhole(inside, count)
+      return inside
+    }
+
+    await open(waits, '[data-give-to-diazo]')
+    await open(notDone, '[data-say-again]')
+    const choice = await open(asks, '[data-question-choice]', 4)
+    await (await page.$$(choice))[1]!.tap()
+    await page.waitForSelector(choice, { hidden: true })
+    await poll(() => textOf(page, THREAD)).toContain(choices[1]!)
+    await page.tap(await open(isOn, '[data-ask-stop]'))
+    const again = `${THREAD} [data-ask-stopped] [data-ask-again]`
+    await page.waitForSelector(again)
+    await isWhole(again)
+
+    /* on a short phone, with six lines in the field: the line of the agent scrolls with the messages */
+    await page.setViewport({ width, height: 568, hasTouch: true, isMobile: true })
+    const give = await open(waits, '[data-give-to-diazo]')
+    await page.tap(`${THREAD} textarea`)
+    await page.keyboard.type('All of these, a little softer. '.repeat(10))
+    await isWhole(give)
+    await page.close()
+  })
+
   it('points at a thing again with a finger, and the cross leaves it as it is', async () => {
     const { id, comments, latest } = await board()
     const room = await ann.client.room(id)

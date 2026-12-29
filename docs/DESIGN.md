@@ -911,7 +911,8 @@ At 900px and under, while the pen is on (`PhoneHead.tsx`, `PhoneFoot.tsx`).
 - **The foot** is paper with top corners of 16, as wide as the screen up to 640px, then 560px in the middle. It has no
   tools. It holds the window for two words, else the open thread (half the screen at most), else one sentence: "Draw
   on the page. Two fingers move it.", "You can draw and comment.", or "Tap the thing this comment is about." A thread
-  opens in it too with Mark away, in the place of the bar.
+  opens in it too with Mark away, in the place of the bar. Who is on it, with its buttons, scrolls with the messages, so
+  that the field always has its place.
 - **Nothing else floats over the page**: no bar, zoom figure, first steps, note of access, card or suggestion. A notice
   stands above the foot.
 - **What one touches is 44px**, the foot's buttons and fields and the touch area of a pin. Where two pins are closer,

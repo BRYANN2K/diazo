@@ -215,6 +215,12 @@ function Thread({
   const authors = useAuthors(thread)
   /* what the ink says of it is in the place of its words, when nobody wrote any */
   const about = canvas && aboutComment(canvas, root, locale)
+  /* a phone has no room for it beside the messages: it scrolls with them */
+  const standing = (
+    <AskRunLine comment={root} className="flex-none px-3 pb-3">
+      {work && <AgentLine work={work} inThread onSayAgain={() => useOpenThread.setState({ naming: work.agent })} />}
+    </AskRunLine>
+  )
   return (
     <div
       ref={box}
@@ -263,10 +269,11 @@ function Thread({
         thread={withoutTheReason(thread, work)}
         authors={authors}
         height={docked ? 'flex-1' : heightOf(!!work || isAsked)}
-      />
-      <AskRunLine comment={root} className="flex-none px-3 pb-3">
-        {work && <AgentLine work={work} inThread onSayAgain={() => useOpenThread.setState({ naming: work.agent })} />}
-      </AskRunLine>
+        standingIs={docked ? `${work?.is} ${isAsked}` : undefined}
+      >
+        {docked && standing}
+      </Messages>
+      {!docked && standing}
       {/* a black pin is no way to answer: the field stays only for words that wait in it */}
       {(!isDone || draft.text) && (
         <div className="flex-none border-t border-line p-3">
@@ -307,13 +314,19 @@ function Messages({
   thread,
   authors,
   height,
+  standingIs,
+  children,
 }: {
   root: ElementComment
   thread: readonly ElementComment[]
   authors: readonly Mentionable[]
   height: string
+  /** where the comment stands, when `children` say it: a change of it is brought in view */
+  standingIs?: string
+  /** what scrolls under the last message */
+  children?: ReactNode
 }) {
-  const list = useRef<HTMLOListElement>(null)
+  const list = useRef<HTMLDivElement>(null)
   /* a long conversation opens, and grows, at its newest message */
   useLayoutEffect(() => {
     const el = list.current
@@ -321,22 +334,25 @@ function Messages({
     el.scrollTo({ top: el.scrollHeight })
     /* the wheel moves the messages when there are more than fit, else the canvas */
     el.toggleAttribute('data-stage-scroll', el.scrollHeight > el.clientHeight + 1)
-  }, [thread.length])
+  }, [thread.length, standingIs])
   return (
-    <ol ref={list} className={cn('m-0 flex min-h-0 list-none flex-col gap-3.5 overflow-y-auto p-3', height)}>
-      {thread.map((c) => (
-        <Message key={c.id} comment={c} isRoot={c === root} isThreadSolved={!!root.resolvedAt} authors={authors} />
-      ))}
-      {root.resolvedAt && (
-        <li role="status" className="flex flex-col gap-1.5 text-label text-ink-2">
-          <AgentDidLine comment={root} inThread className="text-body text-ink" />
-          <span className="flex items-center gap-1.5">
-            <CheckIcon size={14} />
-            <SolvedBy comment={root} />
-          </span>
-        </li>
-      )}
-    </ol>
+    <div ref={list} className={cn('min-h-0 overflow-y-auto', height)}>
+      <ol className="m-0 flex list-none flex-col gap-3.5 p-3">
+        {thread.map((c) => (
+          <Message key={c.id} comment={c} isRoot={c === root} isThreadSolved={!!root.resolvedAt} authors={authors} />
+        ))}
+        {root.resolvedAt && (
+          <li role="status" className="flex flex-col gap-1.5 text-label text-ink-2">
+            <AgentDidLine comment={root} inThread className="text-body text-ink" />
+            <span className="flex items-center gap-1.5">
+              <CheckIcon size={14} />
+              <SolvedBy comment={root} />
+            </span>
+          </li>
+        )}
+      </ol>
+      {children}
+    </div>
   )
 }
 

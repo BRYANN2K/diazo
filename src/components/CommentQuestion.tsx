@@ -72,7 +72,7 @@ function Choices({ asked }: { asked: ElementComment }) {
           key={choice}
           size="auto"
           data-question-choice=""
-          className="min-h-7 max-w-full py-[5px] break-words"
+          className="min-h-7 max-w-full items-center py-[5px] break-words"
           disabled={answering.busy}
           onClick={(e) => press(choice, e)}
         >
