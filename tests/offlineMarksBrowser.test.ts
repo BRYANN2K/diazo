@@ -351,8 +351,9 @@ describe.skipIf(!findBrowserPath())('without a network', { timeout: 60_000 }, ()
   it('says that the id of what one drew on was shared, once the thing is gone', async () => {
     const on = await board()
     const [hero, price] = on.frames
+    /* the word is under the stroke of `make` */
     const plan = (name: string, id: string) =>
-      `<p data-doop-id="${id}" style="margin:0;height:150px;font-size:40px">${name}</p>`
+      `<p data-doop-id="${id}" style="margin:0;padding-left:90px;background:#eee;font-size:40px;line-height:150px">${name}</p>`
     const design = (...plans: string[]) => HTML.replace(/<h1.*<\/h1>/, plans.join(''))
     for (const [frame, id] of [
       [hero, 'button'],
