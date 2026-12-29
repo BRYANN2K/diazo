@@ -1981,7 +1981,7 @@ export async function addDrawnComment(
 async function tellApart({ ink, targets }: DrawingInput, by: string): Promise<MarkTarget[]> {
   const apart: MarkTarget[] = []
   for (const target of targets) {
-    const { selector, idWas, ...thing } = target
+    const { selector, idWas, alike = 0, ...thing } = target
     const { elementId } = thing
     if (!elementId) {
       apart.push(target)
@@ -1995,7 +1995,11 @@ async function tellApart({ ink, targets }: DrawingInput, by: string): Promise<Ma
     }
     const isUnchanged = drawnVersion(frame.id, seen) === frame.updatedAt
     const at = isUnchanged && selector ? idAt(frame.html, selector, thing) : undefined
-    if (selector && at?.id === elementId) {
+    const wasShared = idSince(frame.id, elementId, seen) === 'shared'
+    /* its tab saw more of the same than the HTML has: a script made some, so the path may be
+       the one of a copy. A tab may also not have heard yet that one of them took its own id */
+    const isCopied = !!at && !wasShared && alike > at.alike
+    if (selector && at?.id === elementId && !isCopied) {
       const stamped =
         at.isShared && !isInFilm(frame, elementId)
           ? await ensureElementId(frame.id, selector, by, undefined, { isShared: true })
@@ -2003,10 +2007,10 @@ async function tellApart({ ink, targets }: DrawingInput, by: string): Promise<Ma
       apart.push(stamped ? { ...thing, elementId: stamped.id } : thing)
       continue
     }
-    /* it comes late: others had this id, by what the frame was since, or by what its tab saw */
-    const wasShared = idSince(frame.id, elementId, seen) === 'shared'
+    /* others have or had this id, by what the frame was since, or by what its tab saw: it comes
+       late, or a script of the page made it */
     if (wasShared && at && !at.isShared) apart.push({ ...thing, elementId: at.id })
-    else apart.push(wasShared || (idWas === 'shared' && !isUnchanged) ? { ...thing, idWas: 'shared' } : thing)
+    else apart.push(wasShared || idWas === 'shared' ? { ...thing, idWas: 'shared' } : thing)
   }
   return apart
 }

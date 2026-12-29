@@ -171,12 +171,21 @@ export function holderOf(doc: Tree.Document, id: string, thing: ThingRef): Eleme
   return alike.length === 1 ? alike[0] : 'several'
 }
 
+/** What `idAt` finds: `alike` is how many elements with the id look like the thing, itself too. */
+interface IdAtPath {
+  id: string
+  isShared: boolean
+  alike: number
+}
+
 /** The id of the element at a path, when it looks like this thing, and whether others have it. */
-export function idAt(html: string, selector: string, thing: ThingRef): { id: string; isShared: boolean } | undefined {
+export function idAt(html: string, selector: string, thing: ThingRef): IdAtPath | undefined {
   const doc = parseDocument(html)
   const at = resolve(doc, selector)
   const id = at && looksLike(at, thing) ? attr(at, ELEMENT_ID_ATTR)?.trim() : undefined
-  return id ? { id, isShared: holdersOf(doc, id).length > 1 } : undefined
+  if (!id) return undefined
+  const holders = holdersOf(doc, id)
+  return { id, isShared: holders.length > 1, alike: holders.filter((el) => looksLike(el, thing)).length }
 }
 
 /** The ids that several elements have. Read on every write of a frame, so its HTML is parsed

@@ -1303,9 +1303,10 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   it. As a frame changes, `noteIds` writes on each drawing whether its thing had the id for itself (`idWas`): the last one
   left with a shared id may be another, so it gives no code. A drawing may come after the change: made offline, brought
   back by an undo, or kept for its author. So every write of a frame keeps which ids were on several things, and until
-  which version (`sharedIds.ts`, in memory), and `tellApart` and `keepVersion` ask it. After a start of the server, the
-  tab says what it saw. For a frame that changed before that was written, the history of the frame says it
-  (`withoutDoubt`, `designsAround`); it files no state inside a burst. Where a comment is comes from
+  which version (`sharedIds.ts`, in memory), and `tellApart` and `keepVersion` ask it. The tab says too that it saw the
+  id on several things (`idWas`, `alike`), for a server that started again meanwhile and for a copy that a script of the
+  page made, which the HTML does not have. For a frame that changed before that was written, the history of the frame
+  says it (`withoutDoubt`, `designsAround`); it files no state inside a burst. Where a comment is comes from
   `shared/commentPlace.ts`: `commentPageId`, `inkOnFrame` and `commentBox`, in the px of the frame with its turn undone,
   as its HTML and its picture are. The page that is rendered for the pictures says where a clicked thing is now, as the
   frame does in the browser. `frameChanged` is for a new design (HTML or size): a new place, turn, page, name or status

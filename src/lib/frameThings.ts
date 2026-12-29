@@ -84,6 +84,7 @@ function thingIn(value: unknown): FrameThing | null {
     ...(value.drawn === true ? { drawn: true } : {}),
     ...(value.picture === true ? { picture: true } : {}),
     ...(value.sharesId === true ? { sharesId: true } : {}),
+    ...(isNumber(value.alike) ? { alike: value.alike } : {}),
   }
 }
 
@@ -111,10 +112,12 @@ const wayTo = ({
   elementId,
   selector,
   sharesId,
-}: InkElement): Pick<MarkTarget, 'elementId' | 'selector' | 'idWas'> => ({
+  alike,
+}: InkElement): Pick<MarkTarget, 'elementId' | 'selector' | 'idWas' | 'alike'> => ({
   ...(elementId ? { elementId } : {}),
   selector,
   ...(sharesId ? { idWas: 'shared' } : {}),
+  ...(alike ? { alike } : {}),
 })
 
 function thingTarget(frameId: string, thing: InkElement, relation: TargetRelation): MarkTarget {

@@ -348,13 +348,14 @@ describe.skipIf(!findBrowserPath())('without a network', { timeout: 60_000 }, ()
     ])
   })
 
+  /* the word is under the stroke of `make` */
+  const plan = (name: string, id: string) =>
+    `<p data-doop-id="${id}" style="margin:0;padding-left:90px;background:#eee;font-size:40px;line-height:150px">${name}</p>`
+  const design = (...plans: string[]) => HTML.replace(/<h1.*<\/h1>/, plans.join(''))
+
   it('says that the id of what one drew on was shared, once the thing is gone', async () => {
     const on = await board()
     const [hero, price] = on.frames
-    /* the word is under the stroke of `make` */
-    const plan = (name: string, id: string) =>
-      `<p data-doop-id="${id}" style="margin:0;padding-left:90px;background:#eee;font-size:40px;line-height:150px">${name}</p>`
-    const design = (...plans: string[]) => HTML.replace(/<h1.*<\/h1>/, plans.join(''))
     for (const [frame, id] of [
       [hero, 'button'],
       [price, 'card'],
@@ -378,6 +379,38 @@ describe.skipIf(!findBrowserPath())('without a network', { timeout: 60_000 }, ()
     const about = (await on.comments()).map(({ targets }) => targets![0])
     expect(about).toHaveLength(2)
     for (const target of about) expect(target).toMatchObject({ text: 'Pro', idWas: 'shared' })
+  })
+
+  it('says it of a copy that a script made, and of an id with spaces around it', async () => {
+    const on = await board()
+    const [hero, price] = on.frames
+    const copies = (place: 'before' | 'after', words: string) =>
+      `<script>{const one = document.querySelector('p'), copy = one.cloneNode(true); copy.textContent = '${words}'; one.${place}(copy)}</script>`
+    await ann.client.patch(`/api/frames/${hero.id}`, {
+      html: design(plan('Free', 'plan-card'), copies('after', 'Pro')),
+    })
+    await ann.client.patch(`/api/frames/${price.id}`, { html: design(plan('Buy', 'button'), copies('before', 'Buy')) })
+    const page = await open(ann, on)
+    const firstOf = async (words: string) =>
+      (await on.comments()).find(({ text }) => text === words)?.targets?.[0] ?? {}
+    await make(page, 'stroke', 'The copy', 0.75)
+    await close(page)
+    await soon(() => firstOf('The copy')).toMatchObject({ elementId: 'plan-card', text: 'Pro', idWas: 'shared' })
+    await make(page, 'stroke', 'The same words', 0.25, 1)
+    await close(page)
+    await soon(() => firstOf('The same words')).toMatchObject({ elementId: 'button', text: 'Buy', idWas: 'shared' })
+    await make(page, 'stroke', 'The first', 0.25)
+    await close(page)
+    await soon(() => firstOf('The first')).toMatchObject({ elementId: 'plan-card', text: 'Free' })
+    expect(await firstOf('The first')).not.toHaveProperty('idWas')
+
+    await ann.client.patch(`/api/frames/${hero.id}`, { html: design(plan('Free', 'button'), plan('Pro', ' button ')) })
+    const spaced = await open(ann, on)
+    const [sent] = await Promise.all([
+      spaced.waitForRequest((request) => request.url().endsWith('/marks')),
+      make(spaced, 'stroke', 'Spaces', 0.75),
+    ])
+    expect(JSON.parse(sent.postData()!).targets[0]).toMatchObject({ text: 'Pro', idWas: 'shared' })
   })
 
   it('tells the server of the bin when the answer to the comment never came', async () => {

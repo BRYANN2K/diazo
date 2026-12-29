@@ -57,6 +57,7 @@ describe('a click', () => {
       clickedOn(frame, { ...hit, about: { ...about, things: [page, { ...button, ...more }, label] } }).targets[0]
     expect(on({ sharesId: true })).toMatchObject({ idWas: 'shared' })
     expect(on({})).not.toHaveProperty('idWas')
+    expect(on({ sharesId: true, alike: 2 })).toMatchObject({ idWas: 'shared', alike: 2 })
   })
 
   it('is on the whole page beside everything', () => {

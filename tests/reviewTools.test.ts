@@ -1411,6 +1411,38 @@ describe('the open comments, for an agent', () => {
       expect(codes(said)).toEqual([])
     })
 
+    it.each(['plan-card', 'button'])('has no code for a copy that a script made of %s', async (elementId) => {
+      const first = { selector: 'body:nth-of-type(1) > p:nth-of-type(1)' }
+      const own = (words: string) => `<p data-doop-id="${elementId}">${words}</p>`
+      /* what its tab says of it, with how many have its id and look like it there */
+      const drawOn = (words: string, path: object, alike: number) =>
+        draw({ ...LOOP, targets: [{ ...card(words, path), elementId, idWas: 'shared', alike }] })
+      const reads = async (drawing: ElementComment) => {
+        let said = ''
+        await withComments([drawing], async (read) => void (said = (await read()).words))
+        return said
+      }
+      const refuses = async (drawing: ElementComment) => {
+        const said = await reads(drawing)
+        expect(said).toContain(SEVERAL)
+        expect(codes(said)).toEqual([])
+      }
+      holds(own('Free'))
+      await refuses(await drawOn('Pro', second, 1))
+      /* it stands before the one it was made of, or after, and says the same */
+      await refuses(await drawOn('Free', first, 2))
+      await refuses(await drawOn('Free', second, 2))
+      /* the one in the HTML is still found beside its copy, and keeps its id */
+      const drawn = await drawOn('Free', first, 1)
+      expect(codes(await reads(drawn))).toEqual([own('Free')])
+      expect(drawn.targets![0]).not.toHaveProperty('alike')
+      /* two in the HTML, and no script */
+      holds(own('Buy'), own('Buy'))
+      const { targets } = await drawOn('Buy', second, 2)
+      expect(targets![0]!.elementId).not.toBe(elementId)
+      expect(targets![0]).not.toHaveProperty('idWas')
+    })
+
     it('has no code for a drawing from before whose id was shared, whatever is left', async () => {
       for (const id of ['card', 'button']) {
         holds(`<p data-doop-id="${id}">Free</p>`, `<p data-doop-id="${id}">Pro</p>`)
