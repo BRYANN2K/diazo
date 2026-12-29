@@ -9,6 +9,10 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- OpenRouter, DeepSeek, Kimi and Kimi Code show the models they really have for your key, as soon as they list them. Only
+  models that can use tools are there. Whether one sees images and its efforts come from the provider too.
+- OpenRouter opens on the current model of a few makers, and the search finds the hundreds of others. In Settings, a list
+  of more than 12 models opens on a few too, with the same search.
 - "Ask an agent", at the head of the Comments list, gives the open comments that nobody has to the agent you choose: the
   one that drew the page, Diazo, or another agent that has worked on this canvas. The menu says who is here now, when
   each of the others was last here, and who connected it. It is for who can edit, on a computer.

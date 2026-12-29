@@ -6,16 +6,15 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { and, asc, eq, like, sql } from 'drizzle-orm'
 import { db } from './db/index.ts'
 import { modelAccounts } from './db/schema.ts'
+import { DEFAULT_ANTHROPIC_MODEL, isReasoningEffort, type ModelOption } from '../shared/modelMenu.ts'
+import { knownModels, parseKnownModels, type KnownModel } from '../shared/knownModels.ts'
 import {
-  DEEPSEEK_MODELS,
-  DEFAULT_ANTHROPIC_MODEL,
-  KIMI_CODE_MODELS,
-  KIMI_MODELS,
-  OPENROUTER_MODELS,
-  isReasoningEffort,
-  type ModelOption,
-} from '../shared/modelMenu.ts'
-import { CLAUDE_API_MODEL, GEMINI_API_MODEL, modelCatalogFor, OPENAI_API_MODEL } from './modelCatalog.ts'
+  CLAUDE_API_MODEL,
+  GEMINI_API_MODEL,
+  modelCatalogFor,
+  OPENAI_API_MODEL,
+  type ModelCatalog,
+} from './modelCatalog.ts'
 import { customProvidersEnabled } from './customProviderFetch.ts'
 import {
   CUSTOM_PROVIDER_PREFIX,
@@ -122,6 +121,9 @@ export interface ModelAccount {
   custom?: CustomProviderConfig
   /** a custom provider's extra request headers */
   headers?: Record<string, string>
+  /** what OpenRouter, DeepSeek or Kimi said of its models when it was last
+   *  asked; absent on the other kinds, and until it has answered once */
+  known?: KnownModel[]
 }
 
 /** A custom provider as Settings shows it: the description, which headers
@@ -203,7 +205,8 @@ function toAccount(row: typeof modelAccounts.$inferSelect): ModelAccount | null 
     console.warn(`[doop-agent] ignoring model account with unknown kind "${row.kind}" for user ${row.userId}`)
     return null
   }
-  return baseAccount(row, row.kind)
+  const known = saysWhatModelsDo(row.kind) ? parseKnownModels(row.custom) : undefined
+  return { ...baseAccount(row, row.kind), ...(known ? { known } : {}) }
 }
 
 function baseAccount(row: typeof modelAccounts.$inferSelect, kind: AccountKind): ModelAccount {
@@ -271,25 +274,35 @@ const DEFAULT_DEEPSEEK = env.DOOP_AGENT_DEEPSEEK_MODEL
 const DEFAULT_KIMI = env.DOOP_AGENT_KIMI_MODEL
 const DEFAULT_KIMI_CODE = env.DOOP_AGENT_KIMI_CODE_MODEL
 
-/* the kinds whose menu is a hand-checked roster and nothing else: the roster's
-   vision flags are all the run-time check knows about their models */
-const ROSTERS: Partial<Record<BuiltinAccountKind, ModelOption[]>> = {
-  'openrouter-key': OPENROUTER_MODELS,
-  'deepseek-key': DEEPSEEK_MODELS,
-  'kimi-key': KIMI_MODELS,
-  'kimi-code': KIMI_CODE_MODELS,
+/* the kinds whose provider says of each model whether it sees images and which
+   efforts it takes. The answer is kept in the account's row, so a run has it
+   wherever it runs, in the worker too, and asks nobody */
+const SAY_WHAT_MODELS_DO: readonly string[] = [
+  'openrouter-key',
+  'deepseek-key',
+  'kimi-key',
+  'kimi-code',
+] satisfies BuiltinAccountKind[]
+
+function saysWhatModelsDo(kind: string): boolean {
+  return SAY_WHAT_MODELS_DO.includes(kind)
 }
 
-function rosterPolicy(roster: ModelOption[], fallback: string) {
+/** For those kinds: a model their provider listed, or, until it has answered
+ *  once, any id of the right shape. */
+function listedPolicy(fallback: string, shape: RegExp): ModelPolicy {
   return {
-    resolve: (model?: string) => model || fallback,
-    isKnown: (model: string) => roster.some((option) => option.id === model),
+    resolve: (model) => model || fallback,
+    isKnown: (model, known) => (known ? known.some((option) => option.id === model) : shape.test(model)),
   }
 }
 
+/* `maker/model`, with a variant or not */
+const OPENROUTER_MODEL = /^[a-z0-9][\w.-]{0,58}\/[a-z0-9][\w.:-]{0,58}$/i
+
 interface ModelPolicy {
   resolve(model?: string): string
-  isKnown(model: string): boolean
+  isKnown(model: string, known?: readonly KnownModel[]): boolean
 }
 
 /* per-kind model policy: how a stored (possibly unset or stale) model id
@@ -307,17 +320,14 @@ const MODEL_POLICY: Record<BuiltinAccountKind, ModelPolicy> = {
     resolve: (model) => (model && CLAUDE_API_MODEL.test(model) ? model : DEFAULT_ANTHROPIC_MODEL),
     isKnown: (model) => CLAUDE_API_MODEL.test(model),
   },
-  /* OpenRouter keeps its curated roster: the roster's vision flags are what
-     the run-time check knows, and its catalog mixes in text-only models */
-  'openrouter-key': rosterPolicy(OPENROUTER_MODELS, DEFAULT_OPENROUTER),
+  'openrouter-key': listedPolicy(DEFAULT_OPENROUTER, OPENROUTER_MODEL),
   'gemini-key': {
     resolve: (model) => model || DEFAULT_GEMINI,
     isKnown: (model) => GEMINI_API_MODEL.test(model),
   },
-  /* DeepSeek and Kimi too: their catalogs list ids without saying which see images */
-  'deepseek-key': rosterPolicy(DEEPSEEK_MODELS, DEFAULT_DEEPSEEK),
-  'kimi-key': rosterPolicy(KIMI_MODELS, DEFAULT_KIMI),
-  'kimi-code': rosterPolicy(KIMI_CODE_MODELS, DEFAULT_KIMI_CODE),
+  'deepseek-key': listedPolicy(DEFAULT_DEEPSEEK, /^deepseek-[\w.-]{1,90}$/),
+  'kimi-key': listedPolicy(DEFAULT_KIMI, /^kimi-[\w.-]{1,90}$/),
+  'kimi-code': listedPolicy(DEFAULT_KIMI_CODE, /^k(?:\d|imi-)[\w.-]{0,90}$/),
   'elevenlabs-key': { resolve: () => '', isKnown: () => false },
 }
 
@@ -331,7 +341,7 @@ function customPolicy(config: CustomProviderConfig): ModelPolicy {
   }
 }
 
-type PolicySubject = Pick<ModelAccount, 'kind' | 'custom'>
+type PolicySubject = Pick<ModelAccount, 'kind' | 'custom' | 'known'>
 
 function policyFor(account: PolicySubject): ModelPolicy {
   if (isBuiltinAccountKind(account.kind)) return MODEL_POLICY[account.kind]
@@ -345,7 +355,44 @@ export function accountModelFor(account: PolicySubject & Pick<ModelAccount, 'mod
 
 /** Whether the picker may set this id on this account. */
 export function isKnownAccountModel(account: PolicySubject, model: string): boolean {
-  return policyFor(account).isKnown(model)
+  return policyFor(account).isKnown(model, account.known)
+}
+
+/**
+ * The models this account's provider lists now, and the account with what the
+ * provider said of them. The answer is written to the account's row when it
+ * changed: every process reads it there, before a run and without a call.
+ */
+export async function askForModels(
+  account: ModelAccount,
+  written: ModelOption[] = [],
+): Promise<{ catalog: ModelCatalog; account: ModelAccount }> {
+  const catalog = await modelCatalogFor(account, written)
+  if (!catalog.live || !saysWhatModelsDo(account.kind)) return { catalog, account }
+  const known = knownModels(catalog.models)
+  if (JSON.stringify(known) !== JSON.stringify(account.known)) await saveKnownModels(account, known)
+  return { catalog, account: { ...account, known } }
+}
+
+async function saveKnownModels({ userId, kind }: ModelAccount, known: KnownModel[]): Promise<void> {
+  try {
+    await db
+      .update(modelAccounts)
+      .set({ custom: { known } })
+      .where(and(eq(modelAccounts.userId, userId), eq(modelAccounts.kind, kind)))
+  } catch (err) {
+    /* the menu still has its list; the next one that opens writes it */
+    console.error(`[doop-agent] could not keep the models of ${kind} for user ${userId}`, err)
+  }
+}
+
+/** The account as a run needs it. Its provider is asked only when it never has
+ *  been: a connection from before its answers were kept, or made while it was
+ *  down. One that does not answer runs without screenshots and with no effort,
+ *  the safe reading of a model nobody described. */
+export async function withKnownModels(account: ModelAccount): Promise<ModelAccount> {
+  if (account.known || !account.apiKey || !saysWhatModelsDo(account.kind)) return account
+  return (await askForModels(account)).account
 }
 
 /** The custom provider model this account resolves to, with its flags. */
@@ -369,7 +416,8 @@ export function accountWithPick(account: ModelAccount, pick: RunnerPick | undefi
 /** The effort levels one model takes on this account, for its menu entry. */
 export function accountEffortLevels(account: ModelAccount, model: string): readonly EffortLevel[] {
   if (account.kind === 'elevenlabs-key') return []
-  return effortLevels(account.kind, model, account.custom?.models.find((option) => option.id === model)?.efforts)
+  const described = account.custom?.models ?? account.known
+  return effortLevels(account.kind, model, described?.find((option) => option.id === model)?.efforts)
 }
 
 /** The effort this account's next run is sent, on the model it resolves to;
@@ -380,17 +428,17 @@ export function accountEffortFor(account: ModelAccount): ResolvedEffort | undefi
 }
 
 /** Whether the model this account resolves to can see images. Trusted to,
- *  except on the roster kinds, whose rosters mix text-only models: there an id
- *  off the roster (a server env override) gets the conservative answer, a
- *  degraded run rather than a 400 on the first screenshot. */
+ *  except where the provider says it model by model: there an id it did not
+ *  list (a server env override) gets the conservative answer, a degraded run
+ *  rather than a 400 on the first screenshot. */
 export function accountVisionFor(account: PolicySubject & Pick<ModelAccount, 'model'>): boolean {
   const model = accountModelFor(account)
   /* a custom provider's models say for themselves, as their person set them */
   if (account.custom) return account.custom.models.find((option) => option.id === model)?.vision ?? false
   if (!isBuiltinAccountKind(account.kind)) return false
   /* the other kinds' catalogs offer models with image input alone */
-  const roster = ROSTERS[account.kind]
-  return roster ? (roster.find((entry) => entry.id === model)?.vision ?? false) : true
+  if (!saysWhatModelsDo(account.kind)) return true
+  return account.known?.find((option) => option.id === model)?.vision ?? false
 }
 
 /** Change which model tier one account runs on. */
@@ -1023,9 +1071,13 @@ async function startOnListed(userId: string, kind: BuiltinAccountKind): Promise<
   const account = await getAccount(userId, kind)
   if (!account || account.model) return
   const usual = accountModelFor(account)
-  const { models, live } = await modelCatalogFor(account, [])
+  const {
+    catalog: { models, live },
+  } = await askForModels(account)
   if (!live || !usual) return
-  const first = newestOfLines(models).get(modelLine(modelNameForId(usual)).line) ?? models[0]
+  /* the name its provider gives it, where it still lists it */
+  const name = models.find((model) => model.id === usual)?.name ?? modelNameForId(usual)
+  const first = newestOfLines(models).get(modelLine(name).line) ?? models[0]
   if (first && first.id !== usual) await savePick(account, { model: first.id })
 }
 
