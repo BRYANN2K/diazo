@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { accountDescriber, serverDescriber } from '../server/agentModel.ts'
 import { type ModelAccount } from '../server/modelAccounts.ts'
+import { KNOWN } from './modelLists.ts'
 
 /**
  * The describer never runs on the model a person picked for design work: each
@@ -50,10 +51,20 @@ it('drops Gemini and OpenRouter accounts to the flash tier, with vision', () => 
     label: 'Gemini (gemini-3.7-flash)',
     vision: true,
   })
-  expect(accountDescriber(account('openrouter-key', { model: 'deepseek/deepseek-v4-pro' }))).toMatchObject({
+  const known = KNOWN['openrouter-key']
+  expect(accountDescriber(account('openrouter-key', { model: 'deepseek/deepseek-v4-pro', known }))).toMatchObject({
     label: 'OpenRouter (google/gemini-3.7-flash)',
     vision: true,
   })
+})
+
+it('stays on the picked model when the provider no longer lists the small tier', () => {
+  const known = KNOWN['openrouter-key'].filter(({ id }) => id !== 'google/gemini-3.7-flash')
+  expect(accountDescriber(account('openrouter-key', { model: 'moonshotai/kimi-k3', known }))).toMatchObject({
+    label: 'OpenRouter (moonshotai/kimi-k3)',
+    vision: true,
+  })
+  expect(accountDescriber(account('openrouter-key', { model: 'z-ai/glm-5.3', known }))).toBeNull()
 })
 
 it('keeps a ChatGPT or OpenAI account on its own model at low effort', () => {

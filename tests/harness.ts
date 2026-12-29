@@ -135,6 +135,11 @@ export async function boot(
         OPENAI_MODELS_URL: 'http://127.0.0.1:9/models',
         GEMINI_MODELS_URL: 'http://127.0.0.1:9/models',
         CHATGPT_MODELS_URL: 'http://127.0.0.1:9/models',
+        /* these are asked beside their chat endpoint */
+        OPENROUTER_CHAT_URL: 'http://127.0.0.1:9/chat/completions',
+        DEEPSEEK_CHAT_URL: 'http://127.0.0.1:9/chat/completions',
+        KIMI_CHAT_URL: 'http://127.0.0.1:9/chat/completions',
+        KIMI_CODE_CHAT_URL: 'http://127.0.0.1:9/chat/completions',
         ...env,
       },
       stdio: ['ignore', 'pipe', 'ignore'],

@@ -322,14 +322,15 @@ it('Gemini: pages through the catalog and keeps the generateContent models with 
   })
 })
 
-it('keeps the written roster, and no catalog call, for OpenRouter', async () => {
+it('has no list written for OpenRouter, which is asked like the others', async () => {
+  /* its provider is unreachable here; what it answers is in modelLists.test.ts */
   seen.length = 0
   await alice.post('/api/model-account/openrouter-key', { apiKey: 'sk-or-v1-openroutertestkey' })
   const catalog = await (await alice.get('/api/model-account/models?kind=openrouter-key')).json()
   expect(catalog.live).toBe(false)
-  expect(catalog.error).toBeUndefined()
-  expect(ids(catalog)).toContain('moonshotai/kimi-k2.6')
-  expect(catalog.models.some((m: { vision: boolean }) => m.vision === false)).toBe(true)
-  expect((await alice.patch('/api/model-account/openrouter-key', { model: 'acme/designer-9' })).status).toBe(400)
+  expect(catalog.error).toContain('OpenRouter did not answer')
+  /* the model in use alone, and nobody said that it sees images */
+  expect(catalog.models).toEqual([expect.objectContaining({ id: 'moonshotai/kimi-k2.6', vision: false })])
+  expect((await alice.patch('/api/model-account/openrouter-key', { model: 'no-maker' })).status).toBe(400)
   expect(seen).toEqual([])
 })

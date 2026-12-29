@@ -386,8 +386,8 @@ upstream pull requests it merged ahead of upstream. Resync notes are in
   Compare two models on a canvas, and Model settings. On a phone it is a sheet. Favourites and the
   last pick follow the person from one browser to the next. The models are the ones the connection has
   today, by name and version: asked of the provider with the person's own key, or of Claude Code,
-  Devin and Grok on their computer. A list that cannot be read says why. OpenRouter, DeepSeek and Kimi
-  still show a list written with each release.
+  Devin and Grok on their computer. A list that cannot be read says why. OpenRouter has hundreds: its
+  menu opens on the current model of a few makers, and the search finds the others, in Settings too.
 - **Model duel** — Compare two models, in the model menu or in the `/` list of Ask, sends one brief to
   2-3 models, each picked from what the connection can actually run. The dialog is just the brief,
   with three compact slots in its foot (Model 1, Model 2, an optional Model 3); each opens the same

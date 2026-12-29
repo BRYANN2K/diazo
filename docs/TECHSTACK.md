@@ -168,9 +168,17 @@ Status: current, updated 2026-12-27
   token as Codex CLI `CHATGPT_CODEX_CLIENT_VERSION`; the call refreshes the token first) have
   loaders, each with a family filter for reasoning chat models with tools, images and a 16k
   output window, which leaves out the names that move (`…-latest`) too; a picked id only has to be
-  shaped like the provider's, and the run is the final check. OpenRouter, DeepSeek, Kimi and Kimi
-  Code are not asked yet: they stay on the rosters of `shared/modelMenu.ts` (the run-time vision
-  check knows only the roster's flags).
+  shaped like the provider's, and the run is the final check.
+- OpenRouter (`/models/user`, the list for that key), DeepSeek, Kimi and Kimi Code (`/models`) are
+  asked beside their chat endpoint. They say what each model can do, so what takes no tools is left
+  out and whether a model sees images and its efforts are theirs. `askForModels`
+  (`server/modelAccounts.ts`) keeps these facts in the account's row (`model_accounts.custom`, as
+  `{ known }`), where a run reads them, in the worker too (`withKnownModels` asks once for a
+  connection that never had an answer). A pick must be in the list.
+- OpenRouter lists hundreds of models. Left out: the names that move (`~…-latest`, its routers), a
+  variant (`:free`…) beside its own model, and `:batch`. What the moving names point at says which
+  models are current: the newest of each maker is `recommended`, and the menus open on those.
+  Tests: `modelLists.test.ts`, `workerModelLists.test.ts`.
 - DeepSeek and Kimi keys (`deepseek-key`, `kimi-key`) and the Kimi Code plan (`kimi-code`, a
   Kimi membership's key, sent with a `Diazo/<version>` User-Agent as Kimi Code's terms require)
   run on the Chat Completions transport (`server/chatCompletionsAgent.ts`) against fixed URLs

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { parseRunnerPick, resolveRunnerPick, runnerKey, type AgentRunners } from '../shared/agentRunner.ts'
+import {
+  modelNameForId,
+  parseRunnerPick,
+  resolveRunnerPick,
+  runnerKey,
+  type AgentRunners,
+} from '../shared/agentRunner.ts'
 import { readStoredPick, RUNNER_PICK_KEY } from '../src/lib/runnerPick.ts'
 
 const runners: AgentRunners = {
@@ -114,5 +120,19 @@ describe('readStoredPick', () => {
     expect(readStoredPick(storage(JSON.stringify({ provider: 'nope' })))).toBeNull()
     expect(readStoredPick(storage(null))).toBeNull()
     expect(readStoredPick(undefined)).toBeNull()
+  })
+})
+
+describe('a model id with no list at hand', () => {
+  it.each([
+    ['moonshotai/kimi-k3.1-pro', 'Kimi K3.1 Pro'],
+    ['k3.1-pro', 'Kimi K3.1 Pro'],
+    ['z-ai/glm-5.3', 'GLM 5.3'],
+    ['qwen/qwen3.8-max-0902', 'Qwen3.8 Max 0902'],
+    ['deepseek-v4-pro', 'DeepSeek V4 Pro'],
+    /* a family nobody spelled here keeps its id: no name is made up */
+    ['acme/designer-9', 'acme/designer-9'],
+  ])('%s reads as %s', (id, name) => {
+    expect(modelNameForId(id)).toBe(name)
   })
 })

@@ -9,6 +9,7 @@
  * that answers with one plan (propose_plan), and a designer that rewrites
  * the frame a scoped card or a duel entry points at (set_frame_html).
  */
+import { readFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
@@ -333,6 +334,78 @@ const OPENAI_LIST = ['gpt-6.1-sol', 'gpt-6.1', 'gpt-6-mini'].map((id, i) => ({
   owned_by: 'demo',
 }))
 
+/* OpenRouter, DeepSeek and Kimi say what each model can do (server/modelCatalog.ts):
+   its tools, images and efforts, as each of them writes it */
+const SEES = ['text', 'image']
+const LOW_HIGH_MAX = ['low', 'high', 'max']
+const OPENROUTER_LIST = (
+  [
+    ['anthropic/claude-opus-5.6', 'Anthropic: Claude Opus 5.6', SEES, null, true],
+    ['openai/gpt-6.3-astra', 'OpenAI: GPT-6.3 Astra', SEES, null, true],
+    ['moonshotai/kimi-k3.1-pro', 'MoonshotAI: Kimi K3.1 Pro', SEES, LOW_HIGH_MAX, true],
+    ['z-ai/glm-5.4', 'Z.ai: GLM 5.4', ['text'], ['high', 'xhigh'], true],
+    ['deepseek/deepseek-v4.1-flash', 'DeepSeek: DeepSeek V4.1 Flash', SEES, LOW_HIGH_MAX, true],
+    ['x-ai/grok-4.7', 'xAI: Grok 4.7', SEES, ['low', 'medium', 'high', 'xhigh'], true],
+    ['anthropic/claude-sonnet-5.6', 'Anthropic: Claude Sonnet 5.6', SEES, null, true],
+    ['google/gemini-3.7-flash', 'Google: Gemini 3.7 Flash', SEES, ['low', 'medium', 'high'], true],
+    ['moonshotai/kimi-k3', 'MoonshotAI: Kimi K3', SEES, LOW_HIGH_MAX, false],
+    ['z-ai/glm-5.3', 'Z.ai: GLM 5.3', ['text'], ['high'], false],
+    ['deepseek/deepseek-v4-pro', 'DeepSeek: DeepSeek V4 Pro', ['text'], ['high', 'xhigh'], false],
+    ['qwen/qwen3.8-max-0902', 'Qwen: Qwen3.8 Max', SEES, null, false],
+    ['minimax/minimax-m3', 'MiniMax: MiniMax M3', ['text'], undefined, false],
+    ['moonshotai/kimi-k2.6', 'MoonshotAI: Kimi K2.6', SEES, undefined, false],
+  ] as const
+).flatMap(([id, name, input_modalities, supported_efforts, current], i) => {
+  const entry = {
+    id,
+    name,
+    created: 1_790_000_000 - i * 86_400,
+    architecture: { input_modalities, output_modalities: ['text'] },
+    supported_parameters: ['max_tokens', 'tools', 'tool_choice'],
+    ...(supported_efforts === undefined ? {} : { reasoning: { supported_efforts } }),
+  }
+  /* the name that follows the current model of its line */
+  return current ? [entry, { ...entry, id: `~${id}-latest`, alias_target: { slug: id } }] : [entry]
+})
+const MODEL_LISTS: Record<string, unknown[]> = {
+  '/openrouter/v1/models/user': OPENROUTER_LIST,
+  '/deepseek/models': [
+    {
+      id: 'deepseek-flash',
+      name: 'deepseek-v4.1-flash',
+      input_modalities: SEES,
+      effort: { supported_levels: LOW_HIGH_MAX },
+    },
+    {
+      id: 'deepseek-v4-pro',
+      name: 'deepseek-v4-pro',
+      input_modalities: ['text'],
+      effort: { supported_levels: ['high', 'max'] },
+    },
+  ],
+  '/kimi/v1/models': [
+    { id: 'kimi-k3.1-pro', supports_image_in: true, think_efforts: { support: true, valid_efforts: LOW_HIGH_MAX } },
+    { id: 'kimi-k3', supports_image_in: true, think_efforts: { support: true, valid_efforts: LOW_HIGH_MAX } },
+  ],
+  '/kimi-code/v1/models': [
+    {
+      id: 'k3.1-pro',
+      display_name: 'Kimi K3.1 Pro',
+      modalities: { input: SEES },
+      reasoning: { effort: { valid: LOW_HIGH_MAX } },
+    },
+  ],
+}
+
+/** The list at this path. `DEMO_OPENROUTER_LIST` names a file saved from
+ *  https://openrouter.ai/api/v1/models, to see the menu at its real length. */
+function listedAt(path: string): string | undefined {
+  const saved = process.env.DEMO_OPENROUTER_LIST
+  if (saved && path === '/openrouter/v1/models/user') return readFileSync(saved, 'utf8')
+  const data = MODEL_LISTS[path]
+  return data && JSON.stringify({ object: 'list', data })
+}
+
 /** Start the stand-in on a free local port; resolves with its base URL. */
 export async function startDemoModel(writeFrame: FrameWriter): Promise<{ url: string; server: Server }> {
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
@@ -356,6 +429,12 @@ export async function startDemoModel(writeFrame: FrameWriter): Promise<{ url: st
             last_id: ANTHROPIC_LIST.at(-1)?.id ?? null,
           }),
         )
+        return
+      }
+      const listed = req.method === 'GET' ? listedAt(req.url ?? '') : undefined
+      if (listed) {
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end(listed)
         return
       }
       if (!req.url?.includes('/messages')) {

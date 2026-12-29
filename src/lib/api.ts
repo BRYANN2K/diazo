@@ -333,6 +333,8 @@ export interface AgentModelOption {
   blurb: string
   /** false = the model cannot see screenshots; runs skip visual review */
   vision?: boolean
+  /** one of the few a long list opens on */
+  recommended?: boolean
 }
 
 /** What a desktop's poll is answered. */
@@ -386,8 +388,7 @@ export interface ModelAccounts {
   default?: RunnerProvider
   /** false when the server has switched the ChatGPT flow off */
   chatgptEnabled: boolean
-  /** the lists that need no provider: the rosters of OpenRouter, DeepSeek and
-   *  Kimi, and each connected custom provider's own */
+  /** the lists that need no provider: each connected custom provider's own */
   menus: Partial<Record<ModelAccountKind, AgentModelOption[]>>
   /** false when the server has switched custom providers off */
   customProviders?: boolean

@@ -10,11 +10,9 @@
  */
 import {
   ACCOUNT_KIND_LABELS,
-  DEEPSEEK_MODELS,
-  KIMI_CODE_MODELS,
-  KIMI_MODELS,
-  OPENROUTER_MODELS,
+  kimiModelName,
   openaiModelName,
+  wordedModelName,
   type AccountKindName,
 } from './modelMenu.ts'
 import { claudeModelName } from './localAgent.ts'
@@ -97,26 +95,22 @@ export function runnerKey(pick: RunnerPick | undefined): string {
   return [pick.provider, pick.model ?? '', pick.effort ?? ''].join('|')
 }
 
-/** The rosters still written by hand (shared/modelMenu.ts). */
-const ROSTERS: readonly (readonly { id: string; name: string }[])[] = [
-  OPENROUTER_MODELS,
-  DEEPSEEK_MODELS,
-  KIMI_MODELS,
-  KIMI_CODE_MODELS,
-]
-
 /** A model id as its maker writes the name, read off the id: for a line with no
  *  provider's list at hand (a usage total, a model no longer listed). An id of
  *  no shape known here is its own name. */
 export function modelNameForId(id: string): string {
-  for (const roster of ROSTERS) {
-    const known = roster.find((m) => m.id === id)
-    if (known) return known.name
-  }
   if (/^(gpt|o)-?\d/i.test(id)) return openaiModelName(id)
   if (id.startsWith('claude-')) return claudeModelName(id)
-  return /^(gemini|grok)-[a-z\d.-]+$/.test(id) ? grokModelName(id) : id
+  if (/^(gemini|grok)-[a-z\d.-]+$/.test(id)) return grokModelName(id)
+  if (/^(kimi-)?k\d[a-z\d.-]*$/.test(id)) return kimiModelName(id)
+  if (/^(deepseek|glm|mimo|minimax|qwen)[\d-][a-z\d.-]*$/.test(id)) return wordedModelName(id)
+  /* OpenRouter's, `maker/model`: the same names, whoever sells the model */
+  const sold = SOLD_MODEL.exec(id)?.[1]
+  const known = sold && modelNameForId(sold)
+  return known && known !== sold ? known : id
 }
+
+const SOLD_MODEL = /^[a-z\d.-]+\/([a-z\d.:-]+)$/
 
 /** The same, for a connection whose ids have a shape of their own: Claude Code's
  *  short names, Devin's dashes. */
@@ -133,8 +127,9 @@ export interface RunnerOption {
   name: string
   blurb: string
   /** what the connection itself puts first: Claude Code's current models, a
-   *  Devin model rather than one of its speeds. The menus open on these; a
-   *  connection that says nothing of the kind flags none (src/lib/modelLines.ts) */
+   *  Devin model rather than one of its speeds, OpenRouter's current model of
+   *  each maker. The menus open on these; a connection that says nothing of the
+   *  kind flags none (src/lib/modelLines.ts) */
   recommended?: boolean
   /** the other ids this model answers to: the short name a pick was saved as */
   aliases?: string[]

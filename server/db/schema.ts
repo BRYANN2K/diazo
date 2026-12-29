@@ -832,7 +832,9 @@ export const modelAccounts = pgTable(
     /** OpenAI reasoning effort this user picked; null = the server default */
     reasoningEffort: text('reasoning_effort'),
     /** a custom provider (kind `custom:<id>`): its name, API type, base URL,
-     *  models and options (shared/customProvider.ts); null on every other kind */
+     *  models and options (shared/customProvider.ts). On OpenRouter, DeepSeek
+     *  and Kimi: what the provider last said of its models
+     *  (shared/knownModels.ts). Null on every other kind */
     custom: jsonb('custom'),
     /** a custom provider's extra request headers, as JSON; they can carry a
      *  credential, so they are sealed like the key */

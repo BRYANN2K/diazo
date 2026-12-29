@@ -3,6 +3,8 @@ import { Client, startServer, type Server } from './harness.ts'
 import type { AgentRunners } from '../shared/agentRunner.ts'
 import { claudeCatalog } from '../shared/localAgent.ts'
 import { CLAUDE_CODE_LISTED } from './claudeCodeList.ts'
+import { MODEL_LISTS } from './modelLists.ts'
+import { StubModel } from './stubModel.ts'
 import {
   MAX_FAVORITES,
   parseFavorites,
@@ -18,15 +20,21 @@ import {
  */
 
 let server: Server
+let provider: StubModel
 let alice: Client
 let bob: Client
 
 beforeAll(async () => {
-  server = await startServer()
+  provider = await StubModel.start()
+  provider.listsModels(MODEL_LISTS)
+  server = await startServer(provider.providersEnv())
   alice = await new Client(server).signUp('prefs-alice@test.dev', 'Alice')
   bob = await new Client(server).signUp('prefs-bob@test.dev', 'Bob')
 }, 70_000)
-afterAll(() => server?.stop())
+afterAll(async () => {
+  await server?.stop()
+  await provider?.stop()
+})
 
 const OPUS = { provider: 'claude-local', model: 'opus' }
 const FLASH = { provider: 'deepseek-key', model: 'deepseek-flash' }
@@ -66,7 +74,8 @@ describe('favourites', () => {
     const off = await menu(alice)
     expect(off.favorites?.[0]).toEqual({
       ...FLASH,
-      name: 'DeepSeek V4.1 Flash',
+      /* its provider is not asked while it is off: the name is the id's */
+      name: 'DeepSeek Flash',
       connection: 'DeepSeek',
       available: false,
     })
@@ -144,7 +153,7 @@ describe('the menu', () => {
     const deepseek = runners.find((r) => r.provider === 'deepseek-key')
     expect(deepseek?.models.map((m) => m.notches)).toEqual([
       ['low', 'high', 'max'],
-      ['low', 'high', 'max'],
+      ['high', 'max'],
     ])
     /* the short names and any exact Claude id are models the Plan runs */
     await star(alice, [OPUS, { provider: 'claude-local', model: 'claude-opus-9' }])
