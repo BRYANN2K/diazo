@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { hasLeft, readPage } from '../shared/pageThings.ts'
+import { referenceTiming, timingWords } from './timeBudget.ts'
 
 /** What the server and the browser read in a page to say that a thing left it. */
 
@@ -121,17 +122,17 @@ describe('the time a page takes', () => {
       fill('&'),
       `&${fill('a')}`,
     ]
-    /* the best of three, each on pages it has not read: a busy machine is not a slow reader */
-    const took = [1, 2, 3].map((round) => {
-      const fresh = pages.map((html) => html + ' '.repeat(round))
-      const start = performance.now()
-      for (const html of fresh) {
-        const page = readPage(html)
+    /* each run has pages that nobody read: one is read once for each state of it */
+    let round = 0
+    const timing = referenceTiming(() => {
+      round++
+      for (const html of pages) {
+        const page = readPage(html + ' '.repeat(round))
         page.mayHave('p', 'Tea')
         page.mayHave(undefined, 'Tea')
       }
-      return performance.now() - start
     })
-    expect(Math.min(...took)).toBeLessThan(1_000)
-  })
+    console.log(`pages where something never closes: ${timingWords(timing)}`)
+    expect(timing.ms, timingWords(timing)).toBeLessThan(350)
+  }, 30_000)
 })

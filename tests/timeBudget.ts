@@ -119,6 +119,10 @@ export function referenceTiming(
   return { ms: median(scaled), runsMs, factors }
 }
 
+/** What a failure says of a timing: where the time went, on this machine and on the reference. */
+export const timingWords = ({ ms, runsMs, factors }: ReferenceTiming): string =>
+  `${Math.round(ms)} ms on the reference machine: runs ${runsMs.map(Math.round).join(', ')} ms of CPU here, ${factors.map((f) => f.toFixed(1)).join(', ')}x slower`
+
 /* `npx tsx tests/timeBudget.ts`: the calibration's median here, to set
    CALIBRATION_REFERENCE_MS on the reference machine */
 if (import.meta.url === `file://${process.argv[1]}`) {

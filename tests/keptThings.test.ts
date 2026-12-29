@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { giveIdsBack, keepIds, rememberThings } from '../server/keptThings.ts'
 import { ELEMENT_ID_ATTR } from '../shared/elementId.ts'
 import { readPage } from '../shared/pageThings.ts'
+import { referenceTiming, timingWords } from './timeBudget.ts'
 
 /** A page that is written again without the ids of its things: which ones get theirs back. */
 
@@ -153,6 +154,10 @@ describe('keepIds', () => {
 const DEEP = '<b>'.repeat(900)
 const BOLDS = `<p>${Array.from({ length: 900 }, (_, i) => `<b a=${i}>`).join('')}</p>${'<p>x</p>'.repeat(100_000)}`
 
+/* a page is read once for each state of it, so each run has pages that nobody read */
+let runs = 0
+const fresh = (html: string) => `${html}<!-- ${runs++} -->`
+
 describe('the time a write takes', () => {
   it('stays small with 200 comments on a page of 5,000 elements', () => {
     const rows = (withIds: boolean) =>
@@ -161,26 +166,35 @@ describe('the time a write takes', () => {
         return `<div class="row"><p${id}>Row ${i}</p><span><b>${i}</b></span></div>`
       }).join('')
     const ids = Array.from({ length: 200 }, (_, i) => `r${String(i).padStart(5, '0')}`)
-    const start = performance.now()
-    const out = giveIdsBack(page(rows(false)), [page(rows(true))], ids)
-    const took = performance.now() - start
-    console.log(`5,000 elements, 200 lost ids: ${Math.round(took)} ms`)
-    expect(out).toBe(page(rows(true)))
-    expect(took).toBeLessThan(2_000)
-  })
+    const [after, before] = [page(rows(false)), page(rows(true))]
+    expect(giveIdsBack(after, [before], ids)).toBe(before)
+    const timing = referenceTiming(() => giveIdsBack(fresh(after), [fresh(before)], ids))
+    console.log(`5,000 elements, 200 lost ids: ${timingWords(timing)}`)
+    expect(timing.ms, timingWords(timing)).toBeLessThan(75)
+  }, 30_000)
 
-  /* 3 MB is the most a page may have */
+  /* 3 MB is the most a page may have. The budget is about two and a half times what it takes */
   it.each([
-    ['side by side', '<i></i>'.repeat(60_000), '<i></i>'.repeat(60_000)],
-    ['side by side, as deep as a page may be', DEEP + '<i></i>'.repeat(190_000), DEEP + '<i></i>'.repeat(190_000)],
-    ['made again in each paragraph', `<i></i>${BOLDS}`, BOLDS],
-    ['one in the other', '<div>'.repeat(500_000), '<div>'.repeat(500_000)],
-    ['one in the other, with words', '<div>x'.repeat(500_000), `<p></p>${'<div>x'.repeat(500_000)}`],
-  ])('is bounded for thousands of like things %s', (_, before, after) => {
-    const tag = before.includes('<i>') ? 'i' : 'div'
-    const marked = before.replace(`<${tag}>`, `<${tag}${at(ID)}>`)
-    const start = performance.now()
-    keepIds(page(after), [page(marked)], [ID])
-    expect(performance.now() - start).toBeLessThan(3_000)
-  })
+    ['side by side', 650, '<i></i>'.repeat(60_000), '<i></i>'.repeat(60_000)],
+    [
+      'side by side, as deep as a page may be',
+      2_000,
+      DEEP + '<i></i>'.repeat(190_000),
+      DEEP + '<i></i>'.repeat(190_000),
+    ],
+    ['made again in each paragraph', 400, `<i></i>${BOLDS}`, BOLDS],
+    ['one in the other', 400, '<div>'.repeat(500_000), '<div>'.repeat(500_000)],
+    ['one in the other, with words', 400, '<div>x'.repeat(500_000), `<p></p>${'<div>x'.repeat(500_000)}`],
+  ])(
+    'is bounded for thousands of like things %s',
+    (like, budget, before, after) => {
+      const tag = before.includes('<i>') ? 'i' : 'div'
+      const marked = page(before.replace(`<${tag}>`, `<${tag}${at(ID)}>`))
+      const written = page(after)
+      const timing = referenceTiming(() => keepIds(fresh(written), [fresh(marked)], [ID]), { maxRuns: 3 })
+      console.log(`like things ${like}: ${timingWords(timing)}`)
+      expect(timing.ms, timingWords(timing)).toBeLessThan(budget)
+    },
+    60_000,
+  )
 })
