@@ -200,7 +200,13 @@ export interface LocalAgentResult {
   text: string
   /** what the run consumed, per model, for the usage meter */
   usage?: TokenUsage[]
+  /** why it failed, in one sentence for the card. The server alone writes it. */
+  reason?: string
 }
+
+/** The desktop app gave no sign of life for too long. The browser says it in the
+ *  reader's language (src/lib/failureWords.ts). */
+export const DESKTOP_AWAY_REASON = 'The desktop app stopped responding. Open it, then retry.'
 
 /** What the desktop shell's `claude_run` returns: the result, plus the CLI's
  *  raw usage figures from its final event (absent from older shells). */

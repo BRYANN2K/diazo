@@ -313,6 +313,39 @@ describe('how a card’s execution ended, in the ledger', () => {
   })
 })
 
+describe('a desktop harness that fails', () => {
+  const away = 'The desktop app stopped responding. Open it, then retry.'
+  const told = { success: false, text: away, reason: away }
+  const fails = (result: { success: boolean; text: string; reason?: string }) =>
+    mocks.pickModel.mockResolvedValue({ ...scripted([]), provider: 'claude-local', runHarness: async () => result })
+
+  it.each<[string, Parameters<typeof fails>[0], string]>([
+    ['the reason it is given', told, away],
+    [
+      'that it cannot tell',
+      { success: false, text: 'x' },
+      'Diazo hit a snag before finishing. Retry when you are ready.',
+    ],
+  ])('says %s on the card', async (_what, result, error) => {
+    fails(result)
+    const card = actions.addQueuedCard(canvasId, 'Add a footer', 'Ann', undefined, [], 'ann')!
+    const run = runs.runForTask(card.id)!
+    await settled(run.id, 'failed')
+    expect(runs.getRun(run.id)?.error).toBe(error)
+    expect(actions.getTasks(canvasId).find(({ id }) => id === card.id)?.failureReason).toBe(error)
+  })
+
+  it('says it once in the thread of an ask', async () => {
+    fails(told)
+    const ask = actions.postChatMessage(canvasId, { from: 'ann', fromUserId: 'ann', text: 'Hi', askAgent: true })!
+    const run = runs.runForChat(ask.id)!
+    await settled(run.id, 'failed')
+    expect(runs.getRun(run.id)?.error).toBe(away)
+    expect(actions.getChat(canvasId).filter((m) => m.text === away)).toHaveLength(1)
+    expect(eventsOf(run.id).some((event) => event.type === 'text')).toBe(false)
+  })
+})
+
 describe('an ask that draws', () => {
   it('goes from the chat turn to the design on a desktop harness too, in one run', async () => {
     const tools: string[][] = []

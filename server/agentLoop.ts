@@ -59,6 +59,8 @@ export interface LoopOutcome {
   /** the words it ended on */
   summary: string
   error?: LoopError
+  /** why it crashed, in a sentence for the person, when the side that ran it knows */
+  reason?: string
 }
 
 /** What the loop needs from the side that holds the canvas. */

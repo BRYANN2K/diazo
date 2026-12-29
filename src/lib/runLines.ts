@@ -5,6 +5,7 @@
  */
 import { progressOf, type Run, type RunEvent, type RunState } from '../../shared/runs'
 import { threadOfRun } from './runThread'
+import { failureWords } from './failureWords'
 import type { Translate } from './i18n'
 
 export type RunLineIcon =
@@ -209,7 +210,7 @@ class Lines {
       case 'usage':
         return
       case 'error':
-        this.push(event, { icon: 'failed', text: event.payload.reason, failed: true })
+        this.push(event, { icon: 'failed', text: failureWords(event.payload.reason, t), failed: true })
         return
     }
   }

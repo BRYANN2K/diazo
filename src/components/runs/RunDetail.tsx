@@ -4,6 +4,7 @@ import type { ListedRun } from '../../../shared/runList'
 import { isWorkOver, type Run } from '../../../shared/runs'
 import { formatClock } from '../../lib/agentUi'
 import { useClock } from '../../lib/clock'
+import { failureWords } from '../../lib/failureWords'
 import { effortLabel } from '../../lib/effortLabels'
 import { useT } from '../../lib/i18n'
 import { useFrameNames, useReader } from '../../lib/runFacts'
@@ -160,10 +161,10 @@ function RunHead({
       {run.state === 'failed' && run.error && (
         <p
           data-run-why=""
-          title={run.error}
+          title={failureWords(run.error, t)}
           className="col-span-full col-start-2 m-0 line-clamp-3 pt-1 text-meta break-words text-danger in-data-right-column:line-clamp-none"
         >
-          {run.error}
+          {failureWords(run.error, t)}
         </p>
       )}
     </header>

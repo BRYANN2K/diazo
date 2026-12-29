@@ -9,6 +9,10 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- Claude Code, Devin and Grok go on working while the window of the desktop app is hidden, in the Dock or under another
+  app. Before, their runs failed after a while. The app does not need an update: the server brings it.
+- When the desktop app is gone, the card says so: "The desktop app stopped responding. Open it, then retry." When Claude
+  Code says why it failed, the card gives its reason in one sentence, without a key or the path of a file.
 - "Ask an agent", at the head of the Comments list, gives the open comments that nobody has to the agent you choose: the
   one that drew the page, Diazo, or another agent that has worked on this canvas. The menu says who is here now, when
   each of the others was last here, and who connected it. It is for who can edit, on a computer.
