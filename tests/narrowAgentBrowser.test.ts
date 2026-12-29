@@ -398,7 +398,7 @@ describe.skipIf(!findBrowserPath())('the tab Agent in its narrow column', { time
     )
     await set(page, { chat: TALK, canvas: theCanvas(role), activePageId: 'p', connected: true })
     await nextFrames(page)
-    await set(page, { readerColumnOpen: true, readerShows: 'agent' })
+    await set(page, { readerColumnOpen: true, readerShows: 'agent', rightTab: 'agent' })
     /* a column that was there before the log is on its list of threads */
     const first = await shown(page, ':is([data-ask-recent], [data-ask-thread])')
     if (await first!.evaluate((el) => el.matches('[data-ask-recent]'))) await first!.click()

@@ -9,7 +9,7 @@ export const panels: Catalog['panels'] = {
   tabLayers: 'Camadas',
   tabAssets: 'Recursos',
   tabsLabel: 'Coluna da esquerda',
-  tabSettings: 'Configurações',
+  tabDesign: 'Design',
   tabAgent: 'Agente',
   /* the name of the tab while its square is there */
   tabAgentWaits: 'Agente, uma execução espera uma resposta',

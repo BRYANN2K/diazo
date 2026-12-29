@@ -9,6 +9,9 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- The settings at the right are now called Design. It is the first of the two tabs, before Agent, and the one a canvas opens
+  on, so the settings of what you pick are in view at once. A canvas that you start with a prompt on Home still opens on
+  Agent, the first time.
 - "Ask an agent", at the head of the Comments list, gives the open comments that nobody has to the agent you choose: the
   one that drew the page, Diazo, or another agent that has worked on this canvas. The menu says who is here now, when
   each of the others was last here, and who connected it. It is for who can edit, on a computer.
@@ -189,8 +192,7 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   version, draw in it or move it to another page now stays on your screen, and your next edit keeps it. The same goes
   for a layer that could not be moved: only a frame that nobody else changed goes back to how it was.
 - In Share, somebody who came by the link sees the people on a canvas by name and face, each on one line.
-- A canvas always opens on Agent, the first of the two tabs at the right. Settings is the tab beside it, one press away.
-  Your browser no longer remembers the tab, only whether the column is folded.
+- Your browser no longer remembers which of the two tabs at the right was open, only whether the column is folded.
 - What you ask right beside a thing shows in Agent as soon as it is sent: your words, then the agent at work. When you
   are writing something in Agent, its conversation stays.
 - The canvas zooms out to 2% on a computer. A page with twelve wide frames side by side is whole when it opens, and with
