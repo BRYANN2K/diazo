@@ -3,6 +3,7 @@ import type { HTTPRequest, Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot.ts'
 import { CHAT_LOG_CAP } from '../shared/chat.ts'
 import type { ChatMessage } from '../shared/types.ts'
+import { openAgentTab } from './doors.ts'
 import { EditorRig, openAgent, type EditorPerson } from './editorRig.ts'
 import { createFrame, editFrame, isChatTurn, RunBoard, startDesign } from './runRig.ts'
 import { hang, StubRefusal } from './stubModel.ts'
@@ -334,7 +335,9 @@ describe.skipIf(!findBrowserPath())('Ask, in the editor', { timeout: 60_000 }, (
         const pressed = /\/(plan|launch|stop)$/.test(request.url())
         void (cut && pressed ? request.abort('internetdisconnected') : request.continue())
       })
-      await page.locator('[data-ask]').click()
+      /* a phone has the sheet of the conversation, a computer its tab */
+      const openConversation = () => (viewport.width > 900 ? openAgentTab(page) : page.locator('[data-ask]').click())
+      await openConversation()
 
       /** The line, once it is there and still: its words, whether they are
        *  whole and in sight, and how far it is from the button. */
@@ -402,7 +405,7 @@ describe.skipIf(!findBrowserPath())('Ask, in the editor', { timeout: 60_000 }, (
       /* what was saved in the edit is still on the plan after a reload */
       await page.reload()
       await page.waitForSelector('[data-editor-bar]')
-      if (!(await page.$('[data-ask-plan]'))) await page.locator('[data-ask]').click()
+      await openConversation()
       await page.waitForFunction(() =>
         document.querySelector<HTMLElement>('[data-ask-plan]')?.innerText.includes('Yearly first.'),
       )

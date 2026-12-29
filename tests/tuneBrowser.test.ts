@@ -415,7 +415,7 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
   })
 
   /* a value of a held arrow that waits for its half second, and one leaves */
-  const showTab = (page: Page, name: 'Settings' | 'Agent') =>
+  const showTab = (page: Page, name: 'Design' | 'Agent') =>
     page.locator(`[data-right-column] [role="tab"]::-p-text(${name})`).click()
   const EXITS: Record<string, (page: Page) => Promise<unknown>> = {
     'another frame is picked': async (page) => (await page.$$('[data-frame-title]'))[1]!.click(),
@@ -463,7 +463,7 @@ describe.skipIf(!findBrowserPath())('the sliders of a frame, in its settings', {
 
     await maya.client.patch(`/api/frames/${frame.id}`, { html: lake(9) })
     await expect.poll(() => sun(page), SOON).toBe(90)
-    await showTab(page, 'Settings')
+    await showTab(page, 'Design')
     await page.waitForSelector(row(), { visible: true })
     expect(await value(page)).toBe('9')
   })

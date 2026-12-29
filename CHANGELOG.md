@@ -9,15 +9,18 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
-- OpenRouter, DeepSeek, Kimi and Kimi Code show the models they really have for your key, as soon as they list them. Only
-  models that can use tools are there. Whether one sees images and its efforts come from the provider too.
-- OpenRouter opens on the current model of a few makers, and the search finds the hundreds of others. In Settings, a list
-  of more than 12 models opens on a few too, with the same search.
+- The settings at the right are now called Design. It is the first of the two tabs, before Agent, and the one a canvas opens
+  on, so the settings of what you pick are in view at once. A canvas that you start with a prompt on Home still opens on
+  Agent, the first time.
 - "Ask an agent", at the head of the Comments list, gives the open comments that nobody has to the agent you choose: the
   one that drew the page, Diazo, or another agent that has worked on this canvas. The menu says who is here now, when
   each of the others was last here, and who connected it. It is for who can edit, on a computer.
 - "Copy for another agent", in the same menu, copies a text to paste to any agent, with the link, the comments and what to
   call. It holds no key and asks nobody.
+- OpenRouter, DeepSeek, Kimi and Kimi Code show the models they really have for your key, as soon as they list them. Only
+  models that can use tools are there. Whether one sees images and its efforts come from the provider too.
+- OpenRouter opens on the current model of a few makers, and the search finds the hundreds of others. In Settings, a list
+  of more than 12 models opens on a few too, with the same search.
 - The server can ask one agent, Diazo or yours by its name, to do some open comments. That agent alone is told, and nobody
   else takes them. For Diazo it costs one task, however many comments; for your own agent nothing.
 - Your own agent hears of it in the result of the next tool it calls on the canvas. `diazo wait` wakes for it at once, also
@@ -51,6 +54,9 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   nobody wrote a word. Each person reads it in their language, and a new name in Layers does not change it.
 - An agent reads the same in English, with what it means: "Small line, Landing Hero. Struck: take it away". A comment
   made before this change goes by the name of its thing, as it did.
+- Draw on an element whose `data-doop-id` was written by hand, like `hero-title`, and an agent finds its code, also for
+  a drawing made before. It read that the element was gone. When several elements have, or had, the same id, the
+  agent gets the one you drew on, or reads that nothing says which one it is, and never the code of another.
 - Tell your agent "take my comments on Landing Hero" and it can. It reads the open comments, drawn or left by a click, in
   words, in pictures and with the code each one touches, and takes only those you named: yours, those of
   somebody else, of a frame, of a page, a list, or all of them. Reading takes nothing. A comment that another agent has is left to it.
@@ -190,8 +196,7 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   version, draw in it or move it to another page now stays on your screen, and your next edit keeps it. The same goes
   for a layer that could not be moved: only a frame that nobody else changed goes back to how it was.
 - In Share, somebody who came by the link sees the people on a canvas by name and face, each on one line.
-- A canvas always opens on Agent, the first of the two tabs at the right. Settings is the tab beside it, one press away.
-  Your browser no longer remembers the tab, only whether the column is folded.
+- Your browser no longer remembers which of the two tabs at the right was open, only whether the column is folded.
 - What you ask right beside a thing shows in Agent as soon as it is sent: your words, then the agent at work. When you
   are writing something in Agent, its conversation stays.
 - The canvas zooms out to 2% on a computer. A page with twelve wide frames side by side is whole when it opens, and with
