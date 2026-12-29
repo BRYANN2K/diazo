@@ -293,7 +293,7 @@ describe('the relay keyed by agent', () => {
     expect(runs.catalog('alice', 'grok')).toEqual([{ id: 'grok-4.6', name: 'grok-4.6' }])
     /* stopping Grok leaves the Plan's run alone */
     await runs.cancel('alice', 'grok')
-    expect(await grok).toEqual({ success: false, text: 'Local Grok run stopped.' })
+    expect(await grok).toMatchObject({ success: false, text: 'Local Grok run stopped.' })
     expect(runs.authorized(claudeJob.id, claudeJob.token)).toBeDefined()
     expect(await runs.finish(claudeJob.id, 'alice', 'mac', { success: true, text: 'Done' })).toBe(true)
     expect(await plan).toEqual({ success: true, text: 'Done' })

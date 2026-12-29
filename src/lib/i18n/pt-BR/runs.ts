@@ -150,4 +150,5 @@ export const runs = {
   cardFailed: 'falhou',
   cardStopped: 'parado',
   cardStoppedBy: 'parado por {name}',
+  desktopAway: 'O app de desktop parou de responder. Abra-o e tente de novo.',
 } as const

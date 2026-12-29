@@ -163,4 +163,5 @@ export const runs = {
   cardFailed: 'failed',
   cardStopped: 'stopped',
   cardStoppedBy: 'stopped by {name}',
+  desktopAway: 'The desktop app stopped responding. Open it, then retry.',
 } as const

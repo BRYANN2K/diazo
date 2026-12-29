@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest'
 import type { Run, RunEvent, RunEventBody, RunPage } from '../shared/runs.ts'
-import { t as say } from '../src/lib/i18n/index.ts'
+import { DESKTOP_AWAY_REASON } from '../shared/localAgent.ts'
+import { setLocale, t as say } from '../src/lib/i18n/index.ts'
 import { runLines } from '../src/lib/runLines.ts'
 import { RunStory } from '../src/lib/runStory.ts'
 import {
@@ -173,6 +174,28 @@ describe('the timeline', () => {
     )
     expect(now.at(-1)).toMatchObject({ text: 'Failed', failed: true })
     expect(now.at(-1)!.detail).toBeUndefined()
+  })
+
+  it('says once that the desktop app was gone, in the reader’s language, also after a Retry', () => {
+    const reason = DESKTOP_AWAY_REASON
+    const failed: RunEventBody[] = [
+      opened,
+      started,
+      { type: 'error', payload: { reason, retryable: true } },
+      { type: 'state', payload: { from: 'running', to: 'failed', reason } },
+    ]
+    const words = 'O app de desktop parou de responder. Abra-o e tente de novo.'
+    setLocale('pt-BR')
+    try {
+      const now = told(failed, { state: 'failed', error: reason })
+      expect(now.map((line) => line.text)).toEqual(['Ann pediu isto', 'Começou a trabalhar', 'Falhou'])
+      expect(now.at(-1)!.detail).toBeUndefined()
+      const retried = told([...failed, { type: 'state', payload: { from: 'failed', to: 'queued', by: 'Ann' } }])
+      expect(retried.filter((line) => `${line.text} ${line.detail}`.includes(words))).toHaveLength(1)
+      expect(JSON.stringify([now, retried])).not.toContain(reason)
+    } finally {
+      setLocale('en')
+    }
   })
 
   it('tells an outside agent’s run by its name, and who took a card left for it', () => {

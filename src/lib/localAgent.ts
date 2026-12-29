@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { api, ApiError } from './api'
 import { useStore } from './store'
 import { catalogSender } from './catalogSender'
+import { steadyInterval } from './steadyInterval'
 import {
   claudeCatalog,
   type ClaudeCatalogModel,
@@ -175,13 +176,14 @@ export function startLocalAgent(userId: string): () => void {
       polling = false
     }
   }
+  /* a page that was reloaded left its run behind: nobody can hand that result
+     in any more, and the shell runs one at a time */
+  invokeClaude('claude_stop').catch(() => {})
   void poll()
-  const timer = window.setInterval(() => {
-    void poll()
-  }, 3000)
+  const stopPolling = steadyInterval(() => void poll(), 3000)
   return () => {
     disposed = true
-    window.clearInterval(timer)
+    stopPolling()
     unlisten?.()
     // Revocation on the server follows lease expiry; never send the old user's
     // result using a newly signed-in browser session.

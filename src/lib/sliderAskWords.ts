@@ -1,5 +1,6 @@
 import { MAX_SLIDERS } from '../../shared/sliders'
 import type { AskState, SliderAsk, WhyNot } from './askForSlider'
+import { failureWords } from './failureWords'
 import { t as translate, type Translate } from './i18n'
 
 /* What a request for a slider says of itself, in its row and to a screen reader. */
@@ -8,7 +9,7 @@ import { t as translate, type Translate } from './i18n'
 export function whyInWords(t: Translate, why: WhyNot, agent: string): string {
   switch (why.kind) {
     case 'said':
-      return why.text || t('tune.askSilent', { name: agent })
+      return failureWords(why.text, t) || t('tune.askSilent', { name: agent })
     case 'stopped':
       return why.by ? t('tune.askStoppedBy', { name: why.by }) : t('tune.askStopped')
     case 'full':

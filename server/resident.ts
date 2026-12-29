@@ -1264,7 +1264,7 @@ function designSession(claim: DesignClaim, saved?: SavedSession): Session {
       return undefined
     },
 
-    async settle({ end, turns: turnsUsed, summary: closing, error }) {
+    async settle({ end, turns: turnsUsed, summary: closing, error, reason: known }) {
       const finished = end === 'finished'
       const refused = end === 'refused'
       const crashed = end === 'crashed'
@@ -1352,7 +1352,7 @@ function designSession(claim: DesignClaim, saved?: SavedSession): Session {
         } else if (refused) {
           reason = `${role.name} could not take this request. Retry when you are ready.`
         } else if (crashed) {
-          reason = `${role.name} hit a snag before finishing. Retry when you are ready.`
+          reason = known ?? `${role.name} hit a snag before finishing. Retry when you are ready.`
         } else if (exhausted) {
           reason = `${role.name} ran out of turns before finishing. Retry when you are ready.`
         } else {
@@ -1486,11 +1486,17 @@ async function runHarness(
     await session.settle({ end: 'crashed', turns: 0, summary: '', error: loopError(err) })
     return
   }
-  await session.turn({ content: [{ type: 'text', text: result.text }] })
+  /* a known reason is told once, as the failure, and not as the agent's words too */
+  if (!result.reason) await session.turn({ content: [{ type: 'text', text: result.text }] })
   for (const usage of result.usage ?? []) await session.turn({ content: [], usage })
   if (session.over()) return
   if (!result.success && job.kind === 'design') actions.agentSummary(job.canvasId, session.actor, result.text)
-  await session.settle({ end: result.success ? 'finished' : 'crashed', turns: 0, summary: result.text.trim() })
+  await session.settle({
+    end: result.success ? 'finished' : 'crashed',
+    turns: 0,
+    summary: result.text.trim(),
+    ...(result.reason ? { reason: result.reason } : {}),
+  })
 }
 
 /**
@@ -2563,7 +2569,7 @@ function chatSession(claim: ChatClaim, saved?: SavedSession): Session {
 
     next: () => Promise.resolve(undefined),
 
-    async settle({ end, turns, summary, error }) {
+    async settle({ end, turns, summary, error, reason: known }) {
       const finished = end === 'finished'
       const refused = end === 'refused'
       const crashed = end === 'crashed'
@@ -2578,7 +2584,7 @@ function chatSession(claim: ChatClaim, saved?: SavedSession): Session {
       const reason = refused
         ? `${role.name} could not take that ask. Retry when you are ready.`
         : crashed
-          ? `${role.name} hit a snag before finishing. Retry when you are ready.`
+          ? (known ?? `${role.name} hit a snag before finishing. Retry when you are ready.`)
           : `${role.name} ran out of turns before finishing. Retry when you are ready.`
       /* threads the agent already spoke in (a plan, a question) get no second
      message; the rest get the closing words, or why there are none */

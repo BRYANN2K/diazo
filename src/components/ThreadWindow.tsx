@@ -17,6 +17,7 @@ import { api } from '../lib/api'
 import { authClient } from '../lib/auth'
 import { copyCommentLink } from '../lib/commentLink'
 import { useNoConnection } from '../lib/connection'
+import { failureWords } from '../lib/failureWords'
 import { useLocale, useT, type Translate } from '../lib/i18n'
 import { keepComment, toldRows, useKept } from '../lib/keptComments'
 import { isComposingEnter, isTypingTarget } from '../lib/keys'
@@ -244,7 +245,7 @@ function Message({ comment, isRoot }: { comment: ElementComment; isRoot: boolean
   const said = saidByColour(comment, t)
   const { locale } = useLocale()
   const shown = useStore((s) => wordsOf(s.canvas, comment, t, locale))
-  const words = comment.text ? <MentionText text={shown} /> : shown
+  const words = comment.text ? <MentionText text={failureWords(shown, t)} /> : shown
   return (
     <li className="flex gap-2.5">
       <Avatar aria-hidden name={comment.from} who={who} size={24} className="shadow-none" />
@@ -371,7 +372,7 @@ function agentStatus(c: ElementComment, t: Translate): ReactNode {
 /** Why an agent stopped, or never started. */
 function failureText({ failureReason }: ElementComment, t: Translate): string {
   if (failureReason === UNTAKEN_REASON || failureReason === FRAME_WAS_GONE_REASON) return t('stage.nobodyTookIt')
-  return failureReason ?? t('stage.agentDidNotFinish')
+  return failureReason ? failureWords(failureReason, t) : t('stage.agentDidNotFinish')
 }
 
 /** Who can only look reads who to ask. */

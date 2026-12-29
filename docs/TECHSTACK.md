@@ -110,6 +110,15 @@ Status: current, updated 2026-12-27
   bound; Refresh asks again) and its `PATH` is given to every CLI process, since a GUI app's
   `/usr/bin:/bin` PATH lacks the `node` an npm install needs. Shells advertise this with
   `__DOOP_CLAUDE_CHOOSE__`.
+- The desktop's polls (`src/lib/localAgent.ts`, `src/lib/acpAgent.ts`): every 3 s, for Claude Code, Devin and Grok
+  alike, on the clock of a worker (`src/lib/steadyInterval.ts`), because Chromium slows the timers of a hidden page to
+  one call a minute. `server/localAgentRuns.ts` keeps two delays apart. A device holds its place for 30 s after a poll:
+  a reloaded page is a new device, stops the CLI the page before it left at work, and has the waiting runs after that
+  time. A run lives for 90 s after the last sign of its desktop, a poll or a tool call, whether it waits or is at work.
+  Then it fails with `DESKTOP_AWAY_REASON`, which the browser translates (`src/lib/failureWords.ts`). A run goes to one
+  device only, which gets it back at each poll. What Claude Code says of a failure goes through `cliFailure`
+  (`server/cliFailure.ts`): one sentence, without keys, addresses and paths. Tests: `localAgentRuns.test.ts`,
+  `hiddenWindowPolls.test.ts`, `cliFailure.test.ts`.
 - Local ACP agents (`shared/acpAgent.ts`, `server/acpAgentPreferences.ts`,
   `desktop/src-tauri/src/acp.rs`, `src/lib/acpAgent.ts`, `src/components/LocalAcpAgent.tsx`): the
   Devin CLI (`devin acp`) and the Grok CLI (`grok agent stdio`) run on the person's desktop as the
