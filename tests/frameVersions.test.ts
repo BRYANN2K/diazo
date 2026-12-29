@@ -66,39 +66,122 @@ describe('frame version history', () => {
     return (await res.json()) as { id: string; html: string; width: number; height: number }
   }
 
-  it('says to an agent when the id of a drawing was on several things, once the others are left', async () => {
-    const card = (words: string) => `<p data-doop-id="card">${words}</p>`
-    const page = (...cards: string[]) => `<!doctype html><html><body>${cards.map(card).join('')}</body></html>`
-    const key = (await (await client.post('/api/agent-keys', { name: 'reader' })).json()) as { secret: string }
-    const agent = new McpClient({ name: 'reader', version: '1.0.0' })
-    await agent.connect(
-      new StreamableHTTPClientTransport(new URL('/mcp', server.base), {
-        requestInit: { headers: { Authorization: `Bearer ${key.secret}` } },
-      }),
-    )
-    /** what an agent reads of a drawing on “Pro”, as a tab of before sends it, after an edit */
-    const readAfter = async (before: string, after: string) => {
-      const frame = await newFrame('shared', before)
-      const points = [0, 40, 80].map((x) => ({ x, y: 20 }))
-      const box = { x: 0, y: 0, width: 80, height: 40 }
+  describe('an id that several things have', () => {
+    const card = (words: string, id = 'card') => `<p data-doop-id="${id}">${words}</p>`
+    const page = (...cards: string[]) => `<!doctype html><html><body>${cards.join('')}</body></html>`
+    const second = { selector: 'body:nth-of-type(1) > p:nth-of-type(2)' }
+    const box = { x: 0, y: 0, width: 80, height: 40 }
+    let agent: McpClient
+
+    beforeAll(async () => {
+      const key = (await (await client.post('/api/agent-keys', { name: 'reader' })).json()) as { secret: string }
+      agent = new McpClient({ name: 'reader', version: '1.0.0' })
+      await agent.connect(
+        new StreamableHTTPClientTransport(new URL('/mcp', server.base), {
+          requestInit: { headers: { Authorization: `Bearer ${key.secret}` } },
+        }),
+      )
+    })
+    afterAll(() => agent?.close())
+
+    interface Seen {
+      id: string
+      html: string
+      updatedAt: number
+    }
+    const frameWith = async (...cards: string[]) => (await newFrame('shared', page(...cards))) as unknown as Seen
+    const edit = (frame: Seen, ...cards: string[]) =>
+      client.patch(`/api/frames/${frame.id}`, { html: page(...cards) }).then((r) => r.json() as Promise<Seen>)
+    /** draw on a thing as a tab does that shows this version of the frame, soon or late */
+    const drawOn = async ({ id, updatedAt }: Seen, elementId: string, text: string, more: object = {}) => {
       const drawn = await client.post(`/api/canvases/${canvasId}/marks`, {
-        pageId: `${canvasId}:page1`,
-        frameId: frame.id,
-        strokes: [{ kind: 'pen', points }],
-        targets: [{ frameId: frame.id, kind: 'element', relation: 'crosses', elementId: 'card', tag: 'p', text: 'Pro', bbox: box }], // prettier-ignore
+        frameId: id,
+        strokesIn: 'frame',
+        frame: { updatedAt },
+        strokes: [{ kind: 'pen', points: [0, 40, 80].map((x) => ({ x, y: 20 })) }],
+        targets: [{ frameId: id, kind: 'element', relation: 'crosses', elementId, tag: 'p', text, bbox: box, ...more }],
       })
       expect(drawn.status).toBeLessThan(300)
-      await client.patch(`/api/frames/${frame.id}`, { html: after })
-      const read = { canvas_id: canvasId, frame_id: frame.id, include_images: false }
-      const answer = await agent.callTool({ name: 'get_review', arguments: read })
-      return (answer.content as Array<{ text?: string }>)[1]!.text
+      return (await drawn.json()) as { id: string; targets: Array<{ elementId: string }> }
     }
-    const left = await readAfter(page('Free', 'Pro'), page('Free'))
-    expect(left).toContain('Other elements have had its id')
-    expect(left).not.toContain('```')
-    /* its words changed, and it always was alone */
-    expect(await readAfter(page('Pro'), page('Team'))).toContain(card('Team'))
-    await agent.close()
+    const read = async ({ id }: Seen) => {
+      const answer = await agent.callTool({
+        name: 'get_review',
+        arguments: { canvas_id: canvasId, frame_id: id, include_images: false },
+      })
+      return (answer.content as Array<{ text?: string }>)[1]!.text!
+    }
+    const refuses = async (frame: Seen) => {
+      const said = await read(frame)
+      expect(said).toContain('Other elements have had its id')
+      expect(said).not.toContain('```')
+    }
+
+    it('gives no code once the others are left, and gives it when it always was alone', async () => {
+      const shared = await frameWith(card('Free'), card('Pro'))
+      await drawOn(shared, 'card', 'Pro')
+      await edit(shared, card('Free'))
+      await refuses(shared)
+      const alone = await frameWith(card('Pro'))
+      await drawOn(alone, 'card', 'Pro')
+      await edit(alone, card('Team'))
+      expect(await read(alone)).toContain(card('Team'))
+    })
+
+    it.each(['card', 'button'])('knows it of a drawing on %s that comes after the edit', async (id) => {
+      /* drawn without a network, and the frame changed in one burst, which the history does not file */
+      for (const [free, pro] of [
+        ['Free', 'Pro'],
+        ['Buy', 'Buy'],
+      ] as const) {
+        for (const path of [second, {}]) {
+          const seen = await frameWith(card(free, id), card(pro, id))
+          await edit(seen, card(free, id))
+          await drawOn(seen, id, pro, path)
+          await refuses(seen)
+        }
+      }
+      /* alone when it was drawn, then it had a twin, which is what is left */
+      const joined = await frameWith(card('Pro', id))
+      await edit(joined, card('Pro', id), card('New', id))
+      await edit(joined, card('New', id))
+      await drawOn(joined, id, 'Pro')
+      await refuses(joined)
+      /* the twin was gone before the pen was there */
+      const twins = await frameWith(card('Free', id), card('Pro', id))
+      const after = await edit(twins, card('Pro', id))
+      await edit(twins, card('Team', id))
+      await drawOn(after, id, 'Pro')
+      expect(await read(twins)).toContain(card('Team', id))
+      const left = await frameWith(card('Pro', id), '<i>x</i>')
+      await edit(left, '<i>x</i>')
+      await drawOn(left, id, 'Pro')
+      expect(await read(left)).toContain('It is not in the frame any more')
+    })
+
+    it.each(['card', 'button'])('has the second drawing on one of %s follow the first', async (id) => {
+      const seen = await frameWith(card('Free', id), card('Pro', id))
+      const first = await drawOn(seen, id, 'Pro', second)
+      const own = first.targets[0]!.elementId
+      expect(own).not.toBe(id)
+      /* both were made before the tab heard of the new id */
+      expect((await drawOn(seen, id, 'Pro', second)).targets[0]!.elementId).toBe(own)
+      expect((await read(seen)).split(card('Pro', own))).toHaveLength(3)
+      /* a tab from before says no path */
+      const old = await frameWith(card('Free', id), card('Pro', id))
+      await drawOn(old, id, 'Pro', second)
+      await drawOn(old, id, 'Pro')
+      expect(await read(old)).not.toContain(card('Free', id))
+    })
+
+    it('knows it of a drawing that was deleted meanwhile and comes back', async () => {
+      const seen = await frameWith(card('Free'), card('Pro'))
+      const { id } = await drawOn(seen, 'card', 'Pro')
+      expect((await client.delete(`/api/comments/${id}/mark`)).status).toBe(200)
+      await edit(seen, card('Free'))
+      expect((await client.post(`/api/comments/${id}/restore`, {})).status).toBe(200)
+      await refuses(seen)
+    })
   })
 
   it('files the design a replace overwrote, attributed to who wrote it', async () => {

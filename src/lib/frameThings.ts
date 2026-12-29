@@ -83,6 +83,7 @@ function thingIn(value: unknown): FrameThing | null {
     ...(value.inline === true ? { inline: true } : {}),
     ...(value.drawn === true ? { drawn: true } : {}),
     ...(value.picture === true ? { picture: true } : {}),
+    ...(value.sharesId === true ? { sharesId: true } : {}),
   }
 }
 
@@ -104,8 +105,17 @@ export const strokeThings = (things: readonly FrameThing[], components: readonly
 const anchorOf = ({ elementId, selector }: Pick<InkElement, 'elementId' | 'selector'>) =>
   elementId ? { elementId } : { selector }
 
-/** The way to a thing that is drawn on. Its id may be on several, so its path goes with it. */
-const wayTo = ({ elementId, selector }: InkElement) => ({ ...(elementId ? { elementId } : {}), selector })
+/** The way to a thing that is drawn on. Its id may be on several, so its path goes with it. When
+ *  it is, that is said too: the others may be gone by the time the server has the drawing. */
+const wayTo = ({
+  elementId,
+  selector,
+  sharesId,
+}: InkElement): Pick<MarkTarget, 'elementId' | 'selector' | 'idWas'> => ({
+  ...(elementId ? { elementId } : {}),
+  selector,
+  ...(sharesId ? { idWas: 'shared' } : {}),
+})
 
 function thingTarget(frameId: string, thing: InkElement, relation: TargetRelation): MarkTarget {
   const { tag, text, box } = thing

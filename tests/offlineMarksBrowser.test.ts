@@ -348,6 +348,37 @@ describe.skipIf(!findBrowserPath())('without a network', { timeout: 60_000 }, ()
     ])
   })
 
+  it('says that the id of what one drew on was shared, once the thing is gone', async () => {
+    const on = await board()
+    const [hero, price] = on.frames
+    const plan = (name: string, id: string) =>
+      `<p data-doop-id="${id}" style="margin:0;height:150px;font-size:40px">${name}</p>`
+    const design = (...plans: string[]) => HTML.replace(/<h1.*<\/h1>/, plans.join(''))
+    for (const [frame, id] of [
+      [hero, 'button'],
+      [price, 'card'],
+    ] as const)
+      await ann.client.patch(`/api/frames/${frame.id}`, { html: design(plan('Free', id), plan('Pro', id)) })
+    const page = await open(ann, on)
+    await setNetwork(page, false)
+    await make(page, 'stroke', 'On the hero', 0.75)
+    await close(page)
+    await make(page, 'stroke', 'On the price', 0.75, 1)
+    await close(page)
+    await ann.client.patch(`/api/frames/${hero.id}`, { html: design(plan('Free', 'button')) })
+    await ann.client.patch(`/api/frames/${price.id}`, { html: design(plan('Free', 'card')) })
+    const [sent] = await Promise.all([
+      page.waitForRequest((request) => request.url().endsWith('/marks')),
+      setNetwork(page, true),
+    ])
+    /* the tab says it too, for a server that started again meanwhile */
+    expect(JSON.parse(sent.postData()!).targets[0]).toMatchObject({ text: 'Pro', idWas: 'shared' })
+    await soon(on.texts).toEqual(['On the hero', 'On the price'])
+    const about = (await on.comments()).map(({ targets }) => targets![0])
+    expect(about).toHaveLength(2)
+    for (const target of about) expect(target).toMatchObject({ text: 'Pro', idWas: 'shared' })
+  })
+
   it('tells the server of the bin when the answer to the comment never came', async () => {
     const on = await board()
     const page = await open(ann, on, 'deaf')

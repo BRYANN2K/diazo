@@ -116,13 +116,14 @@ import { parseRunnerPick, runnerKey, type RunnerPick } from '../shared/agentRunn
 import {
   describeSnippet,
   hadOwnId,
+  idAt,
   idCounter,
   hasElementId,
   isAnotherElement,
   readHolder,
-  sharesItsId,
   stampElementId,
 } from './elementIds.ts'
+import { idSince } from './sharedIds.ts'
 import { decodeEscapedHtml, looksEscapedHtml, repairEscapedHtml } from './escapedHtml.ts'
 import { fontsForCanvas } from './fonts.ts'
 import { withFontFaces } from '../shared/fonts.ts'
@@ -930,14 +931,25 @@ function drawnVersion(frameId: string, seen: number): number {
   return stamped?.from.has(seen) ? stamped.to : seen
 }
 
-/** Bring the version of a drawing up to the last one with the design it was drawn on, for
- *  one that was in no list while its frame moved. False when it is that one already. */
+/** Bring a drawing up to date that was in no list while its frame moved or changed: its
+ *  version is the last one with the design it was drawn on, and its things say whether they
+ *  had their id for themselves. False when nothing is new. */
 function keepVersion(comment: ElementComment): boolean {
-  const { ink } = comment
+  const { ink, targets } = comment
   if (!ink?.frameId || ink.frameVersion === undefined) return false
-  const version = drawnVersion(ink.frameId, ink.frameVersion)
-  if (version === ink.frameVersion) return false
+  const { frameId, frameVersion: seen } = ink
+  const version = drawnVersion(frameId, seen)
+  const isChanged = version !== store.getFrame(frameId)?.updatedAt
+  const noted = targets?.map((target): MarkTarget => {
+    if (!target.elementId || target.frameId !== frameId) return target
+    const since = idSince(frameId, target.elementId, seen)
+    const idWas = since === 'shared' ? since : (target.idWas ?? (isChanged ? since : undefined))
+    return idWas === target.idWas ? target : { ...target, idWas }
+  })
+  const isNoted = !!noted?.some((target, i) => target !== targets![i])
+  if (version === seen && !isNoted) return false
   comment.ink = { ...ink, frameVersion: version }
+  if (isNoted) comment.targets = noted
   return true
 }
 
@@ -1126,7 +1138,7 @@ function noteIds(before: Pick<Frame, 'id' | 'canvasId' | 'html' | 'updatedAt'>) 
   const { id: frameId, html } = before
   const count = idCounter(html)
   const isTwice = (id: string) => html.indexOf(id) !== html.lastIndexOf(id)
-  for (const comment of allComments(before.canvasId)) {
+  for (const comment of [...allComments(before.canvasId), ...allUnsent(before.canvasId)]) {
     if (!isMark(comment) || comment.ink.frameId !== frameId || !comment.targets) continue
     const isOnIt = comment.ink.frameVersion === before.updatedAt
     let isNoted = false
@@ -1153,6 +1165,7 @@ export async function isStillItsThing(
   { frameId, html, version }: { frameId: string; html: string; version: number | undefined },
 ): Promise<boolean> {
   if (!target.elementId || target.idWas) return target.idWas !== 'shared'
+  if (version !== undefined && idSince(frameId, target.elementId, version) === 'shared') return false
   const known =
     version === undefined
       ? []
@@ -1964,24 +1977,36 @@ export async function addDrawnComment(
 
 /** Things that share an id each take one of their own: nothing else would tell them apart
  *  after an edit. An id that is on one element stays, and so does one that a film moves.
- *  The path has then said what it had to. */
+ *  The path has then said what it had to, also of a thing that took its own id meanwhile. */
 async function tellApart({ ink, targets }: DrawingInput, by: string): Promise<MarkTarget[]> {
   const apart: MarkTarget[] = []
   for (const target of targets) {
-    const { selector, ...thing } = target
-    if (!selector || !thing.elementId) {
+    const { selector, idWas, ...thing } = target
+    const { elementId } = thing
+    if (!elementId) {
       apart.push(target)
       continue
     }
     const frame = thing.frameId === ink.frameId ? store.getFrame(thing.frameId) : undefined
-    const isUnchanged =
-      !!frame && ink.frameVersion !== undefined && drawnVersion(frame.id, ink.frameVersion) === frame.updatedAt
-    const isShared = isUnchanged && sharesItsId(frame.html, selector, thing)
-    const stamped =
-      isShared && !isInFilm(frame, thing.elementId)
-        ? await ensureElementId(frame.id, selector, by, undefined, { isShared })
-        : undefined
-    apart.push(stamped ? { ...thing, elementId: stamped.id } : thing)
+    const seen = ink.frameVersion
+    if (!frame || seen === undefined) {
+      apart.push(thing)
+      continue
+    }
+    const isUnchanged = drawnVersion(frame.id, seen) === frame.updatedAt
+    const at = isUnchanged && selector ? idAt(frame.html, selector, thing) : undefined
+    if (selector && at?.id === elementId) {
+      const stamped =
+        at.isShared && !isInFilm(frame, elementId)
+          ? await ensureElementId(frame.id, selector, by, undefined, { isShared: true })
+          : undefined
+      apart.push(stamped ? { ...thing, elementId: stamped.id } : thing)
+      continue
+    }
+    /* it comes late: others had this id, by what the frame was since, or by what its tab saw */
+    const wasShared = idSince(frame.id, elementId, seen) === 'shared'
+    if (wasShared && at && !at.isShared) apart.push({ ...thing, elementId: at.id })
+    else apart.push(wasShared || (idWas === 'shared' && !isUnchanged) ? { ...thing, idWas: 'shared' } : thing)
   }
   return apart
 }
@@ -2336,6 +2361,7 @@ export async function shareUnsent(mark: ElementComment): Promise<ElementComment>
   const { canvasId, id } = mark
   const answers = allUnsent(canvasId).filter((c) => c.parentId === id)
   const shared = [...answers, mark].map(asOpenComment)
+  for (const comment of shared) keepVersion(comment)
   /* a turn of its frame must not write the draft again behind this */
   for (const comment of shared) unsavedTurns.delete(comment.id)
   for (const comment of shared) await persist.saveCommentNow(comment)

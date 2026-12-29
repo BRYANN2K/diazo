@@ -171,13 +171,29 @@ export function holderOf(doc: Tree.Document, id: string, thing: ThingRef): Eleme
   return alike.length === 1 ? alike[0] : 'several'
 }
 
-/** Whether a thing shares its id with another element, and stands at this path. */
-export function sharesItsId(html: string, selector: string, thing: ThingRef): boolean {
+/** The id of the element at a path, when it looks like this thing, and whether others have it. */
+export function idAt(html: string, selector: string, thing: ThingRef): { id: string; isShared: boolean } | undefined {
   const doc = parseDocument(html)
   const at = resolve(doc, selector)
-  const holders = holdersOf(doc, thing.elementId)
-  return holders.length > 1 && !!at && holders.includes(at) && looksLike(at, thing)
+  const id = at && looksLike(at, thing) ? attr(at, ELEMENT_ID_ATTR)?.trim() : undefined
+  return id ? { id, isShared: holdersOf(doc, id).length > 1 } : undefined
 }
+
+/** The ids that several elements have. Read on every write of a frame, so its HTML is parsed
+ *  only when the text of an id is there twice, which may also be in a script. */
+export function sharedIdsIn(html: string): Set<string> {
+  const seen = new Set<string>()
+  const twice = new Set<string>()
+  for (const [, double, single, bare] of html.matchAll(ID_IN_TEXT)) {
+    const id = (double ?? single ?? bare ?? '').trim()
+    if (id) (seen.has(id) ? twice : seen).add(id)
+  }
+  if (!twice.size) return twice
+  const count = idCounter(html)
+  return new Set([...twice].filter((id) => count(id) > 1))
+}
+
+const ID_IN_TEXT = /data-doop-id\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi
 
 /** How many elements have an id in this HTML, which is read once, when it is first asked. */
 export function idCounter(html: string): (id: string) => number {

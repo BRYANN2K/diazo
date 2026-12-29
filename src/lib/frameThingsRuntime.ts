@@ -147,6 +147,15 @@ export const FRAME_THINGS_RUNTIME = `
       if (/\\S/.test(said)) return said
       return el.getAttribute('aria-label') || (/^(submit|reset|button)$/.test(el.type) ? el.value : '')
     }
+    /* how many elements have each id */
+    var idsIn = once(function (doc) {
+      var many = new Map()
+      doc.querySelectorAll('[data-doop-id]').forEach(function (el) {
+        var id = el.getAttribute('data-doop-id')
+        many.set(id, (many.get(id) || 0) + 1)
+      })
+      return many
+    })
     /* parent: its index in the answer. words: also where each of its words is */
     function read(el, parent, words) {
       var cs = styleOf(el)
@@ -156,6 +165,7 @@ export const FRAME_THINGS_RUNTIME = `
       return {
         parent: parent,
         elementId: el.getAttribute('data-doop-id') || undefined,
+        sharesId: idsIn(document).get(el.getAttribute('data-doop-id')) > 1 || undefined,
         selector: cssPath(el),
         tag: tag,
         /* for the page it would be all of it */

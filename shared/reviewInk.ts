@@ -122,8 +122,9 @@ export interface MarkTarget {
   tag?: string
   /** the element's text, collapsed, at most 80 characters */
   text?: string
-  /** whether the element had its id for itself, noted when its frame changes: the last one
-   *  that has a shared id may be another. Nothing for a frame that changed before this was noted */
+  /** whether the element had its id for itself: the last one that has a shared id may be
+   *  another. The server notes it when the frame changes, and the tab of a drawing that comes
+   *  late when it saw several. Nothing for a frame that changed before this was noted */
   idWas?: 'own' | 'shared'
   bbox: InkBox
   /** on the first target: what the ink or the click says (shared/commentFacts.ts) */
@@ -367,6 +368,8 @@ export interface InkElement {
   /** index of the nearest listed ancestor, -1 at the top */
   parent: number
   elementId?: string
+  /** other elements of the document have the same id */
+  sharesId?: boolean
   selector: string
   tag: string
   text: string
