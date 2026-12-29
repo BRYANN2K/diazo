@@ -135,18 +135,41 @@ it('says since when it waits, to the minute, and that line alone follows the clo
     const at = Date.now() - 30_000
     const line = () => container.querySelector('[data-agent-line]')!.textContent
     thread({ forAgent: true, targetAgent: 'Claude Code', at })
-    expect(line()).toBe('Waiting for Claude CodeAsked just now, not picked up yet.')
+    expect(line()).toBe('Waiting for Claude CodeAsked just now, not picked up yet.Give it to Diazo')
     /* past midnight */
     act(() => void vi.advanceTimersByTime(9 * 60_000))
-    expect(line()).toBe('Waiting for Claude CodeAsked 9 min ago, not picked up yet.')
+    expect(line()).toBe('Waiting for Claude CodeAsked 9 min ago, not picked up yet.Give it to Diazo')
     act(() => void vi.advanceTimersByTime(60 * 60_000))
     expect(line()).toContain('Asked 1 h ago')
     act(() => setLocale('pt-BR'))
-    expect(line()).toBe('Aguardando Claude CodePedido há 1 h, ainda sem resposta.')
+    expect(line()).toBe('Aguardando Claude CodePedido há 1 h, ainda sem resposta.Dê ao Diazo')
   } finally {
     act(() => setLocale('en'))
     vi.useRealTimers()
   }
+})
+
+it('has "Give it to Diazo" under it while it waits, and gives the keyboard to the thread after', async () => {
+  const waits = { forAgent: true, targetAgent: 'Claude Code' }
+  const ask = vi.spyOn(api, 'askAgent').mockImplementation(async () => {
+    const [now] = useStore.getState().comments
+    act(() => useStore.setState({ comments: [{ ...now!, targetAgent: 'Diazo' }] }))
+    return { asked: ['a'], notFree: [] }
+  })
+  const button = () => container.querySelector<HTMLButtonElement>('[data-give-to-diazo]')
+  thread(waits)
+  expect(button()?.textContent).toBe('Give it to Diazo')
+  button()!.focus()
+  await act(async () => button()!.click())
+  await act(() => new Promise<void>((done) => requestAnimationFrame(() => done())))
+  expect(ask.mock.calls).toEqual([['c', 'Diazo', ['a'], 'Claude Code']])
+  expect(button()).toBeNull()
+  expect((document.activeElement as HTMLElement).dataset.commentPopover).toBe('a')
+  /* Diazo has it, or an agent is on it: there is nothing to give */
+  expect(thread(TAKEN)).not.toContain('Give')
+  thread(waits)
+  act(() => useStore.setState({ canvas: { ...canvas, role: 'comment' } }))
+  expect(button()).toBeNull()
 })
 
 it('has "Open again" at the place of Solve once it is solved, for who can comment', () => {

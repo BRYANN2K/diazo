@@ -71,6 +71,7 @@ import { AskHint, AskHintSaid, useAskHint } from '../components/ask/AskHint'
 import { InsertedBlockBox } from '../components/InsertedBlockBox'
 import { pickInsertedBlock } from '../lib/insertedBox'
 import { LinkDialog } from '../components/LinkDialog'
+import { PutBackAsk } from '../components/PutBackAsk'
 import { FrameHistoryModal } from '../components/FrameHistoryModal'
 import { getIdentity, setName } from '../lib/identity'
 import {
@@ -122,6 +123,10 @@ import { MOTION_TIMELINE_H, MotionTimeline } from '../components/motion/MotionTi
 import { FailureLine } from '../components/FailureLine'
 import { Checkbox, CheckboxCard } from '../components/ui/checkbox'
 import { NoticeWord } from '../components/StoreNotice'
+import { UndoWord } from '../components/UndoWord'
+import { useAskNotice } from '../hooks/use-ask-notice'
+import { useSolvedPinsWatch } from '../hooks/use-solved-pins'
+import { isSaidByNotice } from '../lib/askNotice'
 import { LeaveUnsaved } from '../components/LeaveUnsaved'
 import { ControlScale } from '../components/ui/control-scale'
 import { Toast, ToastAction, ToastSpinner, ToastStack } from '../components/ui/toast'
@@ -696,6 +701,15 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
   })
   useEffect(() => () => setActionHost(null), [])
 
+  /* the face's photo comes from the account, not the room: our own presence
+     is never in the roster */
+  const { data: session } = authClient.useSession()
+  /* the pins that an agent turned black, and what an ask ended with: on a computer, for an
+     account. At 900px and under, a solved comment goes as before */
+  const account = guest || isMobile ? undefined : session?.user.id
+  useSolvedPinsWatch(account)
+  useAskNotice(account)
+
   /* a pending Memory suggestion gets its own toast beside the side panel;
      clicking it opens Memory, ✕ mutes it for this session. Both this and the
      decision below are for people who can edit: the others have no Memory */
@@ -714,13 +728,16 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
   const decisionToastTimer = useRef<number | null>(null)
   useEffect(() => {
     if (!loadedAt.current) loadedAt.current = Date.now()
+    /* the notice of the ask says it to the person who asked (useAskNotice) */
+    const { comments, reviews } = useStore.getState()
+    if (latestDecision && account && isSaidByNotice(latestDecision, comments, { me: account, reviews })) return
     if (latestDecision && latestDecision.at > loadedAt.current) {
       const line = latestDecision.summary ?? latestDecision.text
       setDecisionToast(line.length > 64 ? line.slice(0, 61) + '…' : line)
       if (decisionToastTimer.current) window.clearTimeout(decisionToastTimer.current)
       decisionToastTimer.current = window.setTimeout(() => setDecisionToast(null), 6000)
     }
-  }, [latestDecision])
+  }, [latestDecision, account])
 
   async function addFrame() {
     if (readOnly) return
@@ -730,9 +747,6 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
   }
 
   const me = getIdentity()
-  /* the face's photo comes from the account, not the room: our own presence
-     is never in the roster */
-  const { data: session } = authClient.useSession()
   const others = useMemo(
     () => Object.values(presences).filter((p) => p.clientId !== me.clientId),
     [presences, me.clientId],
@@ -1285,6 +1299,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
       )}
       {shortcutsOpen && <ShortcutsSheet onClose={() => setShortcutsOpen(false)} />}
       {linkOpen && <LinkDialog onClose={() => setLinkOpen(false)} />}
+      <PutBackAsk />
       {historyFrame && <FrameHistoryModal frame={historyFrame} onClose={() => setHistoryFrame(null)} />}
       {linkedDrift && (
         <DriftModal frame={linkedDrift.frame} initial={linkedDrift.comparison} onClose={() => setLinkedDrift(null)} />
@@ -1397,6 +1412,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
               {storeNotice.busy && <ToastSpinner />}
               {storeNotice.text}
               {storeNotice.action && <NoticeWord {...storeNotice.action} />}
+              {storeNotice.undo && <UndoWord commentIds={storeNotice.undo} />}
             </Toast>
           )}
           {toast && <Toast key="toast">{toast}</Toast>}

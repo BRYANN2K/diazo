@@ -14,7 +14,6 @@ export const diazoRun = (): DiazoRun => ({
   vision: false,
   imagesGenerated: 0,
   repliedThreads: new Set(),
-  awaitingThreads: new Set(),
   tokenWrites: 0,
   arrangeWrites: 0,
 })

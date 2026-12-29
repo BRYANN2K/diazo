@@ -728,6 +728,8 @@ export interface BriefAnswer {
   author: string
   text: string
   at: string
+  /** what could be pressed under it, when it asked something */
+  choices?: string[]
 }
 
 export interface BriefEntry {
@@ -825,6 +827,7 @@ export function briefEntry(
       author: a.from,
       text: a.text,
       at: new Date(a.at).toISOString(),
+      ...(a.question?.choices.length ? { choices: a.question.choices } : {}),
     })),
   }
 }

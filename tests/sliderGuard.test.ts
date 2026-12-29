@@ -340,7 +340,6 @@ async function resident(...calls: [string, Record<string, unknown>][]) {
     vision: false,
     imagesGenerated: 0,
     repliedThreads: new Set<string>(),
-    awaitingThreads: new Set<string>(),
     tokenWrites: 0,
     arrangeWrites: 0,
   }
@@ -573,6 +572,7 @@ const WAYS: Record<string, [Record<string, number>, string]> = {
   'server/demo.ts': [{ createFrame: 1, appendFrameHtml: 1 }, 'the door'],
   'server/ingest.ts': [{ updateFrame: 1, createFrame: 1 }, 'a person: their own site sends the page'],
   'server/runReplay.ts': [{ applyFrameVersion: 1 }, 'a person takes a run back'],
+  'server/putBack.ts': [{ applyFrameVersion: 1 }, 'a person puts back the page a comment changed'],
   'server/index.ts': [
     { createFrame: 2, recreateFrame: 1, updateFrame: 1, appendFrameHtml: 1, restoreFrameVersion: 1, bringBackFrame: 1 },
     'a person',

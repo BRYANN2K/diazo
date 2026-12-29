@@ -14,7 +14,7 @@ import { useClock } from '../lib/clock'
 import { failureWords } from '../lib/failureWords'
 import { useT } from '../lib/i18n'
 import { readOutsideAgents } from '../lib/knownNames'
-import { handleOf, mentionGroups, optionId, pickId, type MentionOption } from '../lib/mentionList'
+import { agentOption, handleOf, mentionGroups, optionId, pickId, type MentionOption } from '../lib/mentionList'
 import { callsOf, mayAsk, taggedPieces, type TaggedPiece } from '../lib/nameTags'
 import { useMyself, useWhoWrote } from '../lib/presence'
 import { canEditOpenCanvas, useStore } from '../lib/store'
@@ -51,6 +51,9 @@ export interface MentionPicker {
   /** who was picked from the list and is still named in the text: sent with it,
    *  so a name that several share reaches the one chosen */
   picked: (text: string) => string[]
+  /** pick this agent by its name, with no list: it goes before the words that are there, when
+   *  they do not name it yet, and the caret after them */
+  name: (agent: string) => void
   /** the words of the field, its names apart: what `NamedTextarea` draws behind it */
   pieces: TaggedPiece[]
 }
@@ -158,6 +161,18 @@ export function useMentionPicker({
     placing.current = at
   }
 
+  function name(agent: string) {
+    const option = agentOption(agent, agents)
+    const handle = handleOf(option)
+    const isNamed = mentionedPeople(value, [{ id: handle, name: handle }]).length > 0
+    const next = isNamed ? value : `@${handle} ${value}`
+    if (!isNamed) onChange(next)
+    setCaret(next.length)
+    setClosed(activeMentionQuery(next, next.length))
+    setChosen([...chosen.filter((o) => handleOf(o).toLowerCase() !== handle.toLowerCase()), option])
+    placing.current = next.length
+  }
+
   /* in the same step as the words of the pick: a frame later, the caret would jump back
      before the letters one has typed since */
   useLayoutEffect(() => {
@@ -242,6 +257,7 @@ export function useMentionPicker({
     },
     list,
     picked: (text) => pickedIn(text, chosen),
+    name,
   }
 }
 

@@ -1,7 +1,9 @@
 import { store } from './store.ts'
 import { changedLines } from './changedWords.ts'
 import type { FoundThing } from './frameCode.ts'
+import type { TakenInHand } from './actions.ts'
 import type { Choice } from './commentChoice.ts'
+import { howToEnd } from './externalRuns.ts'
 import { cutHtml, MAX_CODE, sharesOf } from './frameCode.ts'
 import { sketchBrief, sketchPlace } from './sketchBrief.ts'
 import { MAX_EXCERPT, NOT_ON_THE_PAGE } from '../shared/pageThings.ts'
@@ -9,7 +11,8 @@ import { isSketch } from '../shared/sketch.ts'
 import { aloneToAgent, factsIn, isWholeFrame } from '../shared/commentFacts.ts'
 import { isTogether, snippetsOf } from '../shared/commentThings.ts'
 import { keptFor } from '../shared/asks.ts'
-import { agentOn, isTaken } from '../shared/comments.ts'
+import { waitsForAnswer } from '../shared/questions.ts'
+import { agentOn, isNotDone, isTaken } from '../shared/comments.ts'
 import { oneLine, quoted, whatWasDrawn, WHAT_IT_ASKS } from '../shared/markWords.ts'
 import { commentFrameId, isOnItsInk, type BriefEntry, type MarkTarget } from '../shared/reviewInk.ts'
 import { agentWords } from '../shared/strokeWords.ts'
@@ -155,18 +158,28 @@ function aloneOn({ comment, entry }: ReadComment): string[] {
 }
 
 /** Who has a comment that is not for the agent that reads, and how. */
-const withWhom = (comment: ElementComment): string =>
-  isTaken(comment)
-    ? `${quoted(comment.claimedBy ?? '')} has it`
-    : `${quoted(keptFor(comment) ?? 'An agent')} was asked for it`
+function withWhom(comment: ElementComment, { withNamesake }: Choice): string {
+  if (withNamesake.has(comment.id)) return 'An agent of your name, which works for another account, has it'
+  if (isTaken(comment)) return `${quoted(comment.claimedBy ?? '')} has it`
+  const asked = quoted(keptFor(comment) ?? 'An agent')
+  return waitsForAnswer(comment) ? `${asked} asked about it, and waits for the answer` : `${asked} was asked for it`
+}
 
-function statusOf({ comment, isUnfinished }: ReadComment, hasAnother: boolean): string[] {
+/** What could be pressed under an answer that asked something. */
+function choicesIn(choices: readonly string[] = []): string[] {
+  return choices.length ? [`  to choose from: ${choices.map((c) => quoted(c)).join(', ')}`] : []
+}
+
+function statusOf({ comment, isUnfinished }: ReadComment, another?: string): string[] {
   const agent = quoted(agentOn(comment) ?? 'An agent')
   return [
     ...(comment.resolvedAt ? ['  Solved already.'] : []),
-    ...(hasAnother ? [`  ${withWhom(comment)}. Leave it.`] : []),
+    ...(waitsForAnswer(comment) && !another ? ['  It waits for the answer to a question. Leave it until then.'] : []),
+    ...(another ? [`  ${another}. Leave it.`] : []),
     ...(comment.failedAt && !comment.resolvedAt
-      ? [`  ${agent} stopped before the end.${hasAnother ? '' : ' It can be taken again.'}`]
+      ? [
+          `  ${agent} ${isNotDone(comment) ? 'did not do it' : 'stopped before the end'}.${another ? '' : ' It can be taken again.'}`,
+        ]
       : []),
     ...(isUnfinished ? ['  Its author is still writing: the words may change.'] : []),
   ]
@@ -191,7 +204,7 @@ function whatItShows(read: ReadComment): { name: string; says: string; place?: s
 /* longer than two names of eighty letters and the words between them */
 const MAX_LINE = 300
 
-function commentWords(read: ReadComment, hasAnother: boolean): string {
+function commentWords(read: ReadComment, another?: string): string {
   const { comment, entry } = read
   const asks = comment.intent ? `, ${WHAT_IT_ASKS[comment.intent]}` : ''
   const { name, says, place } = whatItShows(read)
@@ -200,8 +213,8 @@ function commentWords(read: ReadComment, hasAnother: boolean): string {
     `  ${says}${asks}`,
     ...(place ? [`  ${place}`] : []),
     ...wrote(comment, 'wrote'),
-    ...entry.answers.flatMap((a) => [`  ${oneLine(a.author)} answered:`, ...said(a.text)]),
-    ...statusOf(read, hasAnother),
+    ...entry.answers.flatMap((a) => [`  ${oneLine(a.author)} answered:`, ...said(a.text), ...choicesIn(a.choices)]),
+    ...statusOf(read, another),
     ...(read.isHidden ? ['  The frame is hidden on the canvas now.'] : []),
     ...(entry.frameChanged ? ['  The frame changed since it was drawn.'] : []),
     ...changedLines(comment),
@@ -218,11 +231,26 @@ function listed(comment: ElementComment): string {
   return `- ${comment.id}, ${frameId ? `on ${quoted(frameNameOf(frameId) ?? '')} (frame ${frameId})` : 'on the canvas'}`
 }
 
-/** What `claim` did: the comments the agent has now. `unnamed` is a claim that said neither which comments nor all of them. */
-export type Taking = { held: readonly ElementComment[] } | 'unnamed' | undefined
+/** What `claim` did: the comments of this answer that the agent has now, what it had in hand
+ *  before, and what it leaves for later. `unnamed` is a claim that said neither which comments nor all of them. */
+export type Taking = ({ held: readonly ElementComment[] } & TakenInHand) | 'unnamed' | undefined
 
 const UNNAMED =
   'Nothing was taken. claim takes what a person asked you for, so name it: frame_id, page_id, author ("me" is the person you work for) or comment_ids. For every open comment of the canvas, when they said all of them, pass claim_all: true.'
+
+function whatWasTaken({ held, busy, left }: Exclude<Taking, 'unnamed' | undefined>): string[] {
+  const has = held.length
+    ? [
+        `You have ${count(held.length)} now. Close each one with resolve_comment when it is done, or with not_done and why when it is not possible here.`,
+      ]
+    : []
+  if (!left.length) return has.length ? has : ['Nothing was taken: none of these was free.']
+  if (!busy) return [...has, `${count(left.length)} more here, of another ask. Take them when this one is done.`]
+  return [
+    ...has,
+    `${has.length ? 'Nothing else' : 'Nothing'} was taken: you have run ${busy.id} (${quoted(busy.title)}) in hand, and do one thing at a time. ${howToEnd(busy)}`,
+  ]
+}
 
 function firstLines(reads: readonly ReadComment[], taking: Taking): string[] {
   const legend = reads.length
@@ -232,13 +260,7 @@ function firstLines(reads: readonly ReadComment[], taking: Taking): string[] {
     : []
   if (taking === 'unnamed') return [UNNAMED, ...legend]
   if (taking) {
-    const { length } = taking.held
-    return [
-      length
-        ? `You have ${count(length)} now. Close each one with resolve_comment when it is done.`
-        : 'Nothing was taken: none of these was free.',
-      ...legend,
-    ]
+    return [...whatWasTaken(taking), ...legend]
   }
   return [reads.length ? `${count(reads.length)}, the oldest first.` : 'No open comment here.', ...legend]
 }
@@ -249,16 +271,16 @@ export function answerWords(reads: readonly ReadComment[], choice: Choice, takin
   const parts = [
     firstLines(reads, taking).join('\n'),
     ...reads.map((read) =>
-      commentWords(
-        read,
-        apart.some((c) => c.id === read.comment.id),
-      ),
+      commentWords(read, apart.some((c) => c.id === read.comment.id) ? withWhom(read.comment, choice) : undefined),
     ),
   ]
   const elsewhere = apart.filter((c) => !inAnswer.has(c.id))
   if (elsewhere.length)
     parts.push(
-      ['These are with another agent. Leave them:', ...elsewhere.map((c) => `${listed(c)}: ${withWhom(c)}`)].join('\n'),
+      [
+        'These are with another agent. Leave them:',
+        ...elsewhere.map((c) => `${listed(c)}: ${withWhom(c, choice)}`),
+      ].join('\n'),
     )
   if (choice.others.length)
     parts.push(

@@ -84,11 +84,12 @@ export function readableReview(canvasId: string, reviewId: string): Review | und
 const MAX_REVIEWS = 10
 
 /** Whether `reviews` has it: an old review that was sent, or an ask of an outside agent. An
- *  ask of Diazo is not there, nor one with no comment left on the canvas: `diazo wait` wakes
+ *  ask of Diazo is not there, nor one that an agent wrote for the comments it took by itself,
+ *  which nobody sent, nor one with no comment left on the canvas: `diazo wait` wakes
  *  on the newest, in every version installed, and nobody outside has anything to do. */
 function isForOutside(review: Review): boolean {
   if (!isAskId(review.id)) return review.status !== 'draft'
-  return !isResident(actions.askedAgent(review)) && actions.reviewMarks(review).length > 0
+  return !!review.sentAt && !isResident(actions.askedAgent(review)) && actions.reviewMarks(review).length > 0
 }
 
 /** The reviews an agent could ask for, newest first: the last ones, and every one that waits. */
@@ -261,7 +262,7 @@ const HOW_A_REVIEW_WORKS =
   'Each mark is a comment thread: commentId is its id. red/fix = change it as the note says (no note on a strike or cross = remove it); green/keep = do not regress it; blue/idea = a question, reply_to_comment before changing anything. After a fix, run check_frame on the frame and clear what it reports. Resolve each mark with resolve_comment once done: when a frame in Changes requested has no open comment left, drawn or left by a click, it moves to Ready for review (frames lists each frame’s status). Never set Approved yourself.'
 
 const HOW_AN_ASK_WORKS =
-  'A person asked one agent for these comments, and nobody else takes them. Each mark is a comment thread: commentId is its id. Take them with claim and your agent_name, change what each one says, and ask with reply_to_comment when it is not clear. After a change, run check_frame on the frame and clear what it reports. Close each comment with resolve_comment once done: when a frame in Changes requested has no open comment left, it moves to Ready for review (frames lists each frame’s status). Never set Approved yourself.'
+  'A person asked one agent for these comments, and nobody else takes them. Each mark is a comment thread: commentId is its id. Take them with claim and your agent_name, change what each one says, and when two readings are possible ask with reply_to_comment (choices). After a change, run check_frame on the frame and clear what it reports. Close each comment with resolve_comment once done: when a frame in Changes requested has no open comment left, it moves to Ready for review (frames lists each frame’s status). Never set Approved yourself.'
 
 /** What it shows and what that means, for one that has its facts. */
 const shown = (comment: ElementComment): { shows?: string } => {
@@ -291,7 +292,12 @@ export function answerJson(canvas: Canvas, reads: readonly ReadComment[], choice
     reviews: sentReviews(canvas.id),
     withAnotherAgent: choice.withAnother.map((c) => {
       const asked = keptFor(c)
-      return { ...placeOf(c), claimedBy: c.claimedBy, ...(asked ? { asked } : {}) }
+      return {
+        ...placeOf(c),
+        claimedBy: c.claimedBy,
+        ...(asked ? { asked } : {}),
+        ...(choice.withNamesake.has(c.id) ? { forAnotherAccount: true } : {}),
+      }
     }),
     notInThisAnswer: choice.others.map(placeOf),
     ...(review ? { how: isAskId(review.id) ? HOW_AN_ASK_WORKS : HOW_A_REVIEW_WORKS } : {}),

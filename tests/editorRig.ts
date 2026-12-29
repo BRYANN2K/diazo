@@ -70,8 +70,7 @@ export class EditorRig {
 
   /** One tool called by an agent from outside, with a key of this person. */
   async callTool(person: EditorPerson, name: string, args: Record<string, unknown>): Promise<void> {
-    const key = await person.client.post('/api/agent-keys', { name: 'Outside agent' })
-    const { secret } = (await key.json()) as { secret: string }
+    const secret = await person.agentKey()
     const agent = new McpClient({ name: 'editor-rig', version: '1.0.0' })
     await agent.connect(
       new StreamableHTTPClientTransport(new URL('/mcp', this.server.base), {
@@ -108,6 +107,15 @@ export class EditorPerson {
     private readonly browser: TestBrowser,
     private readonly origin: string,
   ) {}
+
+  private key?: Promise<string>
+
+  /** The key of this person's outside agent: one for all its calls, as in life. */
+  agentKey(): Promise<string> {
+    return (this.key ??= this.client
+      .post('/api/agent-keys', { name: 'Outside agent' })
+      .then(async (key) => ((await key.json()) as { secret: string }).secret))
+  }
 
   async signIn(email: string): Promise<void> {
     const page = await this.page()

@@ -675,8 +675,9 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   black with a white line round it, so that it shows on any page. Esc puts it back and does nothing else. When the server does not take it, a notice says "Could not move it. Try again." No line above the
   bar at 900px and under.
 - **A comment has one menu** (`CommentMenu.tsx`), on its pin and on its line in the list, with a right click, the menu key or
-  Shift F10: Open, Copy the link, then Solve under a line. A solved one has Open again, Go to it and Copy the link. Who can only
-  look has neither Solve nor Open again.
+  Shift F10: Open, Copy the link, then Solve under a line. A solved one has Open again, Go to it and Copy the link,
+  between the two lines of [the page before it](#the-page-before-a-comment) when an agent did it. Who can only look has neither
+  Solve nor Open again.
 - **Going to a drawn comment**, from the list or a link, shows the whole drawing with room for its thread
   (`src/lib/drawingView.ts`). The view zooms out when it has to, and never in.
 - All the pins are one layer over the frames: no edge of a frame cuts one, and no frame covers one. In the page
@@ -702,15 +703,28 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   bin. It has no Solve, no field to answer and no link, its words do not open again, and "Ask an agent" does not count
   it.
 - **Who is on it is one square of 10px at the top right corner of its pin** (`AgentSquare`), 3px out of it: white when an
-  agent was asked, cyan when it is on it, danger when it did not finish. The pin keeps its letter and its colour. The squares
-  are drawn after every pin, so a neighbour hides none; only an open pin covers one. The name of the pin says it in words.
+  agent was asked, cyan when it is on it, danger when it did not finish, or did not do it. The pin keeps its letter and its
+  colour. The squares are drawn after every pin, so a neighbour hides none; only an open pin covers one. The name of the pin says it in words.
 - **An agent does its comments one at a time.** It is on the first one still open, in the order it took them, and the
   others are next. `agentWork()` (`shared/agentWork.ts`) is the one place that says so, for the pin, the list, the thread,
   the ink and the server. The ink of the one it is on shows for everybody, as long as it is on it and the pins are shown.
 - **One line says it in the list and in the thread** (`AgentLine`): "Waiting for Claude Code", "Claude Code is on it" with
   a small cyan mark that pulses, "Next" for each one after it, or "Diazo did not finish" in danger, with why and Retry for who
   can edit. "Did not start" is for a request that nobody took. A reader hears "Next for Claude Code", there and on the pin. In the
-  thread, one that waits adds "Asked 9 min ago, not picked up yet."
+  thread, one that waits adds "Asked 9 min ago, not picked up yet." The list adds it once ten minutes have passed. When its agent
+  had begun, both say "It went quiet." or "It was disconnected." instead.
+- **"Give it to Diazo"** (`GiveToDiazo`) is under that line while a comment waits for an outside agent, for who can edit: outlined,
+  28px, never cut. When it goes, the keyboard goes to the thread, or to the row in the list.
+- **"Claude Code did not do it"** is in danger too, when the agent said so itself. In the list its last answer is under it,
+  three lines at most; in the thread that answer is among the messages, and the line does not repeat it. **"Say it again"**, for
+  who can edit, is an outlined button of 28px at the place of Retry. It opens the thread with "@Claude Code " in its field, before what one
+  had begun to write, and the keyboard is there. Nobody is asked until one sends.
+- **A run that nobody came for** (`NobodyCame`) has a white square, then "Claude Code has not looked yet" with the name in 500 and the
+  rest in soft ink, "Your 3 comments have waited 24 minutes." in ink, and "Give them to Diazo". Disconnected, it says "Claude Code
+  was disconnected", "Your 3 comments are still on the page.", and "Connect it again" stands first, for the one whose agent it was.
+  Who cannot edit reads the two lines alone. In the list of the runs the two sentences are the line under the title. Above the
+  bar its card is taller than the others: the two sentences, whole, then "Give them to Diazo" and Stop under them. "Connect it
+  again" is in the run alone. Given away, the run says "Noé gave the comments to Diazo", and its card "now with Diazo".
 - **A click opens its thread** (`ThreadWindow.tsx`), one at a time: 340px, the surface, the corners and the place of the
   window for two words (`useWindowPlace`), beside the pin and never over it. At its head, the thing, "in" and its
   frame, Solve, the link and a cross. Then the messages, and under them who is on it. At its foot, one field:
@@ -719,6 +733,21 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   and did not send waits in its thread and in its line of the list, which share it, until the tab closes.
 - A Solve or a Retry that does not go through says why beside its button, in the thread and in the list (`useAskAction`), and
   the next press tries again. The thread closes only once the comment is solved.
+- **What an agent solved waits to be seen.** The pin of a comment that an agent was asked for, took and solved is black
+  (`bg-tag`) with a white tick, at the place it had, for its author and for whoever asked. Its edge is 1px of `--on-tag`,
+  white in both themes, so that it shows on something dark. It cannot be dragged. Nobody else sees it, and a comment that
+  a person solved has none. `unseenSolved` (`src/lib/solvedPins.ts`) is the one place that says which. It is not counted,
+  and ⇧C hides it with the others.
+  - Its tip says "Claude Code, 5 min ago", then what the agent said it did. Its thread has no field to answer: the words,
+    "Solved by Claude Code, 5 min ago" (`SolvedLines.tsx`, the same in the list) and "Open again".
+  - What the agent said it did is its last answer in the thread, else "Done, without a word.".
+  - Once opened and closed it is gone, in every tab of this browser. What one has seen is kept for each account and
+    canvas, and forgotten on log out. It goes by itself after seven days, or with the newest hundred.
+  - With its thing gone it stands where one clicked, else at the top left corner of its frame, in the row of the others.
+- **The end of an ask is one notice** (`src/lib/askNotice.ts`), to the person who asked, in the tabs they have open on the
+  canvas: "Claude Code solved your comment in 23 seconds", "solved 1 comment in 23 seconds" for somebody else's, "solved 3
+  comments", "solved 2 comments. 1 is still open.". It stays ten seconds. None solved, no notice. "Saved to Memory" is
+  not said for the comments it speaks of.
 - **A solved comment has "Open again"**, for who can comment: in its thread at the place of Solve, outlined, and in its line
   of the list under its answers, outlined and 28px (`OpenAgainButton`). The keyboard then goes to the field of the thread. When it cannot
   open, a notice says why.
@@ -726,6 +755,9 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   it": the list opens in the tab of the solved ones, and the line is on `bg-sub` until the next press. A link to one that is
   gone says "This comment is not here any more." A guest, who has no list, reads the notice without "Show it".
 - A click on one's own first words opens the window for two words on them, until somebody answers or an agent has them.
+- **Who is on it has Stop at its right** (`AskRunLine.tsx`), in a thread and in the Comments list, for who can edit. Stop ends the
+  whole ask, and its tip says how many comments that is. Then a square in soft ink, "Claude Code stopped" in 500, and under it at
+  12px "By Noé, after 2 min. Nothing changed." with "Ask again", outlined, 28px. It goes once somebody is asked again, or solves it.
 - **A thing that left the page** (`GoneLine.tsx`): "Button, not here any more" in soft ink, then "Point at it again", outlined,
   28px, under the words of the comment in the list and in the thread. The name alone ends in "…". Who can only look has the
   sentence without the button. It says nothing while an agent writes the page or has the comment, and goes with nothing to
@@ -742,6 +774,12 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   this comment is about. Esc leaves it as it is." The next click on a thing moves the comment to it, and the tool one had
   comes back. A click on nothing and a press that moves do nothing. A drawing put on another thing has the pin of a
   click, and its ink shows no more.
+- **A question of an agent** (`CommentQuestion.tsx`) is its answer in the thread, with the choices under its words as
+  outlined buttons, 28px at least, for who can edit. A long one takes two lines, never cut. The field stays: one can always
+  type. While it waits the pin has no square. In the list the question stands under the comment with a cyan `RowMark`, the
+  name, the time and the same buttons. Once answered, "Noé answered: Both" stands where they were, in the list until the agent
+  says more. Neither the question nor the answer is there a second time as the last answer. Its run says "needs you", and "Answer", in Runs and on the card above the bar, opens the thread of the first
+  question: there is no other place to answer.
 - Who can only look has no Solve, and reads "You can read here. To reply, ask …" with the owner's name in place of
   the field.
 - Esc puts one thing away at a time: the slider in the hand, which goes back to its value, or the field that asks for
@@ -763,8 +801,8 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   three lines end in "…". A line of 1px stands between two comments. A click or Enter goes to the comment and opens its thread.
 - **Once somebody answered**, the last answer is under it with a `RowMark`, "2 replies" when there are more, then the field "Reply",
   which grows to four lines, and Solve. With no answer yet, both are in the thread, and Solve in the menu.
-- Under the words and before the field there is one place, `RowStanding`, for what a comment says of itself: who is on it, then
-  the thing that left, or who changed it since.
+- Under the words and before the field there is one place, `RowStanding`, for what a comment says of itself: what an agent
+  asked, with its buttons, who is on it, then the thing that left, or who changed it since.
 - When somebody else solves a comment while there are words in its field, its line stays with the open ones: "Solved by Noé", and Open
   again in place of Solve. It goes once the words are gone.
 - **A solved line** is in soft ink: "Landing Hero, solved by Noé yesterday". A click or a key unfolds it in its place: the answers,
@@ -773,6 +811,26 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   cannot comment reads the first line alone.
 - The list comes back where it was: its tab, how far down, the unfolded lines, and the line that had the keyboard.
 - `useWhen` writes the age of a line again only when it may read otherwise. A date is slow to write, and a list has two hundred.
+
+## The page before a comment
+
+- `PutBackLines` (`src/components/PutBackLines.tsx`) is the two lines of a comment that an agent did, inside a menu:
+  "Look at before", with "As long as you press", first, and "Put it back" last, under a line. The lines of the menu are its
+  children. The one menu of a comment holds it (`CommentMenu.tsx`), on the black pin and on a solved line of the list. Who
+  cannot edit has neither, and neither shows for a comment with no page from before.
+- **The notice that ends an ask has "Undo"** (`UndoWord.tsx`), for who can edit and while the page from before is here: it puts
+  back all that this ask did, and opens its comments again.
+- A line that is off is soft ink with `aria-disabled` and stays reachable. "Look at before" is off until the version is
+  here. "Put it back" and "Undo" are off while an agent is on the page or without a network, and their tip says why. At 900px
+  and under the line says it itself.
+- **Another page for a moment** (`src/lib/pageShown.ts`, `showPages` and `showPagesOfNow`): the frame's document is told
+  another page and nothing is loaded again. Nothing on the canvas moves, the frame keeps its size, and checks, pins and
+  thumbnails read the page of now. A frame that was not there is not shown. The ink of the comment is on the page.
+  `useHoldToShow` holds it with the pointer, a finger, Enter or the space bar, and ends it however the press ends. A screen
+  reader presses once to look and once more to come back.
+- `PutBackAsk` is the window that asks before more than the comment's own work goes: one sentence for each thing that goes
+  with it, then "Cancel" and "Put it back" in danger. `putBack` (`src/lib/putBack.ts`) is the one way in, from a menu or a
+  notice.
 
 ## The window for two words
 
@@ -1200,6 +1258,11 @@ density="rail"` (the group caption with its chevron) and `DashNavItem density="r
   a `RunCardView` (`src/components/editor/RunCardStack.tsx`): one line of title, one of meta, one
   action. In a small window the title gives way, then the name of the agent, then the time, never the state or the action. Its time
   runs while an agent works, and any other age is told to the minute.
+- `RunTitle` (`src/components/runs/`) - the title of a run on one line, in a row and on a card. In the title of an ask the
+  names give way, and our words stay whole.
+- `RunComments` (`src/components/runs/`) - the comments of an ask, under the title of its run: a tick, a cyan `RowMark` or a white one,
+  then its words on one line, whole under the pointer. The one its agent is on is in ink, the others in soft ink. Past eight
+  lines they scroll.
 - `StatusShape` (`status-shape.tsx`) - where a frame stands, a 12px shape (`kind` ring, disc, half, tick or square,
   `color` a CSS colour). It says nothing to a screen reader: its caller gives the name of the status.
 - `RowMark` (`row-mark.tsx`) - who is there where only a mark fits: an 8px square with a 1px black edge (10px in all),

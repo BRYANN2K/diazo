@@ -52,6 +52,9 @@ Code: `data-doop-grip`, `src/components/grips/`. Avoid: handle (that is a square
 **Version.** A snapshot of a frame's HTML taken before a redesign, stream or restore replaced it.
 Code: `frame_versions`.
 
+**The "before" of a comment.** The frame as it was just before the first write an agent made for that comment. It is a version of the frame, named by a row that carries the id of the comment. A frame the agent made for the comment is kept as made for it.
+Code: `pageBefore` in `server/db/persist.ts`, `run_frames`.
+
 **Drawing.** Ink a person draws over the page with the Mark tool. It is an open comment as soon as it is saved, with its words written after, and it is never part of the frame. Its **targets** are the elements under the ink; its **refs** are other frames a stroke reached.
 Code: `ink`, `targets`, `refs` on `comments`, `isMark`. Avoid: annotation, scribble.
 
@@ -61,8 +64,11 @@ Code: `done: false` on the routes, `server/commentLife.ts`, `unfinished` in `get
 **Taken.** A comment that an agent has, because a person asked it to work on it. Its pin says so, its author can no longer change its words, and no other agent gets it.
 Code: `claimedBy` on `comments`, `claim` and `claim_all` of `get_review`, `isTaken`. Avoid: claimed, assigned (in the interface).
 
-**Asked for.** Open comments that a person asked one agent to do, all at once: Diazo, or an outside agent by its name. Until they are solved nobody else takes them.
+**Asked for.** Open comments that a person asked one agent to do, all at once: Diazo, or an outside agent by its name. Until they are solved nobody else takes them. They are one run of the person who asked.
 Code: a row of `reviews` whose id starts with `ask_`, `askAgent`, `whoHas`, `keptFor`. Avoid: assigned, sent, review (in the interface).
+
+**Did not do it.** What an agent says of a comment it had, with a reason, when the change is not possible here. The comment stays open, and one may ask again.
+Code: `not_done` of `resolve_comment`, `isNotDone`. Avoid: failed, refused, rejected. "Did not finish" is a run that ended by itself.
 
 **Pin.** What a comment is on the page: a round button with the letter of its author, on the thing it is about. A click opens its thread.
 Code: `CommentPins.tsx`, `shared/commentPlace.ts`. Avoid: badge, marker, bubble.

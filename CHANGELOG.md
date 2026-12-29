@@ -62,12 +62,46 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - A comment says who changed its thing since: "Inès changed it 5 min ago", in the list and in its thread, with Solve beside it.
   You look, then you close it. When the thing is again what it was, after ⌘Z or an older version, the line goes by itself. It
   is about the thing and what is in it: a style written elsewhere in the page does not count. Agents read it too.
+- An agent can ask you about a comment before it changes anything: "Only this title, or all four?" The answers are buttons
+  under its question, in the list and in the thread. Press one, or write your own. The agent goes on, and it costs no task.
+  While the question waits, nobody is on the comment, and its run says that it needs you.
+- What an agent did stays in sight until you have seen it. The pin of a comment it solved turns black with a tick, for who
+  wrote it and who asked. Under the pointer it says who, when and what was done; its thread has "Open again". Once opened
+  and closed it goes, or by itself after seven days.
+- When an agent ends what you asked, one notice says it: "Claude Code solved your comment in 23 seconds", or how many, and
+  how many are still open.
+- An agent says what it did when it solves a comment, in one sentence that the thread keeps.
+- A note that an agent solves goes to Memory also when the agent did not take it first.
+- Look at the page as it was before a comment that an agent did: press "Look at before" in the menu of its pin or of its line
+  in Solved, for as long as you want to look. "Put it back" gives that page back to everybody and opens the comment again,
+  and "Undo" does so in the notice. When that takes away what somebody changed since, it says who and asks first. ⌘Z brings
+  the work of the agent back.
+- An agent can say that it did not do a comment, and why. The list says "Claude Code did not do it" in red with the reason,
+  which is its answer in the thread. The comment stays open, and the agent goes on with the others. "Say it again" opens the
+  thread with the name of the agent in the field: add a word, or send the name alone.
+- Give a comment that waits to Diazo. While your own agent has not taken it, "Give it to Diazo" is under the comment, in the
+  list and in its thread, for who can edit. Diazo starts at once, for one task of whoever presses. If the other agent comes back,
+  it reads who has the comment and leaves it alone.
+- After ten minutes with nobody on it, a request says so: "Claude Code has not looked yet", and how long your comments have
+  waited. When its connection is taken away in the settings while it has comments, it says "Claude Code was disconnected" at
+  once, and the comments wait again.
+- The comments you ask an agent to do are one run, from the moment you ask. The card above the bar says "Claude Code on your
+  comments", then the comment it is on and how far it is: "A softer title, 2 of 3". In Runs you see each comment: done, being
+  done, next.
+- Stop an agent on your comments from the run, the list or the thread. What is solved stays solved, and nobody is asked for
+  the others any more. The thread says who stopped it, after how long, and "Nothing changed." when it wrote nothing. "Ask
+  again" is right there.
+- When you tell your own agent in its own window to do comments, that is a run too, and it is yours.
+- Your own agent does one thing at a time on a canvas, a card or an ask. After ten minutes without a sign of it, its comments
+  wait for it again. They stay with it when the server restarts; before, a restart stopped them all.
 - A comment says when its thing left the page: "Button, not here any more", in the list and in its thread. Its pin stays
   where you had clicked. When the thing comes back, after ⌘Z or an older version, the line goes by itself.
 - "Point at it again", beside it, moves the comment to the thing you click next, with its words and its answers. Esc leaves
   it as it is.
 - An agent that writes a page whole and leaves out the ids of its things no longer loses the comments on them. The server
   finds each thing again before the page is saved, when there is no doubt which one it is.
+- Each comment that an agent does keeps the page as it was just before it, as a version in the history of the frame. An ask
+  of twenty comments on one frame takes twenty of the fifty versions a frame keeps, so the oldest ones leave sooner.
 - See who is on a comment. A small square at the corner of its pin is white when an agent was asked, cyan when it is on it and
   red when it did not finish. The list and the thread say it in one line: "Waiting for Claude Code", "Claude Code is on it",
   "Next". The ring and the "!" of before are gone.

@@ -2,6 +2,7 @@ import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, use
 import { createPortal, flushSync } from 'react-dom'
 import type { Frame } from '../../shared/types'
 import { canEditOpenCanvas, pickedSelectors, useStore } from '../lib/store'
+import { useSolvedPins } from '../lib/solvedPins'
 import { isCanvasElement } from '../lib/drawing'
 import { isGithubPlaceholder } from '../lib/github'
 import { isLayerLocked, setFrameHidden, standaloneSelector } from '../lib/layerEdits'
@@ -79,6 +80,7 @@ import { posthog } from '../lib/posthog'
 import { clickedOn } from '../lib/frameThings'
 import { keepClick, type Kept } from '../lib/keptComments'
 import { setThings } from '../lib/pinPlaces'
+import { isShownAnotherPage, pageShownIn, usePageShown } from '../lib/pageShown'
 import { toolTakesEscape } from '../lib/escapeTurn'
 import { mayWrite, openWindow, useMarkWindow } from '../lib/markWindow'
 import { PixelGrid } from './PixelGrid'
@@ -393,7 +395,9 @@ export const FrameView = memo(function FrameView({
   const [suspendPost, setSuspendPost] = useState(false)
   /* an edit talks to the document, so it holds the frame live whatever the
      Stage decided; otherwise the frame shows the server's image of it */
-  const live = lod === 'live' || editing || suspendPost || pathEdit !== null
+  /* another page shown here for as long as somebody looks (src/lib/pageShown.ts) */
+  const instead = usePageShown((s) => pageShownIn(s.shown, frame.id))
+  const live = lod === 'live' || editing || suspendPost || pathEdit !== null || typeof instead === 'string'
 
   /* one throttle per frame, so a group drag broadcasts every member —
      a single throttle would keep only the last frame written each tick */
@@ -1209,8 +1213,18 @@ export const FrameView = memo(function FrameView({
     registerFrameWindow(frame.id, win)
     return () => unregisterFrameWindow(frame.id, win)
   }, [runtimeReady, frame.id])
+  /* the document is told the other page and nothing here notes it, so that what checks, pins and
+     thumbnails read stays the page of now. The effect after it brings that one back. */
   useEffect(() => {
-    if (!runtimeReady || html !== frame.html || html === localHtml.current) return
+    if (!runtimeReady || typeof instead !== 'string') return
+    documentHtml.current = null
+    localHtml.current = heldHtml.current = null
+    htmlRequest.current++
+    noteFrameDocument(frame.id, null)
+    void requestFrame(frame.id, 'doop:html', { html: instead })
+  }, [runtimeReady, instead, frame.id])
+  useEffect(() => {
+    if (!runtimeReady || typeof instead === 'string' || html !== frame.html || html === localHtml.current) return
     /* a setting saved between this drawing and its effects has made a newer
        page: this one would take the document back, and its own drawing follows */
     const stored = useStore.getState().canvas?.frames.find((f) => f.id === frame.id)
@@ -1258,7 +1272,7 @@ export const FrameView = memo(function FrameView({
     return () => {
       cancelled = true
     }
-  }, [runtimeReady, html, frame.html, frame.id, editing, suspendPost])
+  }, [runtimeReady, html, frame.html, frame.id, editing, suspendPost, instead])
 
   /* the anti-slop lint runs on the settled document the runtime confirmed:
      streams re-arm it per chunk, edits per save */
@@ -1270,11 +1284,16 @@ export const FrameView = memo(function FrameView({
   }, [runtimeDocument, frame, streaming, editing])
 
   /* ---- element comments ---- */
-  /* the things here that an open comment is on: the document says where each one is
-     and says it again when it moves, and the pins stand on it (CommentPins.tsx) */
+  /* the things here that a pin stands on, of an open comment or a solved one that waits to be
+     seen: the document says where each one is and says it again when it moves (CommentPins.tsx) */
+  const solved = useSolvedPins((s) => s.ids)
   const commented = useStore((s) =>
     s.comments
-      .flatMap((c) => (c.frameId === frame.id && c.elementId && !c.parentId && !c.resolvedAt ? [c.elementId] : []))
+      .flatMap((c) =>
+        c.frameId === frame.id && c.elementId && !c.parentId && (!c.resolvedAt || solved.has(c.id))
+          ? [c.elementId]
+          : [],
+      )
       .sort()
       .join(' '),
   )
@@ -1704,6 +1723,8 @@ export const FrameView = memo(function FrameView({
   useEffect(() => {
     function onMsg(ev: MessageEvent) {
       if (ev.source !== iframeRef.current?.contentWindow) return
+      /* what a page shown for a moment says of itself is not this frame's */
+      if (isShownAnotherPage(frame.id)) return
       if (ev.data?.type === 'doop:probe-result' && ev.data.reqId === probeReq.current) {
         const probed = (ev.data.hit ?? null) as ProbeHit | null
         /* Mark was taken since that click: it picks nothing */
@@ -1955,6 +1976,8 @@ export const FrameView = memo(function FrameView({
   useEffect(() => {
     function onMsg(ev: MessageEvent) {
       if (ev.source !== iframeRef.current?.contentWindow) return
+      /* what a page shown for a moment says of itself is not this frame's */
+      if (isShownAnotherPage(frame.id)) return
       if (ev.data?.type === 'doop:edited' && typeof ev.data.html === 'string') {
         /* A script inside the frame can post this message too (the runtime's
            own guard only filters messages going INTO the frame), and the save
@@ -2088,6 +2111,8 @@ export const FrameView = memo(function FrameView({
               /* selected, the frame's parts take its place in the stack one by
                  one, so its selection chrome can rise above the whole page */
               zIndex: selected ? undefined : stack,
+              /* a frame that was not there, in the page shown for a moment */
+              visibility: instead === null ? 'hidden' : undefined,
             } as React.CSSProperties
           }
           /* stop the event here so the Stage's background menu — whose trigger

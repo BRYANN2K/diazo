@@ -10,9 +10,11 @@ import {
 import type { ListedRun } from '../../../shared/runList'
 import type { Run, RunState } from '../../../shared/runs'
 import { isFirstClick } from '../../lib/agentUi'
+import { commentOn, isAsked } from '../../lib/askedRun'
 import { threadOfRun } from '../../lib/runThread'
 import { useClock } from '../../lib/clock'
 import { goToFrame } from '../../lib/goTo'
+import { openQuestion } from '../../lib/goToThread'
 import { useT, type Translate } from '../../lib/i18n'
 import { actionProblem, retryRun, stopRun } from '../../lib/runActions'
 import { CARDS_SHOWN, RunCards, type RunCard } from '../../lib/runCards'
@@ -40,6 +42,9 @@ import { useStore } from '../../lib/store'
 import { useIsMobile } from '../../hooks/use-mobile'
 import { cn } from '@/lib/utils'
 import { JellyGlyph } from '../abyss/JellyGlyph'
+import { NobodyCameActions, useNobodyCame } from '../runs/NobodyCame'
+import { useAskedLabels } from '../runs/RunComments'
+import { RunTitle } from '../runs/RunTitle'
 import { Button } from '../ui/button'
 import { IconButton } from '../ui/icon-button'
 import { AlertIcon, CheckIcon, ClockIcon, StopIcon, XIcon } from '../ui/icons'
@@ -186,13 +191,13 @@ function useCardFrame(run: Run, names: FrameNames): string | undefined {
 
 /** What was asked for. An outside agent on work of its own says what it is on,
  *  line after line: the newest one, while it is at it. */
-function useCardTitle(run: Run, t: Translate): string {
+function useCardTitle(run: Run, reader: Reader, t: Translate): string {
   const says = useStore((s) =>
     run.kind === 'external' && run.state === 'running'
       ? Object.values(s.presences).find((one) => one.kind === 'agent' && one.name === run.agent)?.status
       : undefined,
   )
-  return says?.trim() || runTitle(run, t)
+  return says?.trim() || runTitle(run, reader, t)
 }
 
 const DOT = 'size-[9px] rounded-full bg-current'
@@ -257,11 +262,16 @@ const WANTED = 'default'
 /** One card, whatever its state. */
 export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOpen }: CardProps) {
   const t = useT()
-  const title = useCardTitle(run, t)
+  const title = useCardTitle(run, reader, t)
   const frameId = useCardFrame(run, names)
-  const agent = cardAgent(run, t)
+  const labels = useAskedLabels(isAsked(run) ? run : undefined)
+  const on = isAsked(run) && run.state === 'running' ? commentOn(run) : undefined
+  /* an ask has the comment that its agent is on where another run has the agent, which is in
+     its title: "A softer title, 2 of 3" */
+  const agent = on ? labels.get(on.id) : cardAgent(run, t)
+  const between = on ? ',' : ' ·'
   const says = useClock((now) => cardState(run, told, reader, now, t) ?? '')
-  const words = [agent, says].filter(Boolean).join(' · ')
+  const words = [agent, says].filter(Boolean).join(`${between} `)
   const time = useClock((now) => cardTime(run, told, now, t))
   /* on a computer "asked 3m ago" is in two, so that its time can give way too */
   const isMobile = useIsMobile()
@@ -269,7 +279,8 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
   const askedTime = useClock((now) => (!isMobile && cardAsks(run, told) ? cardAskedTime(run, told, now, t) : ''))
   const [busy, setBusy] = useState(false)
   const { state } = run
-  const on = stepOn(run)
+  const step = stepOn(run)
+  const nobody = useNobodyCame(run, reader.meId)
 
   const act = (work: (run: Run) => Promise<unknown>) => (e: React.MouseEvent) => {
     /* the second click of a double one may land on the next card */
@@ -301,9 +312,15 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
     </Button>
   )
   const actions: Record<RunState, ReactNode> = {
-    queued: isStoppable(run) && action(t('runs.cancel'), act(stopRun)),
+    queued: isStoppable(run) && action(t(run.asked ? 'runs.stop' : 'runs.cancel'), act(stopRun)),
     running: isStoppable(run) && action(t('runs.stop'), act(stopRun), QUIET, <StopIcon size={12} />),
-    needs_input: action(t(told?.plan ? 'runs.cardReview' : 'runs.cardAnswer'), () => onOpen(run), WANTED),
+    needs_input: action(
+      t(told?.plan ? 'runs.cardReview' : 'runs.cardAnswer'),
+      (e) => {
+        if (!openQuestion(run, { from: e.currentTarget as HTMLElement, byKeyboard: e.detail === 0 })) onOpen(run)
+      },
+      WANTED,
+    ),
     needs_review: action(
       t('runs.cardReview'),
       () => {
@@ -316,6 +333,41 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
     failed: isRetryable(run) && action(t('runs.retry'), act(retryRun)),
     stopped: action(t('runs.cardOpen'), () => onOpen(run)),
   }
+
+  /* two sentences and their button: no room on the one line of the others */
+  if (nobody)
+    return (
+      <div data-run-card={state} data-run-id={run.id} data-nobody-came={nobody.is} className="relative pt-2">
+        <div className="glass pointer-events-auto flex animate-enter flex-col gap-2 rounded-bar p-2 pl-1.5">
+          <Pressable
+            layout="inline"
+            focus="ring"
+            onClick={() => onOpen(run)}
+            className="min-w-0 cursor-pointer items-start gap-3 rounded-control pr-1 pl-0.5 text-left max-sm:gap-2"
+          >
+            <CardTile run={run} />
+            <span className="flex min-w-0 flex-1 flex-col">
+              <b data-run-card-title="" className="text-body font-medium break-words text-ink">
+                {nobody.title}
+              </b>
+              <span
+                data-run-card-meta=""
+                title={nobody.detail}
+                className="text-caption break-words text-ink-2 tabular-nums"
+              >
+                {nobody.detail}
+              </span>
+            </span>
+          </Pressable>
+          {reader.canEdit && (
+            <div className="flex flex-wrap gap-1.5 pl-11.5 max-sm:pl-10.5">
+              <NobodyCameActions run={run} is={nobody.is} meId={reader.meId} />
+              {actions.queued}
+            </div>
+          )}
+        </div>
+      </div>
+    )
 
   return (
     <div
@@ -337,8 +389,8 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
         >
           <CardTile run={run} />
           <span className="flex min-w-0 flex-1 flex-col">
-            <b data-run-card-title="" className="truncate text-body font-medium text-ink" title={title}>
-              {title}
+            <b data-run-card-title="" className="flex min-w-0 flex-col">
+              <RunTitle run={run} title={title} reader={reader} />
             </b>
             {/* one line: with no room for both the time goes under it, unseen */}
             <span
@@ -358,7 +410,7 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
                 {state !== 'running' && <span className="sr-only">{stateWords(run, told, reader, t)} · </span>}
                 {agent && (
                   <span className="whitespace-pre min-[901px]:line-clamp-1 min-[901px]:min-w-0 min-[901px]:shrink-[99999] min-[901px]:break-all min-[901px]:whitespace-normal">
-                    {stands ? `${agent} ·` : agent}
+                    {stands && !on ? `${agent} ·` : agent}
                   </span>
                 )}
                 {stands && (
@@ -366,7 +418,8 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
                     data-run-card-state=""
                     className="whitespace-pre min-[901px]:overflow-hidden min-[901px]:text-ellipsis"
                   >
-                    {agent ? ` ${stands}` : stands}
+                    {/* a comma stays with the words after it, whole when the comment ends in "…" */}
+                    {agent ? `${on ? ',' : ''} ${stands}` : stands}
                   </span>
                 )}
               </span>
@@ -395,12 +448,12 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
             <XIcon className="size-3.5" />
           </IconButton>
         )}
-        {on && (
+        {step && (
           <span
             aria-hidden
             data-run-progress=""
             className="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-life transition-transform duration-slow ease-abyss"
-            style={{ transform: `scaleX(${on.index / on.total})` }}
+            style={{ transform: `scaleX(${step.index / step.total})` }}
           />
         )}
       </div>

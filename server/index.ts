@@ -131,6 +131,7 @@ import { askAgent, retryAsk } from './commentAsks.ts'
 import { giveTaskBack, type TaskLimit } from './commentTasks.ts'
 import * as commentWords from './commentWords.ts'
 import { inOrder } from './inOrder.ts'
+import { PutBackRefused, putBack, putBackFacts } from './putBack.ts'
 import * as commentWrites from './commentWrites.ts'
 import { mentionablePeople, pickedIds } from './canvasPeople.ts'
 import { notificationsRouter } from './notifications.ts'
@@ -612,8 +613,8 @@ setInterval(() => {
       }
     }
   }
-  /* a claimed card outlives its agent's presence, up to CLAIM_IDLE_MS */
-  for (const { canvasId, agent } of externalRuns.idleClaims(now)) actions.endAgentTasks(canvasId, agent)
+  /* what an agent claimed outlives its presence, up to CLAIM_IDLE_MS */
+  actions.releaseIdleClaims(now)
 }, 5000)
 
 /** Tell the tabs of one account, and nobody else: not an admin who views as them. */
@@ -2192,6 +2193,7 @@ app.post('/api/agent-keys', async (req, res) => {
 app.delete('/api/agent-keys/:id', async (req, res) => {
   if (!(await agentKeys.deleteAgentKey(req.user!.id, req.params.id)))
     return res.status(404).json({ error: 'agent key not found' })
+  actions.connectionTakenAway(externalRuns.keyConnection(req.params.id))
   res.json({ ok: true })
 })
 
@@ -2211,6 +2213,7 @@ app.delete('/api/mcp-connections/:clientId', async (req, res, next) => {
   try {
     if (!(await mcpConnections.disconnectMcpClient(req.user!.id, req.params.clientId)))
       return res.status(404).json({ error: 'connected agent not found' })
+    actions.connectionTakenAway(externalRuns.oauthConnection(req.user!.id, req.params.clientId))
     res.json({ ok: true })
   } catch (error) {
     next(error)
@@ -4180,6 +4183,9 @@ app.post('/api/comments/:id/replies', async (req, res) => {
     return res.status(404).json({ error: 'thread resolved or empty text' })
   }
   const user = req.user!
+  const question = typeof req.body?.question === 'string' ? req.body.question : undefined
+  if (question !== undefined && !canEditCanvas(user.id, canvas))
+    return res.status(403).json({ error: 'answering an agent needs edit access' })
   /* an answer whose role went unasked stays in the field of its tab: sent again,
      it is the same answer, and its role is asked if a task is there now */
   const same = commentWords.unaskedAnswer(found.parentId ?? found.id, user.id, text)
@@ -4188,7 +4194,9 @@ app.post('/api/comments/:id/replies', async (req, res) => {
      and has the last task when both name a role */
   await commentWords.finishBeforeAnswer(found)
   const by = { id: user.id, name: user.name }
-  const { reply, limit } = await commentWords.answer({ canvas, to: found, text, by, picked: req.body?.mentions })
+  const picked = req.body?.mentions
+  const { reply, limit, isLate } = await commentWords.answer({ canvas, to: found, text, by, picked, question })
+  if (isLate) return res.status(409).json({ error: 'answered already' })
   if (!reply) return res.status(409).json({ error: 'thread resolved meanwhile' })
   answerComment(res, reply, limit)
 })
@@ -4533,7 +4541,7 @@ app.get('/api/runs/:runId', async (req, res) => {
   res.json(readsCost(req, canvas) ? page : pageWithoutCost(page))
 })
 
-app.post('/api/runs/:runId/stop', (req, res) => {
+app.post('/api/runs/:runId/stop', async (req, res) => {
   const run = getRun(String(req.params.runId))
   if (!run) return res.status(404).json({ error: 'run not found' })
   if (!requireCanvas(req, res, run.canvasId, 'edit')) return
@@ -4543,6 +4551,8 @@ app.post('/api/runs/:runId/stop', (req, res) => {
   } else if (run.taskId) {
     const card = actions.stopCard(run.canvasId, run.taskId, req.user!.name)
     if (!card) return res.status(404).json({ error: 'card not found' })
+  } else if (run.asked) {
+    if (!(await actions.stopAsk(run.id, req.user!.name))) return res.status(409).json({ error: 'run is over' })
   } else if (run.kind === 'external') {
     /* an outside agent's own work: it ends stopped, and the agent reads why
        in its next tool result (server/externalRuns.ts) */
@@ -4660,6 +4670,40 @@ app.post(
     const comment = actions.openAgain(id, req.user!.name)!
     await Promise.all(actions.commentThread(comment).map(persist.commentStored))
     res.json(comment)
+  }),
+)
+
+/* "Look at before" and "Put it back", for one comment or for those of one ask (server/putBack.ts) */
+const commentIdsOf = (given: unknown): string[] | undefined => {
+  const ids = (Array.isArray(given) ? given : [given]).filter((id): id is string => typeof id === 'string' && !!id)
+  return ids.length && ids.length <= MAX_PUT_BACK ? [...new Set(ids)] : undefined
+}
+const MAX_PUT_BACK = 100
+
+app.get(
+  '/api/canvases/:id/put-back',
+  answered<{ id: string }>(async (req, res) => {
+    if (!requireCanvas(req, res, req.params.id, 'edit')) return
+    const ids = commentIdsOf(req.query.comment)
+    if (!ids) return res.status(400).json({ error: 'comment is required' })
+    res.json({ facts: (await putBackFacts(req.params.id, ids, req.user!.name)) ?? null })
+  }),
+)
+
+app.post(
+  '/api/canvases/:id/put-back',
+  answered<{ id: string }>(async (req, res) => {
+    if (!requireCanvas(req, res, req.params.id, 'edit')) return
+    const ids = commentIdsOf(req.body?.commentIds)
+    const told = req.body?.told
+    if (!ids || typeof told !== 'string') return res.status(400).json({ error: 'commentIds and told are required' })
+    try {
+      const by = { userId: req.user!.id, name: req.user!.name, actor: userActor(req) }
+      res.json(await putBack(req.params.id, ids, told, by))
+    } catch (err) {
+      if (!(err instanceof PutBackRefused)) throw err
+      res.status(409).json(err.refusal)
+    }
   }),
 )
 
@@ -4981,7 +5025,9 @@ app.post(
     if (!isListOfIds(commentIds))
       return res.status(400).json({ error: `commentIds must be 1 to ${MAX_ASKED} ids of comments` })
     const { id, name } = req.user!
-    answerAsk(res, await askAgent({ canvas, agent, commentIds, by: { id, name } }))
+    /* the outside agent that they still wait for, when the person gives them to another one */
+    const insteadOf = askedName(req.body?.insteadOf)
+    answerAsk(res, await askAgent({ canvas, agent, commentIds, by: { id, name }, insteadOf }))
   }),
 )
 

@@ -32,6 +32,11 @@ vi.mock('../src/lib/nameTags', async (original) => {
 })
 
 const { CommentsPanel } = await import('../src/components/CommentsPanel')
+const { CommentPins } = await import('../src/components/CommentPins')
+const { ThreadWindow } = await import('../src/components/ThreadWindow')
+const { TooltipProvider } = await import('../src/components/ui/tooltip')
+const { useOpenThread } = await import('../src/lib/openThread')
+const { useDrafts, writeDraft } = await import('../src/lib/threadDrafts')
 const { RightListPanel } = await import('../src/components/ask/AskPanel')
 const { useAsking } = await import('../src/lib/askAgent')
 const { api, ApiError } = await import('../src/lib/api')
@@ -622,7 +627,7 @@ describe('who is on a comment', () => {
   it('has a white square for one that waits, cyan for the one it is on, white for each one after', async () => {
     await show([
       click('free', {}),
-      click('w', CLAUDE),
+      click('w', { ...CLAUDE, at: Date.now() }),
       click('a', taken(1)),
       click('b', taken(2)),
       click('c', taken(3)),
@@ -632,9 +637,60 @@ describe('who is on a comment', () => {
         ['bg-life', 'Claude Code is on it', 'Claude Code is on it'],
         ['bg-white', 'Next', 'Next for Claude Code'],
         ['bg-white', 'Next', 'Next for Claude Code'],
-        ['bg-white', 'Waiting for Claude Code', 'Waiting for Claude Code'],
+        ['bg-white', 'Waiting for Claude CodeGive it to Diazo', 'Waiting for Claude CodeGive it to Diazo'],
       ].sort(),
     )
+  })
+
+  const giveButtons = () => [...container.querySelectorAll<HTMLButtonElement>('[data-give-to-diazo]')]
+
+  it('one that waits for an outside agent goes to Diazo with one press, for who can edit', async () => {
+    const { api } = await import('../src/lib/api')
+    const ask = vi.spyOn(api, 'askAgent').mockResolvedValue({ asked: ['w'], notFree: [] })
+    const diazo = { forAgent: true, targetAgent: 'Diazo' }
+    await show([click('w', CLAUDE), click('d', diazo), click('a', taken(1)), click('free', {})])
+    expect(giveButtons().map((el) => el.textContent)).toEqual(['Give it to Diazo'])
+    await act(async () => {
+      giveButtons()[0]!.click()
+      giveButtons()[0]!.click()
+    })
+    expect(ask.mock.calls).toEqual([['c6', 'Diazo', ['w'], 'Claude Code']])
+    expect(useStore.getState().notice?.text).toBe('1 comment asked.')
+
+    /* who can only comment reads the line alone */
+    await show([click('w', CLAUDE)], 'comment')
+    expect(giveButtons()).toEqual([])
+    expect(lines()[0]![1]).toContain('Waiting for Claude Code')
+    ask.mockRestore()
+  })
+
+  it('opens the wall when no task is left, and the button stays', async () => {
+    const { api, ApiError: Refused } = await import('../src/lib/api')
+    const limit = new Refused(403, JSON.stringify({ error: 'resident_limit', used: 25, limit: 25 }))
+    const ask = vi.spyOn(api, 'askAgent').mockRejectedValue(limit)
+    await show([click('w', CLAUDE)])
+    await act(async () => useStore.setState({ notice: null, limitWall: false }))
+    await act(async () => giveButtons()[0]!.click())
+    expect(giveButtons()).toHaveLength(1)
+    expect([useStore.getState().limitWall, useStore.getState().notice]).toEqual([true, null])
+    await act(async () => useStore.setState({ limitWall: false }))
+    ask.mockRestore()
+  })
+
+  it('says after ten minutes that nobody has come, on a list that stays open', async () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 27, 12) })
+    try {
+      await show([click('w', { ...CLAUDE, at: Date.now() })])
+      const seen = () => lines()[0]![1]
+      await act(async () => void vi.advanceTimersByTime(9 * 60_000 + 58_000))
+      expect(seen()).toBe('Waiting for Claude CodeGive it to Diazo')
+      await act(async () => void vi.advanceTimersByTime(3_000))
+      expect(seen()).toBe('Waiting for Claude CodeAsked 10 min ago, not picked up yet.Give it to Diazo')
+      await act(async () => void vi.advanceTimersByTime(14 * 60_000))
+      expect(seen()).toContain('Asked 24 min ago')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('has a danger square for one that failed, why, and Retry for who can edit', async () => {
@@ -656,6 +712,125 @@ describe('who is on a comment', () => {
     expect(lines()[0]![1]).toBe('Claude Code did not finishIt ran out of turns.')
   })
 
+  describe('one that it did not do', () => {
+    const REASON = 'The photo is not on this canvas.'
+    const left = click('n', { claimedBy: 'Claude Code', targetAgent: 'Claude Code', claimedAt: 1, failedAt: 5 })
+    const answer = (id: string, over: Partial<ElementComment>) => click(id, { parentId: 'n', at: 5, ...over })
+    const thread = [
+      left,
+      answer('x', { from: 'Claude Code', text: 'Looking for it', at: 3 }),
+      answer('r', { from: 'Claude Code', text: REASON }),
+      answer('b', { text: 'Take the one of the shop', at: 9 }),
+    ]
+    /** The list with the pins and the threads, as on the canvas. */
+    const everything = () =>
+      act(async () =>
+        root.render(
+          <TooltipProvider>
+            <Panel />
+            <CommentPins />
+            <ThreadWindow stage={{ current: container }} />
+          </TooltipProvider>,
+        ),
+      )
+    const press = (label: string) =>
+      act(async () => [...document.querySelectorAll('button')].find((el) => el.textContent === label)!.click())
+    const popover = () => container.querySelector<HTMLElement>('[data-comment-popover]')!
+    const field = () => popover().querySelector('textarea')!
+    const type = (text: string) =>
+      act(async () => {
+        const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+        set.call(field(), text)
+        field().setSelectionRange(text.length, text.length)
+        field().dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    const enter = () =>
+      act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+
+    afterEach(() => {
+      act(() => useOpenThread.setState({ id: null, naming: null }))
+      useDrafts.setState({ of: {} })
+    })
+
+    it('has a danger square, the words, and the last answer of that agent', async () => {
+      await show(thread)
+      const words = `Claude Code did not do it${REASON}Say it again`
+      expect(lines()).toEqual([['bg-danger', words, words]])
+      await show(thread, 'comment')
+      expect(lines()[0]![1]).toBe(`Claude Code did not do it${REASON}`)
+      await act(async () => setLocale('pt-BR'))
+      await show(thread)
+      expect(lines()[0]![1]).toBe(`Claude Code não fez isso${REASON}Pedir de novo`)
+      await act(async () => setLocale('en'))
+    })
+
+    it('has its reason once in the list, also when it is the last answer', async () => {
+      await show(thread.slice(0, 3))
+      const row = () => container.querySelector('[data-thread-row]')!
+      expect(row().textContent!.split(REASON)).toHaveLength(2)
+      expect(row().textContent).toContain('2 replies')
+      await show([left, thread[2]!])
+      expect(row().textContent!.split(REASON)).toHaveLength(2)
+      expect(row().querySelector('textarea')).not.toBeNull()
+      /* somebody answered since: both are there */
+      await show(thread)
+      expect(row().textContent!.split(REASON)).toHaveLength(2)
+      expect(row().textContent).toContain('Take the one of the shop')
+    })
+
+    it('"Say it again" opens its thread with the name, and asks nobody until one sends', async () => {
+      const { api } = await import('../src/lib/api')
+      const replied = vi.spyOn(api, 'replyComment').mockResolvedValue({} as ElementComment)
+      const retried = vi.spyOn(api, 'retryComment')
+      retried.mockClear()
+      /* a person of the same name is not the one that is meant */
+      vi.spyOn(api, 'canvasPeople').mockResolvedValue([{ id: 'u9', name: 'Claude Code' }])
+      await show(thread)
+      await everything()
+      await press('Say it again')
+      expect(field().value).toBe('@Claude Code ')
+      expect(document.activeElement).toBe(field())
+      expect(field().selectionStart).toBe('@Claude Code '.length)
+      expect(document.querySelector('[data-mention-list]')).toBeNull()
+      expect(popover().textContent!.split(REASON)).toHaveLength(2)
+      expect(popover().textContent).toContain('Claude Code did not do it')
+      expect(replied).not.toHaveBeenCalled()
+
+      /* pressed again, with words there: the name comes once, and the words stay */
+      await type('@Claude Code take the one of the shop')
+      await act(async () => popover().querySelector<HTMLButtonElement>('[data-say-again]')!.click())
+      expect(field().value).toBe('@Claude Code take the one of the shop')
+      await enter()
+      expect(replied.mock.calls).toEqual([['n', '@Claude Code take the one of the shop', ['agent:Claude Code']]])
+      expect(retried).not.toHaveBeenCalled()
+      expect(field().value).toBe('')
+    })
+
+    it('the name alone can be sent, and goes before what one had begun to write', async () => {
+      const { api } = await import('../src/lib/api')
+      const replied = vi.spyOn(api, 'replyComment').mockResolvedValue({} as ElementComment)
+      replied.mockClear()
+      await show(thread)
+      await everything()
+      await press('Say it again')
+      await enter()
+      expect(replied.mock.calls).toEqual([['n', '@Claude Code ', ['agent:Claude Code']]])
+
+      act(() => useOpenThread.setState({ id: null }))
+      act(() => writeDraft('n', 'the blue one'))
+      await press('Say it again')
+      expect(field().value).toBe('@Claude Code the blue one')
+    })
+
+    it('names a role of Diazo as the list of names does', async () => {
+      await show([{ ...left, claimedBy: 'Diazo', targetAgent: 'Diazo' }])
+      await everything()
+      expect(lines()[0]![1]).toContain('Diazo did not do itIt did not say why.')
+      await press('Say it again')
+      expect(field().value).toBe('@diazo ')
+    })
+  })
+
   it('says it in the other language, and nothing once it is solved', async () => {
     await act(async () => setLocale('pt-BR'))
     await show([click('a', taken(1)), click('b', taken(2))])
@@ -665,6 +840,129 @@ describe('who is on a comment', () => {
     await act(async () => setLocale('en'))
     await show([click('a', { ...taken(1), resolvedAt: 9, resolvedBy: 'Claude Code' })])
     expect(lines()).toEqual([])
+  })
+})
+
+/* ---- a question that an agent asked (DIA-173) ---- */
+
+describe('a question that an agent asked about a comment', () => {
+  const asked: ElementComment = {
+    ...{ id: 'soft', canvasId: 'c7', pageId: 'p', x: 1, y: 1, from: 'Bob', text: 'Make it softer', at: 1 },
+    ...{ snippet: '', reviewId: 'ask_1', targetAgent: 'Claude Code', questionId: 'q' },
+  }
+  const question: ElementComment = {
+    ...{ id: 'q', canvasId: 'c7', pageId: 'p', x: 1, y: 1, parentId: 'soft', from: 'Claude Code', at: 2 },
+    ...{ text: 'Only this title, or all four?', snippet: '' },
+    question: { kind: 'words', choices: ['Only this', 'Both'] },
+  }
+  const show = (comments: ElementComment[], role: 'edit' | 'comment' | 'view' = 'edit') => {
+    const canvas = { id: 'c7', role, pages: [{ id: 'p', name: 'Page' }], frames: [] } as unknown as Canvas
+    useStore.setState({ canvas, activePageId: 'p', comments })
+    return act(async () =>
+      root.render(
+        <TooltipProvider>
+          <Panel />
+          <CommentPins />
+          <ThreadWindow stage={{ current: container }} />
+        </TooltipProvider>,
+      ),
+    )
+  }
+  const inList = () => container.querySelector('[data-comment-question]')
+  const choices = (within: ParentNode = container) => [
+    ...within.querySelectorAll<HTMLButtonElement>('[data-question-choice]'),
+  ]
+  const answered = () => container.querySelector('[data-question-answered]')?.textContent
+
+  afterEach(() => act(() => useOpenThread.setState({ id: null, naming: null })))
+
+  it('has the answers as buttons under the question, in the list and in the thread', async () => {
+    const { api } = await import('../src/lib/api')
+    const answer = vi.spyOn(api, 'answerQuestion').mockResolvedValue({} as ElementComment)
+    await show([asked, question])
+    expect(inList()!.textContent).toContain('Claude Code')
+    expect(inList()!.textContent).toContain('Only this title, or all four?')
+    expect(choices(inList()!).map((el) => el.textContent)).toEqual(['Only this', 'Both'])
+    /* once in the line, also when it is the last answer */
+    expect(container.querySelector('[data-thread-row]')!.textContent!.split('or all four?')).toHaveLength(2)
+    /* nobody is on it: no line says that somebody is, or is waited for */
+    expect(container.querySelector('[data-agent-line]')).toBeNull()
+    /* its pin has no square, and it is not one that "Ask an agent" counts */
+    expect(document.querySelector('[data-agent-square]')).toBeNull()
+    const { askableComments } = await import('../src/lib/askAgent')
+    expect(askableComments(useStore.getState(), 'open')).toEqual([])
+    await act(async () => choices(inList()!)[1]!.click())
+    expect(answer.mock.calls).toEqual([['soft', 'Both', 'q']])
+
+    await act(async () => useOpenThread.setState({ id: 'soft' }))
+    const thread = container.querySelector('[data-comment-popover]')!
+    expect(choices(thread).map((el) => el.textContent)).toEqual(['Only this', 'Both'])
+    expect(thread.querySelector('textarea')).not.toBeNull()
+    await act(async () => choices(thread)[0]!.click())
+    expect(answer.mock.calls.at(-1)).toEqual(['soft', 'Only this', 'q'])
+    answer.mockRestore()
+  })
+
+  it('is read without its buttons by who can only comment or look', async () => {
+    for (const role of ['comment', 'view'] as const) {
+      await show([asked, question], role)
+      expect(inList()!.textContent).toContain('Only this title, or all four?')
+      expect(choices()).toEqual([])
+    }
+  })
+
+  it('takes no second press while one is on its way, and says why when it did not go', async () => {
+    const { api } = await import('../src/lib/api')
+    let refuse = (_: Error) => {}
+    const answer = vi
+      .spyOn(api, 'answerQuestion')
+      .mockImplementation(() => new Promise((_resolve, reject) => (refuse = reject)))
+    await show([asked, question])
+    await act(async () => choices()[0]!.click())
+    await act(async () => choices()[1]!.click())
+    expect(answer).toHaveBeenCalledTimes(1)
+    await act(async () => refuse(new ApiError(500, '{}')))
+    expect(inList()!.querySelector('[role="alert"]')).not.toBeNull()
+    /* somebody answered first: no failure, theirs comes by itself */
+    await act(async () => choices()[0]!.click())
+    await act(async () => refuse(new ApiError(409, JSON.stringify({ error: 'answered already' }))))
+    expect(inList()!.querySelector('[role="alert"]')).toBeNull()
+    answer.mockRestore()
+  })
+
+  it('is off without a network, and sends nothing', async () => {
+    const { api } = await import('../src/lib/api')
+    const { setConnection } = await import('../src/lib/connection')
+    const answer = vi.spyOn(api, 'answerQuestion').mockClear()
+    await show([asked, question])
+    await act(async () => setConnection({ room: false }))
+    expect(choices().map((el) => el.getAttribute('aria-disabled'))).toEqual(['true', 'true'])
+    await act(async () => choices()[0]!.click())
+    expect(answer).not.toHaveBeenCalled()
+    await act(async () => setConnection({ room: true }))
+    answer.mockRestore()
+  })
+
+  it('has who answered and what in the place of the buttons, until the agent says more', async () => {
+    const done: ElementComment = { ...question, question: { ...question.question!, ended: { answer: 'a' } } }
+    const answer: ElementComment = { ...question, id: 'a', from: 'Ada', text: 'Both', at: 3, question: undefined }
+    const waiting = { ...asked, questionId: undefined, forAgent: true }
+    await show([waiting, done, answer])
+    expect(answered()).toBe('Ada answered: Both')
+    expect(choices()).toEqual([])
+    expect(container.querySelector('[data-row-answer] p')).toBeNull()
+    await act(async () => setLocale('pt-BR'))
+    await show([waiting, done, answer])
+    expect(answered()).toBe('Ada respondeu: Both')
+    await act(async () => setLocale('en'))
+    await show([waiting, done, answer, { ...question, id: 'after', text: 'Done.', at: 4, question: undefined }])
+    expect(inList()).toBeNull()
+  })
+
+  it('has no buttons once it is over', async () => {
+    const over: ElementComment = { ...question, question: { ...question.question!, ended: {} } }
+    await show([{ ...asked, questionId: undefined }, over])
+    expect([inList(), choices()]).toEqual([null, []])
   })
 })
 
@@ -974,6 +1272,8 @@ describe('"Ask an agent", at the head of the list', () => {
     expect(rest).toEqual([])
     expect(copied.mock.calls[0]![0]).not.toMatch(/secret|Noé|dpk_/)
     expect(asked).not.toHaveBeenCalled()
+    /* the menu that closes gives the keyboard back a moment later, which would close a new one */
+    await vi.waitFor(() => expect(document.activeElement).toBe(button()))
     copied.mockRejectedValue(new Error('refused'))
     /* a menu that closes gives the keyboard back a moment later: that would close the next one */
     await expect.poll(() => document.activeElement).toBe(button())

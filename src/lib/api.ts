@@ -9,6 +9,7 @@ import { savePage } from './pageSaves'
 import type { StackWrite } from '../../shared/frameStack'
 import type { UsageReport } from '../../shared/agentRuns'
 import type { RollbackResult, RunTimeline } from '../../shared/runReplay'
+import type { PutBackFacts } from '../../shared/putBack'
 import type { DuelView, ModelDuel } from '../../shared/duel'
 import type { ClaudeCatalogModel, LocalAgentPreference, LocalAgentJob, LocalAgentResult } from '../../shared/localAgent'
 import type { AcpAgent, AcpAgentPreference, AcpCatalogModel } from '../../shared/acpAgent'
@@ -988,6 +989,16 @@ export const api = {
   /* design history: the states earlier edits replaced, newest first (no HTML) */
   frame: (frameId: string) => req<Frame>(`/api/frames/${frameId}`),
   frameVersions: (frameId: string) => req<FrameVersionInfo[]>(`/api/frames/${frameId}/versions`),
+  /* "Look at before" and "Put it back" (server/putBack.ts) */
+  putBackFacts: (canvasId: string, commentIds: readonly string[]) =>
+    req<{ facts: PutBackFacts | null }>(
+      `/api/canvases/${canvasId}/put-back?${new URLSearchParams(commentIds.map((id) => ['comment', id]))}`,
+    ),
+  putBack: (canvasId: string, commentIds: readonly string[], told: string) =>
+    req<RollbackResult>(`/api/canvases/${canvasId}/put-back`, {
+      method: 'POST',
+      body: JSON.stringify({ commentIds, told, actor: actor() }),
+    }),
   frameVersion: (frameId: string, versionId: string) =>
     req<FrameVersion>(`/api/frames/${frameId}/versions/${versionId}`),
   /* `replaced` is the complete state the server swapped out — the undo copy */
@@ -1131,6 +1142,9 @@ export const api = {
   /** `mentions`: the people picked from the @ list, for names several share */
   replyComment: (commentId: string, text: string, mentions: string[] = []) =>
     req(`/api/comments/${commentId}/replies`, { method: 'POST', body: JSON.stringify({ text, mentions }) }),
+  /** press one of the answers under a question: `question` is the answer that asked */
+  answerQuestion: (commentId: string, choice: string, question: string) =>
+    req(`/api/comments/${commentId}/replies`, { method: 'POST', body: JSON.stringify({ text: choice, question }) }),
   resolveComment: (commentId: string) => req(`/api/comments/${commentId}/resolve`, { method: 'POST' }),
   /** a solved comment, with the answers that closed with it (src/lib/openAgain.ts) */
   openCommentAgain: (commentId: string) =>
@@ -1141,9 +1155,13 @@ export const api = {
   moveComment: (commentId: string, anchor: CommentAnchorInput) =>
     req<ElementComment>(`/api/comments/${commentId}/anchor`, { method: 'PATCH', body: JSON.stringify(anchor) }),
   retryComment: (commentId: string) => req(`/api/comments/${commentId}/retry`, { method: 'POST' }),
-  /** ask one agent, by its name, to do these comments; the answer says which it has */
-  askAgent: (canvasId: string, agent: string, commentIds: readonly string[]) =>
-    req<AskAnswer>(`/api/canvases/${canvasId}/asks`, { method: 'POST', body: JSON.stringify({ agent, commentIds }) }),
+  /** ask one agent, by its name, to do these comments; the answer says which it has. `insteadOf` is
+   *  the outside agent that they may wait for until now */
+  askAgent: (canvasId: string, agent: string, commentIds: readonly string[], insteadOf?: string) =>
+    req<AskAnswer>(`/api/canvases/${canvasId}/asks`, {
+      method: 'POST',
+      body: JSON.stringify({ agent, commentIds, insteadOf }),
+    }),
   /** the runs that say which outside agents have worked here; an editor's */
   outsideAgents: (canvasId: string) => req<{ runs: AgentRun[] }>(`/api/canvases/${canvasId}/outside-agents`),
   /** what a drawing is on, from a frame that answered after the drawing was saved */

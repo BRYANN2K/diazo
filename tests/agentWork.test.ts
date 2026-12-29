@@ -50,6 +50,20 @@ describe('where each comment stands with its agent', () => {
     expect(work).toMatchObject({ is: 'failed', agent: 'Diazo', request: { id: 'r' } })
   })
 
+  it('one that its agent did not do says so, with the last words of that agent and of nobody else', () => {
+    const { forAgent: _, ...left } = { ...taken(10), failedAt: 20 }
+    const answer = (id: string, from: string, at: number) => comment(id, { parentId: 'a', from, at })
+    const answers = [answer('late', 'claude code', 21), answer('early', 'Claude Code', 12), answer('noe', 'Noé', 30)]
+    const list = [comment('a', left), ...answers, comment('b', taken(20))]
+    expect(agentWork(list).get('a')).toMatchObject({ is: 'not-done', agent: 'Claude Code', answer: { id: 'late' } })
+    /* the agent is on the next one */
+    expect(commentInHand(list, 'Claude Code')?.id).toBe('b')
+    /* a run that ended by itself gives its reason, and a new ask starts again */
+    expect(says([comment('a', { ...left, failureReason: 'It stopped.' })])).toEqual({ a: 'Claude Code failed' })
+    expect(says([comment('a', asked), ...answers])).toEqual({ a: 'Claude Code waiting' })
+    expect(says([comment('a', { ...left, resolvedAt: 40 })])).toEqual({})
+  })
+
   it('counts from the ask, else from the words, and knows what nobody began', () => {
     const waits = agentWork([comment('a', { ...asked, reviewId: 'ask-1', at: 5 })]).get('a')!
     expect(askedAt(waits, [])).toBe(5)

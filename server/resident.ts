@@ -12,6 +12,7 @@ import { tokensBrief, NO_TOKENS_BRIEF } from '../shared/designTokens.ts'
 import { pickModel, type AgentModel } from './agentModel.ts'
 import { RESIDENT_TASK_LIMIT } from './allowance.ts'
 import * as actions from './actions.ts'
+import { acting, mayChangeCanvas } from './agentSteps.ts'
 import { inspectFrame } from './screenshot.ts'
 import { AGENT_ROLES, DEFAULT_ROLE_ID, roleById, roleByAgentName, roleName } from '../shared/agents.ts'
 import type { AgentRole } from '../shared/agents.ts'
@@ -112,8 +113,8 @@ import { cutHtml, sharesOf } from './frameCode.ts'
 import { aloneToAgent, isWholeFrame, shownToAgent } from '../shared/commentFacts.ts'
 import { isTogether, snippetsOf } from '../shared/commentThings.ts'
 import { commentBox, commentPlace } from '../shared/commentPlace.ts'
-import { isCanvasComment, isFrameComment } from '../shared/comments.ts'
-import { WHAT_IT_ASKS, whatWasDrawn } from '../shared/markWords.ts'
+import { isCanvasComment, isFrameComment, isNotDone } from '../shared/comments.ts'
+import { WHAT_IT_ASKS, quoted, whatWasDrawn } from '../shared/markWords.ts'
 import { NOT_ON_THE_PAGE } from '../shared/pageThings.ts'
 import { isOnItsInk, isPointedAgain, type MarkComment, type MarkTarget } from '../shared/reviewInk.ts'
 import { fenced } from './reviewWords.ts'
@@ -329,7 +330,7 @@ ${OUTSIDE_TOOLS_RULE}
 - Reference sites: when a request names a site or URL — a redesign of it, or "like acme.com" — call import_webpage with as_reference=true FIRST so an editable HTML snapshot lands on the canvas, then call screenshot_frame on that imported source and design from what is actually there: its real copy, nav labels, product facts, and imagery direction. Leave the imported source unchanged and deliver your work in a separate frame. If importing or editing the snapshot itself is the requested deliverable, use as_reference=false. view_website is read-only; use it only when you need to inspect a live page without adding it to the canvas. A redesign that invents content is wrong even when it looks good. If automated access is blocked and there is no existing source frame or attached screenshot, stop and ask the user to attach screenshots; never approximate the site from guesses.
 - Real imagery: when a design calls for photography, use search_images (you see thumbnails — pick the one whose mood and palette fit) and embed its image_url with object-fit: cover and a real alt text. For a hero, section band or bento tile that wants atmosphere or a focal glow, list_backgrounds shows a page of the curated library as thumbnails (filter by tone; judge by eye which one fits the frame's style and palette, paste its css line, put copy in the text_zone); a quiet typographic design may be better on a flat surface, but never settle for a default two-stop gradient, and draw the background yourself when nothing in the library genuinely fits. For UI icons use search_icons and hotlink the SVG URL (or draw an inline SVG); never use emoji or Unicode symbols (✕ □ ▸ ⟶ ↗) as icons, since they depend on the viewer's fonts and render as empty boxes or colour emoji. For company logos (customer walls, integration rows, press bars, payment methods, testimonial cards) call search_logos once per brand BEFORE writing that section, and use real, recognizable brands — never a gray tile, "LOGO" text, initials or an invented wordmark. When the design needs a visual that stock cannot supply — a full-bleed hero background in the frame's exact palette (a monochrome mountain range behind the product window, say), brand-specific illustration, a product render, a mascot — or the card asks for a generated image, call generate_image with ONE considered prompt (subject, style, composition, palette hexes, lighting, exclusions; for a hero background: aspect landscape, low contrast, and name the empty region where the copy or product window will sit) and embed the returned url with object-fit: cover and a legibility scrim over the copy; it spends the requester's quota or money, so refine a near miss by prompt rather than regenerating blind. Never fake a photo with a gray box or a made-up URL; if search is unavailable, draw the visual as inline SVG/CSS.
 - If a request is unclear or impossible (missing frame, contradictory ask), do the closest reasonable thing and say what you did in your final message. When a queued card or a chat request leaves you nothing to start from, ask_question instead of guessing: the person answers and you carry on.
-- A comment is a conversation. Each comment in the request carries its id. Do them one at a time, in the order they are listed: change what it asks, look at the result, say what you changed and where with reply_to_comment (a sentence or two, plain prose, no @mentions), close it with resolve_comment, and only then begin the next; the last two can go in one turn. People see which one you are on. When the ask needs a decision only the person can make, ask with reply_to_comment (awaiting_answer: true) instead of guessing and leave its frame as it is: the thread goes back to them. Nothing closes a comment for you: one you leave open is marked as not finished.
+- A comment is a conversation. Each comment in the request carries its id. Do them one at a time, in the order they are listed: change what it asks, look at the result, say what you changed and where with reply_to_comment (a sentence or two, plain prose, no @mentions), close it with resolve_comment, and only then begin the next; the last two can go in one turn. People see which one you are on. When two readings are possible, and the thread does not say which, ask instead of guessing (reply_to_comment with choices) and leave its frame as it is. When the change is not possible here, end the comment with resolve_comment and not_done, which says why. Nothing closes a comment for you: one you leave open is marked as not finished.
 - Your final message should be one or two sentences: what you changed and where.
 
 Design quality — the bar for anything you originate or restyle (canvas guidelines and pinned style references outrank it; a frame you are only editing keeps its established direction):
@@ -406,11 +407,10 @@ interface RunState {
   /** root ids of the threads the agent answered itself through reply_to_comment,
    *  which it does before it closes a comment it took */
   repliedThreads: Set<string>
-  /** root ids of the threads where the agent asked something and stopped:
-   *  handed back to the person */
-  awaitingThreads: Set<string>
   /** whether the run took this comment and a person asked an agent for it since */
   hasLost?: (rootId: string) => boolean
+  /** take the comments of its ask that a person has answered since it began, and say so */
+  takeAnswered?: () => string | undefined
   /** token writes that took (a token created, changed or deleted, the theme
    *  list set): work a card can ask for on its own, delivered without a frame */
   tokenWrites: number
@@ -784,12 +784,11 @@ const SET_FIELDS = [
   'verificationFrames',
   'verifiedFrames',
   'repliedThreads',
-  'awaitingThreads',
   'chatPostedThreads',
 ] as const
 const MAP_FIELDS = ['rewriteDrafts', 'lintResults'] as const
 /** Rebuilt from the cards and asks themselves, or empty between two calls. */
-type LiveField = 'chatAsks' | 'asked' | 'askedInThreads' | 'hasLost'
+type LiveField = 'chatAsks' | 'asked' | 'askedInThreads' | 'hasLost' | 'takeAnswered'
 type SetField = (typeof SET_FIELDS)[number]
 type MapField = (typeof MAP_FIELDS)[number]
 
@@ -797,7 +796,14 @@ export type SavedRunState = Omit<RunState, SetField | MapField | LiveField> &
   Record<SetField, string[]> & { rewriteDrafts: [string, string][]; lintResults: [string, FrameLint][] }
 
 function freezeState(state: RunState): SavedRunState {
-  const { chatAsks: _asks, asked: _asked, askedInThreads: _told, hasLost: _hasLost, ...rest } = state
+  const {
+    chatAsks: _asks,
+    asked: _asked,
+    askedInThreads: _told,
+    hasLost: _hasLost,
+    takeAnswered: _take,
+    ...rest
+  } = state
   return {
     ...rest,
     ...(Object.fromEntries(SET_FIELDS.map((field) => [field, [...(state[field] ?? [])]])) as Record<
@@ -829,7 +835,6 @@ function freshState(fields: Partial<RunState> & Pick<RunState, 'vision'>): RunSt
     lintResults: new Map(),
     imagesGenerated: 0,
     repliedThreads: new Set(),
-    awaitingThreads: new Set(),
     tokenWrites: 0,
     arrangeWrites: 0,
     ...fields,
@@ -957,8 +962,20 @@ function designSession(claim: DesignClaim, saved?: SavedSession): Session {
         ...(drawing ? { placement: askPlacement(drawing) } : {}),
         driftFindings: 0,
         hasLost: (rootId) => comments.some((c) => (c.parentId ?? c.id) === rootId && !actions.stillHas(c)),
+        takeAnswered: () => takeAnswered(),
         askable: askable.map(({ id, label }) => ({ id, label })),
       })
+  const takeAnswered = (): string | undefined => {
+    const askId = reviewRun && runs.getRun(reviewRun.id)?.asked?.id
+    if (!askId) return undefined
+    const back = actions.takeAgentCommentsFor(canvasId, role.name, payer, '', askId)
+    if (!back.length) return undefined
+    /* the copy that was taken before the question goes: this one is the comment now */
+    const ids = new Set(back.map((c) => c.id))
+    comments.splice(0, comments.length, ...comments.filter((c) => !ids.has(c.id)), ...back)
+    for (const id of ids) runState.repliedThreads.delete(id)
+    return answeredNote(back)
+  }
   const reminded: Reminders = saved?.reminded ?? {}
   let steps: SaidSteps | undefined
   /** the runs that the attempts cut off before this one already drew for */
@@ -1340,7 +1357,9 @@ function designSession(claim: DesignClaim, saved?: SavedSession): Session {
         reminded.lint = true
         return `The anti-slop lint still reports error-level findings on ${lintBlocked.join(', ')}. Fix them with edit_frame_html or a rewrite — each edit re-lints automatically, and lint_frame re-checks on demand — then finish.`
       }
-      const leftOpen = reminded.leftOpen ? undefined : leftOpenNote(comments, runState)
+      const answered = takeAnswered()
+      if (answered) return answered
+      const leftOpen = reminded.leftOpen ? undefined : leftOpenNote(comments)
       if (leftOpen) reminded.leftOpen = true
       return leftOpen
     },
@@ -1419,7 +1438,7 @@ function designSession(claim: DesignClaim, saved?: SavedSession): Session {
         for (const f of claimed) actions.completeTaskFeedback(f.id)
         settleComments(canvasId, comments, actor, { ok: true, summary }, runState)
         for (const job of settling) job.done(summary)
-        if (reviewRun) runs.moveRun(reviewRun.id, 'done')
+        if (reviewRun) actions.closeRun(reviewRun.id, 'done')
       } else if (settling.length || claimed.length || comments.length) {
         let reason: string
         if (staleAccount) {
@@ -1454,7 +1473,7 @@ function designSession(claim: DesignClaim, saved?: SavedSession): Session {
           if (failing.includes(job)) job.fail(reason)
           else job.done(summary)
         }
-        if (reviewRun) runs.moveRun(reviewRun.id, 'failed', { error: reason })
+        if (reviewRun) actions.closeRun(reviewRun.id, 'failed', { error: reason })
       }
     },
 
@@ -1466,7 +1485,11 @@ function designSession(claim: DesignClaim, saved?: SavedSession): Session {
       trace.text.flush()
       /* a review run the loop left open (a stop, a throw) settles with it */
       if (reviewRun && runs.getRun(reviewRun.id)?.state === 'running')
-        runs.moveRun(reviewRun.id, delivered ? 'done' : 'failed', delivered ? {} : { error: 'The run did not finish.' })
+        actions.closeRun(
+          reviewRun.id,
+          delivered ? 'done' : 'failed',
+          delivered ? {} : { error: 'The run did not finish.' },
+        )
       unfollow()
       /* a run that settled its cards was not stopped: completing or failing
          them sets endedAt / failedAt too, which canceled() reads as a stop */
@@ -1621,6 +1644,8 @@ async function runAgent(
     if (waitingAsk) refuseAsk(waitingAsk, actor, NO_ACCOUNT)
     for (const c of actions.takeAgentCommentsFor(canvasId, role.name, payer, runnerFilter, work.ask))
       actions.failComment(c.id, NO_ACCOUNT)
+    const asked = work.ask && runs.runOfAsk(work.ask)
+    if (asked) runs.moveRun(asked.id, 'failed', { error: NO_ACCOUNT })
     /* the rest of what this person asked for has its own turn */
     if (work.ask) return 'ran'
     for (const f of actions.takeFeedbackFor(canvasId, role.name, payer, runnerFilter))
@@ -1653,11 +1678,12 @@ async function runAgent(
     refuseAsk(drawing, actor, refusal)
     return 'ran'
   }
-  /* comments and feedback alone report to a review run, opened as they are
-     picked up, unless separate mode opened it when they arrived */
+  /* comments and feedback alone report to a review run: an ask has had its own since it was
+     made, and another one is opened as they are picked up, unless separate mode opened it
+     when they arrived */
   const reviewRun =
     !drawing && !allCards.some((c) => !isRepoCard(c)) && (claimed.length > 0 || comments.length > 0)
-      ? (startReview(queuedReview(canvasId, role.name, payer)) ??
+      ? (startReview(work.ask ? askedRun(work.ask, role.name) : queuedReview(canvasId, role.name, payer)) ??
         openReview(canvasId, role.name, comments, claimed, true))
       : undefined
   if (reviewRun) await queueRunner.adopt(canvasId, [reviewRun.id])
@@ -1677,6 +1703,14 @@ async function runAgent(
 }
 
 const startReview = (queued: Run | undefined) => queued && runs.moveRun(queued.id, 'running')
+
+/** The run of an ask, opened now for one from before an ask had a run. */
+function askedRun(askId: string, agent: string): Run | undefined {
+  const ask = actions.findReview(askId)
+  return ask && actions.startAskRun(ask, agent)
+}
+
+const hasRun = (askId: string) => runs.runOfAsk(askId) !== undefined
 
 /** The review run of these comments and feedback. */
 function openReview(
@@ -1754,7 +1788,12 @@ function waitingWork(run: Run): WaitingWork | undefined {
     return ask && { role, payer: ask.fromUserId ?? '', pick: ask.runner, ask }
   }
   /* the comments of its own person only: it runs with their rights */
-  const review = runs.isReviewRun(run) ? actions.nextReview(canvasId, role.name, run.owner.userId ?? '') : undefined
+  const person = run.owner.userId ?? ''
+  if (run.asked) {
+    const isLeft = actions.openCommentsFor(canvasId, role.name, person, '', run.asked.id).length > 0
+    return isLeft ? { role, payer: person, commentAsk: run.asked.id } : undefined
+  }
+  const review = runs.isReviewRun(run) ? actions.nextReview(canvasId, role.name, person, hasRun) : undefined
   return review && { role, payer: review.payer, pick: review.runner, commentAsk: review.ask }
 }
 
@@ -1870,42 +1909,50 @@ export function reviveSession(run: Run, saved: SavedSession): Session | undefine
   return undefined
 }
 
-/** The review run waiting on a canvas for this agent and this person. */
+/** The review run waiting on a canvas for this agent and this person, that is not an ask. */
 const queuedReview = (canvasId: string, agent: string, userId: string) =>
   runs
     .openRuns(canvasId)
     .find(
       (run) =>
-        runs.isReviewRun(run) && run.state === 'queued' && run.agent === agent && (run.owner.userId ?? '') === userId,
+        runs.isReviewRun(run) &&
+        !run.asked &&
+        run.state === 'queued' &&
+        run.agent === agent &&
+        (run.owner.userId ?? '') === userId,
     )
 
-/** Comments and feedback have no run until they are picked up: a worker finds
+/** Words that name a role and feedback have no run until they are picked up: a worker finds
  *  runs only, so theirs is opened as they arrive. One waits per agent and
  *  person, so nobody waits behind an account that cannot run now. */
 function queueReviews(canvasId: string) {
   for (const agent of actions.pendingWorkAgents(canvasId)) {
     for (const userId of actions.reviewers(canvasId, agent)) {
-      const review = queuedReview(canvasId, agent, userId) ? undefined : actions.nextReview(canvasId, agent, userId)
+      const review = queuedReview(canvasId, agent, userId)
+        ? undefined
+        : actions.nextReview(canvasId, agent, userId, hasRun)
       /* feedback left to nobody in particular is every agent's to take: only
          one run is opened for it */
       const addressed =
         agent === roleName(DEFAULT_ROLE_ID) || review?.comments.length || review?.feedback.some((f) => f.targetAgent)
-      if (review && addressed) openReview(canvasId, agent, review.comments, review.feedback, false)
+      if (review?.ask) askedRun(review.ask, agent)
+      else if (review && addressed) openReview(canvasId, agent, review.comments, review.feedback, false)
     }
   }
 }
 
 /** A queued run whose work is over leaves the queue: its comments were taken or
- *  withdrawn, or its card or ask ended and the run was not told. */
+ *  withdrawn, or its card or ask ended and the run was not told. One that is left for an
+ *  outside agent is not looked at here. */
 function closeIfIdle(runId: string) {
   const run = runs.getRun(runId)
-  if (run?.state !== 'queued') return
+  if (run?.state !== 'queued' || run.route) return
   const card = run.taskId ? actions.getTasks(run.canvasId).find((t) => t.id === run.taskId) : undefined
   const ask = run.chatMessageId ? actions.findChatMessage(run.chatMessageId) : undefined
   const waits = runs.isReviewRun(run)
     ? waitingWork(run) !== undefined
     : (card && !card.endedAt && !card.failedAt) || (ask && !ask.answeredAt && !ask.failedAt)
-  if (!waits) runs.moveRun(runId, 'stopped', { reason: 'Nothing was left to look at.' })
+  if (!waits) actions.closeRun(runId, 'stopped', { reason: 'Nothing was left to look at.' })
 }
 
 /** Inline opens a review run as it starts it. One still queued was left by
@@ -1945,8 +1992,11 @@ export function toolsNamed(names: readonly string[]): Anthropic.Tool[] {
 /** A tool that may run a second time with nothing to undo: it only reads, or
  *  what it writes is saved with its answer. */
 export function isRepeatable(tool: string): boolean {
+  return REPEATABLE_TOOLS.has(tool) || isMarkedReadOnly(tool)
+}
+
+function isMarkedReadOnly(tool: string): boolean {
   return (
-    REPEATABLE_TOOLS.has(tool) ||
     sharedTool(tool)?.annotations.readOnlyHint === true ||
     [...COMPONENT_TOOLS, ...DESIGN_LIBRARY_TOOLS, ...SPEECH_TOOLS, ...BLENDER_TOOLS].some(
       (t) => t.name === tool && t.readOnly,
@@ -2746,25 +2796,21 @@ export type CommentOutcome = { ok: true; summary: string } | { ok: false; reason
  * End the comments a run took. It solves each one itself, with its answer
  * (server/tools/comments.ts), so what is still open here was not finished,
  * whatever the run says of itself: the comment fails with the reason, for a
- * retry, and its thread is told once. A thread that the agent asked something
- * in goes back to the person, and a comment that a person asked an agent for
- * since the run took it is left alone.
+ * retry, and its thread is told once. A comment that the agent asked about
+ * waits for the answer, and one that a person asked an agent for since the run
+ * took it is left alone.
  */
 export function settleComments(
   canvasId: string,
   comments: ElementComment[],
   actor: Actor,
   outcome: CommentOutcome,
-  runState: Pick<RunState, 'repliedThreads' | 'awaitingThreads'>,
+  runState: Pick<RunState, 'repliedThreads'>,
 ) {
   const reason = outcome.ok ? leftOpenReason(actor.name) : outcome.reason
   const told = new Set<string>()
   for (const c of openOnes(comments)) {
     const rootId = c.parentId ?? c.id
-    if (runState.awaitingThreads.has(rootId)) {
-      actions.handBackComment(c.id, actor.name)
-      continue
-    }
     const answered = outcome.ok && runState.repliedThreads.has(rootId)
     if (!answered && !told.has(rootId)) {
       told.add(rootId)
@@ -2775,22 +2821,32 @@ export function settleComments(
   }
 }
 
+/** What a run reads once a person answered what it asked, while it was on something else. */
+const answeredNote = (back: readonly ElementComment[]) =>
+  back
+    .map((c) => {
+      const given = actions.commentThread(c).flatMap((one) => one.question?.ended?.answer ?? [])
+      const answer = actions.findComment(given.at(-1) ?? '')
+      return `The person answered your question on comment ${c.id}: ${quoted(answer?.text ?? '')}. It is yours again: do it next, say what you changed with reply_to_comment, and close it with resolve_comment.`
+    })
+    .join('\n')
+
 /** Why a comment is not solved when the run itself ended well. */
 const leftOpenReason = (name: string) =>
   `${name} ended its run without closing this comment. Look at the page first, then retry.`
 
-/** What a run took and still has to finish. */
+/** What a run took and still has to finish. One it said it did not do is finished. */
 const openOnes = (comments: readonly ElementComment[]) =>
-  comments.filter((c) => actions.stillHas(c) && !actions.findComment(c.id)?.resolvedAt)
+  comments.filter((c) => {
+    const now = actions.stillHas(c) ? actions.findComment(c.id) : undefined
+    return now && !now.resolvedAt && !isNotDone(now)
+  })
 
 /** Before a run ends: the comments it took and left open, named to it. */
-export function leftOpenNote(
-  comments: readonly ElementComment[],
-  { awaitingThreads }: Pick<RunState, 'awaitingThreads'>,
-): string | undefined {
-  const left = openOnes(comments).filter((c) => !awaitingThreads.has(c.parentId ?? c.id))
+export function leftOpenNote(comments: readonly ElementComment[]): string | undefined {
+  const left = openOnes(comments)
   if (!left.length) return undefined
-  return `Still open: ${left.map((c) => `comment ${c.id}`).join(', ')}. For each, in this order: make the change if it is not made, say what you changed with reply_to_comment, then close it with resolve_comment. One that stays open is marked as not finished.`
+  return `Still open: ${left.map((c) => `comment ${c.id}`).join(', ')}. For each, in this order: make the change if it is not made, say what you changed with reply_to_comment, then close it with resolve_comment. If it cannot be made here, end it with resolve_comment and not_done, the reason. One that stays open is marked as not finished.`
 }
 
 /** What the agent's panel entry currently says, or '' when nothing is open. */
@@ -3243,6 +3299,7 @@ function residentContext(canvasId: string, actor: Actor, runState: RunState): To
       imageGenerated: () => void runState.imagesGenerated++,
       threads: runState,
       hasLost: (rootId) => runState.hasLost?.(rootId) ?? false,
+      takeAnswered: () => runState.takeAnswered?.(),
       canRead: (id) => !!runState.payerId && canReadCanvas(runState.payerId, id),
     },
   }
@@ -3251,8 +3308,10 @@ function residentContext(canvasId: string, actor: Actor, runState: RunState): To
 /** Runs one tool call of the resident's loop, and says which values a person set and it did not change.
  *  Exported for tests. */
 export function execTool(...call: Parameters<typeof runTool>): Promise<Anthropic.ToolResultBlockParam> {
+  const [{ name }, canvasId, actor] = call
+  const mayChange = mayChangeCanvas(name, isMarkedReadOnly(name))
   return withHeldNotes(
-    () => runTool(...call),
+    () => (mayChange ? acting(canvasId, { name: actor.name }, () => runTool(...call)) : runTool(...call)),
     (result, note) => {
       const { content = '' } = result
       const added = { type: 'text' as const, text: note }

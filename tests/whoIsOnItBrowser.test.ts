@@ -3,6 +3,7 @@ import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot.ts'
 import type { AskAnswer } from '../shared/asks.ts'
 import type { Canvas, ElementComment, Frame } from '../shared/types.ts'
+import { openSettings, toRuns } from './doors.ts'
 import { EditorRig, type EditorPerson } from './editorRig.ts'
 import { inkBoxes, onScreen, pinNames, pinOf, stillBox, THREAD, waitForInk } from './pinRig.ts'
 
@@ -28,6 +29,82 @@ describe.skipIf(!findBrowserPath())('who is on a comment', { timeout: 60_000 }, 
 
   const line = (page: Page) =>
     page.waitForSelector(`${THREAD} [data-agent-line]`).then((el) => el!.evaluate((e) => (e as HTMLElement).innerText))
+
+  it('takes the answer to a question with one press or with words, from the thread, the list and the runs', async () => {
+    const send = async <T>(path: string, body: object) => {
+      const res = await ann.client.post(path, body)
+      expect(res.status, path).toBeLessThan(300)
+      return (await res.json()) as T
+    }
+    const { id } = await send<Canvas>('/api/canvases', { name: 'Asked back' })
+    const url = `/api/canvases/${id}`
+    await ann.client.patch(url, { linkAccess: 'edit' })
+    const frame = await send<Frame>(`${url}/frames`, { ...FRAME, html: HTML })
+    const notes = ['Softer title', 'Less air', 'Rounder corners']
+    const ids: string[] = []
+    for (const [i, text] of notes.entries()) {
+      const place = { selector: 'h1', x: 60 + i * 120, y: 60, text }
+      ids.push((await send<ElementComment>(`/api/frames/${frame.id}/comments`, place)).id)
+    }
+    const on = { canvas_id: id, agent_name: AGENT }
+    await rig.callTool(ann, 'set_status', { ...on, status: 'Looking' })
+    await send(`${url}/asks`, { agent: AGENT, commentIds: ids })
+
+    const [page, other] = [await ann.open(id), await ben.open(id)]
+    const yellow = '[data-right-column] [role="tab"] [data-who="you"]'
+    for (const one of [page, other]) expect(await one.$(yellow)).toBeNull()
+    await rig.callTool(ann, 'get_review', { ...on, comment_ids: ids, claim: true })
+    for (const comment_id of ids)
+      await rig.callTool(ann, 'reply_to_comment', {
+        ...on,
+        comment_id,
+        text: 'Only this one, or all of them?',
+        choices: ['Only this', 'Both'],
+      })
+    for (const one of [page, other]) await one.waitForSelector(yellow)
+
+    const CHOICE = '[data-question-choice]'
+    const press = (within: string, words: string) => page.locator(`${within} ${CHOICE}::-p-text(${words})`).click()
+    const gone = (one: Page, within: string) => one.waitForSelector(`${within} ${CHOICE}`, { hidden: true })
+    /* in the thread of its pin, with the pointer */
+    /* the three are on one element: the keys open this pin, whichever lies on top */
+    await stillBox(page, pinOf(notes[0]!))
+    await page.focus(pinOf(notes[0]!))
+    await page.keyboard.press('Enter')
+    await press(`[data-comment-popover="${ids[0]}"]`, 'Both')
+    await gone(page, THREAD)
+    await page.waitForFunction((el) => document.querySelector(el)?.textContent?.includes('Both'), {}, THREAD)
+    await page.keyboard.press('Escape')
+    /* the agent does the one that was answered: only questions are left in its run again */
+    const does = async (comment_id: string) => {
+      await rig.callTool(ann, 'get_review', { ...on, comment_ids: [comment_id], claim: true })
+      await rig.callTool(ann, 'resolve_comment', { ...on, comment_id })
+    }
+    await does(ids[0]!)
+
+    /* the card of the run, while the tab Agent is not in view: "Answer" opens the first question left */
+    await openSettings(page)
+    await page.locator('[data-run-card="needs_input"] [data-run-card-action]').click()
+    await page.waitForSelector(`[data-comment-popover="${ids[1]}"] ${CHOICE}`)
+    /* with the keys: the button, then the field of the thread has them */
+    await page.focus(`[data-comment-popover="${ids[1]}"] ${CHOICE}`)
+    await page.keyboard.press('Enter')
+    await gone(page, THREAD)
+    await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe('TEXTAREA')
+    await page.keyboard.press('Escape')
+    await does(ids[1]!)
+
+    /* from Runs, and then words of one's own */
+    await toRuns(page)
+    await page.locator('[data-right-column] [data-run-row]').click()
+    await page.locator('[data-right-column] [data-run-answer]').click()
+    await page.waitForSelector(`[data-comment-popover="${ids[2]}"] ${CHOICE}`)
+    await page.locator(`${THREAD} textarea`).click()
+    await page.keyboard.type('Only the big ones')
+    await page.keyboard.press('Enter')
+    for (const one of [page, other]) await one.waitForSelector(yellow, { hidden: true })
+    await gone(page, THREAD)
+  })
 
   it('goes from one to the next for everybody: the square, the words, the ink', async () => {
     const send = async <T>(path: string, body: object, by = ann) => {
@@ -65,8 +142,11 @@ describe.skipIf(!findBrowserPath())('who is on a comment', { timeout: 60_000 }, 
     expect(asked).toHaveLength(3)
 
     const both = [await ann.open(id), await ben.open(id)]
-    const names = async (wanted: string[]) => {
-      for (const page of both) await expect.poll(async () => (await pinNames(page)).sort()).toEqual([...wanted].sort())
+    /* Ann wrote them and asked: what the agent solved stays black for her until she opens it */
+    const names = async (wanted: string[], solved: number[] = []) => {
+      const black = solved.map((i) => `Ann: ${NOTES[i]}. Solved by ${AGENT}`)
+      for (const [i, page] of both.entries())
+        await expect.poll(async () => (await pinNames(page)).sort()).toEqual([...wanted, ...(i ? [] : black)].sort())
     }
     /** The one drawing on the page is the one at this height, on both screens. */
     const inkAt = async (y: number) => {
@@ -101,12 +181,18 @@ describe.skipIf(!findBrowserPath())('who is on a comment', { timeout: 60_000 }, 
     await rig.callTool(ann, 'resolve_comment', { canvas_id, agent_name, comment_id: drawn[0] })
     await expect.poll(() => line(page)).toContain(`${AGENT} is on it`)
     await page.keyboard.press('Escape')
-    await names([`Ann: ${NOTES[1]}. 1 reply. ${AGENT} is on it`, `Ann: ${NOTES[2]}. Next for ${AGENT}`])
+    await names([`Ann: ${NOTES[1]}. 1 reply. ${AGENT} is on it`, `Ann: ${NOTES[2]}. Next for ${AGENT}`], [0])
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
     await inkAt(140)
     for (const comment_id of drawn.slice(1))
       await rig.callTool(ann, 'resolve_comment', { canvas_id, agent_name, comment_id })
-    await names([])
+    const last = [
+      `Ann: ${NOTES[0]}. Solved by ${AGENT}`,
+      `Ann: ${NOTES[1]}. 1 reply. Solved by ${AGENT}`,
+      `Ann: ${NOTES[2]}. Solved by ${AGENT}`,
+    ]
+    await expect.poll(async () => (await pinNames(both[0]!)).sort()).toEqual(last.sort())
+    await expect.poll(() => pinNames(both[1]!)).toEqual([])
     for (const one of both) await waitForInk(one, 0)
   })
 })

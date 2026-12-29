@@ -8,6 +8,7 @@ import type { RightList } from '../src/lib/rightTab'
 import {
   ACTIVITY,
   ANSWERS,
+  ASKED_COMMENTS,
   askLine,
   answerOf,
   anAnswer,
@@ -173,6 +174,10 @@ const READING: Record<string, State> = {
   'a run that waits for an answer': oneRun('asks', '[data-run-option]'),
   'a run that failed': oneRun('failed'),
   'the comments': list('comments', '[role="tablist"]', { comments: COMMENTS }),
+  'comments an agent is on, was stopped on, and does not come for': list('comments', '[data-ask-stopped]', {
+    comments: ASKED_COMMENTS,
+    runs: [CARDS.comments, CARDS.commentsStopped, CARDS.notLooked, CARDS.disconnected].map(({ run }) => run),
+  }),
 }
 
 /** What only somebody who can edit has. */
@@ -275,6 +280,16 @@ const EDITING: Record<string, State> = {
   },
   'a run that was stopped': oneRun('stopped'),
   'the run of an outside agent': oneRun('outside'),
+  'the run of an ask on comments': oneRun('comments', '[data-run-comments]'),
+  'the same when nobody has come for it': {
+    async open(page) {
+      await set(page, { comments: ASKED_COMMENTS })
+      await oneRun('notLooked', '[data-nobody-came="quiet"] [data-give-to-diazo]').open(page)
+    },
+    close: oneRun('notLooked').close!,
+  },
+  'the same once its agent was disconnected': oneRun('disconnected', '[data-connect-again]'),
+  'the same once somebody stopped it': oneRun('commentsStopped', '[data-run-comments]'),
   'the activity': view('activity', '[data-ask-view="activity"]', { activity: ACTIVITY }),
   'the solved comments': {
     async open(page) {

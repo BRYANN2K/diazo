@@ -32,7 +32,6 @@ const runState = () => ({
   vision: false,
   imagesGenerated: 0,
   repliedThreads: new Set<string>(),
-  awaitingThreads: new Set<string>(),
   tokenWrites: 0,
   arrangeWrites: 0,
 })

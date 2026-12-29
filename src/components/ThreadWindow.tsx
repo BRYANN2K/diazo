@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -19,6 +20,7 @@ import { useCanvasOwner } from '../hooks/use-canvas-owner'
 import { useWindowPlace } from '../hooks/use-window-place'
 import { aboutComment, saidByColour, wordsOf } from '../lib/aboutComment'
 import { useAgentWork } from '../lib/agentWork'
+import { askedWork } from '../lib/askedRun'
 import { authClient } from '../lib/auth'
 import { copyCommentLink } from '../lib/commentLink'
 import { useNoConnection } from '../lib/connection'
@@ -33,11 +35,14 @@ import { placeOf, useThings } from '../lib/pinPlaces'
 import { useWhoWrote } from '../lib/presence'
 import { solveComment, tellProblem } from '../lib/solveComment'
 import { canCommentOpenCanvas, canEditOpenCanvas, useStore } from '../lib/store'
+import { useSolvedPins } from '../lib/solvedPins'
 import { sendDraft, useDraft, writeDraft } from '../lib/threadDrafts'
 import { timeAgo } from '../lib/time'
 import { cn } from '../lib/utils'
 import { AgentLine } from './AgentLine'
+import { AskRunLine } from './AskRunLine'
 import { ChangedLine } from './ChangedLine'
+import { CommentQuestion } from './CommentQuestion'
 import { FailureLine } from './FailureLine'
 import { GoneLine } from './GoneLine'
 import { MentionText, useAgentMention, useAuthors, useMentionPicker } from './MentionPicker'
@@ -46,6 +51,7 @@ import { OnlineButton } from './OnlineButton'
 import { OnlyYou } from './OnlyYou'
 import { OpenAgainButton } from './OpenAgainButton'
 import { RoleMark } from './RoleMark'
+import { AgentDidLine, SolvedBy } from './SolvedLines'
 import { ThingLine } from './ThingLine'
 import { Avatar } from './ui/avatar'
 import { ControlScale } from './ui/control-scale'
@@ -107,6 +113,7 @@ function Thread({
   const canvas = useStore((s) => s.canvas)
   const canComment = useStore(canCommentOpenCanvas)
   const work = useAgentWork().get(root.id)
+  const isAsked = useStore((s) => !!askedWork(root, s.runs))
   useWindowPlace({ stage, root: box, width: THREAD_W, shape: root.id }, () => {
     const s = useStore.getState()
     const now = s.comments.find((c) => c.id === root.id)
@@ -203,6 +210,8 @@ function Thread({
   }
 
   const isSolved = !!root.resolvedAt
+  const draft = useDraft(root.id)
+  const isDone = useSolvedPins((s) => s.ids.has(root.id))
   const authors = useAuthors(thread)
   /* what the ink says of it is in the place of its words, when nobody wrote any */
   const about = canvas && aboutComment(canvas, root, locale)
@@ -253,18 +262,23 @@ function Thread({
         root={root}
         thread={withoutTheReason(thread, work)}
         authors={authors}
-        height={docked ? 'flex-1' : heightOf(!!work)}
+        height={docked ? 'flex-1' : heightOf(!!work || isAsked)}
       />
-      {work && <AgentLine work={work} since className="flex-none px-3 pb-3" />}
-      <div className="flex-none border-t border-line p-3">
-        {root.onlyYou ? (
-          <OnlyYou mark={root} />
-        ) : canComment ? (
-          <AnswerField root={root} authors={authors} docked={docked} />
-        ) : (
-          <ReadOnlyLine />
-        )}
-      </div>
+      <AskRunLine comment={root} className="flex-none px-3 pb-3">
+        {work && <AgentLine work={work} inThread onSayAgain={() => useOpenThread.setState({ naming: work.agent })} />}
+      </AskRunLine>
+      {/* a black pin is no way to answer: the field stays only for words that wait in it */}
+      {(!isDone || draft.text) && (
+        <div className="flex-none border-t border-line p-3">
+          {root.onlyYou ? (
+            <OnlyYou mark={root} />
+          ) : canComment ? (
+            <AnswerField root={root} authors={authors} docked={docked} />
+          ) : (
+            <ReadOnlyLine />
+          )}
+        </div>
+      )}
     </div>
   )
 }
@@ -299,7 +313,6 @@ function Messages({
   authors: readonly Mentionable[]
   height: string
 }) {
-  const t = useT()
   const list = useRef<HTMLOListElement>(null)
   /* a long conversation opens, and grows, at its newest message */
   useLayoutEffect(() => {
@@ -315,9 +328,12 @@ function Messages({
         <Message key={c.id} comment={c} isRoot={c === root} isThreadSolved={!!root.resolvedAt} authors={authors} />
       ))}
       {root.resolvedAt && (
-        <li role="status" className="flex items-center gap-1.5 text-label text-ink-2">
-          <CheckIcon size={14} />
-          {t('stage.threadSolved', { name: root.resolvedBy ?? root.from })}
+        <li role="status" className="flex flex-col gap-1.5 text-label text-ink-2">
+          <AgentDidLine comment={root} inThread className="text-body text-ink" />
+          <span className="flex items-center gap-1.5">
+            <CheckIcon size={14} />
+            <SolvedBy comment={root} />
+          </span>
         </li>
       )}
     </ol>
@@ -357,6 +373,11 @@ function Message({
         <div className={cn('text-body break-words whitespace-pre-wrap text-ink', !comment.text && 'text-ink-2')}>
           {isRoot ? <RootWords root={comment}>{words}</RootWords> : words}
         </div>
+        {comment.question && (
+          <div className="mt-1.5 empty:hidden">
+            <CommentQuestion asked={comment} inThread />
+          </div>
+        )}
         {isRoot && <UnsentWords id={comment.id} />}
         {isRoot && <GoneLine root={comment} className="mt-1.5" />}
         {isRoot && <ChangedLine root={comment} onSolved={() => closeIfOpen(comment.id)} className="mt-1.5" />}
@@ -477,6 +498,16 @@ function AnswerField({
   })
   const agent = useAgentMention(text, mentions.picked(text))
   const send = () => void sendDraft(id, mentions.picked(text))
+
+  /* "Say it again": what one adds after the name is an ask by that name, and nothing is asked yet */
+  const naming = useOpenThread((s) => s.naming)
+  const write = useEffectEvent((name: string) => {
+    mentions.name(name)
+    useOpenThread.setState({ naming: null })
+  })
+  useEffect(() => {
+    if (naming) write(naming)
+  }, [naming])
 
   useLayoutEffect(() => {
     const el = field.current

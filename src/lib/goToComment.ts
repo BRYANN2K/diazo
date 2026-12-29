@@ -18,6 +18,7 @@ export function goToComment(root: ElementComment): void {
     s.select(root.frameId)
     s.requestFlyTo(root.frameId)
   } else if (place) {
+    if (place.pageId !== s.activePageId) s.setActivePage(place.pageId)
     s.select(null)
     goToPlace(place)
   }

@@ -1408,6 +1408,10 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `gone: 'frame'` (`lostPlace` in `server/actions.ts`). The writes of one frame, its deletion among them, go one after the other (`inFrameTurn` in
   `server/db/persist.ts`), and undo waits for the answer to the deletion. Tests: `history.test.ts`,
   `comments.test.ts`, `frameComesBack.test.ts`, `frameComesBackBrowser.test.ts`.
+- The page before each comment an agent does: `noteHtmlChange` and `createFrame` ask `commentInHand` which comment a write
+  is for, `server/runFrames.ts` (`keepBefore`, `solvedByAgent`, `beforesKept`) keeps it, `server/agentSteps.ts` says whether
+  the agent did anything between two comments, and `pageBefore` (`server/db/persist.ts`) reads it
+  ([runs.md](runs.md#the-page-before-each-comment)). An agent's answer waits for these rows, and for no other version.
 - Diazo does the comments of a run one at a time, the oldest first (`takeAgentCommentsFor` claims them in that order, each
   with a later `claimedAt`, which is saved). For each one it says in the thread what it changed (`reply_to_comment`), then
   closes it (`resolve_comment`, which refuses a comment the run took while its thread has no answer of Diazo). Nothing closes
@@ -1416,9 +1420,10 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   itself ends as its loop did, and costs the same. `commentInHand` (`server/actions.ts`, over `shared/agentWork.ts`)
   says which comment an agent is on, Diazo or an outside one. In a run, a resident `@mention` in the agent's words
   becomes a plain name (`replyInThread`), so it cannot queue itself. A question the agent needs answered first is
-  `reply_to_comment` with `awaiting_answer`: the request is handed back at once (`actions.handBackComment`: unclaimed,
-  no longer an agent item in memory and in its row, the thread open), so the person's `@mention` answer asks for the
-  comment again, with the whole conversation. MCP agents have had the same two tools all along. Tests:
+  `reply_to_comment` with `choices` ([runs.md](runs.md#a-question-about-a-comment)). A change that is not possible is `resolve_comment` with `not_done`
+  ([runs.md](runs.md#an-ask-is-one-run)): `leftOpenNote` and `settleComments` leave that comment alone. "Say it again" writes
+  the name in the field of the thread as a pick of the list does (`name` of `useMentionPicker`), so what one sends is an ask by
+  a name. MCP agents have had the same two tools all along. Tests:
   `residentComments.test.ts`, `agentWork.test.ts`, `agentToolParity.test.ts`.
 - People and agents are named the same way (`shared/personMentions.ts`): `@` and the whole name, matched without case,
   longest name first. `namedPieces` is the one function that says who each name is, for the page and for the server:

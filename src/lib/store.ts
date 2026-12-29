@@ -217,7 +217,7 @@ export interface State {
   /** a request to open the thread of this comment once its page shows: a link or a
    *  row of the list raises it, the pins consume it (src/components/CommentPins.tsx).
    *  `from` takes the focus back when the thread closes */
-  threadRequest: { id: string; at: number; from?: HTMLElement; byKeyboard?: boolean } | null
+  threadRequest: { id: string; at: number; from?: HTMLElement; byKeyboard?: boolean; naming?: string } | null
   /** when the Ask field was last asked to take the keyboard (⌘/) — a
    *  timestamp, so a field that mounts long after an old request does not
    *  grab it */
@@ -315,8 +315,12 @@ export interface State {
   upsertProposal(proposal: MemoryProposal): void
   setAskView(view: AskView): void
   /** show `text` as a toast for a few seconds — or, with `busy`, with a
-   *  spinner until the next notice replaces it */
-  pushNotice(text: string, options?: { busy?: boolean; action?: NoticeAction }): void
+   *  spinner until the next notice replaces it, or, with `long`, for as long as one
+   *  with a word to press. `undo` are the comments that its "Undo" puts back (UndoWord.tsx) */
+  pushNotice(
+    text: string,
+    options?: { busy?: boolean; long?: boolean; action?: NoticeAction; undo?: readonly string[] },
+  ): void
   setLimitWall(v: boolean): void
   allowanceChanged(): void
   requestFlyTo(frameId: string): void
@@ -325,7 +329,7 @@ export interface State {
   /** glide the camera to the whole of a drawing, further out when it has to (drawingView.ts) */
   requestFlyToDrawing(box: InkBox): void
   /** open the pin of this comment thread on its frame (the Comments panel) */
-  requestOpenThread(commentId: string, by?: { from: HTMLElement; byKeyboard: boolean }): void
+  requestOpenThread(commentId: string, by?: { from: HTMLElement; byKeyboard: boolean; naming?: string }): void
   /** the owning frame has opened the thread */
   clearThreadRequest(): void
   /** put the keyboard in the Ask field (the page opens the panel on it first) */
@@ -408,6 +412,7 @@ interface Notice {
   at: number
   busy?: boolean
   action?: NoticeAction
+  undo?: readonly string[]
 }
 
 /** The list with one more: a comment that comes back, by itself or with its frame, has the place it had. */
@@ -861,7 +866,8 @@ export const useStore = create<State>((set, get) => ({
     const busy = options?.busy === true
     const action = options?.action
     const at = Date.now()
-    set({ notice: { text, at, busy, ...(action ? { action } : {}) } })
+    const undo = options?.undo
+    set({ notice: { text, at, busy, ...(action ? { action } : {}), ...(undo ? { undo } : {}) } })
     if (busy) {
       /* a backstop for a request that never settles (a stalled Canva
          export) — normally the outcome replaces a busy notice long before */
@@ -874,11 +880,11 @@ export const useStore = create<State>((set, get) => ({
       /* only clear our own notice — a newer one restarts the clock */
       if (get().notice?.at !== at) return
       /* somebody is about to press its word */
-      if (action && document.querySelector('[data-notice-action]:is(:hover, :focus-within)')) {
+      if ((action || undo) && document.querySelector('[data-notice-action]:is(:hover, :focus-within)')) {
         setTimeout(leave, 1000)
       } else set({ notice: null })
     }
-    setTimeout(leave, action ? ACTION_NOTICE_MS : 5000)
+    setTimeout(leave, action || options?.long ? ACTION_NOTICE_MS : 5000)
   },
   setLimitWall: (limitWall) => set({ limitWall }),
   allowanceChanged: () => set((s) => ({ allowanceVersion: s.allowanceVersion + 1 })),
