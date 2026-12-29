@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm'
-import { loggable, refusal } from './db/failure.ts'
+import { loggable, refusal, WriteLost } from './db/failure.ts'
 import { db } from './db/index.ts'
+import * as persist from './db/persist.ts'
 import { runFrames as table } from './db/schema.ts'
 import { store } from './store.ts'
 import * as runs from './runs.ts'
@@ -18,6 +19,11 @@ import { FRAME_REVIEWS, isWorkOver, type FrameReview, type PendingFrames, type R
  *
  * Records of the runs this process holds live in memory, written through in
  * order; the others are read from the database when somebody asks.
+ *
+ * The same table keeps the page as it was before each comment an agent does, in
+ * rows of their own: `run_id` is the id of the comment, and the decision is
+ * `kept`, then `reverted` once the comment was put back. No run has them, so no
+ * review shows them. `pageBefore` reads them (server/db/persist.ts).
  */
 
 /** A frame as a revert removed it; its HTML is the version `versionId`. */
@@ -134,6 +140,12 @@ export const runFrameDeps = {
       .orderBy(sql`${table.decidedAt} desc nulls last`)
       .limit(1)
     return row ? fromRow(row) : undefined
+  },
+  saveBefore: async (row: persist.BeforeRow) => {
+    if (hasDb()) await persist.saveBefore(row)
+  },
+  shareBefore: async (from: string, to: string, untouched: ReadonlySet<string>, at: number) => {
+    if (hasDb()) await persist.shareBefore(from, to, untouched, at)
   },
 }
 
@@ -384,6 +396,95 @@ export function noteCreatedFor(runId: string, executionId: string | undefined, f
   })
 }
 
+/* ---- the page before each comment ---- */
+
+/** comment id -> the frames whose "before" it has, as far as this process knows: the
+ *  database has the last word (`writeBefore`), so an entry may be missing, never too much */
+const befores = new Map<string, Set<string>>()
+
+/** The next write to this frame for this comment is the first one here: what it replaces
+ *  has to be filed. */
+export function needsCommentBefore(commentId: string, frameId: string): boolean {
+  return !befores.get(commentId)?.has(frameId)
+}
+
+/** Keep the frame as it was before this comment. `save` writes the row, with its version
+ *  when it has a new one. */
+export function keepBefore(
+  commentId: string,
+  frame: WrittenFrame,
+  before: { created: true } | { versionId: string },
+  save: (row: persist.BeforeRow) => Promise<unknown> = runFrameDeps.saveBefore,
+) {
+  befores.set(commentId, (befores.get(commentId) ?? new Set()).add(frame.id))
+  const row = toRow({
+    runId: commentId,
+    frameId: frame.id,
+    canvasId: frame.canvasId,
+    name: frame.name,
+    created: 'created' in before,
+    ...('versionId' in before ? { beforeVersionId: before.versionId } : {}),
+    executions: [],
+    decision: 'kept',
+    touchedAt: runFrameDeps.now(),
+  })
+  follow(() => save(row))
+}
+
+/** The agent solved this comment. With nothing written for it, it takes the "before" of the
+ *  one solved just before (`previous`), when nothing changed in its frames since. */
+export function solvedByAgent(commentId: string, previous?: { id: string; untouched: ReadonlySet<string> }) {
+  /* solved, it is written no more. Open again, the database knows what it has */
+  const wrote = befores.delete(commentId)
+  if (wrote || !previous) return
+  const at = runFrameDeps.now()
+  const share = () => runFrameDeps.shareBefore(previous.id, commentId, previous.untouched, at)
+  follow(() => (shares = shares.then(share, share)))
+}
+
+/* one after the other: a comment may take what the one before it is about to take */
+let shares: Promise<void> = Promise.resolve()
+
+export function forgetBefores(commentId: string) {
+  befores.delete(commentId)
+}
+
+/** A write that an answer waits for. */
+interface Followed {
+  write: () => Promise<unknown>
+  /** what the database said: it has it, or why not */
+  outcome: Promise<{ refused?: unknown }>
+}
+
+const underWay = new Set<Followed>()
+
+const outcomeOf = (write: () => Promise<unknown>): Followed['outcome'] =>
+  Promise.resolve(write()).then(
+    () => ({}),
+    (error: unknown) => ({ refused: refusal(error) }),
+  )
+
+function follow(write: () => Promise<unknown>) {
+  const one: Followed = { write, outcome: outcomeOf(write) }
+  underWay.add(one)
+  void one.outcome.then(({ refused }) => refused || underWay.delete(one))
+}
+
+/** The "befores" asked for so far are in the database: an agent has its answer after that.
+ *  A refused one is written once more now, and again before the next answer. The page has
+ *  the work of the agent by then, so the answer is not an error. */
+export async function beforesKept(): Promise<void> {
+  await Promise.all(
+    [...underWay].map(async (one) => {
+      if (!(await one.outcome).refused) return
+      one.outcome = outcomeOf(one.write)
+      const { refused } = await one.outcome
+      if (refused) console.error('[run-frames] could not keep the page before a comment', loggable(refused))
+      if (!refused || refused instanceof WriteLost) underWay.delete(one)
+    }),
+  )
+}
+
 /* A run that ends done without a review leaves nothing to decide. */
 runs.onRunMoved((run, from) => {
   if (run.state !== 'done' || from === 'needs_review') return
@@ -409,4 +510,6 @@ export function _resetRunFrames() {
   held.clear()
   bound.clear()
   refused.clear()
+  befores.clear()
+  underWay.clear()
 }

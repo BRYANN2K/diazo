@@ -3,6 +3,7 @@ import * as actions from '../actions.ts'
 import { commentPeople, resolveCommentMentions, threadAuthorIds } from '../canvasPeople.ts'
 import { answer, finishBeforeAnswer } from '../commentWords.ts'
 import { recordAgentFeedback } from '../agentFeedback.ts'
+import { beforesKept } from '../runFrames.ts'
 import { isAskedOfAnother, isResident, isSameAgent, keptFor } from '../../shared/asks.ts'
 import { isTaken, wasAsked } from '../../shared/comments.ts'
 import { quoted } from '../../shared/markWords.ts'
@@ -264,7 +265,7 @@ export const COMMENT_TOOLS: ToolDefinition[] = [
       comment_id: z.string().describe('The root comment or a reply (from get_comments)'),
       agent_name: agentName,
     },
-    handler(ctx, { canvas_id, comment_id, agent_name }) {
+    async handler(ctx, { canvas_id, comment_id, agent_name }) {
       const canvas = ctx.canvas(canvas_id)
       if (isFailure(canvas)) return canvas
       const found = commentOn(ctx, canvas.id, comment_id)
@@ -284,6 +285,10 @@ export const COMMENT_TOOLS: ToolDefinition[] = [
         ? { id: requester.userId ?? '', name: requester.name }
         : { id: ctx.userId ?? '', name: ctx.userName ?? actor.name }
       const resolved = actions.resolveComment(comment_id, actor.name, { user, agent: actor })
+      if (resolved && !alreadyResolved) {
+        actions.noteSolvedByAgent(resolved, { name: actor.name, account: resident ? undefined : ctx.userId })
+        await beforesKept()
+      }
       if (resident) return textReply(alreadyResolved ? 'that thread was already resolved' : 'resolved')
       if (!resolved) return noComment(ctx, comment_id)
       const reply = prettyJson({

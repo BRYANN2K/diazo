@@ -68,6 +68,8 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   it as it is.
 - An agent that writes a page whole and leaves out the ids of its things no longer loses the comments on them. The server
   finds each thing again before the page is saved, when there is no doubt which one it is.
+- Each comment that an agent does keeps the page as it was just before it, as a version in the history of the frame. An ask
+  of twenty comments on one frame takes twenty of the fifty versions a frame keeps, so the oldest ones leave sooner.
 - See who is on a comment. A small square at the corner of its pin is white when an agent was asked, cyan when it is on it and
   red when it did not finish. The list and the thread say it in one line: "Waiting for Claude Code", "Claude Code is on it",
   "Next". The ring and the "!" of before are gone.

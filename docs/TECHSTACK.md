@@ -1404,6 +1404,10 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `gone: 'frame'` (`lostPlace` in `server/actions.ts`). The writes of one frame, its deletion among them, go one after the other (`inFrameTurn` in
   `server/db/persist.ts`), and undo waits for the answer to the deletion. Tests: `history.test.ts`,
   `comments.test.ts`, `frameComesBack.test.ts`, `frameComesBackBrowser.test.ts`.
+- The page before each comment an agent does: `noteHtmlChange` and `createFrame` ask `commentInHand` which comment a write
+  is for, `server/runFrames.ts` (`keepBefore`, `solvedByAgent`, `beforesKept`) keeps it, `server/agentSteps.ts` says whether
+  the agent did anything between two comments, and `pageBefore` (`server/db/persist.ts`) reads it
+  ([runs.md](runs.md#the-page-before-each-comment)). An agent's answer waits for these rows, and for no other version.
 - Diazo does the comments of a run one at a time, the oldest first (`takeAgentCommentsFor` claims them in that order, each
   with a later `claimedAt`, which is saved). For each one it says in the thread what it changed (`reply_to_comment`), then
   closes it (`resolve_comment`, which refuses a comment the run took while its thread has no answer of Diazo). Nothing closes

@@ -15,6 +15,7 @@ import { noteAnswer, noteHeld } from './sliderAnswers.ts'
 import { guardSliders, signedByHand, type AgentWrite } from './sliderGuard.ts'
 import * as runLifecycle from './runLifecycle.ts'
 import * as externalRuns from './externalRuns.ts'
+import * as agentSteps from './agentSteps.ts'
 import * as runFrames from './runFrames.ts'
 import {
   allOpenRuns,
@@ -4263,22 +4264,57 @@ interface Burst {
   actor: Actor
   /** when this actor last wrote the frame's HTML */
   lastAt: number
+  /** the version filed as it opened: what the frame was before it. While a drawing
+   *  arrives in pieces, what it was before the first of them */
+  before?: string
 }
 
 const bursts = new Map<string, Burst>() // frameId -> the burst open on it
 const BURST_IDLE_MS = 2 * 60_000
 
-type PriorState = Pick<Frame, 'id' | 'canvasId' | 'html' | 'width' | 'height' | 'updatedAt' | 'updatedBy'>
+type PriorState = Pick<Frame, 'id' | 'canvasId' | 'html' | 'width' | 'height' | 'updatedAt' | 'updatedBy'> & {
+  /** set when its HTML is only the start of a drawing: the finished one from before it */
+  finished?: string
+}
 
 /** The store mutates frames in place, so what a write replaces has to be
  *  captured before the write. */
 function priorState(f: Frame): PriorState {
   const { id, canvasId, html, width, height, updatedAt, updatedBy } = f
-  return { id, canvasId, html, width, height, updatedAt, updatedBy }
+  const quiet = quietStreams.get(id)
+  const finished = streams.get(id)?.finished ?? (quiet && quiet.updatedAt === updatedAt ? quiet.finished : undefined)
+  return { id, canvasId, html, width, height, updatedAt, updatedBy, ...(finished === undefined ? {} : { finished }) }
+}
+
+/** The comment an agent's write is for: the one it is on. */
+function commentOfWrite(canvasId: string, actor: Actor): ElementComment | undefined {
+  if (actor.kind !== 'agent') return undefined
+  return commentInHand(canvasId, { name: actor.name, account: externalRuns.accountOf(actor) })
+}
+
+/** The same, when this is its first write to the frame for that comment: the frame as it
+ *  is has to be kept as the "before" of the comment. */
+function commentToKeepFor({ id, canvasId }: Pick<Frame, 'id' | 'canvasId'>, actor: Actor): ElementComment | undefined {
+  const comment = commentOfWrite(canvasId, actor)
+  return comment && runFrames.needsCommentBefore(comment.id, id) ? comment : undefined
+}
+
+/** An agent solved a comment. With nothing done for it, it has the same "before" as the
+ *  comment that agent solved just before, unless a frame of that one changed since. */
+export function noteSolvedByAgent(solved: ElementComment, agent: OutsideAgent) {
+  const { id, canvasId, parentId, claimedBy } = solved
+  if (parentId || !isSameAgent(claimedBy, agent.name)) return
+  const previous = agentSteps.solving(canvasId, id, agent)
+  const isSolvedStill = allComments(canvasId).some((c) => c.id === previous?.commentId && c.resolvedAt)
+  if (!previous || !isSolvedStill) return runFrames.solvedByAgent(id)
+  const frames = store.getCanvas(canvasId)?.frames ?? []
+  const untouched = new Set(frames.map((f) => f.id).filter(previous.isUntouched))
+  runFrames.solvedByAgent(id, { id: previous.commentId, untouched })
 }
 
 /** What wrote the frame: a person or an agent working on it, or a component
- *  or font change that reached it from elsewhere (`derived`). */
+ *  or font change that reached it from elsewhere, or the end of a drawing that
+ *  nobody finished (`derived`). */
 interface HtmlChange {
   /** a small edit, which may join the open burst */
   tweak: boolean
@@ -4288,11 +4324,14 @@ interface HtmlChange {
 /** Record that `actor` has just replaced the frame's design (its HTML, or its
  *  size). A small tweak may join the open burst; anything else starts a new
  *  one and files the state it replaced as a version. So does a run's first
- *  write to the frame, whatever its size: that version is what a review puts
- *  back (server/runFrames.ts). Returns the version filed, if any. */
+ *  write to the frame, whatever its size, and an agent's first one for a
+ *  comment: that version is what a review, or the comment, puts back
+ *  (server/runFrames.ts). Returns the version filed, if any. */
 function noteHtmlChange(prior: PriorState, actor: Actor, { tweak, derived }: HtmlChange): string | undefined {
   noteIds(prior)
-  const first = !derived && runFrames.needsBefore(actor.runId, prior.id)
+  const comment = derived ? undefined : commentToKeepFor(prior, actor)
+  const inPieces = prior.finished !== undefined
+  const first = (!derived && runFrames.needsBefore(actor.runId, prior.id)) || (!!comment && !inPieces)
   const open = bursts.get(prior.id)
   const written = store.getFrame(prior.id)
   /* the frame's own stamp, which no two writes share: a version's place in
@@ -4306,8 +4345,15 @@ function noteHtmlChange(prior: PriorState, actor: Actor, { tweak, derived }: Htm
     open.actor.kind === actor.kind &&
     open.actor.runId === actor.runId &&
     now - open.lastAt < BURST_IDLE_MS
-  const filed = joins || (!prior.html && !first) ? undefined : fileState(prior, actor, open, first)
-  bursts.set(prior.id, { actor, lastAt: now })
+  const opens = !joins && (!!prior.html || first)
+  const filed = opens
+    ? fileState(prior, actor, open, { always: first, comment: inPieces ? undefined : comment })
+    : undefined
+  /* a page half drawn is nobody's "before" */
+  if (comment && inPieces) keepFinished(prior, actor, open, comment)
+  const before = joins || inPieces ? open?.before : filed
+  bursts.set(prior.id, { actor, lastAt: now, ...(before ? { before } : {}) })
+  agentSteps.noteDesigned(prior.canvasId, prior.id)
   if (!derived && written) runFrames.noteWritten(actor.runId, written, filed)
   if (written) things.written(written, prior.html, writerOf(actor))
   return filed
@@ -4350,37 +4396,64 @@ export async function catchUpThings(): Promise<void> {
   }
 }
 
-/** File the state `actor` replaces as a version; `always` files it even when
- *  the newest version holds the same one, since somebody names it. */
-function fileState(prior: PriorState, actor: Actor, open: Burst | undefined, always: boolean): string {
+/** A comment's first write lands in a drawing that is not finished: its "before" is the page
+ *  from before that drawing, which the burst of the drawing filed as it opened. */
+function keepFinished(prior: PriorState, actor: Actor, open: Burst | undefined, comment: ElementComment) {
+  if (open?.before) return keepBeforeOf(comment, prior, open.before)
+  fileState({ ...prior, html: prior.finished ?? '' }, actor, open, { always: true, comment })
+}
+
+function keepBeforeOf(
+  comment: ElementComment,
+  { id, canvasId }: PriorState,
+  versionId: string,
+  save?: Parameters<typeof runFrames.keepBefore>[3],
+) {
+  const name = store.getFrame(id)?.name ?? ''
+  runFrames.keepBefore(comment.id, { id, canvasId, name }, { versionId }, save)
+}
+
+interface Filing {
+  /** even when the newest version holds the same state, since somebody names it */
+  always: boolean
+  /** it is the "before" of this comment */
+  comment?: ElementComment | undefined
+}
+
+/** File the state `actor` replaces as a version. */
+function fileState(prior: PriorState, actor: Actor, open: Burst | undefined, { always, comment }: Filing): string {
   const id = nanoid(10)
   /* the open burst wrote this state; without one (first write since boot)
      the frame's own stamp is the best attribution there is, even though a
      move or rename since may have refreshed it */
-  persist.saveFrameVersion(
-    {
-      id,
-      frameId: prior.id,
-      canvasId: prior.canvasId,
-      html: prior.html,
-      width: prior.width,
-      height: prior.height,
-      savedAt: open?.lastAt ?? prior.updatedAt,
-      savedBy: open?.actor.name ?? prior.updatedBy,
-      savedByKind: open?.actor.kind,
-      htmlBytes: prior.html.length,
-      ...(actor.runId ? { runId: actor.runId } : {}),
-    },
-    { always },
-  )
+  const version: FrameVersion = {
+    id,
+    frameId: prior.id,
+    canvasId: prior.canvasId,
+    html: prior.html,
+    width: prior.width,
+    height: prior.height,
+    savedAt: open?.lastAt ?? prior.updatedAt,
+    savedBy: open?.actor.name ?? prior.updatedBy,
+    savedByKind: open?.actor.kind,
+    htmlBytes: prior.html.length,
+    ...(actor.runId ? { runId: actor.runId } : {}),
+  }
+  if (comment) keepBeforeOf(comment, prior, id, (before) => persist.saveFrameVersion(version, { always, before }))
+  else void persist.saveFrameVersion(version, { always })
   return id
 }
 
 /** A resize alone is no version of a person's own burst, but one that takes
- *  over from somebody else's design is: the size is part of what a run left. */
-function resizeTakesOver(frameId: string, actor: Actor): boolean {
-  const open = bursts.get(frameId)
-  return runFrames.needsBefore(actor.runId, frameId) || (open !== undefined && open.actor.runId !== actor.runId)
+ *  over from somebody else's design is, and so is an agent's first write for a
+ *  comment: the size is part of what a run left. */
+function resizeTakesOver(frame: Frame, actor: Actor): boolean {
+  const open = bursts.get(frame.id)
+  return (
+    runFrames.needsBefore(actor.runId, frame.id) ||
+    (open !== undefined && open.actor.runId !== actor.runId) ||
+    commentToKeepFor(frame, actor) !== undefined
+  )
 }
 
 /** An outside agent's write under a card it claimed names that card's run, as
@@ -4456,7 +4529,7 @@ export function removeCreatedFrame(frameId: string, actor: Actor): RemovedByReve
   const live = store.getFrame(frameId)
   if (!live) return undefined
   finishStream(frameId, false)
-  const versionId = fileState(priorState(live), actor, bursts.get(frameId), true)
+  const versionId = fileState(priorState(live), actor, bursts.get(frameId), { always: true })
   const { name, pageId, x, y, width, height, z, rotation, hidden, locked } = live
   const frame = deleteFrame(frameId, actor, { keepHistory: true })
   if (!frame) return undefined
@@ -4820,7 +4893,7 @@ export function expireIdleStreams(now = Date.now()) {
     if (before && prepared && html !== before.html) {
       const prior = priorState(before)
       const frame = store.updateFrame(frameId, { html }, s.actor.name)!
-      noteHtmlChange(prior, s.actor, { tweak: true })
+      noteHtmlChange(prior, s.actor, { tweak: true, derived: true })
       tellSliders(frame, s.finished, s.actor)
       /* viewers get it healed, like every chunk, so a script cut off mid-way never runs */
       broadcast(frame.canvasId, {
@@ -5048,11 +5121,11 @@ export function appendFrameHtml(
     ? prepareWrite(before.canvasId, frameId, joined, before.html, actor.name)
     : { html: joined, changed: [] as ComponentDef[] }
   const finished = lastFinished(before)
+  const prior = priorState(before)
   quietStreams.delete(frameId)
   /* piece by piece, so whatever cuts the drawing off finds its sliders signed */
   const stage = opts.done ? 'whole' : 'piece'
   const html = guarded(prepared.html, { before: { html: before.html, finished }, actor, frame: before, stage })
-  const prior = priorState(before)
   const frame = store.updateFrame(frameId, { html }, actor.name)!
   /* the opening chunk replaces the design; every later one extends this burst */
   noteHtmlChange(prior, actor, { tweak: !starting })
@@ -5258,7 +5331,10 @@ export function createFrame(
   if (createIssues.length) componentIssues.set(frame.id, createIssues)
   noteDrawing(frame, copyOf, actor)
   bursts.set(frame.id, { actor, lastAt: frame.createdAt })
+  agentSteps.noteDesigned(canvasId, frame.id)
   runFrames.noteCreated(actor.runId, frame)
+  const comment = commentOfWrite(canvasId, actor)
+  if (comment) runFrames.keepBefore(comment.id, frame, { created: true })
   if (reveal && actor.kind === 'agent' && frame.html.length > 0) {
     /* agent one-shot creation still plays back as a reveal */
     broadcast(canvasId, { type: 'frame:created', frame: { ...frame, html: '' }, actor })
@@ -5329,7 +5405,10 @@ export function updateFrame(
   if (!htmlChanged && !resized) keepDrawings(frame, prior.updatedAt)
   else noteIds(prior)
   if (htmlChanged) noteHtmlChange(prior, actor, { tweak: smallTweak && !opts.replace })
-  else if (resized && resizeTakesOver(frameId, actor)) noteHtmlChange(prior, actor, { tweak: false })
+  else if (resized) {
+    if (resizeTakesOver(frame, actor)) noteHtmlChange(prior, actor, { tweak: false })
+    agentSteps.noteDesigned(frame.canvasId, frameId)
+  }
   if (htmlChanged && actor.kind === 'agent') {
     finishStream(frameId, false) /* a full replace ends an open append stream */
     const openReveal = reveals.get(frameId)
@@ -5613,9 +5692,13 @@ export function deleteCanvas(canvasId: string): boolean {
   dropRenderJobs(canvasId)
   taskLog.delete(canvasId)
   feedbackLog.delete(canvasId)
-  for (const { id } of allComments(canvasId)) forgetLife(id)
+  for (const { id } of allComments(canvasId)) {
+    forgetLife(id)
+    runFrames.forgetBefores(id)
+  }
   commentLog.delete(canvasId)
   unsentLog.delete(canvasId)
+  agentSteps.forgetCanvas(canvasId)
   lastMoment.delete(canvasId)
   reviewLog.delete(canvasId)
   activityLog.delete(canvasId)
@@ -5926,6 +6009,7 @@ function applyRename(html: string, rename: TokenRename): string {
 function restyleTokenFrames(canvasId: string, actor: Actor, rename?: TokenRename): number {
   const canvas = store.getCanvas(canvasId)
   if (!canvas) return 0
+  agentSteps.noteRestyled(canvasId)
   let changed = 0
   for (const frame of [...canvas.frames]) {
     /* an open append stream gets its block, and any rename, with its done chunk */
