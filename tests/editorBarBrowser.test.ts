@@ -4,7 +4,7 @@ import { findBrowserPath } from '../server/screenshot'
 import type { Locale } from '../src/lib/i18n/locale'
 import { aPlan, aRun, asked, told } from './askRows'
 import { nextFrames, pagePerTest } from './browser'
-import { openSettings } from './doors'
+import { openAgentTab, openSettings } from './doors'
 import { installEar, listens } from './fakeEar'
 import { boxOf, FLOATING, headOf } from './rightHeadRig'
 
@@ -365,8 +365,9 @@ describe.skipIf(!findBrowserPath())('the bar of the tools', { timeout: 60_000 },
       chat: [asked('q1', 'Draw a landing page', 1), ...lines],
     })
     await open()
-    await head.set({ ...chat(plan('a'), plan('b')), rightTab: 'agent', askView: 'ask' })
-    /* the canvas opened on a new conversation: this one came after */
+    await openAgentTab(page)
+    await head.set({ ...chat(plan('a'), plan('b')), askView: 'ask' })
+    /* the tab opened on a new conversation: this one came after */
     await page.click('[data-right-column] [data-ask-recent]')
     const go = '[data-right-column] ::-p-xpath(.//button[contains(.,"Go design")])'
     await page.waitForSelector(go)
@@ -450,6 +451,7 @@ describe.skipIf(!findBrowserPath())('the bar of the tools', { timeout: 60_000 },
     expect(await page.$('[data-editor-more], [data-editor-menu]')).toBeNull()
 
     /* Talk, begun on a phone, goes on in the field of Agent, which shows that it listens */
+    await openAgentTab(page)
     await resize(900)
     await page.click('[data-talk]')
     await expect.poll(() => listens(page)).toBe(true)

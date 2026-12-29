@@ -5,6 +5,7 @@ import { findBrowserPath } from '../server/screenshot'
 import { aRun, asked, told } from './askRows'
 import { entered, nextFrames, pagePerTest } from './browser'
 import { canvasFrame, prepareCanvasPage, showCanvasPage } from './canvasPageFixture'
+import { openAgentTab } from './doors'
 
 /* The past conversations of the tab Agent (DIA-129): the ways in, the way back, a press on a
    row, a canvas where nobody asked, and who has them. That no word is cut at the two widths of
@@ -50,6 +51,7 @@ describe.skipIf(!findBrowserPath())('the past conversations', { timeout: 60_000 
     await showCanvasPage(page, frames, '', 'stored')
     page.setDefaultTimeout(8_000)
     await page.evaluate(() => window.canvasPageHarness.settled())
+    await openAgentTab(page)
   })
 
   async function set(state: Record<string, unknown>) {
@@ -212,7 +214,7 @@ describe.skipIf(!findBrowserPath())('the past conversations', { timeout: 60_000 
       ['a folded column', { rightColumnOpen: false, rightList: null }],
       ['Design', { rightColumnOpen: true, rightTab: 'settings', rightList: null }],
       ['a list', { rightColumnOpen: true, rightTab: 'settings', rightList: { of: 'comments', folded: false } }],
-      /* the list was left open behind Settings */
+      /* the list was left open behind Design */
       ['Design, over the list', { rightColumnOpen: true, rightTab: 'settings', rightList: null, askView: 'past' }],
     ]
     for (const [place, state] of from)
