@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { takenIdea, type IdeaName } from '../../shared/questions'
 import { agentsWords, isSolvedByAgent } from '../../shared/solved'
 import type { ElementComment } from '../../shared/types'
 import { useT, type Translate } from '../lib/i18n'
@@ -15,7 +16,11 @@ export function solvedAgo(at: number, t: Translate, now = Date.now()): string {
   return minutes >= 1 && minutes < 60 ? t('stage.minutesAgo', { count: minutes }) : timeAgo(at, now)
 }
 
-/** "Solved by you", "Solved by Claude Code, 5 min ago", "Solved by Inès". */
+/** The idea of its agent that a person took, for a comment that was solved so. */
+export const useTakenIdea = (root: ElementComment): IdeaName | undefined =>
+  useStore((s) => (root.resolvedAt ? takenIdea(s.comments.filter((c) => c.parentId === root.id))?.name : undefined))
+
+/** "Solved by you", "Solved by Claude Code, 5 min ago", "Solved by Claude Code, idea A", "Solved by Inès". */
 export function SolvedBy({ comment }: { comment: ElementComment }) {
   const t = useT()
   const me = useMyself()
@@ -24,6 +29,8 @@ export function SolvedBy({ comment }: { comment: ElementComment }) {
   const activity = useStore((s) => s.activity)
   const agents = useMemo(() => knownAgents({ presences, runs, activity }), [presences, runs, activity])
   const name = comment.resolvedBy ?? comment.from
+  const idea = useTakenIdea(comment)
+  if (idea) return t('stage.solvedByIdea', { name, idea })
   if (comment.resolvedAt && (isSolvedByAgent(comment) || agents.has(name)))
     return t('stage.solvedByAgent', { name, when: solvedAgo(comment.resolvedAt, t) })
   return name === me.name ? t('stage.solvedByYou') : t('stage.threadSolved', { name })

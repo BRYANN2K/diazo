@@ -260,7 +260,8 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   a slider in this browser, of any kind and in any way. For several frames it says how many follow, and how many are
   approved. While the field that asks for a slider is open (`AskSliderLine`): what one types in 500, Enter on yellow, then
   "Diazo makes the slider, and tries it from one end to the other." `TuneLineSaid` says each to a screen reader once, and never the value. Two lines never stand
-  there at once: `barLine()` (`src/lib/barLine.ts`) says which goes first, and the line of a tool, Mark's too, is before all.
+  there at once: `barLine()` (`src/lib/barLine.ts`) says which goes first. A pin in the hand and the card of two ideas come before
+  the line of a tool, Mark's too, which is before all the others.
   `GuideLine` comes next: what one can do with the guide in the hand.
 - `AccessNote` says what one may do here, at the foot of the left column under the open tab, with no cross: a guest
   has Sign up in black and Sign in, somebody who can only look has two sentences. With the column closed a guest has
@@ -316,7 +317,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   the app picks by itself does not: a thing just drawn, copied or brought back, a link, a comment one goes to. Several
   frames, a click on the empty canvas, Esc, a comment one leaves and what others do keep the list.
 - **"Ask an agent"** (`AskAnAgent.tsx`) is in the head of the comments, between the name and the cross, for an editor on a
-  computer. It is outlined, 28px. Its menu, 300px wide, opens beside the column, over the canvas, so it covers no
+  computer. A phone has a page for it ([Mark on a phone](#mark-on-a-phone)). It is outlined, 28px. Its menu, 300px wide, opens beside the column, over the canvas, so it covers no
   comment. Its title counts: "Who does these 3". Each agent is a row of two lines with a square, cyan when it is here and
   white when not, and at the right "here now" or when it was last here: the one that drew the page, Diazo, then the others.
   Under a line, "Copy for another agent" and "Connect an agent".
@@ -674,7 +675,7 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   the bar says "Let go to move it. Esc puts it back." (`src/lib/pinDrag.ts`). A dashed pin stays where it was,
   black with a white line round it, so that it shows on any page. Esc puts it back and does nothing else. When the server does not take it, a notice says "Could not move it. Try again." No line above the
   bar at 900px and under.
-- **A comment has one menu** (`CommentMenu.tsx`), on its pin and on its line in the list, with a right click, the menu key or
+- **A comment has one menu of its own** (`CommentMenu.tsx`), on its pin and on its line in the list, with a right click, the menu key or
   Shift F10: Open, Copy the link, then Solve under a line. A solved one has Open again, Go to it and Copy the link,
   between the two lines of [the page before it](#the-page-before-a-comment) when an agent did it. Who can only look has neither
   Solve nor Open again.
@@ -723,8 +724,8 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   rest in soft ink, "Your 3 comments have waited 24 minutes." in ink, and "Give them to Diazo". Disconnected, it says "Claude Code
   was disconnected", "Your 3 comments are still on the page.", and "Connect it again" stands first, for the one whose agent it was.
   Who cannot edit reads the two lines alone. In the list of the runs the two sentences are the line under the title. Above the
-  bar its card is taller than the others: the two sentences, whole, then "Give them to Diazo" and Stop under them. "Connect it
-  again" is in the run alone. Given away, the run says "Noé gave the comments to Diazo", and its card "now with Diazo".
+  bar its card is taller than the others: the two sentences, whole, then "Connect it again" by the same rule, "Give them to
+  Diazo" and Stop under them. Given away, the run says "Noé gave the comments to Diazo", and its card "now with Diazo".
 - **A click opens its thread** (`ThreadWindow.tsx`), one at a time: 340px, the surface, the corners and the place of the
   window for two words (`useWindowPlace`), beside the pin and never over it. At its head, the thing, "in" and its
   frame, Solve, the link and a cross. Then the messages, and under them who is on it. At its foot, one field:
@@ -744,8 +745,14 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   - Once opened and closed it is gone, in every tab of this browser. What one has seen is kept for each account and
     canvas, and forgotten on log out. It goes by itself after seven days, or with the newest hundred.
   - With its thing gone it stands where one clicked, else at the top left corner of its frame, in the row of the others.
+  - **For who can edit, a click on it opens a menu** (`DoneMenu.tsx`) in the place of the thread, 4px at its right: "Done by Claude
+    Code" in soft ink, then lines of words alone, "Do it another way" and "Say one more thing", between the two lines of [the page
+    before it](#the-page-before-a-comment). It shows once one knows whether it has these two. Closed, the pin is gone, as after a thread.
+  - "Do it another way" goes at once. When it cannot, the pin stays black: the wall opens with no task left, else a notice says
+    it. "Say one more thing" opens the thread with the keyboard in its field; closed with nothing written, the comment stays solved.
+  - The words of that button are in the language of the reader, and in English for the agent (`shared/buttonWords.ts`).
 - **The end of an ask is one notice** (`src/lib/askNotice.ts`), to the person who asked, in the tabs they have open on the
-  canvas: "Claude Code solved your comment in 23 seconds", "solved 1 comment in 23 seconds" for somebody else's, "solved 3
+  canvas: "Claude Code solved your comment in 23 seconds", "did your sketch in 23 seconds" for a sketch, "solved 1 comment in 23 seconds" for somebody else's, "solved 3
   comments", "solved 2 comments. 1 is still open.". It stays ten seconds. None solved, no notice. "Saved to Memory" is
   not said for the comments it speaks of.
 - **A solved comment has "Open again"**, for who can comment: in its thread at the place of Solve, outlined, and in its line
@@ -780,6 +787,20 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   name, the time and the same buttons. Once answered, "Noé answered: Both" stands where they were, in the list until the agent
   says more. Neither the question nor the answer is there a second time as the last answer. Its run says "needs you", and "Answer", in Runs and on the card above the bar, opens the thread of the first
   question: there is no other place to answer.
+- **Two ideas** (`IdeaButtons.tsx`) are such a question, with "Use A", "Use B" and "Two others" for buttons, and "Choose" in place of
+  "Answer" in Runs and on the card. When the thing was changed since, one sentence takes their place, "The title was changed
+  since. Idea A takes its place.", with "Use A" and "Cancel". With the thing gone, the two "Use" are off and their tip says why.
+  "Two others" goes while the agent looks for them. Then "Inès took idea B" stands there, and the thread and the list say
+  "Solved by Claude Code, idea B". Who took it reads one notice, "Idea B is on the page.", with "Undo", and has no black pin.
+- **The card of two ideas** (`IdeaCard.tsx`). While they wait, the pin is 40px wide and says "A B". On a computer a click on it
+  opens a card of 320px in place of the thread: "A B", the thing, "two ideas from Claude Code"; then Before, Idea A and Idea B on
+  a `Segmented` of 36px, where each is a stop of Tab; then "Two others" and the one black button, "Use A". It starts on idea A, and
+  the page shows what is chosen, to this person alone. The card is under the thing, else beside it or over it, and never on the
+  bigger of the two ideas nor on the pin. The thing has no line meanwhile. Enter on an idea takes it, on Before it does nothing, and
+  "Use A" is off there. When the thing was changed since, the sentence and its two buttons take the place of the foot. The line above
+  the bar says "Two ideas", Tab on yellow, "shows the next one on the page. Enter takes it." Who cannot edit has the three choices
+  alone. When somebody else takes one, the thread takes the place of the card. "Open" in the menu of the pin, the list and a phone
+  have the thread.
 - Who can only look has no Solve, and reads "You can read here. To reply, ask …" with the owner's name in place of
   the field.
 - Esc puts one thing away at a time: the slider in the hand, which goes back to its value, or the field that asks for
@@ -815,8 +836,9 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
 ## The page before a comment
 
 - `PutBackLines` (`src/components/PutBackLines.tsx`) is the two lines of a comment that an agent did, inside a menu:
-  "Look at before", with "As long as you press", first, and "Put it back" last, under a line. The lines of the menu are its
-  children. The one menu of a comment holds it (`CommentMenu.tsx`), on the black pin and on a solved line of the list. Who
+  "Look at before", with "As long as you press", first, and "Put it back" last, under a line. For a sketch they are "Look at my sketch" and
+  "Back to my sketch". The lines of the menu are its
+  children. The menu of a comment holds it (`CommentMenu.tsx`), on the black pin and on a solved line of the list, and so does the one that a click on the black pin opens (`DoneMenu.tsx`). Who
   cannot edit has neither, and neither shows for a comment with no page from before.
 - **The notice that ends an ask has "Undo"** (`UndoWord.tsx`), for who can edit and while the page from before is here: it puts
   back all that this ask did, and opens its comments again.
@@ -902,18 +924,18 @@ One window for what one drew and what one clicked: `MarkWindow.tsx`. At 900px an
 
 ## Mark on a phone
 
-At 900px and under, while the pen is on (`PhoneHead.tsx`, `PhoneFoot.tsx`).
+At 900px and under, while the pen is on (`PhoneHead.tsx`, `PhoneFoot.tsx`), and what one then asks of an agent.
 
 - **The head** is as wide as the screen, 56px, on paper with a 1px line, in the place of the two islands: a cross of
   44px that puts Mark away, "Mark", one line under it ("Draw with one finger", "Comment only" or "Reconnecting…"), and,
   when there is one, the number of open comments, which opens the list. `PhoneHead` is one component for whatever one
-  does and then leaves.
+  does and then leaves: the page of agents has it too.
 - **The foot** is paper with top corners of 16, as wide as the screen up to 640px, then 560px in the middle. It has no
   tools. It holds the window for two words, else the open thread (half the screen at most), else one sentence: "Draw
   on the page. Two fingers move it.", "You can draw and comment.", or "Tap the thing this comment is about." A thread
   opens in it too with Mark away, in the place of the bar. Who is on it, with its buttons, scrolls with the messages, so
   that the field always has its place.
-- **Nothing else floats over the page**: no bar, zoom figure, first steps, note of access, card or suggestion. A notice
+- **Nothing else floats over the page** while the pen is on: no bar, zoom figure, first steps, note of access, card or suggestion. A notice
   stands above the foot.
 - **What one touches is 44px**, the foot's buttons and fields and the touch area of a pin. Where two pins are closer,
   the nearest opens (`meantPin`, `src/lib/pinTouch.ts`).
@@ -925,6 +947,18 @@ At 900px and under, while the pen is on (`PhoneHead.tsx`, `PhoneFoot.tsx`).
   way while one types. The keyboard is read in one place, `visibleWindow()`.
 - **Two fingers** move and zoom. The stroke under way is dropped, and nothing is drawn or clicked until every finger is
   up.
+- **"Ask an agent"** is there for an editor, 44px tall and as wide as the list, over its two tabs (`AskAgentPage.tsx`). It opens a page as
+  large as the screen, which comes and goes as a sheet does: `PhoneHead` with a cross, "Ask an agent" and "3 comments on Record", or
+  "3 comments" when they are on several frames. Under it, the choices of the menu of a computer in the same order (`useAgentChoices`),
+  each with its square and what it is under its name: "Drew this page, here now". "Copy for another agent" and "Connect an agent, By
+  MCP" come last. Choosing an agent asks, and closes the page and the list. The cross asks nobody and gives the list back. With nothing
+  to ask for, the button is in soft ink on fill 2, and a notice says why.
+- **A run on comments is one black line there, and no card** (`AskStrip.tsx`): 56px tall at least, 12px from each side of the screen, up to
+  536px. "Waiting for Claude Code", then "Claude Code is on 1 of 3" (`stripWords`), and once it is over or waits for somebody, the title
+  of its card and where it stands. Its one button, "See them", black on yellow, 44px, opens the list, where Stop is. There is one at a
+  time, for the run that would have the first card. The other runs keep their cards, over it. It stands on the bar, and the zoom figure
+  and the notices go up by its height (`--strip-room`). With the pen on it is in the foot, over the sentence. It is not there while the
+  list, a window or a thread is open.
 - **The microphone** of the field writes after what is there, once (`use-heard-words.ts`). It is not there where the
   browser cannot listen, and hears nothing more once the window closes, another opens or Mark is put away.
 

@@ -170,6 +170,11 @@ function choicesIn(choices: readonly string[] = []): string[] {
   return choices.length ? [`  to choose from: ${choices.map((c) => quoted(c)).join(', ')}`] : []
 }
 
+/** The two ideas that an answer gave: whoever is asked for two others does not give them again. */
+export function ideasIn(ideas: readonly string[] = []): string[] {
+  return ideas.flatMap((html, i) => [`  Idea ${'AB'[i]}, not on the page:`, ...fenced(html)])
+}
+
 function statusOf({ comment, isUnfinished }: ReadComment, another?: string): string[] {
   const agent = quoted(agentOn(comment) ?? 'An agent')
   return [
@@ -213,7 +218,12 @@ function commentWords(read: ReadComment, another?: string): string {
     `  ${says}${asks}`,
     ...(place ? [`  ${place}`] : []),
     ...wrote(comment, 'wrote'),
-    ...entry.answers.flatMap((a) => [`  ${oneLine(a.author)} answered:`, ...said(a.text), ...choicesIn(a.choices)]),
+    ...entry.answers.flatMap((a) => [
+      `  ${oneLine(a.author)} answered:`,
+      ...said(a.text),
+      ...choicesIn(a.choices),
+      ...ideasIn(a.ideas),
+    ]),
     ...statusOf(read, another),
     ...(read.isHidden ? ['  The frame is hidden on the canvas now.'] : []),
     ...(entry.frameChanged ? ['  The frame changed since it was drawn.'] : []),

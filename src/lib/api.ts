@@ -10,6 +10,7 @@ import type { StackWrite } from '../../shared/frameStack'
 import type { UsageReport } from '../../shared/agentRuns'
 import type { RollbackResult, RunTimeline } from '../../shared/runReplay'
 import type { PutBackFacts } from '../../shared/putBack'
+import type { IdeaName } from '../../shared/questions'
 import type { DuelView, ModelDuel } from '../../shared/duel'
 import type { ClaudeCatalogModel, LocalAgentPreference, LocalAgentJob, LocalAgentResult } from '../../shared/localAgent'
 import type { AcpAgent, AcpAgentPreference, AcpCatalogModel } from '../../shared/acpAgent'
@@ -1145,10 +1146,25 @@ export const api = {
   /** press one of the answers under a question: `question` is the answer that asked */
   answerQuestion: (commentId: string, choice: string, question: string) =>
     req(`/api/comments/${commentId}/replies`, { method: 'POST', body: JSON.stringify({ text: choice, question }) }),
+  /** the two ideas under a question: put one on the page, or ask the same agent for two others */
+  takeIdea: (commentId: string, question: string, take: IdeaName, isSure: boolean) =>
+    req<ElementComment>(`/api/comments/${commentId}/ideas`, {
+      method: 'POST',
+      body: JSON.stringify({ question, take, isSure }),
+    }),
+  askTwoOthers: (commentId: string, question: string) =>
+    req<ElementComment>(`/api/comments/${commentId}/ideas`, { method: 'POST', body: JSON.stringify({ question }) }),
   resolveComment: (commentId: string) => req(`/api/comments/${commentId}/resolve`, { method: 'POST' }),
   /** a solved comment, with the answers that closed with it (src/lib/openAgain.ts) */
   openCommentAgain: (commentId: string) =>
     req<ElementComment>(`/api/comments/${commentId}/open-again`, { method: 'POST' }),
+  /** what an agent solved opens again, and that agent is asked with these words, or to do it
+   *  another way: all of it or nothing */
+  askOnceMore: (commentId: string, text?: string, mentions?: string[]) =>
+    req<ElementComment>(`/api/comments/${commentId}/once-more`, {
+      method: 'POST',
+      body: JSON.stringify({ text, mentions }),
+    }),
   /** who a comment on this canvas may @mention: owner, members, workspace members */
   canvasPeople: (canvasId: string) => req<CanvasPerson[]>(`/api/canvases/${canvasId}/people`),
   /** re-pin a thread (its root or any reply names it) where its pin was dropped */

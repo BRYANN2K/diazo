@@ -67,6 +67,7 @@ const { store } = await import('../server/store.ts')
 const { buildMcpServer } = await import('../server/mcp.ts')
 const { parseMarkInput } = await import('../server/reviewInput.ts')
 const { askAgent, retryAsk } = await import('../server/commentAsks.ts')
+const { askOnceMore } = await import('../server/commentAgain.ts')
 const { onCanvasEvent } = await import('../server/events.ts')
 const { rememberFrameStatuses } = await import('../server/frameStatusLists.ts')
 
@@ -564,6 +565,115 @@ describe('statuses for agents', () => {
     } finally {
       await close()
     }
+  })
+})
+
+describe('a comment that an agent solved, asked for once more', () => {
+  const ANN = { id: 'ann', name: 'Ann' }
+  const now = (comment: ElementComment) => actions.findComment(comment.id)!
+  const thread = (comment: ElementComment) => actions.commentThread(now(comment)).map((c) => `${c.from}: ${c.text}`)
+  const memory = (canvasId: string) => actions.getDecisions(canvasId).map((d) => d.text)
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    Object.assign(meter, { spent: [], back: [], left: true, during: () => {} })
+  })
+
+  function does(comment: ElementComment, agent: string) {
+    actions.takeComments([now(comment)], { name: agent, account: OWNER.id })
+    actions.resolveComment(comment.id, agent, {
+      user: OWNER,
+      agent: actions.resolveActor({ name: agent, kind: 'agent' }),
+    })
+  }
+  async function solved(agent: string, text = 'Bigger title') {
+    const { canvas, home } = board()
+    const comment = (await actions.addElementComment(home.id, { x: 20, y: 20, text }, OWNER.name, OWNER.id))!
+    await askAgent({ canvas, agent, commentIds: [comment.id], by: OWNER })
+    does(comment, agent)
+    vi.clearAllMocks()
+    Object.assign(meter, { spent: [], back: [] })
+    const more = (text?: string, by = OWNER) => askOnceMore({ canvas, commentId: comment.id, text, by })
+    return { canvas, home, comment, more }
+  }
+
+  it('opens again, says so in the thread and asks who solved it; solved again it is one decision', async () => {
+    const { canvas, home, comment, more } = await solved('Claude Code')
+    expect(memory(canvas.id)).toEqual(['Bigger title'])
+    actions.setFrameStatus(home.id, statusNamed('Approved'), { user: OWNER })
+    const before = actions.findReview(now(comment).reviewId!)!.sentAt!
+    const sent: string[] = []
+    const stop = onCanvasEvent((_, e) => void sent.push(e.type))
+    expect(await more(undefined, ANN)).toMatchObject({ reply: { from: 'Ann', text: 'Do it another way.' } })
+    stop()
+    expect(now(comment)).toMatchObject({ forAgent: true, targetAgent: 'Claude Code' })
+    expect(now(comment)).not.toHaveProperty('resolvedAt')
+    expect(thread(comment)).toEqual(['Bryan: Bigger title', 'Ann: Do it another way.'])
+    const ask = actions.findReview(now(comment).reviewId!)!
+    expect(ask).toMatchObject({ status: 'sent', authorName: 'Ann' })
+    /* `diazo wait` wakes for what is later than what it saw */
+    expect(ask.sentAt).toBeGreaterThan(before)
+    expect([statusOf(home), sent, meter.spent]).toEqual(['Approved', ['comment.replied'], []])
+
+    does(comment, 'Claude Code')
+    expect(memory(canvas.id)).toEqual(['Bigger title'])
+    await more('And in blue')
+    does(comment, 'Claude Code')
+    expect(memory(canvas.id)).toEqual(['Bigger title\nAnd in blue'])
+    await more()
+    does(comment, 'Claude Code')
+    await more('And in blue')
+    does(comment, 'Claude Code')
+    expect(memory(canvas.id)).toEqual(['Bigger title\nAnd in blue'])
+  })
+
+  it('is one task for Diazo, and the same request sent again is the same', async () => {
+    const { comment, more } = await solved('Diazo')
+    const [first, second] = [await more('Rounder'), await more('Rounder')]
+    expect(second).toEqual(first)
+    expect(thread(comment)).toEqual(['Bryan: Bigger title', 'Bryan: Rounder'])
+    expect(meter).toMatchObject({ spent: [OWNER.id], back: [] })
+    await vi.waitFor(() => expect(wake).toHaveBeenCalled())
+    expect(actions.standingOf(now(comment))).toEqual({ is: 'waiting', agent: 'Diazo' })
+  })
+
+  it('stays solved, whole, with no task left', async () => {
+    const { canvas, comment, more } = await solved('Diazo')
+    const was = structuredClone(now(comment))
+    meter.left = false
+    expect(await more()).toEqual({ limit: { used: 25, limit: 25 } })
+    expect(now(comment)).toEqual(was)
+    expect(thread(comment)).toEqual(['Bryan: Bigger title'])
+    expect(saveAsk).not.toHaveBeenCalled()
+    expect(memory(canvas.id)).toEqual(['Bigger title'])
+  })
+
+  it('stays solved when the database refuses, and the task comes back', async () => {
+    const { comment, more } = await solved('Diazo')
+    const was = structuredClone(now(comment))
+    saveAsk.mockRejectedValueOnce(new Error('disk'))
+    await expect(more('Rounder')).rejects.toThrow('disk')
+    expect(now(comment)).toEqual(was)
+    expect(thread(comment)).toEqual(['Bryan: Bigger title'])
+    expect(meter).toMatchObject({ spent: [OWNER.id], back: [OWNER.id] })
+  })
+
+  it('goes to one of two people who press at once, for one task', async () => {
+    const { comment, more } = await solved('Diazo')
+    const both = await Promise.all([more(), more('Rounder', ANN)])
+    expect(both).toMatchObject([{ reply: { text: 'Do it another way.' } }, { stays: true }])
+    expect(thread(comment)).toEqual(['Bryan: Bigger title', 'Bryan: Do it another way.'])
+    expect(meter.spent.length - meter.back.length).toBe(1)
+  })
+
+  it('is nothing for a comment that is open, or that a person solved', async () => {
+    const { canvas, home } = board()
+    const comment = (await actions.addElementComment(home.id, { x: 20, y: 20, text: 'A' }, OWNER.name, OWNER.id))!
+    const more = () => askOnceMore({ canvas, commentId: comment.id, by: OWNER })
+    expect(await more()).toEqual({ stays: true })
+    actions.resolveComment(comment.id, OWNER.name)
+    expect(await more()).toEqual({ stays: true })
+    expect([thread(comment), meter.spent]).toEqual([['Bryan: A'], []])
   })
 })
 
@@ -1185,5 +1295,133 @@ describe('a comment put back, over the real server', { timeout: 60_000 }, () => 
     await putBack(all)
     expect(await html(hero)).toBe(page('Hero'))
     expect(await solvedBy(...all)).toEqual(['open', 'open', 'open'])
+  })
+
+  /** A comment on the title of a page, with two ideas of the agent for it. */
+  async function ideas(words = 'Show me two ideas') {
+    const all = await open()
+    const { owner, board, on, call, take } = all
+    const hero = await board.addFrame('Hero')
+    const made = await owner.post(`/api/frames/${hero.id}/comments`, {
+      selector: 'body > main > h1',
+      x: 40,
+      y: 40,
+      text: words,
+    })
+    const comment = (await made.json()) as ElementComment
+    await take(comment)
+    const two = [1, 2].map((n) => `<h${n} class="idea">Idea ${'AB'[n - 1]}</h${n}>`)
+    const gives = () =>
+      call('reply_to_comment', { ...on, comment_id: comment.id, text: 'A is loud, B is quiet.', ideas: two })
+    await gives()
+    const answers = async () => (await board.thread(comment.id)).filter((c) => c.parentId).sort((a, b) => a.at - b.at)
+    const asked = async () => (await answers()).filter((c) => c.question).at(-1)!
+    const press = async (more: { take?: string; isSure?: boolean } = {}, by = owner) =>
+      by.post(`/api/comments/${comment.id}/ideas`, { question: (await asked()).id, ...more })
+    const now = async () => (await board.commentNow(comment.id))!
+    const run = async () => (await board.runs()).find((r) => r.kind === 'review')!
+    return { ...all, hero, comment, gives, answers, asked, press, now, run }
+  }
+
+  it('an idea taken is a change of the agent, with the page just before as its "before", and it can be chosen again', async () => {
+    const { owner, board, hero, comment, press, now, asked, run, html, facts, putBack, byHand } = await ideas()
+    expect(await html(hero)).toContain('>Hero</h1>')
+    expect((await run()).state).toBe('needs_input')
+    /* somebody writes elsewhere in the page: that is no change of the title */
+    await byHand(hero, '</main>', '<p>Tea</p></main>')
+    const before = await html(hero)
+    const res = await press({ take: 'A' })
+    expect(res.status).toBe(200)
+    expect(await html(hero)).toMatch(/<h1 class="idea" data-doop-id="[^"]+">Idea A<\/h1><p>Tea<\/p>/)
+    expect(await now()).toMatchObject({ resolvedBy: AGENT, resolvedAt: expect.any(Number) as number })
+    expect((await asked()).question).toMatchObject({ kind: 'ideas', ended: { took: 'A', by: 'Olive' } })
+    expect((await board.frame(hero.id))!.updatedBy).toBe(AGENT)
+    expect((await run()).state).toBe('done')
+    expect((await press({ take: 'B' })).status).toBe(409)
+
+    /* "before" is the page with that paragraph, and nobody else's work goes with it */
+    expect(await facts([comment])).toMatchObject({ changedBy: [], since: { commentIds: [] } })
+    await putBack([comment])
+    expect(await html(hero)).toBe(before)
+    expect((await now()).resolvedAt).toBeUndefined()
+    expect((await asked()).question).not.toHaveProperty('ended')
+    expect((await run()).state).toBe('needs_input')
+    expect((await press({ take: 'B' })).status).toBe(200)
+    expect(await html(hero)).toContain('Idea B</h2>')
+    expect((await asked()).question).toMatchObject({ ended: { took: 'B', by: 'Olive' } })
+    expect(owner).toBeDefined()
+  })
+
+  it('two others: the agent is asked with both codes, the first ones can be taken until it gives them', async () => {
+    const { on, call, comment, press, asked, answers, now, gives, run, html, hero } = await ideas()
+    const [first, res] = [await asked(), await press()]
+    expect(res.status).toBe(200)
+    expect((await answers()).map((c) => `${c.from}: ${c.text}`)).toEqual([
+      `${AGENT}: A is loud, B is quiet.`,
+      'Olive: Two others',
+    ])
+    expect(await now()).toMatchObject({ forAgent: true, targetAgent: AGENT })
+    expect((await press()).status).toBe(409)
+    const read = await call('get_review', { ...on, comment_ids: [comment.id], claim: true, include_images: false })
+    for (const words of ['Two others', 'Idea A</h1>', 'Idea B</h2>']) expect(read).toContain(words)
+    expect((await run()).state).toBe('running')
+    /* new ones take the place of the first */
+    await gives()
+    const second = await asked()
+    expect(second.id).not.toBe(first.id)
+    expect((await answers()).find((c) => c.id === first.id)!.question).toMatchObject({ ended: {} })
+    expect((await run()).state).toBe('needs_input')
+
+    /* nobody gave others yet: one of these is taken, and the agent hears who decided */
+    expect((await press()).status).toBe(200)
+    await call('get_review', { ...on, comment_ids: [comment.id], claim: true, include_images: false })
+    expect((await press({ take: 'B' })).status).toBe(200)
+    expect(await html(hero)).toContain('Idea B</h2>')
+    await expect(gives()).rejects.toThrow('“Olive” took idea B')
+    expect(await call('resolve_comment', { ...on, comment_id: comment.id })).toContain('took idea B')
+    expect((await run()).state).toBe('done')
+  })
+
+  it('of two people at once the first one decides, and the other reads who did', async () => {
+    const { owner, board, hero, press, asked, html } = await ideas()
+    const ines = await signUp('Inès')
+    await owner.patch(`/api/canvases/${board.canvasId}`, { linkAccess: 'edit' })
+    const both = await Promise.all([press({ take: 'A' }, ines), press({ take: 'B' })])
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409])
+    const isInes = both[0].status === 200
+    expect((await asked()).question).toMatchObject({
+      ended: isInes ? { took: 'A', by: 'Inès' } : { took: 'B', by: 'Olive' },
+    })
+    expect(await html(hero)).toContain(isInes ? 'Idea A' : 'Idea B')
+    const reader = await signUp('Rita')
+    await owner.patch(`/api/canvases/${board.canvasId}`, { linkAccess: 'comment' })
+    expect((await press({ take: 'A' }, reader)).status).toBe(403)
+  })
+
+  it('a thing changed since asks first, and one that is gone takes no idea', async () => {
+    const { hero, press, asked, now, html, byHand } = await ideas()
+    await byHand(hero, '>Hero</h1>', '>Hero!</h1>')
+    const res = await press({ take: 'A' })
+    expect([res.status, ((await res.json()) as { changed?: boolean }).changed]).toEqual([409, true])
+    expect([(await now()).resolvedAt, await html(hero)]).toEqual([undefined, expect.stringContaining('>Hero!</h1>')])
+    const all = (await html(hero))!
+    await byHand(hero, all.match(/<h1.*<\/h1>/)![0], '')
+    const gone = await press({ take: 'A', isSure: true })
+    expect([gone.status, ((await gone.json()) as { gone?: boolean }).gone]).toEqual([409, true])
+    expect((await asked()).question).not.toHaveProperty('ended')
+    await byHand(hero, '</main>', `${all.match(/<h1.*<\/h1>/)![0]}</main>`)
+    expect((await press({ take: 'A', isSure: true })).status).toBe(200)
+    expect(await html(hero)).toContain('Idea A</h1></main>')
+  })
+
+  it('ideas outlive a restart, also while the agent looks for two others', async () => {
+    const { board, press, asked, now, hero } = await ideas()
+    await press()
+    await server.crash()
+    server = await startServer(env, server.dataDir)
+    expect((await asked()).question).toMatchObject({ kind: 'ideas', others: expect.any(String) as string })
+    expect((await now()).questionId).toBeUndefined()
+    expect((await press({ take: 'A' })).status).toBe(200)
+    expect((await board.frame(hero.id))!.html).toContain('Idea A')
   })
 })

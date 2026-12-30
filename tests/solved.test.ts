@@ -40,6 +40,15 @@ const ASKS: Review[] = [
   { id: ASK, canvasId: 'c', pageId: 'p', status: 'done', authorName: 'Ann', authorUserId: 'ann', createdAt: 1 },
 ]
 
+/** The two ideas under a comment, one of them on the page because this account took it. */
+const taken = (root: string, byId: string): ElementComment => ({
+  ...{ id: `ideas-${root}`, canvasId: 'c', parentId: root, snippet: '', from: AGENT, text: 'Loud, or quiet.', at: 2 },
+  question: {
+    ...{ kind: 'ideas', choices: [], ideas: [{ html: '<p>A</p>' }, { html: '<p>B</p>' }], place: 'x', was: 'y' },
+    ended: { took: 'A', by: 'Somebody', byId },
+  },
+})
+
 describe('whose pin is black', () => {
   const black = (comments: ElementComment[], account: string, seen = {}, now = NOW) => [
     ...unseenSolved(comments, { account, reviews: ASKS, seen, now }),
@@ -48,6 +57,11 @@ describe('whose pin is black', () => {
   it('its author and whoever asked see it, and nobody else', () => {
     const comments = [solved('a')]
     expect([black(comments, 'ben'), black(comments, 'ann'), black(comments, 'cat')]).toEqual([['a'], ['a'], []])
+  })
+
+  it('who took one of two ideas has none, and the other one has', () => {
+    const comments = [solved('a'), taken('a', 'ann')]
+    expect([black(comments, 'ann'), black(comments, 'ben')]).toEqual([[], ['a']])
   })
 
   it.each([
@@ -133,6 +147,16 @@ describe('the notice of an ask', () => {
     expect(said(run(['a']), [solved('a', {}, 10)])).toBe(`${AGENT} solved 1 comment`)
   })
 
+  it('says that one’s own sketch was done, and no other comment', () => {
+    const ink = { sketch: { parts: [] } } as unknown as ElementComment['ink']
+    const mine = { fromUserId: 'ann', ink }
+    expect(said(run(['a']), [solved('a', mine)])).toBe(`${AGENT} did your sketch in 23 seconds`)
+    expect(said(run(['a']), [solved('a', mine, 10)])).toBe(`${AGENT} did your sketch`)
+    expect(said(run(['a']), [solved('a', mine)], 'ann', pt)).toBe(`${AGENT} fez seu esboço em 23 segundos`)
+    expect(said(run(['a']), [solved('a', { ink })])).toBe(`${AGENT} solved 1 comment in 23 seconds`)
+    expect(said(run(['a', 'b']), [solved('a', mine), solved('b')])).toBe(`${AGENT} solved 2 comments`)
+  })
+
   it('counts several, and those still open, also one that left the ask', () => {
     const three = [solved('a'), solved('b'), solved('c')]
     expect(said(run(['a', 'b', 'c']), three)).toBe(`${AGENT} solved 3 comments`)
@@ -158,6 +182,12 @@ describe('the notice of an ask', () => {
     expect(said(run(['a']), [solved('a')], 'ann', en, new Set([`a:${NOW}`]))).toBeUndefined()
   })
 
+  it('is not for who ended it with an idea: that has a notice of its own', () => {
+    const later = solved('b', { resolvedAt: NOW + 5 })
+    expect(said(run(['a', 'b']), [solved('a'), later, taken('b', 'ann')])).toBeUndefined()
+    expect(said(run(['a', 'b']), [solved('a'), later, taken('b', 'ben')])).toBe(`${AGENT} solved 2 comments`)
+  })
+
   it('comes when the run ends while one is here', () => {
     const [working, done] = [run(['a'], {}, 'running'), run(['a'])]
     expect(hasJustEnded(done, working)).toBe(true)
@@ -166,11 +196,18 @@ describe('the notice of an ask', () => {
   })
 
   it('keeps "Saved to Memory" quiet for its own comments, and for no other', () => {
-    const decision = { source: 'comment' as const, from: 'Ben', text: 'words of a' }
+    const decision = { id: 'old', source: 'comment' as const, from: 'Ben', text: 'words of a' }
     const at = (comments: ElementComment[], me = 'ann') => isSaidByNotice(decision, comments, { me, reviews: ASKS })
     expect(at([solved('a')])).toBe(true)
     expect(at([solved('a')], 'ben')).toBe(false)
     expect(at([solved('a', { resolvedBy: 'Ann' })])).toBe(false)
+    expect(at([solved('b')])).toBe(false)
+  })
+
+  it('keeps it quiet for a comment solved again, whose decision has more words than it has', () => {
+    const more = { id: 'a', source: 'comment' as const, from: 'Ben', text: 'words of a\nand bigger' }
+    const at = (comments: ElementComment[]) => isSaidByNotice(more, comments, { me: 'ann', reviews: ASKS })
+    expect(at([solved('a')])).toBe(true)
     expect(at([solved('b')])).toBe(false)
   })
 })

@@ -5,6 +5,7 @@ import { followView } from '../hooks/use-window-place'
 import { saidByColour, wordsOf } from '../lib/aboutComment'
 import { useNoConnection } from '../lib/connection'
 import { useLocale, useT } from '../lib/i18n'
+import { pinWidthOf } from '../lib/ideaCard'
 import { inkOnStage, pinOnStage } from '../lib/pinBox'
 import { placeOfKept, type Kept } from '../lib/keptComments'
 import { placeOf } from '../lib/pinPlaces'
@@ -56,7 +57,7 @@ export function PinTip({
       const now = s.comments.find((c) => c.id === root.id)
       const place = unsent ? placeOfKept(unsent) : s.canvas && now && placeOf(s.canvas, now)
       if (!place) return
-      const pin = pinOnStage(place)
+      const pin = pinOnStage(place, pinWidthOf(root.id))
       const tip = { width: box.offsetWidth, height: box.offsetHeight }
       const at = placeTip({ pin, ink: inkOnStage(place), tip, room: stageRoom(stage), before })
       before = at.side

@@ -117,7 +117,7 @@ import { isCanvasComment, isFrameComment, isNotDone } from '../shared/comments.t
 import { WHAT_IT_ASKS, quoted, whatWasDrawn } from '../shared/markWords.ts'
 import { NOT_ON_THE_PAGE } from '../shared/pageThings.ts'
 import { isOnItsInk, isPointedAgain, type MarkComment, type MarkTarget } from '../shared/reviewInk.ts'
-import { fenced } from './reviewWords.ts'
+import { fenced, ideasIn } from './reviewWords.ts'
 import { websiteAccessErrorMessage } from './websiteAccess.ts'
 import { runRepoCards } from './githubRecon.ts'
 import { loopError, runLoop, skipped, STOPPED, wordsOf, type LoopHost, type LoopJob } from './agentLoop.ts'
@@ -1120,10 +1120,10 @@ function designSession(claim: DesignClaim, saved?: SavedSession): Session {
                     0,
                     history.findIndex((x) => x.id === c.id),
                   )
-                  .map((x) => `    ${x.from}: "${x.text}"`)
+                  .map(saidInThread)
                   .join('\n')
                 const thread = earlier ? `\n  earlier in this thread:\n${earlier}` : ''
-                const later = answersTo(c).map((x) => `    ${x.from}: "${x.text}"`)
+                const later = answersTo(c).map(saidInThread)
                 const answers = later.length
                   ? `\n  then, in this thread (do what the last words ask, on this comment):\n${later.join('\n')}`
                   : ''
@@ -2820,6 +2820,13 @@ export function settleComments(
     actions.failComment(c.id, reason)
   }
 }
+
+/** One line of a thread, with the code of the two ideas that it gave. */
+const saidInThread = ({ from, text, question }: ElementComment) =>
+  [
+    `    ${from}: "${text}"`,
+    ...(question?.kind === 'ideas' && !question.ended ? ideasIn(question.ideas.map(({ html }) => html)) : []),
+  ].join('\n')
 
 /** What a run reads once a person answered what it asked, while it was on something else. */
 const answeredNote = (back: readonly ElementComment[]) =>

@@ -515,7 +515,9 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   foot in the place of the bar, with no tools. One finger draws, a tap is a click, two fingers move and zoom; a stroke
   under way is dropped when the second lands. The window for two words and the thread are in the foot, which stands on the
   keyboard while the page goes up to keep what was drawn in sight. The field has a microphone and takes the keyboard only
-  when touched. A pin is touched on 44px. A frame shown as a picture is woken to name what was tapped.
+  when touched. A pin is touched on 44px. A frame shown as a picture is woken to name what was tapped. "Ask an agent", at the head
+  of the list, opens a page with the agents, and a black line over the bar, or in the foot while the pen is on, says where
+  the one that was asked is. Files: `src/components/AskAgentPage.tsx`, `src/components/editor/AskStrip.tsx`.
 - **The window for two words** — it opens beside what one drew, or clicked with Mark: one field and a
   bin, no Save and no Send. Words are saved one second after the last key and when the window closes, also when one
   leaves for another page, Home or another site. A person or an agent they name with @ is told once, when the
@@ -582,10 +584,17 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
 - **An agent asks a question about a comment** — with two to four answers to press, or none (`choices` of
   `reply_to_comment`). The comment waits and nobody is on it, while the agent goes on with its others. A person who can edit
   answers with one press or in words, at no task, and the same agent does the comment, in the same run.
+- **Two ideas to choose from** — asked for ideas or for a choice on one thing, an agent gives two (`ideas` of `reply_to_comment`)
+  and changes nothing. A person who can edit takes A or B, which goes on the page and solves the comment, or asks the same agent
+  for two others. When the thing changed since, the page asks first. "Put it back" brings the choice back. On a computer the pin
+  is wider, "A B", and opens a card that puts each idea on the page for one person alone, with the pointer or with Tab.
 - **An agent says that it did not do a comment** — when the change is not possible here, Diazo or an outside agent ends the
   comment with a reason (`not_done` of `resolve_comment`). The reason is its answer in the thread, and the comment stays
   open, out of its ask. The list says "Claude Code did not do it" with the last answer of that agent, and "Say it again"
   opens the thread with its name in the field, for who can edit.
+- **Ask again for what an agent did** — a click on a black pin opens a menu for who can edit: "Do it another way" and "Say one
+  more thing". The comment opens again and the same agent is asked, in one press, with one task when it is Diazo. A comment
+  that is solved several times is one decision in Memory, with what one added.
 - **Frame statuses and the review loop** — a workspace lists its own frame statuses, each in a
   fixed category (draft, review, approved, done); the defaults are Draft, Changes requested,
   Ready for review, Approved and Implemented, and old `ready_for_dev` / `needs_review` data reads

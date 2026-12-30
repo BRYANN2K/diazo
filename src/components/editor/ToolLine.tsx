@@ -95,6 +95,24 @@ export function PinLine() {
   )
 }
 
+export const IDEAS_LINE_ID = 'two-ideas-how'
+
+/** The keys of the card of two ideas, which names this line for a screen reader. */
+export function IdeasLine({ canEdit }: { canEdit: boolean }) {
+  const t = useT()
+  return (
+    <div data-ideas-line="" className={cn(LINE, 'h-auto min-h-8 py-1.5')}>
+      <span className="flex-none font-medium text-ink">{t('stage.twoIdeas')}</span>
+      <Tag tone="you" className="flex-none">
+        Tab
+      </Tag>
+      <span id={IDEAS_LINE_ID} className="min-w-0 whitespace-normal text-ink-2">
+        {t(canEdit ? 'stage.howTwoIdeas' : 'stage.howTwoIdeasLook')}
+      </span>
+    </div>
+  )
+}
+
 /** What one can do with the guide in the hand, in the place and the look of a tool's line. The words
  *  are all there: they take a second line where the room is short. */
 export function GuideLine() {

@@ -10,6 +10,7 @@ import {
 } from 'react'
 import type { WorkState } from '../../shared/agentWork'
 import { canvasPages } from '../../shared/pages'
+import { openIdeas } from '../../shared/questions'
 import { isOnItsInk } from '../../shared/reviewInk'
 import type { ElementComment } from '../../shared/types'
 import { saidByColour, wordsOf } from '../lib/aboutComment'
@@ -18,13 +19,15 @@ import { authClient } from '../lib/auth'
 import { DRAG_THRESHOLD_PX, clientToWorld, dropComment, type Point } from '../lib/commentMove'
 import { pageThreads } from '../lib/comments'
 import { hasNoConnection } from '../lib/connection'
+import { closeDoneMenu, openDoneMenu, useDoneMenu } from '../lib/doneMenu'
 import { gesture } from '../lib/gesture'
+import { opensCard } from '../lib/ideaCard'
 import { getIdentity } from '../lib/identity'
 import { useLocale, useT } from '../lib/i18n'
 import { commentOf, inkOf, placeOfKept, toldRows, unsentWith, useKept, type Kept } from '../lib/keptComments'
 import { closeWindow, useMarkWindow } from '../lib/markWindow'
 import { closeThread, isOnOpenPage, openThread, useOpenThread } from '../lib/openThread'
-import { PIN } from '../lib/pinBox'
+import { PIN, PIN_FACE } from '../lib/pinBox'
 import { holdPin, pinOver, releasePin } from '../lib/pinDrag'
 import { placeOf, useThings } from '../lib/pinPlaces'
 import { meantPin } from '../lib/pinTouch'
@@ -34,12 +37,13 @@ import { useSliderHand } from '../lib/sliderHand'
 import { solveComment, tellProblem } from '../lib/solveComment'
 import { useSolvedPins } from '../lib/solvedPins'
 import { stageRoom } from '../lib/stageRoom'
-import { canCommentOpenCanvas, useStore } from '../lib/store'
+import { canCommentOpenCanvas, canEditOpenCanvas, useStore } from '../lib/store'
 import { resolvePointerAction } from '../lib/tools'
 import { cn } from '../lib/utils'
 import { useIsMobile } from '../hooks/use-mobile'
 import { AgentSquare } from './AgentLine'
 import { CommentMenuContent, openMenuByKey } from './CommentMenu'
+import { DoneMenuContent } from './DoneMenu'
 import { IN_PIN_LAYER } from './PinLayer'
 import { PinTip } from './PinTip'
 import { faceLetters } from './ui/avatar'
@@ -59,10 +63,12 @@ import { Tooltip } from './ui/tooltip'
 
 /** The place of a `pin-point`, a point of the canvas. */
 const pointAt = ({ x, y }: Point) => ({ '--pin-x': x, '--pin-y': y }) as CSSProperties
-const FACE = 'grid size-6 place-items-center pin-shape border border-on-mark text-micro font-medium text-on-mark'
 /* what an agent solved: black with a white tick in both themes, and a white edge so that it
    shows on a dark page too */
 const DONE_FACE = 'border-on-tag bg-tag text-on-tag'
+/* two ideas of an agent wait for a choice: two letters, WIDE_PIN across */
+const WIDE = 'w-10'
+const TWO_IDEAS = 'A B'
 /* a click has its pin on its point; a drawing has its own off the corner of its ink */
 const ON_POINT = 'absolute -left-3 -top-3'
 const OFF_CORNER = 'absolute bottom-0 left-0'
@@ -106,6 +112,9 @@ export function CommentPins({ layer }: { layer?: Ref<HTMLDivElement> }) {
       data-comment-ui=""
       data-comment-pins=""
       className="pointer-events-none absolute left-0 top-0 z-[22]"
+      /* a menu of a pin is drawn elsewhere, but React tells its presses here: with the Hand, the Stage would
+         take the pointer from it */
+      onPointerDown={(e) => !e.currentTarget.contains(e.target as Node) && e.stopPropagation()}
     >
       {shown.map(({ root, replies, at }, i) => {
         const itsWork = work.get(root.id)
@@ -122,17 +131,25 @@ export function CommentPins({ layer }: { layer?: Ref<HTMLDivElement> }) {
             rank={shown.length - i}
             isOpen={root.id === openId}
             isDone={done.has(root.id)}
+            ideasFrom={ideasFrom(root, replies)}
           />
         )
       })}
       {isShown && <UnsentPins pageId={pageId} />}
       <UnsavedPins pageId={pageId} />
-      {shown.map(({ root, at }) => {
+      {shown.map(({ root, replies, at }) => {
         const itsWork = work.get(root.id)
         return (
           itsWork &&
           root.id !== draggedId && (
-            <PinSquare key={root.id} is={itsWork.is} at={at} isDrawn={isOnItsInk(root)} isOpen={root.id === openId} />
+            <PinSquare
+              key={root.id}
+              is={itsWork.is}
+              at={at}
+              isDrawn={isOnItsInk(root)}
+              isOpen={root.id === openId}
+              isWide={!!ideasFrom(root, replies)}
+            />
           )
         )
       })}
@@ -144,20 +161,38 @@ export function CommentPins({ layer }: { layer?: Ref<HTMLDivElement> }) {
 /* on the top right corner of its pin, 3px out of it on both sides */
 const SQUARE_ON_POINT = 'absolute left-[5px] -top-[15px]'
 const SQUARE_OFF_CORNER = 'absolute left-[17px] -top-[27px]'
+/* and of a wide one */
+const SQUARE_PAST_IDEAS = 'translate-x-4'
 
 /** Where a comment stands with its agent, at the corner of its pin. It is over every pin that is
  *  not open, so that a neighbour never hides it. The name of the pin says it to a reader. */
-function PinSquare({ is, at, isDrawn, isOpen }: { is: WorkState; at: Point; isDrawn: boolean; isOpen: boolean }) {
+function PinSquare({
+  is,
+  at,
+  isDrawn,
+  isOpen,
+  isWide,
+}: {
+  is: WorkState
+  at: Point
+  isDrawn: boolean
+  isOpen: boolean
+  isWide: boolean
+}) {
   return (
     <div
       data-pin-square=""
       className="pin-point"
       style={{ ...pointAt(at), zIndex: isOpen ? IN_PIN_LAYER.open : IN_PIN_LAYER.lifted }}
     >
-      <AgentSquare is={is} className={isDrawn ? SQUARE_OFF_CORNER : SQUARE_ON_POINT} />
+      <AgentSquare is={is} className={cn(isDrawn ? SQUARE_OFF_CORNER : SQUARE_ON_POINT, isWide && SQUARE_PAST_IDEAS)} />
     </div>
   )
 }
+
+/** The agent whose two ideas wait for a choice. */
+const ideasFrom = ({ resolvedAt }: ElementComment, replies: readonly ElementComment[]) =>
+  resolvedAt ? undefined : openIdeas(replies)?.from
 
 const keyAt = (id: string, { x, y }: { x?: number; y?: number }) => `${id}@${x},${y}`
 
@@ -188,6 +223,8 @@ interface PinProps {
   isOpen: boolean
   /** an agent solved it: it waits to be seen */
   isDone?: boolean
+  /** an agent gave two ideas for it, and nobody took one yet */
+  ideasFrom?: string | undefined
   /** the server does not have it: this browser does */
   unsent?: Kept
   isRefused?: boolean
@@ -203,6 +240,7 @@ const Pin = memo(function Pin({
   rank,
   isOpen,
   isDone,
+  ideasFrom,
   unsent,
   isRefused,
 }: PinProps) {
@@ -218,11 +256,15 @@ const Pin = memo(function Pin({
   const { locale } = useLocale()
   const words = useStore((s) => wordsOf(s.canvas, root, t, locale))
   const isPhone = useIsMobile()
+  /* a click on what an agent did opens a menu for who can edit */
+  const hasMenu = useStore(canEditOpenCanvas) && !!isDone
+  const isMenuOpen = useDoneMenu((s) => s.id === root.id)
   const label = [
     `${root.from}: ${said ? `${said}: ` : ''}${words}`,
     root.onlyYou && t('ink.onlyYou'),
     answers && t('stage.replies', { count: answers }),
     agentSays,
+    ideasFrom && t('stage.twoIdeasFrom', { agent: ideasFrom }),
     isDone && t('stage.threadSolved', { name: root.resolvedBy ?? '' }),
     unsent && t(isRefused ? 'ink.notSaved' : isPhone ? 'ink.savedPhone' : 'ink.savedComputer'),
   ]
@@ -232,10 +274,10 @@ const Pin = memo(function Pin({
       className={cn('pin-point', !isOpen && 'hover:z-(--lifted)! focus-within:z-(--lifted)!')}
       style={{ ...pointAt({ x, y }), zIndex: isOpen ? IN_PIN_LAYER.open : rank, ...LIFTED }}
     >
-      <ContextMenu onOpenChange={(open) => open && press.abandon()}>
+      <ContextMenu onOpenChange={(open) => (open ? press.abandon() : closeDoneMenu())}>
         <Tooltip
           tip={<PinTip root={root} who={who} answers={answers} isDone={isDone} {...(unsent ? { unsent } : {})} />}
-          disabled={isOpen || isDragged || isUnderGrip}
+          disabled={isOpen || isMenuOpen || isDragged || isUnderGrip}
         >
           {/* its name says it all, so a reader does not hear the tip after it */}
           <ContextMenuTrigger asChild aria-describedby={undefined} disabled={!!unsent || root.onlyYou}>
@@ -247,10 +289,11 @@ const Pin = memo(function Pin({
               layout="inline"
               focus="ring"
               aria-label={label.filter(Boolean).join('. ')}
-              aria-haspopup="dialog"
-              aria-expanded={isOpen}
+              aria-haspopup={hasMenu ? 'menu' : 'dialog'}
+              aria-expanded={isOpen || isMenuOpen}
               className={cn(
-                FACE,
+                PIN_FACE,
+                ideasFrom && WIDE,
                 isOnItsInk(root) ? OFF_CORNER : ON_POINT,
                 /* a finger touches 44px of it */
                 isPhone && 'before:absolute before:-inset-2.75',
@@ -279,25 +322,33 @@ const Pin = memo(function Pin({
               /* the pointer is read above; this is a key, or a reader */
               onClick={(e) => e.detail === 0 && toggle(root.id, isOpen, true)}
             >
-              {isDone ? <CheckIcon size={14} /> : isRefused ? '!' : letter(root.from, who)}
+              {isDone ? <CheckIcon size={14} /> : isRefused ? '!' : ideasFrom ? TWO_IDEAS : letter(root.from, who)}
             </Pressable>
           </ContextMenuTrigger>
         </Tooltip>
-        <CommentMenuContent
-          root={root}
-          onOpen={(byKeyboard) => openThread(root.id, { byKeyboard })}
-          onSolve={() => void solveComment(root.id).catch(tellProblem)}
-        />
+        {isMenuOpen ? (
+          <DoneMenuContent root={root} />
+        ) : (
+          <CommentMenuContent
+            root={root}
+            onOpen={(byKeyboard) => openThread(root.id, { byKeyboard })}
+            onSolve={() => void solveComment(root.id).catch(tellProblem)}
+          />
+        )}
       </ContextMenu>
     </div>
   )
 })
 
 function toggle(id: string, isOpen: boolean, byKeyboard = false) {
+  const pin = !isOpen && useSolvedPins.getState().ids.has(id) && canEditOpenCanvas(useStore.getState()) && pinOf(id)
+  if (pin) return openDoneMenu(id, pin)
   if (isOpen && unsentWith(id)) closeWindow()
   else if (isOpen) closeThread()
-  else openThread(id, { byKeyboard })
+  else openThread(id, { byKeyboard, asCard: opensCard(id) })
 }
+
+const pinOf = (id: string) => document.querySelector<HTMLElement>(`[data-comment-pin="${CSS.escape(id)}"]`)
 
 /** The keyboard reached a pin out of sight: the view goes to it. */
 function bringToView({ x, y }: Point) {
@@ -448,7 +499,7 @@ function UnsavedPins({ pageId }: { pageId: string | null }) {
         className="pin-point"
         style={{ ...pointAt(place.point), zIndex: IN_PIN_LAYER.unsaved }}
       >
-        <span className={cn(FACE, isDrawn ? OFF_CORNER : ON_POINT)} style={{ background: WHO_COLOR.you }}>
+        <span className={cn(PIN_FACE, isDrawn ? OFF_CORNER : ON_POINT)} style={{ background: WHO_COLOR.you }}>
           {letter(name, 'you')}
         </span>
       </div>
@@ -460,15 +511,20 @@ function UnsavedPins({ pageId }: { pageId: string | null }) {
 function DraggedPin({ is }: { is: WorkState | undefined }) {
   const drag = useStore((s) => s.commentDrag)
   const root = useStore((s) => s.comments.find((c) => c.id === s.commentDrag?.id))
+  const isWide = useStore((s) => {
+    const dragged = s.comments.find((c) => c.id === s.commentDrag?.id)
+    const replies = s.comments.filter((c) => c.parentId === dragged?.id)
+    return !!dragged && !!ideasFrom(dragged, replies)
+  })
   const whoOf = useWhoWrote()
   if (!drag || !root) return null
   const who = whoOf(root)
   return (
     <div data-comment-drag="" className="pin-point" style={{ ...pointAt(drag), zIndex: IN_PIN_LAYER.open }}>
-      <span className={cn(FACE, ON_POINT, 'shadow-pop')} style={{ background: WHO_COLOR[who] }}>
-        {letter(root.from, who)}
+      <span className={cn(PIN_FACE, ON_POINT, 'shadow-pop', isWide && WIDE)} style={{ background: WHO_COLOR[who] }}>
+        {isWide ? TWO_IDEAS : letter(root.from, who)}
       </span>
-      {is && <AgentSquare is={is} className={SQUARE_ON_POINT} />}
+      {is && <AgentSquare is={is} className={cn(SQUARE_ON_POINT, isWide && SQUARE_PAST_IDEAS)} />}
     </div>
   )
 }

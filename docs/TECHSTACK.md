@@ -1420,7 +1420,8 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   itself ends as its loop did, and costs the same. `commentInHand` (`server/actions.ts`, over `shared/agentWork.ts`)
   says which comment an agent is on, Diazo or an outside one. In a run, a resident `@mention` in the agent's words
   becomes a plain name (`replyInThread`), so it cannot queue itself. A question the agent needs answered first is
-  `reply_to_comment` with `choices` ([runs.md](runs.md#a-question-about-a-comment)). A change that is not possible is `resolve_comment` with `not_done`
+  `reply_to_comment` with `choices` ([runs.md](runs.md#a-question-about-a-comment)), and two ideas for one thing are the same with
+  `ideas` ([runs.md](runs.md#two-ideas-to-choose-from)). A change that is not possible is `resolve_comment` with `not_done`
   ([runs.md](runs.md#an-ask-is-one-run)): `leftOpenNote` and `settleComments` leave that comment alone. "Say it again" writes
   the name in the field of the thread as a pick of the list does (`name` of `useMentionPicker`), so what one sends is an ask by
   a name. MCP agents have had the same two tools all along. Tests:
@@ -1599,8 +1600,10 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
     agent finds it, also after a start. An agent of Diazo that still works on it says nothing there and solves nothing. An
     outside agent may still answer and solve, as on any open comment.
   - It sends no event: no webhook, no email, no run, no task. The status of the frame stays, and the activity gets one line.
-    Its life keeps who was told and who was asked (`closedAt`): words changed after tell only a new name. Solved again, Memory
-    does not get the same decision twice.
+    Its life keeps who was told and who was asked (`closedAt`): words changed after tell only a new name.
+  - Memory has one decision for a comment, however often it is solved (`remember` in `server/actions.ts`). It has the id of the
+    comment, and its text is the words that asked, then those that were added, one under the other. One from before has an id of
+    its own, and is told by its words. What a button writes (`shared/buttonWords.ts`) is never kept.
   - On an open comment it changes nothing. `whyStaysSolved` says why one cannot open: `gone` is `frame` or `page` (409), or
     `comment` (404), which is also one solved so long ago that the server let it go. The browser asks through
     `src/lib/openAgain.ts`, and `OpenAgainButton` is the button.
@@ -1609,6 +1612,14 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
     `gone`, and nothing else. A comment of another canvas is `gone`. Without an answer the page says nothing.
   - Tests: `openAgain.test.ts`, `comments.test.ts`, `commentLink.test.ts`, `commentsPanel.test.tsx`,
     `openAgainBrowser.test.ts`.
+- `POST /api/comments/:id/once-more`, for who can edit, on what an agent solved: "Do it another way" with no `text`, or "Say one
+  more thing" with `text` and `mentions` (`askOnceMore`, `server/commentAgain.ts`). In one step the comment opens again, the words
+  are one's answer, and the agent that solved it is asked, or the one that the words name.
+  - The database has the ask and the open comment in one write (`saveAsk` with `opens`), before anybody hears of it. With no
+    task left it answers 403 `resident_limit`, and 409 when the comment is open already or a person solved it: it stays as it
+    was. Sent again with the same words while the agent has not come, it is the same request, at no task.
+  - It is asked as by a name: the frame keeps its status, `comment.replied` leaves, and `diazo wait` wakes.
+  - Tests: `reviewLoop.test.ts`, `openAgain.test.ts`, `solvedPinBrowser.test.ts`.
 - What a stroke or a click means is found in `shared/strokeWords.ts`. `readStrokes`
   and `readClick` take the ink, the zoom and the things under it (`StrokeThing`: each field says how the page
   reads it, and what is lost without it) and give facts: small JSON, with no box and no place. `personWords`

@@ -226,6 +226,8 @@ While the tab Agent is not in view, a run has a card above the bar, whoever aske
   the agent is on, then how far: "A softer title, 2 of 3". The stored title, "3 comments", is for a page opened before.
 - **While the properties are open** the stack is one line: the first run and how many more.
 - **Someone who cannot edit** reads the same cards without what they may not do.
+- **On a phone** an ask on comments has one black line in place of its card, with "See them", which opens the Comments list:
+  the first of them in the order of the cards ([DESIGN.md](DESIGN.md#mark-on-a-phone)). The other runs keep their cards.
 
 ### On a frame
 
@@ -684,6 +686,32 @@ The agent that has a comment asks about it with `reply_to_comment` and `choices`
 - **Once.** Of two presses at the same time the first counts; the second answers 409, and the page shows who answered in place
   of the buttons. Solve, another agent and Stop end a question too: its buttons go, and do not come back with "Open again".
 
+### Two ideas to choose from
+
+When a person asked for ideas, or for a choice, on one thing, the agent that has the comment gives two of them with
+`reply_to_comment` and `ideas` (`server/ideas.ts` reads them, `server/ideaChoice.ts` takes one). They are a question like the
+one above, with the kind `ideas`: what waits, who is on it and how the run stands are the same.
+
+- **An idea** is the HTML of that one thing, written another way: one element, 20,000 characters at most, with no `<style>`,
+  `<script>` or `<link>`. The server writes it again, so that a tag left open closes in it, and gives it the `data-doop-id` of
+  the thing. For a thing inside a component, `place` is the `<doop-use>` that holds it.
+- **Refused**, with the reason: one or three ideas, two that are the same, ideas for several things, a whole frame, an image or
+  the canvas. The agent then says them in words. `ideas` and `choices` do not go together.
+- **Nothing on the page changes** when they come, and no component. `was` is a hash of what stood there, without our own
+  attributes.
+- **Take one** (`POST /api/comments/:id/ideas` with `question` and `take`, `"A"` or `"B"`, for who can edit). The page with
+  the idea is written as a change of that agent, whether it is there or not, with the page of now as its "before". The
+  comment is solved by the agent, and `ended` has `took` and `by`. The first press counts; the next one answers 409.
+- **The thing was changed since**: 409 with `changed`, and nothing moves until the same request comes with `isSure`. A thing that
+  is gone answers `gone`, and a page that is being drawn `busy`.
+- **Two others** (the same request without `take`) is a new ask of the same agent, with "Two others" as the answer of
+  the person, and one task for Diazo. The agent reads the code of the two first ones in the thread. These can still be taken
+  (`others` names the answer) until it gives new ones or asks something else. When one is taken meanwhile, the agent reads who
+  took it at its next `reply_to_comment` or `resolve_comment`, and a task that nobody began goes back.
+- **The card on the page** (`IdeaCard.tsx`, `src/lib/ideaCard.ts`) is the open thread in another shape. It writes nothing: the
+  browser puts the idea in the page it has and shows that page to one person (`showPages`), again each time the page changes.
+- **After "Put it back"** the two ideas are there to choose from again, and the run waits.
+
 ### An agent that does not come
 
 An ask waits for an outside agent as long as it takes. One reads that nobody has come, and one press gives its comments to
@@ -712,7 +740,7 @@ Diazo. The words are in `src/lib/waitingAsk.ts`.
 - **A restart** keeps "was disconnected", which is on the run. Which connection has the comments is in memory. So when the server
   restarts, and the connection is taken away before the agent called again, the comments wait after its ten minutes, and then the
   run says "has not looked yet".
-- "Connect it again" opens Connect AI. Only the person whose agent it was has it: nobody else can connect it for them.
+- "Connect it again", in the run and on its card, opens Connect AI. Only the person whose agent it was has it: nobody else can connect it for them.
 
 ## The queue
 

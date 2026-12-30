@@ -523,6 +523,11 @@ The loop, start to finish:
   \`shows\`. Resolve the comment once all of them are done.
 - Two readings, and the thread does not say which: ask before you change anything, with
   reply_to_comment and choices. That is a question, never a not_done.
+- Only when a person asked for ideas, or for a choice, on one thing: give two ideas in place of
+  a change, with reply_to_comment and ideas, A then B. Each is the HTML of that one thing
+  written another way, and text says in one sentence what they are. Change nothing on the page:
+  a person takes one there, which solves the comment, or asks you for two others. Never on your
+  own. For several things, a whole frame or an image, say your ideas in words.
 - A review is from before: marks sent together. get_review({ canvas_id, review_id }) reads
   one whole, and says what each mark asks for.
 

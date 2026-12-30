@@ -38,6 +38,7 @@ const { onCanvasEvent } = await import('../server/events.ts')
 const { settleComments } = await import('../server/resident.ts')
 const { store } = await import('../server/store.ts')
 const { askAgent } = await import('../server/commentAsks.ts')
+const { askOnceMore } = await import('../server/commentAgain.ts')
 const { answer, finishWords } = await import('../server/commentWords.ts')
 
 const ANN = { id: 'ann', name: 'Ann' }
@@ -329,6 +330,35 @@ describe('what Memory keeps', () => {
     actions.openAgain(root.id, ANN.name)
     await doIt()
     expect(decisions()).toEqual(['Titles are 32px'])
+  })
+
+  it('is one decision for a comment asked for once more, also after a restart and from before', async () => {
+    const root = await say('Titles are 32px')
+    const solve = () => {
+      actions.takeComments([now(root)], { name: 'Codex', account: ANN.id })
+      actions.resolveComment(root.id, 'Codex')
+    }
+    const more = async (text: string) => {
+      expect(await askOnceMore({ canvas, commentId: root.id, text, by: ANN })).toHaveProperty('reply')
+      await restart()
+      expect(now(root)).toMatchObject({ forAgent: true, targetAgent: 'Codex' })
+      expect(isOpen(root)).toBe(true)
+      expect(actions.findReview(now(root).reviewId!)).toMatchObject({ status: 'sent', authorUserId: ANN.id })
+      solve()
+    }
+    await askAgent({ canvas, agent: 'Codex', commentIds: [root.id], by: ANN })
+    solve()
+    await more('And bold')
+    expect(decisions()).toEqual(['Titles are 32px\nAnd bold'])
+    await expect
+      .poll(async () => (await db.select().from(t.decisions)).filter((d) => d.canvasId === canvas.id))
+      .toMatchObject([{ id: root.id, text: 'Titles are 32px\nAnd bold' }])
+    /* a decision had an id of its own before */
+    await db.update(t.decisions).set({ id: 'from-before' }).where(eq(t.decisions.id, root.id))
+    await restart()
+    await more('And blue')
+    expect(decisions()).toEqual(['Titles are 32px\nAnd bold\nAnd blue'])
+    expect(actions.getDecisions(canvas.id)[0]!.id).toBe('from-before')
   })
 
   it('still has one for each of two comments that say the same', async () => {

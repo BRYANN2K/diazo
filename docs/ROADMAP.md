@@ -65,12 +65,16 @@ Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, the laye
 | [DIA-171] | A comment that waits for an agent can be given to Diazo.               | now   |
 | [DIA-172] | The page is kept as it was before each comment an agent does.          | now   |
 | [DIA-173] | An agent asks about a comment, and one answers with one press.         | now   |
+| [DIA-174] | One asks an agent again from the pin of what it solved.                | now   |
+| [DIA-175] | An agent gives two ideas, and one takes one.                           | now   |
 | [DIA-176] | The program knows what a sketch is made of: a photo, a line.           | now   |
 | [DIA-177] | A comment that arrives late is taken once, and in its place.           | now   |
 | [DIA-178] | A comment says who changed its thing since, with Solve beside it.      | now   |
+| [DIA-149] | One compares two ideas on the page, and nobody else sees it.           | now   |
+| [DIA-179] | One asks an agent from a phone, and follows it on one line.            | now   |
 | [DIA-180] | A canvas opens on the agent, and shows a page of twelve wide frames.   | now   |
 
-The first eight are the look, the next twelve the shell of the editor. [DIA-130] to [DIA-148], with [DIA-150], [DIA-151], [DIA-152], [DIA-153], [DIA-166], [DIA-167], [DIA-168], [DIA-169], [DIA-170], [DIA-171], [DIA-172], [DIA-173], [DIA-74], [DIA-176], [DIA-177] and [DIA-178], are the first steps of the new Mark, where a stroke is a comment at once. Each half is tried on `staging` before the next one starts.
+The first eight are the look, the next twelve the shell of the editor. [DIA-130] to [DIA-148], with [DIA-150], [DIA-151], [DIA-152], [DIA-153], [DIA-166], [DIA-167], [DIA-168], [DIA-169], [DIA-170], [DIA-171], [DIA-172], [DIA-173], [DIA-74], [DIA-174], [DIA-175], [DIA-176], [DIA-177], [DIA-178] and [DIA-179], are the first steps of the new Mark, where a stroke is a comment at once. Each half is tried on `staging` before the next one starts.
 
 The first piece of the sliders is under way. An agent leaves a few of them in its drawing, and the hand says how much.
 
@@ -230,6 +234,7 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 [DIA-146]: https://linear.app/bryann2k/issue/DIA-146
 [DIA-147]: https://linear.app/bryann2k/issue/DIA-147
 [DIA-148]: https://linear.app/bryann2k/issue/DIA-148
+[DIA-149]: https://linear.app/bryann2k/issue/DIA-149
 [DIA-151]: https://linear.app/bryann2k/issue/DIA-151
 [DIA-152]: https://linear.app/bryann2k/issue/DIA-152
 [DIA-153]: https://linear.app/bryann2k/issue/DIA-153
@@ -252,7 +257,10 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 [DIA-171]: https://linear.app/bryann2k/issue/DIA-171
 [DIA-172]: https://linear.app/bryann2k/issue/DIA-172
 [DIA-173]: https://linear.app/bryann2k/issue/DIA-173
+[DIA-174]: https://linear.app/bryann2k/issue/DIA-174
+[DIA-175]: https://linear.app/bryann2k/issue/DIA-175
 [DIA-176]: https://linear.app/bryann2k/issue/DIA-176
 [DIA-177]: https://linear.app/bryann2k/issue/DIA-177
 [DIA-178]: https://linear.app/bryann2k/issue/DIA-178
+[DIA-179]: https://linear.app/bryann2k/issue/DIA-179
 [DIA-180]: https://linear.app/bryann2k/issue/DIA-180

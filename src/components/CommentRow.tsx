@@ -46,7 +46,7 @@ import { NamedTextarea } from './NameTags'
 import { OnlineButton } from './OnlineButton'
 import { OnlyYou } from './OnlyYou'
 import { OpenAgainButton } from './OpenAgainButton'
-import { AgentDidLine } from './SolvedLines'
+import { AgentDidLine, useTakenIdea } from './SolvedLines'
 import { faceLetters } from './ui/avatar'
 import { Button } from './ui/button'
 import { ContextMenu, ContextMenuTrigger } from './ui/context-menu'
@@ -564,8 +564,11 @@ function SolvedWhere(of: Pick<CommentThreadGroup, 'root' | 'frame'>) {
   const t = useT()
   const where = useWhere(of)
   const when = useWhen(resolvedAt)
+  const idea = useTakenIdea(of.root)
   const words = resolvedBy
-    ? t('stage.solvedWhere', { where, name: resolvedBy, when })
+    ? idea
+      ? t('stage.solvedWhereIdea', { where, name: resolvedBy, idea, when })
+      : t('stage.solvedWhere', { where, name: resolvedBy, when })
     : t('stage.solvedNameless', { where, when })
   return (
     <span data-row-solved="" className="text-caption break-words text-ink-2">

@@ -9,6 +9,7 @@ import type { Canvas, ElementComment, Frame } from '../../shared/types'
 import { isCanvasElement } from './drawing'
 import { useKept, type Kept } from './keptComments'
 import { shownWindow, useMarkWindow } from './markWindow'
+import { comparedNow } from './ideaCard'
 import { useOpenThread } from './openThread'
 import { useStore } from './store'
 
@@ -122,6 +123,9 @@ function openNow(canvas: Canvas | null, comments: readonly ElementComment[]): Op
   if (view?.gone) return NOTHING
   const id = view?.id ?? useOpenThread.getState().id
   const saved = id === null ? undefined : comments.find((c) => c.id === id)
+  /* the card of two ideas stands beside what they take the place of */
+  const compared = kept ? undefined : comparedNow()
+  if (compared) return { [compared.frameId]: { things: [{ byId: elementIdSelector(compared.asked.question.place) }] } }
   const told = kept ? toldOf(kept, saved) : saved
   return told ? aboutOf(told, canvas.frames) : NOTHING
 }

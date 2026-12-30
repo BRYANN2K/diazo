@@ -192,6 +192,10 @@ export const stage = {
   agentNext: 'Next',
   agentNextFor: 'Next for {name}',
   waitingFor: 'Waiting for {name}',
+  /** how far an agent is in the comments it was asked for */
+  isOnOf: '{name} is on {index} of {total}',
+  /** opens the comments of a run */
+  seeThem: 'See them',
   agentDidNotFinish: '{name} did not finish',
   agentDidNotStart: '{name} did not start',
   agentDidNotDoIt: '{name} did not do it',
@@ -219,6 +223,7 @@ export const stage = {
   goToPin: 'Go to the pin on the canvas',
   /** the last line of a solved comment: "Landing Hero, solved by Noé yesterday" */
   solvedWhere: '{where}, solved by {name} {when}',
+  solvedWhereIdea: '{where}, solved by {name}, idea {idea}, {when}',
   solvedNameless: '{where}, solved {when}',
   replies: { one: '{count} reply', other: '{count} replies' },
   repliesOf: 'Replies to {name}',
@@ -263,18 +268,36 @@ export const stage = {
   replyAskPeople: 'Reply, or @ to name somebody',
   notSent: 'Not sent. It may be solved already.',
   answered: '{name} answered: {answer}',
+  /* the two ideas of an agent */
+  twoIdeas: 'Two ideas',
+  twoIdeasFrom: 'two ideas from {agent}',
+  before: 'Before',
+  idea: 'Idea {idea}',
+  howTwoIdeas: 'shows the next one on the page. Enter takes it.',
+  howTwoIdeasLook: 'shows the next one on the page.',
+  useIdea: 'Use {idea}',
+  twoOthers: 'Two others',
+  tookIdea: '{name} took idea {idea}',
+  ideaOnPage: 'Idea {idea} is on the page.',
+  notOnPage: 'This is not on the page any more.',
+  /** `thing`: "The title", or a name in quotes */
+  changedSinceIdeas: '{thing} was changed since. Idea {idea} takes its place.',
   readHere: 'You can read here.',
   readHereAsk: 'You can read here. To reply, ask {name}.',
   threadSolved: 'Solved by {name}',
   solvedByYou: 'Solved by you',
   /** an agent's: "Solved by Claude Code, 5 min ago" */
   solvedByAgent: 'Solved by {name}, {when}',
+  solvedByIdea: 'Solved by {name}, idea {idea}',
   minutesAgo: '{count} min ago',
   /** what an agent that said nothing did */
   doneWithoutAWord: 'Done, without a word.',
   /* what an ask ended with, to the person who asked */
   askSolvedYours: '{agent} solved your comment',
   askSolvedYoursIn: '{agent} solved your comment in {time}',
+  /** the comment was a sketch */
+  askDidSketch: '{agent} did your sketch',
+  askDidSketchIn: '{agent} did your sketch in {time}',
   askSolved: { one: '{agent} solved {count} comment', other: '{agent} solved {count} comments' },
   askSolvedIn: '{agent} solved 1 comment in {time}',
   askStillOpen: { one: '{count} is still open.', other: '{count} are still open.' },
@@ -288,9 +311,16 @@ export const stage = {
   openAgainNoPage: 'Its page is deleted, so it stays solved.',
   /* a comment that an agent did: the page from before it (PutBackLines.tsx) */
   lookBefore: 'Look at before',
+  lookSketch: 'Look at my sketch',
   lookHold: 'As long as you press',
   lookBack: 'Press again to come back',
   putItBack: 'Put it back',
+  backToSketch: 'Back to my sketch',
+  doneBy: 'Done by {name}',
+  anotherWay: 'Do it another way',
+  anotherWaySaid: 'Do it another way.',
+  sayMore: 'Say one more thing',
+  onceMoreFailed: 'Could not ask again. Try again.',
   putsBackToo: 'Puts back “{name}” too',
   putsBackTwo: 'Puts back “{name}” and “{other}” too',
   putsBackMore: { one: 'Puts back “{name}” and {count} more too', other: 'Puts back “{name}” and {count} more too' },
@@ -332,6 +362,10 @@ export const stage = {
   askYou: 'you',
   askHereNow: 'here now',
   askCopyRow: 'Copy for another agent',
+  /** the page of a phone: under its title, and under "Connect an agent" */
+  askComments: { one: '{count} comment', other: '{count} comments' },
+  askCommentsOn: { one: '{count} comment on {frame}', other: '{count} comments on {frame}' },
+  askByMcp: 'By MCP',
   askDone: { one: '{count} comment asked.', other: '{count} comments asked.' },
   askNotFree: { one: '{count} was no longer free.', other: '{count} were no longer free.' },
   askNoneFree: {

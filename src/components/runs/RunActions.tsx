@@ -7,7 +7,7 @@ import { api } from '../../lib/api'
 import { isAsked, leftToAsk } from '../../lib/askedRun'
 import { openAskThread } from '../../lib/askField'
 import { goToFrames } from '../../lib/goTo'
-import { openQuestion } from '../../lib/goToThread'
+import { openQuestion, useChooses } from '../../lib/goToThread'
 import { useT } from '../../lib/i18n'
 import { actionProblem, retryRun, stopRun } from '../../lib/runActions'
 import { answerRun } from '../../lib/runAnswer'
@@ -51,6 +51,7 @@ export function RunActions({
   const [problem, setProblem] = useState<string>()
 
   /* a question about a comment is answered in its thread, and nowhere else */
+  const chooses = useChooses(run)
   const answers = canEdit && run.state === 'needs_input' && !!run.asked?.comments.some(({ asks }) => asks)
   const ask = run.state === 'needs_input' && !run.asked ? openAsk(events) : undefined
   const question = ask?.type === 'question' ? ask.payload : undefined
@@ -123,7 +124,7 @@ export function RunActions({
                 data-run-answer=""
                 onClick={(e) => openQuestion(run, { from: e.currentTarget, byKeyboard: e.detail === 0 })}
               >
-                {t('runs.cardAnswer')}
+                {t(chooses ? 'runs.cardChoose' : 'runs.cardAnswer')}
               </YesButton>
             )}
             {planThread && (

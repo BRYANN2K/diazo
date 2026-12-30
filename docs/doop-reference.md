@@ -1000,7 +1000,8 @@ canvas access permissions as other MCP reads; optional `agent_name` announces pr
 It does not claim task feedback or comments, or mark anything resolved.
 
 `reply_to_comment({ canvas_id, comment_id, text, agent_name })` adds a reply to a thread,
-inheriting the root's element anchor. `resolve_comment({ canvas_id, comment_id, agent_name, done })`
+inheriting the root's element anchor. With `choices` or `ideas` it asks a person to choose, about a comment that the agent
+has ([runs.md](runs.md#a-question-about-a-comment)). `resolve_comment({ canvas_id, comment_id, agent_name, done })`
 closes it. Resolving a thread that an agent was asked for, or had taken, also records what was asked in canvas Memory.
 A note that no agent had is taken first by the agent that solves it, so it is recorded too; one answer that asked
 nobody, solved alone, is not, nor is a thread that a person solves and no agent had. `done` is one sentence on

@@ -1,5 +1,7 @@
 import type { Review } from '../../shared/reviewInk'
+import { takenIdea } from '../../shared/questions'
 import { isWorkOver, type Run } from '../../shared/runs'
+import { isSketch } from '../../shared/sketch'
 import { isSolvedByAgent, solveTime } from '../../shared/solved'
 import type { DesignDecision, ElementComment } from '../../shared/types'
 import type { Translate } from './i18n'
@@ -19,6 +21,8 @@ export interface AskEnded {
   undo: string[]
   /** the one that was solved is one's own comment */
   isOwn: boolean
+  /** and a sketch */
+  isSketch: boolean
   /** how long the one that was solved took, when it is alone and the time says something */
   took?: number
 }
@@ -50,6 +54,9 @@ export function askEnded(
   const solved = theirs.filter((c) => c.reviewId === asked.id && isSolvedByAgent(c) && !told.has(keyOf(c)))
   const [first] = solved
   if (!first) return undefined
+  /* it ended as this person took an idea, and that has its own notice */
+  const [last] = [...solved].sort((a, b) => (b.resolvedAt ?? 0) - (a.resolvedAt ?? 0))
+  if (last && takenIdea(comments.filter((c) => c.parentId === last.id))?.byId === me) return undefined
   /* one that was given to somebody else is in their ask, and they say what becomes of it */
   const own = theirs.filter((c) => c.reviewId === asked.id || (!c.resolvedAt && c.reviewId === undefined))
   const open = own.filter((c) => !c.resolvedAt).length
@@ -63,6 +70,7 @@ export function askEnded(
     open,
     undo: own.map((c) => c.id),
     isOwn: first.fromUserId === me,
+    isSketch: isSketch(first),
     ...(took === undefined ? {} : { took }),
   }
 }
@@ -76,25 +84,29 @@ function lasted(ms: number, t: Translate): string {
   return t('stage.tookHours', { count: Math.floor(minutes / 60) })
 }
 
-export function askNotice({ agent, solved, open, isOwn, took }: AskEnded, t: Translate): string {
+export function askNotice({ agent, solved, open, isOwn, isSketch, took }: AskEnded, t: Translate): string {
   if (open) return `${t('stage.askSolved', { agent, count: solved })}. ${t('stage.askStillOpen', { count: open })}`
   if (solved > 1) return t('stage.askSolved', { agent, count: solved })
-  if (took === undefined)
+  if (took === undefined) {
+    if (isOwn && isSketch) return t('stage.askDidSketch', { agent })
     return isOwn ? t('stage.askSolvedYours', { agent }) : t('stage.askSolved', { agent, count: 1 })
+  }
   const time = lasted(took, t)
+  if (isOwn && isSketch) return t('stage.askDidSketchIn', { agent, time })
   return isOwn ? t('stage.askSolvedYoursIn', { agent, time }) : t('stage.askSolvedIn', { agent, time })
 }
 
-/** Whether the notice says what this decision would: its words are those of a comment that an
- *  agent solved for this person, so "Saved to Memory" stays quiet. */
+/** Whether the notice says what this decision would: it is the one of a comment that an agent
+ *  solved for this person, or has its words, so "Saved to Memory" stays quiet. */
 export function isSaidByNotice(
-  decision: Pick<DesignDecision, 'source' | 'text' | 'from' | 'frameId'>,
+  decision: Pick<DesignDecision, 'id' | 'source' | 'text' | 'from' | 'frameId'>,
   comments: readonly ElementComment[],
   { me, reviews }: Pick<Asking, 'me' | 'reviews'>,
 ): boolean {
   if (decision.source !== 'comment') return false
   return comments.some((c) => {
-    if (c.text !== decision.text || c.from !== decision.from || c.frameId !== decision.frameId) return false
+    const isSame = c.text === decision.text && c.from === decision.from && c.frameId === decision.frameId
+    if (c.id !== decision.id && !isSame) return false
     const root = c.parentId ? comments.find((other) => other.id === c.parentId) : c
     return !!root && isSolvedByAgent(root) && reviews.find((r) => r.id === root.reviewId)?.authorUserId === me
   })

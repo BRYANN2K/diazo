@@ -47,7 +47,7 @@ import { LayersPanel } from '../components/LayersPanel'
 import { GettingStartedSheet } from '../components/GettingStarted'
 import { AccessBanner } from '../components/AccessBanner'
 import { AccessNote, AccessNoteSaid, useLimitedTo } from '../components/editor/AccessNote'
-import { CommentLine, GuideLine, PinLine } from '../components/editor/ToolLine'
+import { CommentLine, GuideLine, IdeasLine, PinLine } from '../components/editor/ToolLine'
 import { AskSliderLine, TuneLine, TuneLineSaid } from '../components/editor/TuneLine'
 import { SliderAskSaid } from '../components/tune/TuneAsks'
 import { ShareModal } from '../components/ShareModal'
@@ -140,6 +140,7 @@ import { readColumnWidth, saveColumnWidth } from '../lib/panelWidths'
 import { useOpenShell } from '../lib/stageRoom'
 import { ABOVE_BAR, BAR_BOTTOM, EDGE, HEAD_H, editorShell } from '../lib/editorShell'
 import { barLine } from '../lib/barLine'
+import { useIsComparing } from '../lib/ideaCard'
 import { usePinDrag } from '../lib/pinDrag'
 import { useSliderHand } from '../lib/sliderHand'
 import { SLIDER_AGENT, placeKey } from '../lib/askForSlider'
@@ -781,6 +782,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
   const tool = useStore((s) => s.tool)
   /* with the pen on, or a thread open, a phone has its foot in the place of its bar */
   const footTaken = useFootTaken() && isMobile
+  const [stripSlot, setStripSlot] = useState<HTMLElement | null>(null)
 
   /* the desktop shell's View menu: its toggles act here, and it mirrors
      their state; leaving the canvas disables its canvas items */
@@ -852,8 +854,10 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
   )
   /* the one black line above the bar */
   const isMovingPin = usePinDrag((s) => s.isHeld)
+  const isComparing = useIsComparing()
   const line = barLine({
     isMovingPin,
+    isComparing,
     tool,
     isGuiding,
     isPulling: !!held,
@@ -1142,7 +1146,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
           {isMobile && !readOnly && tool !== 'mark' && (
             <GettingStartedSheet canvasId={canvasId} onConnect={() => setShowConnect(true)} />
           )}
-          {isMobile && <PhoneFoot hidden={uiHidden} />}
+          {isMobile && <PhoneFoot hidden={uiHidden} stripRef={setStripSlot} />}
           {!isMobile && <AccessNoteSaid guest={guest} />}
           {!isMobile && <TuneLineSaid words={tuneWords} />}
           {!isMobile && !readOnly && <SliderAskSaid />}
@@ -1167,9 +1171,12 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
                 /* what an agent does is read in the conversation; the pen keeps the room
                    for the page */
                 hidden={askShown || tool === 'mark'}
+                /* a phone has it with the pen too, in the foot */
+                strip={!isMobile || askShown ? null : tool === 'mark' ? stripSlot : 'dock'}
                 onShowAll={() => openView('runs')}
                 onOpenThread={openThread}
                 onOpenRun={openOneRun}
+                {...(readOnly ? {} : { onConnect: openConnect })}
               />
             )}
             {!isMobile && (
@@ -1179,6 +1186,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
                 {line === 'ask' && askedFor !== null && <AskSliderLine words={askedFor} agent={SLIDER_AGENT} />}
                 {line === 'hint' && toAsk && <AskHint name={toAsk} />}
                 {line === 'pin' && <PinLine />}
+                {line === 'ideas' && <IdeasLine canEdit={!readOnly} />}
                 {line === 'guide' && <GuideLine />}
                 {line === 'comment' && <CommentLine onDismiss={() => setAccessRead(true)} />}
                 {!columnOpen && guest && <AccessNote place="bar" guest onSignUp={onSignUp} onSignIn={onSignIn} />}
@@ -1404,7 +1412,8 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
         <ToastStack
           className={cn(
             'sm:max-w-(--float-room)',
-            isMobile && 'max-sm:bottom-[var(--float-bottom,calc(76px+env(safe-area-inset-bottom)))]',
+            isMobile &&
+              'max-sm:bottom-[var(--float-bottom,calc(76px+var(--strip-room,0px)+env(safe-area-inset-bottom)))]',
           )}
         >
           {storeNotice && (

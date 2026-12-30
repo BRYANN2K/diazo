@@ -4,7 +4,6 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
-  type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
   type RefObject,
@@ -17,6 +16,7 @@ import { commentFrameId } from '../../shared/reviewInk'
 import type { ElementComment } from '../../shared/types'
 import { useAskAction } from '../hooks/use-ask-action'
 import { useCanvasOwner } from '../hooks/use-canvas-owner'
+import { useThreadKeys } from '../hooks/use-thread-keys'
 import { useWindowPlace } from '../hooks/use-window-place'
 import { aboutComment, saidByColour, wordsOf } from '../lib/aboutComment'
 import { useAgentWork } from '../lib/agentWork'
@@ -25,11 +25,11 @@ import { authClient } from '../lib/auth'
 import { copyCommentLink } from '../lib/commentLink'
 import { useNoConnection } from '../lib/connection'
 import { useLocale, useT } from '../lib/i18n'
+import { pinWidthOf, useIsComparing } from '../lib/ideaCard'
 import { keepComment, toldRows, useKept } from '../lib/keptComments'
-import { gesture } from '../lib/gesture'
-import { isComposingEnter, isTypingTarget } from '../lib/keys'
+import { isComposingEnter } from '../lib/keys'
 import { openWindow, useShownWindow } from '../lib/markWindow'
-import { closeThread, useOpenThread } from '../lib/openThread'
+import { closeThread, isOpenThread, useOpenThread } from '../lib/openThread'
 import { besideComment } from '../lib/pinBox'
 import { placeOf, useThings } from '../lib/pinPlaces'
 import { useWhoWrote } from '../lib/presence'
@@ -92,7 +92,9 @@ interface ThreadProps {
 
 export function ThreadWindow({ stage, docked = false }: ThreadProps) {
   const here = useThreadHere()
-  if (!here) return null
+  const isComparing = useIsComparing()
+  /* two ideas have a card of their own (IdeaCard.tsx) */
+  if (!here || isComparing) return null
   return <Thread key={here.root.id} {...here} stage={stage} docked={docked} />
 }
 
@@ -118,7 +120,7 @@ function Thread({
     const s = useStore.getState()
     const now = s.comments.find((c) => c.id === root.id)
     const place = !docked && s.canvas && now && placeOf(s.canvas, now)
-    return place ? besideComment(place) : null
+    return place ? besideComment(place, pinWidthOf(root.id)) : null
   })
 
   /* the keyboard goes in when it opened it */
@@ -128,68 +130,7 @@ function Thread({
     ;(el?.querySelector<HTMLElement>('textarea') ?? el)?.focus({ preventScroll: true })
   }, [])
 
-  useEffect(() => {
-    /* anything else one presses closes it, and does its own work */
-    function onPress(e: PointerEvent) {
-      const target = e.target as Element
-      if (box.current?.contains(target)) return
-      const s = useStore.getState()
-      const isPan = e.button === 1 || s.panMode || s.tool === 'hand'
-      if (isPan && stage.current?.contains(target)) return
-      /* a pin says itself what its press does, and so does its menu */
-      if (target.closest('[data-comment-pin], [role="menu"], [data-mention-list], [data-slot="toast"]')) return
-      if (docked && (s.askSheetOpen || target.closest('[data-head-comments]'))) return
-      /* with the pen on a phone, a finger on the page may be the first of two that move it:
-         it is told when it lifts */
-      if (docked && s.tool === 'mark' && e.pointerType === 'touch' && stage.current?.contains(target)) {
-        const lifted = () => !gesture.pinching && closeThread()
-        window.addEventListener('pointerup', lifted, { once: true })
-        return
-      }
-      closeThread()
-    }
-    /* the focus may be on the pin, or on the page */
-    function onKey(e: globalThis.KeyboardEvent) {
-      if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented) return
-      const target = e.target as Element
-      if (box.current?.contains(target) || isTypingTarget(target)) return
-      if (useStore.getState().commentDrag || target.closest?.('[role="menu"], [role="dialog"]')) return
-      e.preventDefault()
-      e.stopImmediatePropagation()
-      closeThread({ giveBack: true })
-    }
-    window.addEventListener('pointerdown', onPress, true)
-    window.addEventListener('keydown', onKey, true)
-    return () => {
-      window.removeEventListener('pointerdown', onPress, true)
-      window.removeEventListener('keydown', onKey, true)
-    }
-  }, [stage, docked])
-
-  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
-    /* the list of names takes its own keys (AnswerField) */
-    if (e.nativeEvent.isComposing || isComposingEnter(e)) return e.stopPropagation()
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      e.stopPropagation()
-      return closeThread({ giveBack: true })
-    }
-    if (e.key === 'Tab') return tabInside(e)
-    /* the keys of the canvas are letters here, and ⌫ deletes nothing behind */
-    if (!e.metaKey && !e.ctrlKey && !e.altKey) e.stopPropagation()
-  }
-
-  /** Tab stays in the thread, as in a dialog, and goes round. */
-  function tabInside(e: KeyboardEvent<HTMLDivElement>) {
-    const stops = [...(box.current?.querySelectorAll<HTMLElement>('button, textarea') ?? [])].filter(
-      (el) => !el.matches(':disabled, [tabindex="-1"]'),
-    )
-    const at = stops.indexOf(document.activeElement as HTMLElement)
-    const next = at < 0 && e.shiftKey ? stops.length - 1 : at + (e.shiftKey ? -1 : 1)
-    e.preventDefault()
-    e.stopPropagation()
-    stops[(next + stops.length) % stops.length]?.focus()
-  }
+  const onKeyDown = useThreadKeys({ box, stage, docked })
 
   /* a finger that closes it leaves no keyboard on the pin: its tip would cover the page */
   const givesBack = (e: MouseEvent) => !docked || e.detail === 0
@@ -274,8 +215,8 @@ function Thread({
         {docked && standing}
       </Messages>
       {!docked && standing}
-      {/* a black pin is no way to answer: the field stays only for words that wait in it */}
-      {(!isDone || draft.text) && (
+      {/* a black pin is no way to answer: the field is there for one more thing, or for words that wait in it */}
+      {(!isDone || draft.text || draft.isMore) && (
         <div className="flex-none border-t border-line p-3">
           {root.onlyYou ? (
             <OnlyYou mark={root} />
@@ -289,8 +230,6 @@ function Thread({
     </div>
   )
 }
-
-const isOpenThread = (id: string) => useOpenThread.getState().id === id
 
 /** Close a thread that was solved, unless one has closed it meanwhile. */
 function closeIfOpen(id: string, giveBack = true) {
@@ -499,7 +438,7 @@ function AnswerField({
 }) {
   const { id } = root
   const t = useT()
-  const { text, picked, sending, failed } = useDraft(id)
+  const { text, picked, sending, failed, isMore } = useDraft(id)
   const isOffline = useNoConnection()
   const field = useRef<HTMLTextAreaElement>(null)
   const canAskAgents = useStore(canEditOpenCanvas)
@@ -545,7 +484,7 @@ function AnswerField({
           aria-label={t('stage.replyLabel')}
           aria-invalid={failed || undefined}
           aria-describedby={failed ? 'thread-foot' : undefined}
-          placeholder={t(canAskAgents ? 'stage.replyAskAgents' : 'stage.replyAskPeople')}
+          placeholder={t(isMore ? 'stage.sayMore' : canAskAgents ? 'stage.replyAskAgents' : 'stage.replyAskPeople')}
           value={text}
           onChange={(e) => {
             writeDraft(id, e.target.value)

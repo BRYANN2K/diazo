@@ -166,6 +166,7 @@ export const runs = {
   moreTitle: 'Open every run',
   dismiss: 'Dismiss',
   cardAnswer: 'Answer',
+  cardChoose: 'Choose',
   cardReview: 'Review',
   cardOpen: 'Open',
   cardAtWork: '{agent} is working',

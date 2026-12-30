@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { usePageLift } from '../../hooks/use-page-lift'
 import { useVisibleWindow } from '../../hooks/use-visible-window'
 import { useT } from '../../lib/i18n'
@@ -29,11 +29,19 @@ export function useFootTaken(): boolean {
 
 /**
  * The foot of a phone, in the place of its bar: the window for two words, else the
- * thread that is open, else, while the pen is on, one sentence. It has no tools. It
+ * thread that is open, else, while the pen is on, one sentence, under the strip of a run on
+ * comments when there is one. It has no tools. It
  * stands on the keyboard when there is one, and the page goes up so that what one drew
  * stays in sight.
  */
-export function PhoneFoot({ hidden }: { hidden: boolean }) {
+export function PhoneFoot({
+  hidden,
+  stripRef,
+}: {
+  hidden: boolean
+  /** the place of the strip of a run on comments (RunCardStack), while the pen is on */
+  stripRef?: Ref<HTMLDivElement>
+}) {
   const t = useT()
   const foot = useRef<HTMLDivElement>(null)
   const stage = useMemo(
@@ -119,13 +127,16 @@ export function PhoneFoot({ hidden }: { hidden: boolean }) {
         )}
         {thread && !kept && <ThreadWindow stage={stage} docked />}
         {!hasWindow && !thread && isMarking && (
-          <p
-            data-phone-hint=""
-            role="status"
-            className={cn('m-0 px-4 py-3.5 text-body text-ink-2', (canEdit || isPointing) && 'text-center')}
-          >
-            {t(isPointing ? 'ink.pointTap' : canEdit ? 'ink.drawHint' : 'ink.canComment')}
-          </p>
+          <>
+            <div ref={stripRef} className="px-3 pt-3 empty:hidden" />
+            <p
+              data-phone-hint=""
+              role="status"
+              className={cn('m-0 px-4 py-3.5 text-body text-ink-2', (canEdit || isPointing) && 'text-center')}
+            >
+              {t(isPointing ? 'ink.pointTap' : canEdit ? 'ink.drawHint' : 'ink.canComment')}
+            </p>
+          </>
         )}
       </div>
     </div>

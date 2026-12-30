@@ -17,7 +17,7 @@ function StopAsk({ run }: { run: AskedRun }) {
     <OnlineButton
       size="sm"
       data-ask-stop=""
-      className="flex-none"
+      className="flex-none max-md:min-h-11"
       tip={left > 1 ? t('runs.stopTip', { agent: run.agent, count: left }) : undefined}
       onClick={() => void stopRun(run).catch(reportLimit)}
     >
@@ -82,8 +82,8 @@ export function AskRunLine({
   const canStop = work !== undefined && canEdit
   return (
     <div className={cn('flex items-start gap-2 text-label', className)}>
-      {/* the first line is level with the middle of the button, which is 44px in a phone's foot */}
-      <div className={cn('min-w-0 flex-1', canStop && 'pt-[5px] in-data-phone-foot:pt-[13px]')}>{children}</div>
+      {/* the first line is level with the middle of the button, which is 44px on a phone */}
+      <div className={cn('min-w-0 flex-1', canStop && 'pt-[5px] max-md:pt-[13px]')}>{children}</div>
       {canStop && <StopAsk run={work.run} />}
     </div>
   )

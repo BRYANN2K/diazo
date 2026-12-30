@@ -54,15 +54,15 @@ describe.skipIf(!findBrowserPath())('the pin of a comment that an agent solved',
   }
   const tool = (name: string, args: Record<string, unknown>) =>
     rig.callTool(ann, name, { canvas_id: canvasId, agent_name: AGENT, ...args })
-  /** A comment on one of the things, with a point on it or without one. */
-  const comment = (by: EditorPerson, id: (typeof THINGS)[number], text: string, point = true) =>
+  /** A comment on one of the things, with a point on it or without one. Pins at one point hide each other. */
+  const comment = (by: EditorPerson, id: (typeof THINGS)[number], text: string, point = true, x = 140) =>
     send<ElementComment>(by, `/api/frames/${frameId}/comments`, {
       selector: `[data-doop-id="${id}"]`,
       elementId: id,
       snippet: '',
       text,
       /* clicked on the thing, which is where the page has it */
-      ...(point ? { x: 140, y: topOf(id), elementOrigin: { x: 40, y: topOf(id) - 15 } } : {}),
+      ...(point ? { x, y: topOf(id), elementOrigin: { x: 40, y: topOf(id) - 15 } } : {}),
     })
   /** Ann asks the agent for these, and it takes them. */
   async function give(...comments: ElementComment[]) {
@@ -326,6 +326,118 @@ describe.skipIf(!findBrowserPath())('the pin of a comment that an agent solved',
       await solve(same, 'Nothing to change.')
       await notice(annPage, /Claude Code solved 1 comment/)
       await annPage.waitForSelector(UNDO, { hidden: true })
+    })
+  })
+
+  describe('the menu that a click on it opens, for who can edit', () => {
+    const MENU = '[data-done-menu]'
+    const ANOTHER = '[data-another-way]'
+    const MORE = '[data-say-more]'
+    const FIELD = `${THREAD} textarea`
+    const lines = (page: Page) => words(page, `${MENU} [data-slot="context-menu-caption"], ${MENU} [role="menuitem"]`)
+    async function press(page: Page, said: string) {
+      await page.bringToFront()
+      await stillBox(page, pinOf(said))
+      await page.click(pinOf(said))
+      if (page === pages.ann) await page.waitForSelector(`${MENU}:not(:has([data-asking]))`)
+    }
+    const lastOf = async (c: ElementComment) => {
+      const room = await ann.client.room(canvasId)
+      room.close()
+      const { comments } = room.messages.find((m) => m.type === 'init') as unknown as { comments: ElementComment[] }
+      return comments.filter((one) => one.parentId === c.id).sort((a, b) => a.at - b.at)
+    }
+    const waits = (page: Page, said: string) =>
+      page.waitForFunction(
+        (pin) => document.querySelector(pin)?.getAttribute('aria-label')?.includes('Waiting for Claude Code'),
+        /* a page that is behind another draws nothing */
+        { polling: 100 },
+        pinOf(said),
+      )
+
+    it('has who did it and four lines, and closed, the pin is gone; a commenter has the thread', async () => {
+      const wide = await comment(ben, 'thing6', 'Not so wide', true, 60)
+      await give(wide)
+      await tool('edit_frame_html', { frame_id: frameId, old_str: '>thing6</button>', new_str: '>Six</button>' })
+      await solve(wide, 'Done.')
+      await pages.ann.bringToFront()
+      await pages.ann.waitForSelector(pinOf('Not so wide') + DONE)
+      await press(pages.ann, 'Not so wide')
+      await pages.ann.waitForSelector(`${MENU} [data-look-before]:not([aria-disabled])`)
+      expect(await lines(pages.ann)).toEqual([
+        'Done by Claude Code',
+        expect.stringMatching(/^Look at before/),
+        'Do it another way',
+        'Say one more thing',
+        'Put it back',
+      ])
+      expect(await pages.ann.$(THREAD)).toBeNull()
+      await pages.ann.keyboard.press('Escape')
+      await pages.ann.waitForSelector(MENU, { hidden: true })
+      await expect.poll(async () => (await donePins(pages.ann)).includes('Not so wide')).toBe(false)
+
+      await press(pages.ben, 'Not so wide')
+      await pages.ben.waitForSelector(THREAD)
+      expect(await pages.ben.$(MENU)).toBeNull()
+      expect(await pages.ben.$(THREAD_FIELD)).toBeNull()
+      await pages.ben.keyboard.press('Escape')
+    })
+
+    it('"Do it another way" opens it again for everybody and asks its agent', async () => {
+      const blue = await comment(ben, 'thing6', 'In blue', true, 95)
+      await give(blue)
+      await solve(blue, 'Blue.')
+      await pages.ann.bringToFront()
+      await pages.ann.waitForSelector(pinOf('In blue') + DONE)
+      await press(pages.ann, 'In blue')
+      await pages.ann.click(ANOTHER)
+      for (const page of [pages.ann, pages.ben]) await waits(page, 'In blue')
+      expect((await lastOf(blue)).map((c) => [c.from, c.text])).toEqual([
+        [AGENT, 'Blue.'],
+        ['Ann', 'Do it another way.'],
+      ])
+      expect(await pages.ann.$(THREAD)).toBeNull()
+      await tool('get_review', { comment_ids: [blue.id], claim: true })
+      await solve(blue, 'Darker blue.')
+      await pages.ann.waitForSelector(pinOf('In blue') + DONE)
+    })
+
+    it('"Say one more thing" has the cursor in the field, keeps the words that did not go, then asks', async () => {
+      const page = pages.ann
+      await press(page, 'In blue')
+      await page.click(MORE)
+      await page.waitForSelector(FIELD)
+      await page.waitForFunction((field) => document.activeElement === document.querySelector(field), {}, FIELD)
+      /* closed with nothing written it stays solved */
+      await page.keyboard.press('Escape')
+      await page.waitForSelector(THREAD, { hidden: true })
+      await expect.poll(async () => (await donePins(page)).includes('In blue')).toBe(false)
+
+      const round = await comment(ben, 'thing6', 'Rounder', true, 200)
+      await give(round)
+      await solve(round, 'Round.')
+      await page.waitForSelector(pinOf('Rounder') + DONE)
+      await press(page, 'Rounder')
+      /* with the keyboard too */
+      await page.waitForSelector(MORE)
+      await page.focus(MORE)
+      await page.keyboard.press('Enter')
+      await page.waitForFunction((field) => document.activeElement === document.querySelector(field), {}, FIELD)
+      await page.keyboard.type('And softer')
+      await page.setOfflineMode(true)
+      await page.keyboard.press('Enter')
+      await page.waitForSelector(`${THREAD} [role="alert"]`)
+      expect(await page.$eval(FIELD, (el) => (el as HTMLTextAreaElement).value)).toBe('And softer')
+      await page.setOfflineMode(false)
+      await expect
+        .poll(async () => {
+          if (await page.$(`${THREAD} [role="alert"]`)) await page.keyboard.press('Enter')
+          return page.$eval(FIELD, (el) => (el as HTMLTextAreaElement).value)
+        })
+        .toBe('')
+      await waits(page, 'Rounder')
+      expect((await lastOf(round)).map((c) => c.text)).toEqual(['Round.', 'And softer'])
+      await page.keyboard.press('Escape')
     })
   })
 

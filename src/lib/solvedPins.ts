@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { keptComments } from '../../shared/comments'
 import type { Review } from '../../shared/reviewInk'
 import { isWaitingToBeSeen, UNSEEN_FOR_MS } from '../../shared/solved'
+import { takenIdea } from '../../shared/questions'
 import type { ElementComment } from '../../shared/types'
 
 /**
@@ -60,6 +61,8 @@ export function unseenSolved(comments: readonly ElementComment[], { account, rev
   return new Set(
     comments.flatMap((c) => {
       if (!isWaitingToBeSeen(c, now) || !newest.has(c.id) || seen[c.id] === c.resolvedAt) return []
+      /* who took one of its two ideas knows what is on the page */
+      if (takenIdea(comments.filter((one) => one.parentId === c.id))?.byId === account) return []
       const isMine = c.fromUserId === account || askedBy.get(c.reviewId ?? '') === account
       return isMine ? [c.id] : []
     }),

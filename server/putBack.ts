@@ -320,6 +320,7 @@ function write(canvasId: string, { plan, befores, pages }: Gathered, by: Presser
       if (restored.replacedVersionId) left.set(frameId, restored.replacedVersionId)
     }
   }
+  for (const comment of solved) actions.offerIdeasAgain(comment.id)
   /* every "before" that the page is back past is spent, one of an open comment too: the next
      write for it files a new one */
   const spent = [...befores.values()].flat().filter((b) => {

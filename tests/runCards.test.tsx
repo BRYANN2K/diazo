@@ -182,7 +182,7 @@ let root: Root
 const onShowAll = vi.fn()
 const onOpenThread = vi.fn()
 const onOpenRun = vi.fn()
-const show = (props: { hidden?: boolean } = {}) =>
+const show = (props: Partial<React.ComponentProps<typeof RunCardStack>> = {}) =>
   act(async () => root.render(<RunCardStack canvasId="c" {...{ onShowAll, onOpenThread, onOpenRun }} {...props} />))
 const hear = (row: Run) => act(async () => useStore.getState().upsertRun(row))
 const wait = (ms: number) => act(async () => void vi.advanceTimersByTime(ms))
@@ -392,6 +392,17 @@ describe('a card', () => {
       'Claude Code was disconnected',
       'Your 2 comments are still on the page.',
     ])
+    /* hers to connect again, first, and nobody else's */
+    const connect = () => card('queued')!.querySelector<HTMLElement>('[data-connect-again]')
+    expect(connect()).toBeNull()
+    const onConnect = vi.fn()
+    await show({ onConnect })
+    expect(words()).toEqual(['Connect it again', 'Give them to Diazo', 'Stop'])
+    await press(connect())
+    expect(onConnect).toHaveBeenCalledOnce()
+    await hear(waits({ disconnected: true, account: 'noe' }))
+    expect(words()).toEqual(['Give them to Diazo', 'Stop'])
+    await hear(waits({ disconnected: true, account: 'ann' }))
     act(() => useStore.setState((s) => ({ canvas: { ...s.canvas!, role: 'comment' } })))
     expect(words()).toEqual([])
 
@@ -584,5 +595,113 @@ describe('the stack', () => {
       await wait(CARD_LEAVES_MS)
       expect(card('done')).toBeNull()
     })
+  })
+})
+
+/* DIA-179: on a phone, a run on comments is one black line */
+describe('on a phone', () => {
+  const wide = window.matchMedia
+  beforeEach(() => {
+    window.matchMedia = () => Object.assign(new EventTarget(), { matches: true }) as MediaQueryList
+  })
+  afterEach(() => {
+    window.matchMedia = wide
+    act(() => setLocale('en'))
+  })
+
+  const line = () => container.querySelector<HTMLElement>('[data-ask-strip]')
+  const says = () => line()?.querySelector('span')?.textContent
+  const see = () => press(line()!.querySelector<HTMLElement>('[data-see-comments]'))
+  const comments = (['done', 'on', 'next'] as const).map((is, i) => ({ id: `c${i}`, label: `Comment ${i}`, is }))
+  const asked = (id: string, state: RunState, extra: Partial<Run> = {}, createdAt = NOW) =>
+    run(id, state, createdAt, {
+      ...{ kind: 'review', taskId: undefined, agent: 'Claude Code', owner: { userId: 'ann', name: 'Ann' } },
+      ...{ route: { to: 'outside', agent: 'Claude Code' }, asked: { id: `ask_${id}`, comments: [...comments] } },
+      ...extra,
+    })
+  const waits = { startedAt: undefined }
+  const progress = { index: 2, total: 3, label: 'Comment 1' }
+
+  it('says in one line where the agent of the comments stands, in both languages', async () => {
+    await show({ strip: 'dock' })
+    const is = async (en: string, pt: string) => {
+      expect(says()).toBe(en)
+      act(() => setLocale('pt-BR'))
+      expect(says()).toBe(pt)
+      act(() => setLocale('en'))
+    }
+    await hear(asked('a', 'queued', waits))
+    await is('Waiting for Claude Code', 'Aguardando Claude Code')
+    /* nobody touches the page */
+    await wait(24 * 60_000)
+    await is('Claude Code has not looked yet', 'Claude Code ainda não olhou')
+    await hear(asked('a', 'running', { progress }))
+    await is('Claude Code is on 2 of 3', 'Claude Code está no 2 de 3')
+    await hear(asked('a', 'running', { progress: { ...progress, index: 1, total: 1 } }))
+    await is('Claude Code is on it', 'Claude Code está cuidando disso')
+    await hear(asked('a', 'needs_input', { progress }))
+    await is('Claude Code on your comments, asked', 'Claude Code nos seus comentários, perguntou')
+    await hear(asked('a', 'done', { endedAt: NOW }))
+    await is('Claude Code on your comments, done', 'Claude Code nos seus comentários, concluído')
+    /* and it has no other button: Stop is in the list */
+    expect([...line()!.querySelectorAll('button')].map((el) => el.textContent)).toEqual(['See them'])
+    expect(listed()).toEqual([])
+  })
+
+  it('is there once, for the first of them, and the other runs keep their cards', async () => {
+    await show({ strip: 'dock' })
+    for (const row of [asked('late', 'running', { progress }, 9), asked('first', 'running', { progress }, 8)])
+      await hear(row)
+    for (const id of ['w1', 'w2', 'w3']) await hear(run(id, 'running', 1))
+    expect([...container.querySelectorAll('[data-ask-strip]')].map((el) => el.getAttribute('data-run-id'))).toEqual([
+      'first',
+    ])
+    expect(listed()).toEqual(['w1', 'w2'])
+    /* what is on a line is not counted with the cards */
+    expect(container.querySelector('[data-runs-more]')!.textContent).toBe('1 more')
+    /* one that asks goes before one that works */
+    await hear(asked('late', 'needs_input', { progress }, 9))
+    expect(line()!.getAttribute('data-run-id')).toBe('late')
+  })
+
+  it('goes to the foot while the pen is on, and nowhere while the list is open', async () => {
+    const foot = document.createElement('div')
+    document.body.append(foot)
+    await show({ strip: foot, hidden: true })
+    await hear(asked('a', 'running', { progress }))
+    await hear(run('w', 'running'))
+    expect(foot.querySelector('[data-ask-strip]')!.textContent).toContain('Claude Code is on 2 of 3')
+    expect(line()).toBeNull()
+    expect(listed()).toEqual([])
+    await show({ strip: null, hidden: true })
+    expect(document.querySelector('[data-ask-strip]')).toBeNull()
+    foot.remove()
+  })
+
+  it('opens the comments, and is gone once what it says is over', async () => {
+    await show({ strip: 'dock' })
+    await hear(asked('a', 'running', { progress }))
+    await see()
+    expect(useStore.getState()).toMatchObject({ askSheetOpen: true, askView: 'comments' })
+    expect(says()).toBe('Claude Code is on 2 of 3')
+    await hear(asked('a', 'failed', { endedAt: NOW, error: 'lost its session' }))
+    expect(says()).toBe('Claude Code on your comments, lost its session')
+    await see()
+    await wait(CARD_LEAVES_MS)
+    expect(line()).toBeNull()
+    act(() => useStore.getState().setAskSheetOpen(false))
+  })
+
+  it('is for whoever reads, and a computer has the card', async () => {
+    act(() => useStore.setState((s) => ({ canvas: { ...s.canvas!, role: 'comment' } })))
+    await show({ strip: 'dock' })
+    await hear(asked('a', 'running', { progress }))
+    expect(says()).toBe('Claude Code is on 2 of 3')
+    window.matchMedia = wide
+    act(() => root.unmount())
+    root = createRoot(container)
+    await show()
+    expect(line()).toBeNull()
+    expect(listed()).toEqual(['a'])
   })
 })

@@ -730,6 +730,8 @@ export interface BriefAnswer {
   at: string
   /** what could be pressed under it, when it asked something */
   choices?: string[]
+  /** the code of the two ideas that it gave, A then B, while one can still be taken */
+  ideas?: string[]
 }
 
 export interface BriefEntry {
@@ -828,6 +830,7 @@ export function briefEntry(
       text: a.text,
       at: new Date(a.at).toISOString(),
       ...(a.question?.choices.length ? { choices: a.question.choices } : {}),
+      ...(a.question?.kind === 'ideas' && !a.question.ended ? { ideas: a.question.ideas.map(({ html }) => html) } : {}),
     })),
   }
 }

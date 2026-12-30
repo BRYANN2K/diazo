@@ -5,6 +5,7 @@ describe('the one line above the bar', () => {
   const all = {
     tool: 'select',
     isMovingPin: false,
+    isComparing: false,
     isGuiding: true,
     isPulling: true,
     isAsking: true,

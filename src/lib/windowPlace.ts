@@ -33,6 +33,7 @@ export function placeWindow({
   before,
   width = WINDOW_W,
   ink = [],
+  sides = ORDER,
 }: {
   /** what must stay in sight: the ink and its pin, or the pin of a click */
   thing: WorldBox
@@ -43,6 +44,8 @@ export function placeWindow({
   before?: Place['side']
   /** points of the ink, for a drawing that leaves no side free */
   ink?: readonly { x: number; y: number }[]
+  /** the sides, the best one first */
+  sides?: readonly Side[]
 }): Place {
   const least = { left: room.left + WINDOW_AIR, top: room.top + WINDOW_AIR }
   const most = {
@@ -69,7 +72,7 @@ export function placeWindow({
   }
   if (before && before !== 'over' && fits[before](0)) return { side: before, ...at[before] }
   /* a place that stays good while one types is better than an earlier one that does not */
-  const side = ORDER.find((s) => fits[s](WINDOW_GROWTH)) ?? ORDER.find((s) => fits[s](0))
+  const side = sides.find((s) => fits[s](WINDOW_GROWTH)) ?? sides.find((s) => fits[s](0))
   if (side) return { side, ...at[side] }
   return { side: 'over', ...leastCovering() }
 
