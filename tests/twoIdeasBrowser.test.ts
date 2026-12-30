@@ -139,6 +139,53 @@ describe.skipIf(!findBrowserPath())('two ideas on the page', { timeout: 60_000 }
     expect(await page.$(LINE)).toBeNull()
   })
 
+  it('comes once the page has drawn the idea, and does not move under the pointer', async () => {
+    const { id, html } = await board()
+    /* what the frame says comes late, as on a busy machine */
+    const late = (page: Page) =>
+      page.evaluateOnNewDocument(() => {
+        if (window !== window.top) return
+        const LATE = ['doop:about-at', 'doop:html-result']
+        const held = new WeakSet<Event>()
+        window.addEventListener(
+          'message',
+          (e) => {
+            const { type } = (e.data ?? {}) as { type?: string }
+            if (!type || !LATE.includes(type) || held.has(e)) return
+            e.stopImmediatePropagation()
+            const again = new MessageEvent('message', { data: e.data, origin: e.origin, source: e.source })
+            held.add(again)
+            setTimeout(() => window.dispatchEvent(again), 400)
+          },
+          true,
+        )
+      })
+    const page = await ann.open(id, undefined, late)
+    await stillBox(page, PIN)
+    await page.evaluate((card) => {
+      const places: string[] = []
+      const look = () => {
+        const box = document.querySelector(card)?.getBoundingClientRect()
+        const place = box && `${Math.round(box.x)}, ${Math.round(box.y)}`
+        if (place && place !== places.at(-1)) places.push(place)
+        requestAnimationFrame(look)
+      }
+      look()
+      Object.assign(window, { places })
+    }, CARD)
+    await page.click(PIN)
+    await page.waitForSelector(CARD)
+    /* a press as soon as it is there, held for longer than an answer of the frame takes */
+    const { x, y, width, height } = (await (await page.$(USE))!.boundingBox())!
+    await page.mouse.move(x + width / 2, y + height / 2)
+    await page.mouse.down()
+    await new Promise((done) => setTimeout(done, 1_000))
+    expect(await page.evaluate(() => (window as unknown as { places: string[] }).places)).toHaveLength(1)
+    await page.mouse.up()
+    await page.waitForSelector(CARD, { hidden: true })
+    expect(await html()).toContain('Talk. Done.')
+  })
+
   it('puts the idea in the new page when somebody changes it meanwhile', async () => {
     const { id, edit } = await board()
     const page = await ann.open(id)

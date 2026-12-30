@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { create } from 'zustand'
 import { IDEA_NAMES, ideaOf, openIdeas, takenIdea, type IdeaName, type IdeasAnswer } from '../../shared/questions'
 import { commentFrameId } from '../../shared/reviewInk'
@@ -69,16 +70,37 @@ interface ThingRoom {
   frameId: string | null
   now: Bounds | null
   room: Bounds | null
+  /** the last page with an idea in it that the frame spoke of */
+  page: string | undefined
 }
-const NOWHERE: ThingRoom = { frameId: null, now: null, room: null }
+const NOWHERE: ThingRoom = { frameId: null, now: null, room: null, page: undefined }
 
 /** Where the thing is, and all the room that it had since the card opened, in the px of its frame. The card
  *  stands beside that room: it never lies on the bigger idea, and stays still from one to the next. */
 export const useThingRoom = create<ThingRoom>(() => NOWHERE)
 
-export function thingIsAt(frameId: string, now: Bounds): void {
+export function thingIsAt(frameId: string, now: Bounds | undefined, page: string | undefined): void {
+  /* it is not in the page: the card stands beside the pin */
+  if (!now) return useThingRoom.setState({ page })
   const { frameId: known, room } = useThingRoom.getState()
-  useThingRoom.setState({ frameId, now, room: room && known === frameId ? around(room, now) : now })
+  useThingRoom.setState({ frameId, now, room: room && known === frameId ? around(room, now) : now, page })
+}
+
+/* a page that never answers does not keep the card away */
+const PLACE_WAIT_MS = 3_000
+
+/** Whether the card has its place. It comes once the page has drawn the first idea and said where the thing
+ *  is: a card that comes before moves from under the pointer, and a press on it is lost. From then on it stays. */
+export function useHasPlace(html: string | null): boolean {
+  const isKnown = useThingRoom((s) => html === null || s.page === html)
+  const [hasPlace, setHasPlace] = useState(isKnown)
+  if (isKnown && !hasPlace) setHasPlace(true)
+  useEffect(() => {
+    if (hasPlace) return
+    const timer = setTimeout(() => setHasPlace(true), PLACE_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [hasPlace])
+  return hasPlace
 }
 
 /** The page changed: what the thing took before says nothing any more. */

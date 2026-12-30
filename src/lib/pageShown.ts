@@ -14,11 +14,23 @@ export interface Shown {
   commentId?: string
 }
 
-export const usePageShown = create<{ shown: Shown | null }>(() => ({ shown: null }))
+interface PageShown {
+  shown: Shown | null
+  /** frame id -> the page of `shown` that its document said it has drawn */
+  drawn: Readonly<Record<string, string>>
+}
+
+export const usePageShown = create<PageShown>(() => ({ shown: null, drawn: {} }))
 
 export const showPages = (shown: Shown): void => usePageShown.setState({ shown })
 
-export const showPagesOfNow = (): void => usePageShown.setState({ shown: null })
+export const showPagesOfNow = (): void => usePageShown.setState({ shown: null, drawn: {} })
+
+/** The document of this frame has drawn this page. One that came too late says nothing. */
+export function pageIsDrawn(frameId: string, html: string): void {
+  if (pageShownIn(usePageShown.getState().shown, frameId) !== html) return
+  usePageShown.setState(({ drawn }) => ({ drawn: { ...drawn, [frameId]: html } }))
+}
 
 /** What this frame shows in the place of its page: undefined, its own page. */
 export const pageShownIn = (shown: Shown | null, frameId: string): string | null | undefined =>
