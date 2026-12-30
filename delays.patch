@@ -1,0 +1,20 @@
+diff --git a/server/index.ts b/server/index.ts
+index 5d55e3f1..176e15a3 100644
+--- a/server/index.ts
++++ b/server/index.ts
+@@ -2469,6 +2469,7 @@ app.patch('/api/canvases/:id', (req, res) => {
+ /* the people a comment may @mention (owner, members, workspace members),
+    names and faces only, for the comment field's picker */
+ app.get('/api/canvases/:id/people', async (req, res) => {
++  await new Promise((done) => setTimeout(done, 1_500)) // provoked delay
+   const c = requireCanvas(req, res, req.params.id, 'comment')
+   if (!c) return
+   mentionablePeople(c)
+@@ -5068,6 +5069,7 @@ app.post('/api/canvases/:id/reviews/:reviewId/send', (req, res) => {
+ app.post(
+   '/api/canvases/:id/asks',
+   answered<{ id: string }>(async (req, res) => {
++    await new Promise((done) => setTimeout(done, 1_500)) // provoked delay
+     const canvas = requireCanvas(req, res, req.params.id, 'edit')
+     if (!canvas) return
+     const agent = askedName(req.body?.agent)
