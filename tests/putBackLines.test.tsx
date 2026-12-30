@@ -17,6 +17,7 @@ vi.mock('../src/lib/api', async (importOriginal) => {
 })
 
 const { ApiError } = await import('../src/lib/api')
+const { setLocale } = await import('../src/lib/i18n')
 const { useStore } = await import('../src/lib/store')
 const { usePutBackAsking } = await import('../src/lib/putBack')
 const { PutBackLines } = await import('../src/components/PutBackLines')
@@ -117,6 +118,21 @@ describe('the two lines', () => {
     expect(calls.frameVersion).toHaveBeenCalledWith('one', 'v1')
     await act(async () => bring({ html: '<p>before</p>' }))
     expect(isOff(look())).toBe(false)
+  })
+
+  it('speak of the sketch when the comment is one, in both languages', async () => {
+    const ink = { sketch: { parts: [] } } as unknown as ElementComment['ink']
+    await see([comment('a', { ink })])
+    expect(lines()).toEqual(['Look at my sketchAs long as you press', 'Say one more thing', 'Back to my sketch'])
+    await act(async () => setLocale('pt-BR'))
+    try {
+      expect([look().textContent, put().textContent]).toEqual([
+        'Ver meu esboçoEnquanto você pressiona',
+        'Voltar ao meu esboço',
+      ])
+    } finally {
+      await act(async () => setLocale('en'))
+    }
   })
 
   it('are not for who cannot edit, nor for a comment that no agent did, nor without a page from before', async () => {

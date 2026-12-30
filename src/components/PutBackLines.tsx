@@ -1,5 +1,6 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react'
 import type { PutBackFacts } from '../../shared/putBack'
+import { isSketch } from '../../shared/sketch'
 import type { ElementComment } from '../../shared/types'
 import { useHoldToShow } from '../hooks/use-hold-to-show'
 import { useIsMobile } from '../hooks/use-mobile'
@@ -30,7 +31,8 @@ interface PutBackLinesProps {
 /**
  * The two lines of a comment that an agent did, in a menu: "Look at before" first, and "Put it
  * back" last, under a line. Who cannot edit has neither, and neither shows for a comment that has
- * no page from before. The menu that holds them asks the server when it opens.
+ * no page from before. A sketch has "Look at my sketch" and "Back to my sketch" in their place.
+ * The menu that holds them asks the server when it opens.
  */
 export function PutBackLines(props: PutBackLinesProps) {
   const { comment, children } = props
@@ -110,7 +112,7 @@ function LookLine({
       className="touch-none select-none [-webkit-touch-callout:none]"
       onSelect={(e) => e.preventDefault()}
     >
-      {t('stage.lookBefore')}
+      {t(isSketch(comment) ? 'stage.lookSketch' : 'stage.lookBefore')}
     </Line>
   )
 }
@@ -145,7 +147,7 @@ function PutBackLine({
           void putBack([comment.id], facts)
         }}
       >
-        {t('stage.putItBack')}
+        {t(isSketch(comment) ? 'stage.backToSketch' : 'stage.putItBack')}
       </Line>
     </Tooltip>
   )

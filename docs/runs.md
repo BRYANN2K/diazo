@@ -740,7 +740,7 @@ Diazo. The words are in `src/lib/waitingAsk.ts`.
 - **A restart** keeps "was disconnected", which is on the run. Which connection has the comments is in memory. So when the server
   restarts, and the connection is taken away before the agent called again, the comments wait after its ten minutes, and then the
   run says "has not looked yet".
-- "Connect it again" opens Connect AI. Only the person whose agent it was has it: nobody else can connect it for them.
+- "Connect it again", in the run and on its card, opens Connect AI. Only the person whose agent it was has it: nobody else can connect it for them.
 
 ## The queue
 

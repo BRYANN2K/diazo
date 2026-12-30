@@ -67,6 +67,8 @@ export interface RunCardStackProps {
   onOpenThread: (threadId: string) => void
   /** opens Ask on one run */
   onOpenRun: (runId: string) => void
+  /** opens Connect AI (an editor's only) */
+  onConnect?: () => void
 }
 
 export function RunCardStack({ canvasId, hidden = false, strip = null, ...props }: RunCardStackProps) {
@@ -165,6 +167,7 @@ function Cards({
   onShowAll,
   onOpenThread,
   onOpenRun,
+  onConnect,
 }: Omit<RunCardStackProps, 'hidden' | 'strip'> & { stack: RunCards; cards: readonly RunCard[] }) {
   const t = useT()
   const isMobile = useIsMobile()
@@ -212,6 +215,7 @@ function Cards({
           told: told[run.id],
           onDismiss: stack.dismiss,
           onOpen: open,
+          onConnect,
         }
         return run.state === 'queued' ? (
           <QueuedCard key={run.id} canvasId={canvasId} {...props} />
@@ -290,6 +294,8 @@ interface CardProps {
   onDismiss: (runId: string) => void
   /** opens Ask where the run is told: its conversation, else the run itself */
   onOpen: (run: Run) => void
+  /** opens Connect AI */
+  onConnect?: () => void
 }
 
 /** A place in line comes from the runs list, which is read only while a card
@@ -306,7 +312,7 @@ const QUIET = 'bare'
 const WANTED = 'default'
 
 /** One card, whatever its state. */
-export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOpen }: CardProps) {
+export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOpen, onConnect }: CardProps) {
   const t = useT()
   const title = useCardTitle(run, reader, t)
   const frameId = useCardFrame(run, names)
@@ -408,7 +414,7 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
           </Pressable>
           {reader.canEdit && (
             <div className="flex flex-wrap gap-1.5 pl-11.5 max-sm:pl-10.5">
-              <NobodyCameActions run={run} is={nobody.is} meId={reader.meId} />
+              <NobodyCameActions run={run} is={nobody.is} meId={reader.meId} onConnect={onConnect} />
               {actions.queued}
             </div>
           )}

@@ -1176,6 +1176,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
                 onShowAll={() => openView('runs')}
                 onOpenThread={openThread}
                 onOpenRun={openOneRun}
+                {...(readOnly ? {} : { onConnect: openConnect })}
               />
             )}
             {!isMobile && (

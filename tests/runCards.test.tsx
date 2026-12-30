@@ -392,6 +392,17 @@ describe('a card', () => {
       'Claude Code was disconnected',
       'Your 2 comments are still on the page.',
     ])
+    /* hers to connect again, first, and nobody else's */
+    const connect = () => card('queued')!.querySelector<HTMLElement>('[data-connect-again]')
+    expect(connect()).toBeNull()
+    const onConnect = vi.fn()
+    await show({ onConnect })
+    expect(words()).toEqual(['Connect it again', 'Give them to Diazo', 'Stop'])
+    await press(connect())
+    expect(onConnect).toHaveBeenCalledOnce()
+    await hear(waits({ disconnected: true, account: 'noe' }))
+    expect(words()).toEqual(['Give them to Diazo', 'Stop'])
+    await hear(waits({ disconnected: true, account: 'ann' }))
     act(() => useStore.setState((s) => ({ canvas: { ...s.canvas!, role: 'comment' } })))
     expect(words()).toEqual([])
 

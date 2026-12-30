@@ -147,6 +147,16 @@ describe('the notice of an ask', () => {
     expect(said(run(['a']), [solved('a', {}, 10)])).toBe(`${AGENT} solved 1 comment`)
   })
 
+  it('says that one’s own sketch was done, and no other comment', () => {
+    const ink = { sketch: { parts: [] } } as unknown as ElementComment['ink']
+    const mine = { fromUserId: 'ann', ink }
+    expect(said(run(['a']), [solved('a', mine)])).toBe(`${AGENT} did your sketch in 23 seconds`)
+    expect(said(run(['a']), [solved('a', mine, 10)])).toBe(`${AGENT} did your sketch`)
+    expect(said(run(['a']), [solved('a', mine)], 'ann', pt)).toBe(`${AGENT} fez seu esboço em 23 segundos`)
+    expect(said(run(['a']), [solved('a', { ink })])).toBe(`${AGENT} solved 1 comment in 23 seconds`)
+    expect(said(run(['a', 'b']), [solved('a', mine), solved('b')])).toBe(`${AGENT} solved 2 comments`)
+  })
+
   it('counts several, and those still open, also one that left the ask', () => {
     const three = [solved('a'), solved('b'), solved('c')]
     expect(said(run(['a', 'b', 'c']), three)).toBe(`${AGENT} solved 3 comments`)

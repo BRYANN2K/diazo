@@ -724,8 +724,8 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   rest in soft ink, "Your 3 comments have waited 24 minutes." in ink, and "Give them to Diazo". Disconnected, it says "Claude Code
   was disconnected", "Your 3 comments are still on the page.", and "Connect it again" stands first, for the one whose agent it was.
   Who cannot edit reads the two lines alone. In the list of the runs the two sentences are the line under the title. Above the
-  bar its card is taller than the others: the two sentences, whole, then "Give them to Diazo" and Stop under them. "Connect it
-  again" is in the run alone. Given away, the run says "Noé gave the comments to Diazo", and its card "now with Diazo".
+  bar its card is taller than the others: the two sentences, whole, then "Connect it again" by the same rule, "Give them to
+  Diazo" and Stop under them. Given away, the run says "Noé gave the comments to Diazo", and its card "now with Diazo".
 - **A click opens its thread** (`ThreadWindow.tsx`), one at a time: 340px, the surface, the corners and the place of the
   window for two words (`useWindowPlace`), beside the pin and never over it. At its head, the thing, "in" and its
   frame, Solve, the link and a cross. Then the messages, and under them who is on it. At its foot, one field:
@@ -752,7 +752,7 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
     it. "Say one more thing" opens the thread with the keyboard in its field; closed with nothing written, the comment stays solved.
   - The words of that button are in the language of the reader, and in English for the agent (`shared/buttonWords.ts`).
 - **The end of an ask is one notice** (`src/lib/askNotice.ts`), to the person who asked, in the tabs they have open on the
-  canvas: "Claude Code solved your comment in 23 seconds", "solved 1 comment in 23 seconds" for somebody else's, "solved 3
+  canvas: "Claude Code solved your comment in 23 seconds", "did your sketch in 23 seconds" for a sketch, "solved 1 comment in 23 seconds" for somebody else's, "solved 3
   comments", "solved 2 comments. 1 is still open.". It stays ten seconds. None solved, no notice. "Saved to Memory" is
   not said for the comments it speaks of.
 - **A solved comment has "Open again"**, for who can comment: in its thread at the place of Solve, outlined, and in its line
@@ -836,7 +836,8 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
 ## The page before a comment
 
 - `PutBackLines` (`src/components/PutBackLines.tsx`) is the two lines of a comment that an agent did, inside a menu:
-  "Look at before", with "As long as you press", first, and "Put it back" last, under a line. The lines of the menu are its
+  "Look at before", with "As long as you press", first, and "Put it back" last, under a line. For a sketch they are "Look at my sketch" and
+  "Back to my sketch". The lines of the menu are its
   children. The menu of a comment holds it (`CommentMenu.tsx`), on the black pin and on a solved line of the list, and so does the one that a click on the black pin opens (`DoneMenu.tsx`). Who
   cannot edit has neither, and neither shows for a comment with no page from before.
 - **The notice that ends an ask has "Undo"** (`UndoWord.tsx`), for who can edit and while the page from before is here: it puts

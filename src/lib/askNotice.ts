@@ -1,6 +1,7 @@
 import type { Review } from '../../shared/reviewInk'
 import { takenIdea } from '../../shared/questions'
 import { isWorkOver, type Run } from '../../shared/runs'
+import { isSketch } from '../../shared/sketch'
 import { isSolvedByAgent, solveTime } from '../../shared/solved'
 import type { DesignDecision, ElementComment } from '../../shared/types'
 import type { Translate } from './i18n'
@@ -20,6 +21,8 @@ export interface AskEnded {
   undo: string[]
   /** the one that was solved is one's own comment */
   isOwn: boolean
+  /** and a sketch */
+  isSketch: boolean
   /** how long the one that was solved took, when it is alone and the time says something */
   took?: number
 }
@@ -67,6 +70,7 @@ export function askEnded(
     open,
     undo: own.map((c) => c.id),
     isOwn: first.fromUserId === me,
+    isSketch: isSketch(first),
     ...(took === undefined ? {} : { took }),
   }
 }
@@ -80,12 +84,15 @@ function lasted(ms: number, t: Translate): string {
   return t('stage.tookHours', { count: Math.floor(minutes / 60) })
 }
 
-export function askNotice({ agent, solved, open, isOwn, took }: AskEnded, t: Translate): string {
+export function askNotice({ agent, solved, open, isOwn, isSketch, took }: AskEnded, t: Translate): string {
   if (open) return `${t('stage.askSolved', { agent, count: solved })}. ${t('stage.askStillOpen', { count: open })}`
   if (solved > 1) return t('stage.askSolved', { agent, count: solved })
-  if (took === undefined)
+  if (took === undefined) {
+    if (isOwn && isSketch) return t('stage.askDidSketch', { agent })
     return isOwn ? t('stage.askSolvedYours', { agent }) : t('stage.askSolved', { agent, count: 1 })
+  }
   const time = lasted(took, t)
+  if (isOwn && isSketch) return t('stage.askDidSketchIn', { agent, time })
   return isOwn ? t('stage.askSolvedYoursIn', { agent, time }) : t('stage.askSolvedIn', { agent, time })
 }
 

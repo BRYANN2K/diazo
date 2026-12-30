@@ -296,6 +296,9 @@ export const stage = {
   /* what an ask ended with, to the person who asked */
   askSolvedYours: '{agent} solved your comment',
   askSolvedYoursIn: '{agent} solved your comment in {time}',
+  /** the comment was a sketch */
+  askDidSketch: '{agent} did your sketch',
+  askDidSketchIn: '{agent} did your sketch in {time}',
   askSolved: { one: '{agent} solved {count} comment', other: '{agent} solved {count} comments' },
   askSolvedIn: '{agent} solved 1 comment in {time}',
   askStillOpen: { one: '{count} is still open.', other: '{count} are still open.' },
@@ -309,9 +312,11 @@ export const stage = {
   openAgainNoPage: 'Its page is deleted, so it stays solved.',
   /* a comment that an agent did: the page from before it (PutBackLines.tsx) */
   lookBefore: 'Look at before',
+  lookSketch: 'Look at my sketch',
   lookHold: 'As long as you press',
   lookBack: 'Press again to come back',
   putItBack: 'Put it back',
+  backToSketch: 'Back to my sketch',
   doneBy: 'Done by {name}',
   anotherWay: 'Do it another way',
   anotherWaySaid: 'Do it another way.',
