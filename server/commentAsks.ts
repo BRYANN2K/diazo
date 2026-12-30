@@ -6,7 +6,16 @@ import { inOrder } from './inOrder.ts'
 import * as persist from './db/persist.ts'
 import { loggable } from './db/failure.ts'
 import { agentOn, isNotDone } from '../shared/comments.ts'
-import { canBeGiven, isAskId, isResident, keptFor, newAskId, type AskAnswer, type NotFree } from '../shared/asks.ts'
+import {
+  canBeGiven,
+  isAskId,
+  isNameAsk,
+  isResident,
+  keptFor,
+  newAskId,
+  type AskAnswer,
+  type NotFree,
+} from '../shared/asks.ts'
 import { DEFAULT_ROLE_ID, roleName } from '../shared/agents.ts'
 import { commentPageId } from '../shared/commentPlace.ts'
 import { canvasPages } from '../shared/pages.ts'
@@ -121,6 +130,8 @@ interface NameAsk {
   /** the first comment of the thread */
   root: ElementComment
   by: { id?: string; name: string }
+  /** the comment is solved, and opens again with this ask (server/commentAgain.ts) */
+  opens?: boolean
 }
 
 /**
@@ -130,13 +141,14 @@ interface NameAsk {
  * changed meanwhile, the ask never was. Throws when the database refused.
  */
 export function askByName<Placed>(
-  { canvas, agent, root, by }: NameAsk,
+  { canvas, agent, root, by, opens = false }: NameAsk,
   place: (ask: Review) => Placed,
 ): Promise<Placed> {
   return inOrder(`asks of ${canvas.id}`, async () => {
-    const ask = newAsk(canvas, root, by, 'name')
+    /* one that opens again was asked for by its own words, or by a name in them, and still is */
+    const ask = newAsk(canvas, root, by, opens && !isNameAsk(root.reviewId) ? 'button' : 'name')
     const now = () => [actions.findComment(root.id) ?? []].flat()
-    const rewritten = await persist.saveAsk(ask, agent, now)
+    const rewritten = await persist.saveAsk(ask, agent, now, { opens })
     const placed = place(ask)
     if (actions.findReview(ask.id)) await settleRows(now(), new Set([root.id]), rewritten)
     else persist.forgetAsk(ask.id, now)

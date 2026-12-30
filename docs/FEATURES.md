@@ -586,6 +586,9 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   comment with a reason (`not_done` of `resolve_comment`). The reason is its answer in the thread, and the comment stays
   open, out of its ask. The list says "Claude Code did not do it" with the last answer of that agent, and "Say it again"
   opens the thread with its name in the field, for who can edit.
+- **Ask again for what an agent did** — a click on a black pin opens a menu for who can edit: "Do it another way" and "Say one
+  more thing". The comment opens again and the same agent is asked, in one press, with one task when it is Diazo. A comment
+  that is solved several times is one decision in Memory, with what one added.
 - **Frame statuses and the review loop** — a workspace lists its own frame statuses, each in a
   fixed category (draft, review, approved, done); the defaults are Draft, Changes requested,
   Ready for review, Approved and Implemented, and old `ready_for_dev` / `needs_review` data reads

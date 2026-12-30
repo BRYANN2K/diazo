@@ -77,6 +77,7 @@ import {
   whoHas,
   type Standing,
 } from '../shared/asks.ts'
+import { isOfButton } from '../shared/buttonWords.ts'
 import { commentInHand as firstInHand, oldestFirst } from '../shared/agentWork.ts'
 import {
   FRAME_COMMENT_SELECTOR,
@@ -2126,12 +2127,13 @@ function sendAgain(ask: Review) {
 
 /** The words that asked an agent for this comment, to remember them once it is done: its
  *  own, those of the last answer that asked for it, or both. An answer that has nothing but
- *  names says nothing by itself: then the comment is what was asked. */
+ *  names says nothing by itself: then the comment is what was asked. Nor does one of a button,
+ *  which stands for the answer before it. */
 function wordsThatAsked(root: ElementComment): ElementComment[] {
   if (!wasAsked(root)) return []
   const answer = commentThread(root)
     .reverse()
-    .find((c) => c.parentId === root.id && asksInAnswer(c) && !c.forAgent)
+    .find((c) => c.parentId === root.id && asksInAnswer(c) && !c.forAgent && !isOfButton(c.text))
   const agents = answer?.targetAgent ? [answer.targetAgent] : []
   const beside = answer ? wordsBesideNames(answer.text, { agents }).replace(/@\S+/gu, '') : ''
   const says = /[\p{L}\p{N}]/u.test(beside)
@@ -2165,7 +2167,7 @@ export function resolveComment(commentId: string, by: string, statusBy?: StatusB
        is a mark with no note, whose words are its ink) */
     const asked = new Set([
       ...(c.parentId ? [] : wordsThatAsked(c)),
-      ...closing.filter((x) => x.parentId && wasAsked(x)),
+      ...closing.filter((x) => x.parentId && wasAsked(x)).reverse(),
     ])
     const resolvedAt = momentToSolve(c, by)
     for (const item of closing) {
@@ -2174,16 +2176,8 @@ export function resolveComment(commentId: string, by: string, statusBy?: StatusB
       heldTasks.delete(item.id)
       persist.saveComment(item)
       broadcast(canvasId, { type: 'comment', comment: item })
-      if (asked.has(item) && item.text.trim() && !isRemembered(item)) {
-        captureDecision(canvasId, {
-          text: item.text,
-          source: 'comment',
-          frameId: item.frameId,
-          from: item.from,
-          agentName: item.claimedBy ?? c.claimedBy ?? (by !== item.from ? by : undefined),
-        })
-      }
     }
+    remember(c, [...asked], by)
     emitCanvasEvent(canvasId, {
       type: 'comment.resolved',
       comment: c,
@@ -2209,16 +2203,42 @@ function momentToSolve(comment: ElementComment, by: string): number {
   return Math.max(Date.now(), ...before)
 }
 
-/** Whether Memory has the words of this comment since it was solved before: opened again, and
- *  asked for again, it does not write them twice. Another comment with the same words, of the
- *  same person on the same frame, has a decision of its own. */
-function isRemembered(comment: ElementComment): boolean {
-  const { id, canvasId, text, from, frameId } = comment
-  const says = (one: { text: string; from: string; frameId?: string }) =>
-    one.text === text && one.from === from && one.frameId === frameId
-  const decisions = getDecisions(canvasId).filter((d) => d.source === 'comment' && d.at >= comment.at && says(d))
-  const others = allComments(canvasId).filter((c) => c.id !== id && (c.resolvedAt ?? 0) >= comment.at && says(c))
-  return decisions.length > others.length
+/** Memory has one decision for a comment, however often it is solved: the words that asked, then
+ *  those that were added each time it was asked again. */
+function remember(comment: ElementComment, asked: readonly ElementComment[], by: string) {
+  const { canvasId, frameId } = comment
+  const known = decisionOf(comment)
+  const isKnown = (words: string) => `\n${known?.text ?? ''}\n`.includes(`\n${words}\n`)
+  const said = asked.filter(({ text }) => text.trim() && !isOfButton(text) && !isKnown(text))
+  const [first] = said
+  if (!first) return
+  captureDecision(canvasId, {
+    id: known?.id ?? comment.id,
+    text: [...(known ? [known.text] : []), ...said.map((c) => c.text)].join('\n'),
+    source: 'comment',
+    frameId,
+    from: known?.from ?? first.from,
+    agentName: comment.claimedBy ?? first.claimedBy ?? (by !== first.from ? by : undefined),
+  })
+}
+
+/** What Memory has of this comment since it was solved before. A decision has the id of its
+ *  comment. One from before that has an id of its own, and is told by its words: another comment
+ *  with the same words, of the same person on the same frame, has one too. */
+function decisionOf({ id, canvasId, at, text, from, frameId }: ElementComment): DesignDecision | undefined {
+  const decisions = getDecisions(canvasId)
+  const own = decisions.find((d) => d.id === id)
+  if (own) return own
+  const isSame = (one: { from: string; frameId?: string }) => one.from === from && one.frameId === frameId
+  const comments = allComments(canvasId)
+  const ids = new Set(comments.map((c) => c.id))
+  const isOld = (d: DesignDecision) => d.source === 'comment' && d.at >= at && !ids.has(d.id)
+  const old = decisions.filter((d) => isOld(d) && isSame(d) && `${d.text}\n`.startsWith(`${text}\n`))
+  const hasOwn = new Set(decisions.map((d) => d.id))
+  const others = comments.filter(
+    (c) => c.id !== id && !hasOwn.has(c.id) && (c.resolvedAt ?? 0) >= at && c.text === text && isSame(c),
+  )
+  return old[others.length]
 }
 
 /** The first comment of the thread that this one is in. */
@@ -6908,10 +6928,18 @@ export function getProposals(canvasId: string): MemoryProposal[] {
  *  silent in the activity feed — the client toasts "Saved to Memory" instead. */
 function captureDecision(
   canvasId: string,
-  input: { text: string; source: DesignDecision['source']; frameId?: string; from: string; agentName?: string },
+  input: {
+    /** of a decision that is there already: it says this from now on, and is the newest */
+    id?: string
+    text: string
+    source: DesignDecision['source']
+    frameId?: string
+    from: string
+    agentName?: string
+  },
 ): DesignDecision {
   const decision: DesignDecision = {
-    id: nanoid(8),
+    id: input.id ?? nanoid(8),
     text: input.text,
     source: input.source,
     ...(input.frameId ? { frameId: input.frameId } : {}),
@@ -6919,7 +6947,7 @@ function captureDecision(
     ...(input.agentName ? { agentName: input.agentName } : {}),
     at: Date.now(),
   }
-  const list = decisionLog.get(canvasId) ?? []
+  const list = (decisionLog.get(canvasId) ?? []).filter((d) => d.id !== decision.id)
   list.unshift(decision)
   if (list.length > 100) list.length = 100
   decisionLog.set(canvasId, list)

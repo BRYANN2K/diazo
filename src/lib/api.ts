@@ -1149,6 +1149,13 @@ export const api = {
   /** a solved comment, with the answers that closed with it (src/lib/openAgain.ts) */
   openCommentAgain: (commentId: string) =>
     req<ElementComment>(`/api/comments/${commentId}/open-again`, { method: 'POST' }),
+  /** what an agent solved opens again, and that agent is asked with these words, or to do it
+   *  another way: all of it or nothing */
+  askOnceMore: (commentId: string, text?: string, mentions?: string[]) =>
+    req<ElementComment>(`/api/comments/${commentId}/once-more`, {
+      method: 'POST',
+      body: JSON.stringify({ text, mentions }),
+    }),
   /** who a comment on this canvas may @mention: owner, members, workspace members */
   canvasPeople: (canvasId: string) => req<CanvasPerson[]>(`/api/canvases/${canvasId}/people`),
   /** re-pin a thread (its root or any reply names it) where its pin was dropped */

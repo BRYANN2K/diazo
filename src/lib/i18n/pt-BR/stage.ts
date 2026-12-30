@@ -285,6 +285,11 @@ export const stage: Catalog['stage'] = {
   lookHold: 'Enquanto você pressiona',
   lookBack: 'Pressione de novo para voltar',
   putItBack: 'Voltar como era',
+  doneBy: 'Feito por {name}',
+  anotherWay: 'Fazer de outro jeito',
+  anotherWaySaid: 'Faça de outro jeito.',
+  sayMore: 'Dizer mais uma coisa',
+  onceMoreFailed: 'Não foi possível pedir de novo. Tente de novo.',
   putsBackToo: 'Também traz de volta “{name}”',
   putsBackTwo: 'Também traz de volta “{name}” e “{other}”',
   putsBackMore: {

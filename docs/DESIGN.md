@@ -674,7 +674,7 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   the bar says "Let go to move it. Esc puts it back." (`src/lib/pinDrag.ts`). A dashed pin stays where it was,
   black with a white line round it, so that it shows on any page. Esc puts it back and does nothing else. When the server does not take it, a notice says "Could not move it. Try again." No line above the
   bar at 900px and under.
-- **A comment has one menu** (`CommentMenu.tsx`), on its pin and on its line in the list, with a right click, the menu key or
+- **A comment has one menu of its own** (`CommentMenu.tsx`), on its pin and on its line in the list, with a right click, the menu key or
   Shift F10: Open, Copy the link, then Solve under a line. A solved one has Open again, Go to it and Copy the link,
   between the two lines of [the page before it](#the-page-before-a-comment) when an agent did it. Who can only look has neither
   Solve nor Open again.
@@ -744,6 +744,12 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   - Once opened and closed it is gone, in every tab of this browser. What one has seen is kept for each account and
     canvas, and forgotten on log out. It goes by itself after seven days, or with the newest hundred.
   - With its thing gone it stands where one clicked, else at the top left corner of its frame, in the row of the others.
+  - **For who can edit, a click on it opens a menu** (`DoneMenu.tsx`) in the place of the thread, 4px at its right: "Done by Claude
+    Code" in soft ink, then lines of words alone, "Do it another way" and "Say one more thing", between the two lines of [the page
+    before it](#the-page-before-a-comment). It shows once one knows whether it has these two. Closed, the pin is gone, as after a thread.
+  - "Do it another way" goes at once. When it cannot, the pin stays black: the wall opens with no task left, else a notice says
+    it. "Say one more thing" opens the thread with the keyboard in its field; closed with nothing written, the comment stays solved.
+  - The words of that button are in the language of the reader, and in English for the agent (`shared/buttonWords.ts`).
 - **The end of an ask is one notice** (`src/lib/askNotice.ts`), to the person who asked, in the tabs they have open on the
   canvas: "Claude Code solved your comment in 23 seconds", "solved 1 comment in 23 seconds" for somebody else's, "solved 3
   comments", "solved 2 comments. 1 is still open.". It stays ten seconds. None solved, no notice. "Saved to Memory" is
@@ -816,7 +822,7 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
 
 - `PutBackLines` (`src/components/PutBackLines.tsx`) is the two lines of a comment that an agent did, inside a menu:
   "Look at before", with "As long as you press", first, and "Put it back" last, under a line. The lines of the menu are its
-  children. The one menu of a comment holds it (`CommentMenu.tsx`), on the black pin and on a solved line of the list. Who
+  children. The menu of a comment holds it (`CommentMenu.tsx`), on the black pin and on a solved line of the list, and so does the one that a click on the black pin opens (`DoneMenu.tsx`). Who
   cannot edit has neither, and neither shows for a comment with no page from before.
 - **The notice that ends an ask has "Undo"** (`UndoWord.tsx`), for who can edit and while the page from before is here: it puts
   back all that this ask did, and opens its comments again.

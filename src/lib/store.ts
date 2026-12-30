@@ -848,10 +848,10 @@ export const useStore = create<State>((set, get) => ({
     set((s) => {
       /* upsert by id — the summarizer re-broadcasts the same decision with
          its generalized summary attached a moment after capture */
-      const decisions = s.decisions.some((d) => d.id === decision.id)
-        ? s.decisions.map((d) => (d.id === decision.id ? decision : d))
-        : [decision, ...s.decisions].slice(0, 100)
-      return { decisions }
+      if (s.decisions.some((d) => d.id === decision.id && d.at === decision.at))
+        return { decisions: s.decisions.map((d) => (d.id === decision.id ? decision : d)) }
+      /* a comment solved again has more words: its one decision is the newest */
+      return { decisions: [decision, ...s.decisions.filter((d) => d.id !== decision.id)].slice(0, 100) }
     }),
   setProposals: (proposals) => set({ proposals }),
   upsertProposal: (proposal) =>

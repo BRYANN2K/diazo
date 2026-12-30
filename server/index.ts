@@ -127,6 +127,7 @@ import { onCanvasEvent } from './events.ts'
 import * as imageDescriptions from './imageDescriptions.ts'
 import * as commentNotifications from './commentNotifications.ts'
 import { answered, answerInTime } from './commentAnswers.ts'
+import { askOnceMore } from './commentAgain.ts'
 import { askAgent, retryAsk } from './commentAsks.ts'
 import { giveTaskBack, type TaskLimit } from './commentTasks.ts'
 import * as commentWords from './commentWords.ts'
@@ -1189,6 +1190,7 @@ app.use('/api/live-activities', logLiveActivityRequests)
    wait for ever for a database that is slow, the one behind the session included */
 app.post(['/api/frames/:id/comments', '/api/canvases/:id/comments', '/api/canvases/:id/marks'], answerInTime())
 app.post(['/api/comments/:id/restore', '/api/comments/:id/share', '/api/comments/:id/open-again'], answerInTime())
+app.post('/api/comments/:id/once-more', answerInTime())
 app.patch('/api/comments/:id/mark', answerInTime())
 app.delete('/api/comments/:id/mark', answerInTime())
 app.use('/api', async (req, res, next) => {
@@ -4670,6 +4672,25 @@ app.post(
     const comment = actions.openAgain(id, req.user!.name)!
     await Promise.all(actions.commentThread(comment).map(persist.commentStored))
     res.json(comment)
+  }),
+)
+
+/* "Do it another way" and "Say one more thing", on what an agent solved: it opens again, and its
+   agent is asked with one's words, all of it or nothing (server/commentAgain.ts). */
+app.post(
+  '/api/comments/:id/once-more',
+  answered<{ id: string }>(async (req, res) => {
+    const found = actions.findComment(req.params.id)
+    if (!found || found.parentId) return res.status(404).json({ error: 'comment not found' })
+    const canvas = requireCanvas(req, res, found.canvasId, 'edit')
+    if (!canvas) return
+    const text = typeof req.body?.text === 'string' ? req.body.text : undefined
+    const by = { id: req.user!.id, name: req.user!.name }
+    const outcome = await askOnceMore({ canvas, commentId: found.id, text, by, picked: req.body?.mentions })
+    if ('stays' in outcome) return res.status(409).json({ error: 'It is open already, or it cannot open again.' })
+    if ('limit' in outcome) return res.status(403).json({ error: 'resident_limit', ...outcome.limit })
+    await Promise.all(actions.commentThread(outcome.reply).map(persist.commentStored))
+    res.json(outcome.reply)
   }),
 )
 

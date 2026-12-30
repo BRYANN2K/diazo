@@ -166,11 +166,18 @@ describe('the notice of an ask', () => {
   })
 
   it('keeps "Saved to Memory" quiet for its own comments, and for no other', () => {
-    const decision = { source: 'comment' as const, from: 'Ben', text: 'words of a' }
+    const decision = { id: 'old', source: 'comment' as const, from: 'Ben', text: 'words of a' }
     const at = (comments: ElementComment[], me = 'ann') => isSaidByNotice(decision, comments, { me, reviews: ASKS })
     expect(at([solved('a')])).toBe(true)
     expect(at([solved('a')], 'ben')).toBe(false)
     expect(at([solved('a', { resolvedBy: 'Ann' })])).toBe(false)
+    expect(at([solved('b')])).toBe(false)
+  })
+
+  it('keeps it quiet for a comment solved again, whose decision has more words than it has', () => {
+    const more = { id: 'a', source: 'comment' as const, from: 'Ben', text: 'words of a\nand bigger' }
+    const at = (comments: ElementComment[]) => isSaidByNotice(more, comments, { me: 'ann', reviews: ASKS })
+    expect(at([solved('a')])).toBe(true)
     expect(at([solved('b')])).toBe(false)
   })
 })

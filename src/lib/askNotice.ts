@@ -85,16 +85,17 @@ export function askNotice({ agent, solved, open, isOwn, took }: AskEnded, t: Tra
   return isOwn ? t('stage.askSolvedYoursIn', { agent, time }) : t('stage.askSolvedIn', { agent, time })
 }
 
-/** Whether the notice says what this decision would: its words are those of a comment that an
- *  agent solved for this person, so "Saved to Memory" stays quiet. */
+/** Whether the notice says what this decision would: it is the one of a comment that an agent
+ *  solved for this person, or has its words, so "Saved to Memory" stays quiet. */
 export function isSaidByNotice(
-  decision: Pick<DesignDecision, 'source' | 'text' | 'from' | 'frameId'>,
+  decision: Pick<DesignDecision, 'id' | 'source' | 'text' | 'from' | 'frameId'>,
   comments: readonly ElementComment[],
   { me, reviews }: Pick<Asking, 'me' | 'reviews'>,
 ): boolean {
   if (decision.source !== 'comment') return false
   return comments.some((c) => {
-    if (c.text !== decision.text || c.from !== decision.from || c.frameId !== decision.frameId) return false
+    const isSame = c.text === decision.text && c.from === decision.from && c.frameId === decision.frameId
+    if (c.id !== decision.id && !isSame) return false
     const root = c.parentId ? comments.find((other) => other.id === c.parentId) : c
     return !!root && isSolvedByAgent(root) && reviews.find((r) => r.id === root.reviewId)?.authorUserId === me
   })

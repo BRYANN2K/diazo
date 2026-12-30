@@ -703,7 +703,19 @@ export function saveDecision(canvasId: string, d: DesignDecision) {
     db
       .insert(t.decisions)
       .values(row)
-      .onConflictDoUpdate({ target: t.decisions.id, set: { summary: row.summary, distilledAt: row.distilledAt } }),
+      .onConflictDoUpdate({
+        target: t.decisions.id,
+        /* a comment that is solved again, with more words, keeps its one decision */
+        set: {
+          text: row.text,
+          agentName: row.agentName,
+          at: row.at,
+          summary: row.summary,
+          distilledAt: row.distilledAt,
+        },
+        /* its id is the one of a comment, which a browser can choose */
+        setWhere: eq(t.decisions.canvasId, canvasId),
+      }),
   )
 }
 
@@ -1878,9 +1890,15 @@ export function deleteReview(id: string) {
  * after its writes that are out and before those that come, and changes only what an ask
  * says, since the words may be changing meanwhile. When the database fails nobody can tell
  * what it kept, so the ask is taken out again. Answers with the comments that have another
- * write waiting, asked for before this one: it knows nothing of the ask.
+ * write waiting, asked for before this one: it knows nothing of the ask. `opens` for a solved
+ * comment that opens again with it.
  */
-export async function saveAsk(ask: Review, agent: string, now: () => readonly ElementComment[]): Promise<string[]> {
+export async function saveAsk(
+  ask: Review,
+  agent: string,
+  now: () => readonly ElementComment[],
+  { opens = false }: { opens?: boolean } = {},
+): Promise<string[]> {
   const comments = now()
   const ids = comments.map((c) => c.id)
   const asked = {
@@ -1891,6 +1909,7 @@ export async function saveAsk(ask: Review, agent: string, now: () => readonly El
     claimedAt: null,
     failedAt: null,
     failureReason: null,
+    ...(opens ? { resolvedAt: null, resolvedBy: null } : {}),
   }
   try {
     return await inTurnOfAll(ids, () =>

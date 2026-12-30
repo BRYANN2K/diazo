@@ -274,8 +274,8 @@ function Thread({
         {docked && standing}
       </Messages>
       {!docked && standing}
-      {/* a black pin is no way to answer: the field stays only for words that wait in it */}
-      {(!isDone || draft.text) && (
+      {/* a black pin is no way to answer: the field is there for one more thing, or for words that wait in it */}
+      {(!isDone || draft.text || draft.isMore) && (
         <div className="flex-none border-t border-line p-3">
           {root.onlyYou ? (
             <OnlyYou mark={root} />
@@ -499,7 +499,7 @@ function AnswerField({
 }) {
   const { id } = root
   const t = useT()
-  const { text, picked, sending, failed } = useDraft(id)
+  const { text, picked, sending, failed, isMore } = useDraft(id)
   const isOffline = useNoConnection()
   const field = useRef<HTMLTextAreaElement>(null)
   const canAskAgents = useStore(canEditOpenCanvas)
@@ -545,7 +545,7 @@ function AnswerField({
           aria-label={t('stage.replyLabel')}
           aria-invalid={failed || undefined}
           aria-describedby={failed ? 'thread-foot' : undefined}
-          placeholder={t(canAskAgents ? 'stage.replyAskAgents' : 'stage.replyAskPeople')}
+          placeholder={t(isMore ? 'stage.sayMore' : canAskAgents ? 'stage.replyAskAgents' : 'stage.replyAskPeople')}
           value={text}
           onChange={(e) => {
             writeDraft(id, e.target.value)

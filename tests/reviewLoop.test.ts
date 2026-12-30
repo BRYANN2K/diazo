@@ -67,6 +67,7 @@ const { store } = await import('../server/store.ts')
 const { buildMcpServer } = await import('../server/mcp.ts')
 const { parseMarkInput } = await import('../server/reviewInput.ts')
 const { askAgent, retryAsk } = await import('../server/commentAsks.ts')
+const { askOnceMore } = await import('../server/commentAgain.ts')
 const { onCanvasEvent } = await import('../server/events.ts')
 const { rememberFrameStatuses } = await import('../server/frameStatusLists.ts')
 
@@ -564,6 +565,115 @@ describe('statuses for agents', () => {
     } finally {
       await close()
     }
+  })
+})
+
+describe('a comment that an agent solved, asked for once more', () => {
+  const ANN = { id: 'ann', name: 'Ann' }
+  const now = (comment: ElementComment) => actions.findComment(comment.id)!
+  const thread = (comment: ElementComment) => actions.commentThread(now(comment)).map((c) => `${c.from}: ${c.text}`)
+  const memory = (canvasId: string) => actions.getDecisions(canvasId).map((d) => d.text)
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    Object.assign(meter, { spent: [], back: [], left: true, during: () => {} })
+  })
+
+  function does(comment: ElementComment, agent: string) {
+    actions.takeComments([now(comment)], { name: agent, account: OWNER.id })
+    actions.resolveComment(comment.id, agent, {
+      user: OWNER,
+      agent: actions.resolveActor({ name: agent, kind: 'agent' }),
+    })
+  }
+  async function solved(agent: string, text = 'Bigger title') {
+    const { canvas, home } = board()
+    const comment = (await actions.addElementComment(home.id, { x: 20, y: 20, text }, OWNER.name, OWNER.id))!
+    await askAgent({ canvas, agent, commentIds: [comment.id], by: OWNER })
+    does(comment, agent)
+    vi.clearAllMocks()
+    Object.assign(meter, { spent: [], back: [] })
+    const more = (text?: string, by = OWNER) => askOnceMore({ canvas, commentId: comment.id, text, by })
+    return { canvas, home, comment, more }
+  }
+
+  it('opens again, says so in the thread and asks who solved it; solved again it is one decision', async () => {
+    const { canvas, home, comment, more } = await solved('Claude Code')
+    expect(memory(canvas.id)).toEqual(['Bigger title'])
+    actions.setFrameStatus(home.id, statusNamed('Approved'), { user: OWNER })
+    const before = actions.findReview(now(comment).reviewId!)!.sentAt!
+    const sent: string[] = []
+    const stop = onCanvasEvent((_, e) => void sent.push(e.type))
+    expect(await more(undefined, ANN)).toMatchObject({ reply: { from: 'Ann', text: 'Do it another way.' } })
+    stop()
+    expect(now(comment)).toMatchObject({ forAgent: true, targetAgent: 'Claude Code' })
+    expect(now(comment)).not.toHaveProperty('resolvedAt')
+    expect(thread(comment)).toEqual(['Bryan: Bigger title', 'Ann: Do it another way.'])
+    const ask = actions.findReview(now(comment).reviewId!)!
+    expect(ask).toMatchObject({ status: 'sent', authorName: 'Ann' })
+    /* `diazo wait` wakes for what is later than what it saw */
+    expect(ask.sentAt).toBeGreaterThan(before)
+    expect([statusOf(home), sent, meter.spent]).toEqual(['Approved', ['comment.replied'], []])
+
+    does(comment, 'Claude Code')
+    expect(memory(canvas.id)).toEqual(['Bigger title'])
+    await more('And in blue')
+    does(comment, 'Claude Code')
+    expect(memory(canvas.id)).toEqual(['Bigger title\nAnd in blue'])
+    await more()
+    does(comment, 'Claude Code')
+    await more('And in blue')
+    does(comment, 'Claude Code')
+    expect(memory(canvas.id)).toEqual(['Bigger title\nAnd in blue'])
+  })
+
+  it('is one task for Diazo, and the same request sent again is the same', async () => {
+    const { comment, more } = await solved('Diazo')
+    const [first, second] = [await more('Rounder'), await more('Rounder')]
+    expect(second).toEqual(first)
+    expect(thread(comment)).toEqual(['Bryan: Bigger title', 'Bryan: Rounder'])
+    expect(meter).toMatchObject({ spent: [OWNER.id], back: [] })
+    await vi.waitFor(() => expect(wake).toHaveBeenCalled())
+    expect(actions.standingOf(now(comment))).toEqual({ is: 'waiting', agent: 'Diazo' })
+  })
+
+  it('stays solved, whole, with no task left', async () => {
+    const { canvas, comment, more } = await solved('Diazo')
+    const was = structuredClone(now(comment))
+    meter.left = false
+    expect(await more()).toEqual({ limit: { used: 25, limit: 25 } })
+    expect(now(comment)).toEqual(was)
+    expect(thread(comment)).toEqual(['Bryan: Bigger title'])
+    expect(saveAsk).not.toHaveBeenCalled()
+    expect(memory(canvas.id)).toEqual(['Bigger title'])
+  })
+
+  it('stays solved when the database refuses, and the task comes back', async () => {
+    const { comment, more } = await solved('Diazo')
+    const was = structuredClone(now(comment))
+    saveAsk.mockRejectedValueOnce(new Error('disk'))
+    await expect(more('Rounder')).rejects.toThrow('disk')
+    expect(now(comment)).toEqual(was)
+    expect(thread(comment)).toEqual(['Bryan: Bigger title'])
+    expect(meter).toMatchObject({ spent: [OWNER.id], back: [OWNER.id] })
+  })
+
+  it('goes to one of two people who press at once, for one task', async () => {
+    const { comment, more } = await solved('Diazo')
+    const both = await Promise.all([more(), more('Rounder', ANN)])
+    expect(both).toMatchObject([{ reply: { text: 'Do it another way.' } }, { stays: true }])
+    expect(thread(comment)).toEqual(['Bryan: Bigger title', 'Bryan: Do it another way.'])
+    expect(meter.spent.length - meter.back.length).toBe(1)
+  })
+
+  it('is nothing for a comment that is open, or that a person solved', async () => {
+    const { canvas, home } = board()
+    const comment = (await actions.addElementComment(home.id, { x: 20, y: 20, text: 'A' }, OWNER.name, OWNER.id))!
+    const more = () => askOnceMore({ canvas, commentId: comment.id, by: OWNER })
+    expect(await more()).toEqual({ stays: true })
+    actions.resolveComment(comment.id, OWNER.name)
+    expect(await more()).toEqual({ stays: true })
+    expect([thread(comment), meter.spent]).toEqual([['Bryan: A'], []])
   })
 })
 

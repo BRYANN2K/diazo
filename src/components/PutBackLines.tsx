@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from 'react'
+import { useEffect, useState, type ComponentProps, type ReactNode } from 'react'
 import type { PutBackFacts } from '../../shared/putBack'
 import type { ElementComment } from '../../shared/types'
 import { useHoldToShow } from '../hooks/use-hold-to-show'
@@ -21,6 +21,10 @@ interface PutBackLinesProps {
   comment: ElementComment
   /** the lines of the menu that stand between the two */
   children?: ReactNode
+  /** false in a menu whose lines are words alone */
+  hasGlyphs?: boolean
+  /** "Put it back" is on its way */
+  onPutBack?: () => void
 }
 
 /**
@@ -28,21 +32,34 @@ interface PutBackLinesProps {
  * back" last, under a line. Who cannot edit has neither, and neither shows for a comment that has
  * no page from before. The menu that holds them asks the server when it opens.
  */
-export function PutBackLines({ comment, children }: PutBackLinesProps) {
+export function PutBackLines(props: PutBackLinesProps) {
+  const { comment, children } = props
   const canEdit = useStore(canEditOpenCanvas)
   if (!canEdit || !comment.resolvedAt || !comment.claimedBy) return children
-  return <Lines comment={comment}>{children}</Lines>
+  return <Lines {...props} />
 }
 
-function Lines({ comment, children }: PutBackLinesProps) {
+/** How long a menu may wait for the answer before it shows (DoneMenu.tsx). */
+const ANSWER_MS = 400
+
+function Lines({ comment, children, hasGlyphs = true, onPutBack }: PutBackLinesProps) {
   const { facts, pages } = usePutBackFacts(comment.id)
-  if (facts === null) return children
+  /* no answer yet, and the menu is in view: a line that one sees never goes from under the pointer */
+  const isAsking = facts === undefined
+  const [isLate, setIsLate] = useState(false)
+  useEffect(() => {
+    if (!isAsking) return
+    const timer = window.setTimeout(() => setIsLate(true), ANSWER_MS)
+    return () => window.clearTimeout(timer)
+  }, [isAsking])
+  if (facts === null && !isLate) return children
   return (
     <>
-      <LookLine comment={comment} pages={pages} />
+      {isAsking && !isLate && <span hidden data-asking="" />}
+      <LookLine comment={comment} pages={pages} hasGlyph={hasGlyphs} />
       {children}
       <ContextMenuSeparator />
-      <PutBackLine comment={comment} facts={facts} />
+      <PutBackLine comment={comment} facts={facts ?? undefined} hasGlyph={hasGlyphs} onPutBack={onPutBack} />
     </>
   )
 }
@@ -56,14 +73,14 @@ function Line({
   className,
   children,
   ...props
-}: { icon: ReactNode; isOff: boolean; under?: ReactNode } & ComponentProps<typeof ContextMenuItem>) {
+}: { icon: ReactNode | false; isOff: boolean; under?: ReactNode } & ComponentProps<typeof ContextMenuItem>) {
   return (
     <ContextMenuItem
       {...props}
       aria-disabled={isOff || undefined}
       className={cn('gap-2.5', isOff && 'cursor-default text-ink-2 [&>[aria-hidden]]:text-ink-3', className)}
     >
-      <MenuGlyph>{icon}</MenuGlyph>
+      {icon && <MenuGlyph>{icon}</MenuGlyph>}
       <span className="min-w-0 flex-1">
         {children}
         {under && <MenuReason>{under}</MenuReason>}
@@ -72,14 +89,22 @@ function Line({
   )
 }
 
-function LookLine({ comment, pages }: { comment: ElementComment; pages: PutBackFactsNow['pages'] }) {
+function LookLine({
+  comment,
+  pages,
+  hasGlyph,
+}: {
+  comment: ElementComment
+  pages: PutBackFactsNow['pages']
+  hasGlyph: boolean
+}) {
   const t = useT()
   const { how, handlers } = useHoldToShow(pages && (() => showPages({ pages, commentId: comment.id })))
   return (
     <Line
       {...handlers}
       data-look-before=""
-      icon={<EyeIcon />}
+      icon={hasGlyph && <EyeIcon />}
       isOff={!pages}
       under={<span aria-live="polite">{t(how === 'toggle' ? 'stage.lookBack' : 'stage.lookHold')}</span>}
       className="touch-none select-none [-webkit-touch-callout:none]"
@@ -90,7 +115,17 @@ function LookLine({ comment, pages }: { comment: ElementComment; pages: PutBackF
   )
 }
 
-function PutBackLine({ comment, facts }: { comment: ElementComment; facts: PutBackFacts | undefined }) {
+function PutBackLine({
+  comment,
+  facts,
+  hasGlyph,
+  onPutBack,
+}: {
+  comment: ElementComment
+  facts: PutBackFacts | undefined
+  hasGlyph: boolean
+  onPutBack?: () => void
+}) {
   const t = useT()
   const isPhone = useIsMobile()
   const along = useAlong(facts?.along ?? [], t)
@@ -100,11 +135,12 @@ function PutBackLine({ comment, facts }: { comment: ElementComment; facts: PutBa
     <Tooltip label={reason} disabled={!reason || isPhone} side="right" onEscapeKeyDown={keepEscape}>
       <Line
         data-put-back=""
-        icon={<UndoStepIcon />}
+        icon={hasGlyph && <UndoStepIcon />}
         isOff={isOff}
         under={(isPhone && reason) || along}
         onSelect={(e) => {
           if (isOff) return e.preventDefault()
+          onPutBack?.()
           showPagesOfNow()
           void putBack([comment.id], facts)
         }}

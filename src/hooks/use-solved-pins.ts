@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { useDoneMenu } from '../lib/doneMenu'
 import { useOpenThread } from '../lib/openThread'
 import { markSeen, readSeen, showSolvedPins, unseenSolved, useSolvedPins } from '../lib/solvedPins'
 import { useStore } from '../lib/store'
@@ -21,18 +22,26 @@ export function useSolvedPinsWatch(account: string | undefined) {
     const stopStore = useStore.subscribe((s, prev) => {
       if (s.comments !== prev.comments || s.reviews !== prev.reviews || s.canvas?.id !== prev.canvas?.id) look()
     })
-    const stopThread = useOpenThread.subscribe(({ id }, { id: closed }) => {
-      if (!closed || closed === id || !useSolvedPins.getState().ids.has(closed)) return
+    const saw = (id: string) => {
+      if (!useSolvedPins.getState().ids.has(id)) return
       const { canvas, comments } = useStore.getState()
-      const comment = comments.find((c) => c.id === closed)
-      if (canvas && comment?.resolvedAt) markSeen(account, canvas.id, closed, comment.resolvedAt)
+      const comment = comments.find((c) => c.id === id)
+      if (canvas && comment?.resolvedAt) markSeen(account, canvas.id, id, comment.resolvedAt)
       look()
+    }
+    const stopThread = useOpenThread.subscribe(({ id }, { id: closed }) => {
+      if (closed && closed !== id) saw(closed)
+    })
+    /* its menu too, unless a line of it was taken: that one says what becomes of the pin */
+    const stopMenu = useDoneMenu.subscribe(({ id, isTaken }, { id: closed }) => {
+      if (closed && closed !== id && !isTaken) saw(closed)
     })
     window.addEventListener('storage', look)
     const tick = window.setInterval(look, LOOK_AGAIN_MS)
     return () => {
       stopStore()
       stopThread()
+      stopMenu()
       window.removeEventListener('storage', look)
       window.clearInterval(tick)
       showSolvedPins()

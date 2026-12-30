@@ -112,4 +112,22 @@ function ContextMenuSeparator({ className, ...props }: React.ComponentProps<type
   )
 }
 
-export { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem, ContextMenuSeparator }
+/** What the menu is about, over its rows, as `DropdownMenuCaption`. */
+function ContextMenuCaption({ className, ...props }: React.ComponentProps<typeof ContextMenuPrimitive.Label>) {
+  return (
+    <ContextMenuPrimitive.Label
+      data-slot="context-menu-caption"
+      className={cn('truncate px-2 pt-2 pb-0.75 text-caption font-medium text-ink-2', className)}
+      {...props}
+    />
+  )
+}
+
+export {
+  ContextMenu,
+  ContextMenuTrigger,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuCaption,
+}

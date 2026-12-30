@@ -18,6 +18,7 @@ import { authClient } from '../lib/auth'
 import { DRAG_THRESHOLD_PX, clientToWorld, dropComment, type Point } from '../lib/commentMove'
 import { pageThreads } from '../lib/comments'
 import { hasNoConnection } from '../lib/connection'
+import { closeDoneMenu, openDoneMenu, useDoneMenu } from '../lib/doneMenu'
 import { gesture } from '../lib/gesture'
 import { getIdentity } from '../lib/identity'
 import { useLocale, useT } from '../lib/i18n'
@@ -34,12 +35,13 @@ import { useSliderHand } from '../lib/sliderHand'
 import { solveComment, tellProblem } from '../lib/solveComment'
 import { useSolvedPins } from '../lib/solvedPins'
 import { stageRoom } from '../lib/stageRoom'
-import { canCommentOpenCanvas, useStore } from '../lib/store'
+import { canCommentOpenCanvas, canEditOpenCanvas, useStore } from '../lib/store'
 import { resolvePointerAction } from '../lib/tools'
 import { cn } from '../lib/utils'
 import { useIsMobile } from '../hooks/use-mobile'
 import { AgentSquare } from './AgentLine'
 import { CommentMenuContent, openMenuByKey } from './CommentMenu'
+import { DoneMenuContent } from './DoneMenu'
 import { IN_PIN_LAYER } from './PinLayer'
 import { PinTip } from './PinTip'
 import { faceLetters } from './ui/avatar'
@@ -218,6 +220,9 @@ const Pin = memo(function Pin({
   const { locale } = useLocale()
   const words = useStore((s) => wordsOf(s.canvas, root, t, locale))
   const isPhone = useIsMobile()
+  /* a click on what an agent did opens a menu for who can edit */
+  const hasMenu = useStore(canEditOpenCanvas) && !!isDone
+  const isMenuOpen = useDoneMenu((s) => s.id === root.id)
   const label = [
     `${root.from}: ${said ? `${said}: ` : ''}${words}`,
     root.onlyYou && t('ink.onlyYou'),
@@ -232,10 +237,10 @@ const Pin = memo(function Pin({
       className={cn('pin-point', !isOpen && 'hover:z-(--lifted)! focus-within:z-(--lifted)!')}
       style={{ ...pointAt({ x, y }), zIndex: isOpen ? IN_PIN_LAYER.open : rank, ...LIFTED }}
     >
-      <ContextMenu onOpenChange={(open) => open && press.abandon()}>
+      <ContextMenu onOpenChange={(open) => (open ? press.abandon() : closeDoneMenu())}>
         <Tooltip
           tip={<PinTip root={root} who={who} answers={answers} isDone={isDone} {...(unsent ? { unsent } : {})} />}
-          disabled={isOpen || isDragged || isUnderGrip}
+          disabled={isOpen || isMenuOpen || isDragged || isUnderGrip}
         >
           {/* its name says it all, so a reader does not hear the tip after it */}
           <ContextMenuTrigger asChild aria-describedby={undefined} disabled={!!unsent || root.onlyYou}>
@@ -247,8 +252,8 @@ const Pin = memo(function Pin({
               layout="inline"
               focus="ring"
               aria-label={label.filter(Boolean).join('. ')}
-              aria-haspopup="dialog"
-              aria-expanded={isOpen}
+              aria-haspopup={hasMenu ? 'menu' : 'dialog'}
+              aria-expanded={isOpen || isMenuOpen}
               className={cn(
                 FACE,
                 isOnItsInk(root) ? OFF_CORNER : ON_POINT,
@@ -283,21 +288,29 @@ const Pin = memo(function Pin({
             </Pressable>
           </ContextMenuTrigger>
         </Tooltip>
-        <CommentMenuContent
-          root={root}
-          onOpen={(byKeyboard) => openThread(root.id, { byKeyboard })}
-          onSolve={() => void solveComment(root.id).catch(tellProblem)}
-        />
+        {isMenuOpen ? (
+          <DoneMenuContent root={root} />
+        ) : (
+          <CommentMenuContent
+            root={root}
+            onOpen={(byKeyboard) => openThread(root.id, { byKeyboard })}
+            onSolve={() => void solveComment(root.id).catch(tellProblem)}
+          />
+        )}
       </ContextMenu>
     </div>
   )
 })
 
 function toggle(id: string, isOpen: boolean, byKeyboard = false) {
+  const pin = !isOpen && useSolvedPins.getState().ids.has(id) && canEditOpenCanvas(useStore.getState()) && pinOf(id)
+  if (pin) return openDoneMenu(id, pin)
   if (isOpen && unsentWith(id)) closeWindow()
   else if (isOpen) closeThread()
   else openThread(id, { byKeyboard })
 }
+
+const pinOf = (id: string) => document.querySelector<HTMLElement>(`[data-comment-pin="${CSS.escape(id)}"]`)
 
 /** The keyboard reached a pin out of sight: the view goes to it. */
 function bringToView({ x, y }: Point) {
