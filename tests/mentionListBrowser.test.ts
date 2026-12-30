@@ -48,6 +48,11 @@ const press = async (page: Page, ...keys: Parameters<Page['keyboard']['press']>[
   await nextFrames(page)
 }
 const isClosed = (page: Page) => page.waitForSelector(LIST, { hidden: true })
+/** The people and the agents come from the server, each in their own time, after the list has opened. */
+async function allNames(page: Page) {
+  for (const kind of ['person', 'agent']) await page.waitForSelector(`${LIST} [data-mention-group="${kind}"]`)
+  await nextFrames(page)
+}
 
 /* ---- the names as tags ---- */
 
@@ -248,7 +253,7 @@ describe.skipIf(!findBrowserPath())('the list behind @', { timeout: 60_000 }, ()
     expect(await line()).toEqual(['Mark', 'M', 'Click a thing, or draw on it.'])
     await begin(page)
     await type(page, '@')
-    await page.waitForSelector('[data-mention-group="agent"]')
+    await allNames(page)
     expect(await lines(page)).toEqual([
       ['People', 'Noé, away'],
       ['Your agents', 'Claude Code, drew this page'],
@@ -282,7 +287,7 @@ describe.skipIf(!findBrowserPath())('the list behind @', { timeout: 60_000 }, ()
     const page = await open(maya, on)
     await begin(page)
     await type(page, 'Bigger @')
-    await page.waitForSelector('[data-mention-group="agent"]')
+    await allNames(page)
     const first = await chosen(page)
     await press(page, 'ArrowUp')
     expect(await chosen(page)).toBe('agent:polish')
@@ -320,6 +325,7 @@ describe.skipIf(!findBrowserPath())('the list behind @', { timeout: 60_000 }, ()
       {},
       LIST,
     )
+    await allNames(page)
     const names = await page.$$eval(`${LIST} [data-mention-option]`, (all) =>
       all.map((el) => el.getAttribute('data-mention-option')),
     )
@@ -353,6 +359,7 @@ describe.skipIf(!findBrowserPath())('the list behind @', { timeout: 60_000 }, ()
     const page = await open(maya, await board(...HELPERS.slice(0, 4)))
     await begin(page)
     await type(page, '@')
+    await allNames(page)
     const at = await boxOf(page, `${LIST} [data-mention-option="agent:diazo"]`)
     await press(page, 'Escape')
     await isClosed(page)
@@ -360,7 +367,7 @@ describe.skipIf(!findBrowserPath())('the list behind @', { timeout: 60_000 }, ()
     /* the mouse waits where the line of Diazo will be */
     await page.mouse.move(at.left + 60, at.top + 10)
     await type(page, '@')
-    await page.waitForSelector('[data-mention-group="agent"]')
+    await allNames(page)
     const first = await chosen(page)
     expect(first).not.toBe('agent:diazo')
     await press(page, 'ArrowDown', 'ArrowDown')
@@ -403,7 +410,7 @@ describe.skipIf(!findBrowserPath())('the list behind @', { timeout: 60_000 }, ()
     const page = await open(maya, on)
     await begin(page, 'click', 0.9)
     await type(page, '@')
-    await page.waitForSelector('[data-mention-group="agent"]')
+    await allNames(page)
     await stands(page, WINDOW)
     const [list, bar] = await Promise.all([boxOf(page, LIST), boxOf(page, '[data-bar-dock]')])
     expect(apart(list, bar)).toBe(true)
@@ -414,6 +421,7 @@ describe.skipIf(!findBrowserPath())('the list behind @', { timeout: 60_000 }, ()
     await page.locator(pinOf('Too small')).click()
     await page.locator(THREAD_FIELD).click()
     await type(page, '@')
+    await allNames(page)
     await stands(page, THREAD_FIELD)
     await press(page, 'Escape')
     await isClosed(page)
@@ -432,6 +440,7 @@ describe.skipIf(!findBrowserPath())('the list behind @', { timeout: 60_000 }, ()
     const width = () => small.$eval(COLUMN, (el) => el.getBoundingClientRect().width)
     await expect.poll(width).toBe(268)
     await type(small, '@')
+    await allNames(small)
     await stands(small, field)
     await small.evaluate(() => localStorage.clear())
   })
@@ -445,7 +454,7 @@ describe.skipIf(!findBrowserPath())('the list behind @', { timeout: 60_000 }, ()
     const field = '[data-slot="sheet-content"] textarea'
     await page.locator(field).click()
     await type(page, '@')
-    await page.waitForSelector('[data-mention-group="agent"]')
+    await allNames(page)
     await stands(page, field)
     /* a finger that goes up, then one that presses */
     const { left, top } = await boxOf(page, LIST)
@@ -607,7 +616,8 @@ describe.skipIf(!findBrowserPath())('the list behind @', { timeout: 60_000 }, ()
     const look = async (who: EditorPerson) => {
       const page = await open(who, on)
       await page.locator('[data-head-comments]').click()
-      await page.waitForSelector(`${COLUMN} [data-mention]`)
+      /* the names of the people come from the server, after the words */
+      await page.waitForFunction((el) => document.querySelectorAll(`${el} [data-mention]`).length === 5, {}, COLUMN)
       const list = await tagsOnScreen(page, COLUMN)
       await page.locator(pinOf('from somebody')).click()
       await page.waitForFunction((el) => document.querySelectorAll(`${el} [data-mention]`).length === 5, {}, THREAD)
