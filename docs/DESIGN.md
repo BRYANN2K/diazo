@@ -260,7 +260,8 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   a slider in this browser, of any kind and in any way. For several frames it says how many follow, and how many are
   approved. While the field that asks for a slider is open (`AskSliderLine`): what one types in 500, Enter on yellow, then
   "Diazo makes the slider, and tries it from one end to the other." `TuneLineSaid` says each to a screen reader once, and never the value. Two lines never stand
-  there at once: `barLine()` (`src/lib/barLine.ts`) says which goes first, and the line of a tool, Mark's too, is before all.
+  there at once: `barLine()` (`src/lib/barLine.ts`) says which goes first. A pin in the hand and the card of two ideas come before
+  the line of a tool, Mark's too, which is before all the others.
   `GuideLine` comes next: what one can do with the guide in the hand.
 - `AccessNote` says what one may do here, at the foot of the left column under the open tab, with no cross: a guest
   has Sign up in black and Sign in, somebody who can only look has two sentences. With the column closed a guest has
@@ -791,6 +792,15 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   since. Idea A takes its place.", with "Use A" and "Cancel". With the thing gone, the two "Use" are off and their tip says why.
   "Two others" goes while the agent looks for them. Then "Inès took idea B" stands there, and the thread and the list say
   "Solved by Claude Code, idea B". Who took it reads one notice, "Idea B is on the page.", with "Undo", and has no black pin.
+- **The card of two ideas** (`IdeaCard.tsx`). While they wait, the pin is 40px wide and says "A B". On a computer a click on it
+  opens a card of 320px in place of the thread: "A B", the thing, "two ideas from Claude Code"; then Before, Idea A and Idea B on
+  a `Segmented` of 36px, where each is a stop of Tab; then "Two others" and the one black button, "Use A". It starts on idea A, and
+  the page shows what is chosen, to this person alone. The card is under the thing, else beside it or over it, and never on the
+  bigger of the two ideas nor on the pin. The thing has no line meanwhile. Enter on an idea takes it, on Before it does nothing, and
+  "Use A" is off there. When the thing was changed since, the sentence and its two buttons take the place of the foot. The line above
+  the bar says "Two ideas", Tab on yellow, "shows the next one on the page. Enter takes it." Who cannot edit has the three choices
+  alone. When somebody else takes one, the thread takes the place of the card. "Open" in the menu of the pin, the list and a phone
+  have the thread.
 - Who can only look has no Solve, and reads "You can read here. To reply, ask …" with the owner's name in place of
   the field.
 - Esc puts one thing away at a time: the slider in the hand, which goes back to its value, or the field that asks for

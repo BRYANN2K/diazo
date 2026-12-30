@@ -3,13 +3,15 @@ import type { Frame } from '../../shared/types'
 import { backdropTone, type Backdrop } from '../lib/backdrop'
 import { isCanvasElement } from '../lib/drawing'
 import { selectionBox, type Bounds, type Box } from '../lib/elementRotate'
+import { thingIsAt, useIsComparing } from '../lib/ideaCard'
 import { useOpenAbout } from '../lib/openAbout'
 
 /**
  * The thin line round what the open comment is about, over its frame, and the dashed one
  * where a thing moves. It is the line of whatever one points at (`trace-line`), without
  * the squares of what is picked. The document of the frame says where things are, once
- * and then each time one has moved (src/lib/frameAboutRuntime.ts).
+ * and then each time one has moved (src/lib/frameAboutRuntime.ts). While one compares two
+ * ideas there is no line, and the card has to know where the thing is.
  */
 
 interface ThingAt {
@@ -53,13 +55,17 @@ export function AboutLines({
     if (!asked) setAt(null)
   }
   const key = useRef(0)
+  const isComparing = useIsComparing()
 
   useEffect(() => {
     const doc = iframe.current?.contentWindow
     if (!asked || !doc) return
     const mine = ++key.current
     const onMessage = ({ source, data }: MessageEvent) => {
-      if (source === doc && data?.type === 'doop:about-at' && data.key === mine) setAt(data.at as AboutAt)
+      if (source !== doc || data?.type !== 'doop:about-at' || data.key !== mine) return
+      const now = data.at as AboutAt
+      setAt(now)
+      if (isComparing && now.things[0]) thingIsAt(frame.id, now.things[0].rect)
     }
     window.addEventListener('message', onMessage)
     doc.postMessage({ type: 'doop:about', about: asked, key: mine }, '*')
@@ -67,9 +73,9 @@ export function AboutLines({
       window.removeEventListener('message', onMessage)
       doc.postMessage({ type: 'doop:about', about: null }, '*')
     }
-  }, [asked, iframe])
+  }, [asked, iframe, isComparing, frame.id])
 
-  if (!about) return null
+  if (!about || isComparing) return null
   const tone = (backdrop: Backdrop, box?: Bounds) =>
     backdropTone(backdrop, { seeThrough: isCanvasElement(frame.html), ...(box ? { box } : {}), frame })
   return (

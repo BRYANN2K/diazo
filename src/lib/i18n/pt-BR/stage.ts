@@ -262,6 +262,12 @@ export const stage: Catalog['stage'] = {
   notSent: 'Não foi enviada. A conversa pode já estar resolvida.',
   answered: '{name} respondeu: {answer}',
   /* the two ideas of an agent */
+  twoIdeas: 'Duas ideias',
+  twoIdeasFrom: 'duas ideias de {agent}',
+  before: 'Antes',
+  idea: 'Ideia {idea}',
+  howTwoIdeas: 'mostra a próxima na página. Enter escolhe.',
+  howTwoIdeasLook: 'mostra a próxima na página.',
   useIdea: 'Usar {idea}',
   twoOthers: 'Outras duas',
   twoOthersSaid: 'Outras duas, por favor.',

@@ -265,6 +265,12 @@ export const stage = {
   notSent: 'Not sent. It may be solved already.',
   answered: '{name} answered: {answer}',
   /* the two ideas of an agent */
+  twoIdeas: 'Two ideas',
+  twoIdeasFrom: 'two ideas from {agent}',
+  before: 'Before',
+  idea: 'Idea {idea}',
+  howTwoIdeas: 'shows the next one on the page. Enter takes it.',
+  howTwoIdeasLook: 'shows the next one on the page.',
   useIdea: 'Use {idea}',
   twoOthers: 'Two others',
   twoOthersSaid: 'Two others, please.',

@@ -47,7 +47,7 @@ import { LayersPanel } from '../components/LayersPanel'
 import { GettingStartedSheet } from '../components/GettingStarted'
 import { AccessBanner } from '../components/AccessBanner'
 import { AccessNote, AccessNoteSaid, useLimitedTo } from '../components/editor/AccessNote'
-import { CommentLine, GuideLine, PinLine } from '../components/editor/ToolLine'
+import { CommentLine, GuideLine, IdeasLine, PinLine } from '../components/editor/ToolLine'
 import { AskSliderLine, TuneLine, TuneLineSaid } from '../components/editor/TuneLine'
 import { SliderAskSaid } from '../components/tune/TuneAsks'
 import { ShareModal } from '../components/ShareModal'
@@ -140,6 +140,7 @@ import { readColumnWidth, saveColumnWidth } from '../lib/panelWidths'
 import { useOpenShell } from '../lib/stageRoom'
 import { ABOVE_BAR, BAR_BOTTOM, EDGE, HEAD_H, editorShell } from '../lib/editorShell'
 import { barLine } from '../lib/barLine'
+import { useIsComparing } from '../lib/ideaCard'
 import { usePinDrag } from '../lib/pinDrag'
 import { useSliderHand } from '../lib/sliderHand'
 import { SLIDER_AGENT, placeKey } from '../lib/askForSlider'
@@ -852,8 +853,10 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
   )
   /* the one black line above the bar */
   const isMovingPin = usePinDrag((s) => s.isHeld)
+  const isComparing = useIsComparing()
   const line = barLine({
     isMovingPin,
+    isComparing,
     tool,
     isGuiding,
     isPulling: !!held,
@@ -1179,6 +1182,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
                 {line === 'ask' && askedFor !== null && <AskSliderLine words={askedFor} agent={SLIDER_AGENT} />}
                 {line === 'hint' && toAsk && <AskHint name={toAsk} />}
                 {line === 'pin' && <PinLine />}
+                {line === 'ideas' && <IdeasLine canEdit={!readOnly} />}
                 {line === 'guide' && <GuideLine />}
                 {line === 'comment' && <CommentLine onDismiss={() => setAccessRead(true)} />}
                 {!columnOpen && guest && <AccessNote place="bar" guest onSignUp={onSignUp} onSignIn={onSignIn} />}

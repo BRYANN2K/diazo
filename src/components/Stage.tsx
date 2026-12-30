@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from 'react-dom'
 import { roleOf, useStore, type Viewport } from '../lib/store'
 import { linkedComment, sayArrival } from '../lib/commentArrival'
+import { useIsComparing } from '../lib/ideaCard'
 import { useOpenThread } from '../lib/openThread'
 import { usePaper, type Paper } from '../lib/paper'
 import { roleAllows } from '../../shared/canvasRole'
@@ -15,6 +16,7 @@ import { type FrameLod } from '../lib/frameLod'
 import { FrameView, HiddenFrameView } from './FrameView'
 import { CommentPins } from './CommentPins'
 import { MarkWindow } from './MarkWindow'
+import { IdeaCard } from './IdeaCard'
 import { ThreadWindow } from './ThreadWindow'
 import { placeOf } from '../lib/pinPlaces'
 import { inkBox, type CommentPlace } from '../../shared/commentPlace'
@@ -208,6 +210,7 @@ export function Stage({
   const drawing = useCanvasDrawing(ref)
   const marking = useMarkTool(ref)
   const isReading = useOpenThread((s) => s.id !== null)
+  const isComparing = useIsComparing()
   const onPointAgain = usePointAgainPress()
   const worldRef = useRef<HTMLDivElement>(null)
   const pixelGridRef = useRef<HTMLDivElement>(null)
@@ -1221,6 +1224,7 @@ export function Stage({
             {/* on a phone they are in its foot (PhoneFoot) */}
             {!isMobile && <MarkWindow stage={ref} />}
             {!isMobile && <ThreadWindow stage={ref} />}
+            {!isMobile && <IdeaCard stage={ref} />}
           </div>
         </ContextMenuTrigger>
         <FollowFrame edges={edges} insets={insets} heads={!!zoomSlot} />
@@ -1231,6 +1235,7 @@ export function Stage({
         {toolSlot &&
           hasToolLine(tool) &&
           !isMovingPin &&
+          !isComparing &&
           createPortal(
             <ToolLine
               tool={tool}

@@ -15,9 +15,11 @@ interface OpenThread {
   byKeyboard: boolean
   /** the agent whose name goes in its field, as if one had picked it in the list of names */
   naming: string | null
+  /** its pin opened it on two ideas: a computer shows the card that compares them (ideaCard.ts) */
+  asCard: boolean
 }
 
-const NOTHING: OpenThread = { id: null, from: null, byKeyboard: false, naming: null }
+const NOTHING: OpenThread = { id: null, from: null, byKeyboard: false, naming: null, asCard: false }
 
 export const useOpenThread = create<OpenThread>(() => NOTHING)
 

@@ -706,6 +706,8 @@ one above, with the kind `ideas`: what waits, who is on it and how the run stand
   the person, and one task for Diazo. The agent reads the code of the two first ones in the thread. These can still be taken
   (`others` names the answer) until it gives new ones or asks something else. When one is taken meanwhile, the agent reads who
   took it at its next `reply_to_comment` or `resolve_comment`, and a task that nobody began goes back.
+- **The card on the page** (`IdeaCard.tsx`, `src/lib/ideaCard.ts`) is the open thread in another shape. It writes nothing: the
+  browser puts the idea in the page it has and shows that page to one person (`showPages`), again each time the page changes.
 - **After "Put it back"** the two ideas are there to choose from again, and the run waits.
 
 ### An agent that does not come

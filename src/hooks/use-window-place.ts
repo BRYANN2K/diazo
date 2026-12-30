@@ -5,7 +5,7 @@ import { stageRoom } from '../lib/stageRoom'
 import { useStore } from '../lib/store'
 import { hasToolLine } from '../lib/tools'
 import type { Room, WorldBox } from '../lib/viewFit'
-import { WINDOW_AIR, placeWindow, type Place } from '../lib/windowPlace'
+import { WINDOW_AIR, placeWindow, type Place, type Side } from '../lib/windowPlace'
 import { STANDS_ABOVE, boxAboveBar } from './use-notice-lift'
 
 /** What a window stands beside, in the px of the stage. */
@@ -81,12 +81,15 @@ export function useWindowPlace(
     root,
     width,
     shape,
+    sides,
   }: {
     stage: RefObject<HTMLElement | null>
     root: RefObject<HTMLElement | null>
     /** the most it takes; a small room makes it narrower */
     width: number
     shape: unknown
+    /** the sides, the best one first: a constant */
+    sides?: readonly Side[]
   },
   beside: () => Beside | null,
 ) {
@@ -107,7 +110,13 @@ export function useWindowPlace(
       el.style.width = `${wide}px`
       const height = el.offsetHeight
       const put = (room: Room) => {
-        const common = { room, width: wide, height, ...(side.current ? { before: side.current } : {}) }
+        const common = {
+          room,
+          width: wide,
+          height,
+          ...(side.current ? { before: side.current } : {}),
+          ...(sides ? { sides } : {}),
+        }
         const next = placeWindow({ ...common, thing: at.thing, ink: at.ink ?? [] })
         return next.side === 'over' && at.least ? placeWindow({ ...common, thing: at.least }) : next
       }
@@ -135,6 +144,6 @@ export function useWindowPlace(
       grows.disconnect()
       cards.disconnect()
     }
-  }, [shape, stage, root, width])
+  }, [shape, stage, root, width, sides])
   return placed
 }
