@@ -45,6 +45,12 @@ async function marks(page: Page) {
     MARK_ELLIPSES.length,
   )
 }
+/** Until the session is read, an empty sign-in screen with the word stands where the page will be. */
+const isIn = (page: Page) =>
+  page.waitForFunction(
+    () => document.querySelector('svg[data-mark]') && !document.querySelector('[data-slot="auth-screen"]'),
+    { timeout: 30_000 },
+  )
 const reds = (page: Page) =>
   page.evaluate(
     () =>
@@ -87,6 +93,8 @@ describe.skipIf(!findBrowserPath())('the places of the mark', { timeout: 60_000 
       open(maya, '/', PHONE),
       open(maya, '/automations', PHONE),
     ])
+    await Promise.all([home, robot, phone, phoneAutomations].map(isIn))
+    await signIn.waitForSelector('[data-slot="auth-card"]', { timeout: 30_000 })
     expect(await marks(home)).toEqual([mark('24 x 24', theme, 'Diazo home')])
     await editor.waitForSelector('[data-canvas-head] svg[data-mark]', { timeout: 30_000 })
     expect(await marks(editor)).toEqual([mark('18 x 18', theme, 'Main menu')])
