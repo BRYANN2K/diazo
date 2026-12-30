@@ -15,7 +15,7 @@ concurrency:
 env:
   FILES: tests/mentionListBrowser.test.ts tests/twoIdeasBrowser.test.ts tests/giveToDiazoBrowser.test.ts
 
-# Temporary branch, never merged. It proves fix/steady-browser-tests at 9aaa85c2ad16b68d116c96b93915f2d535dfcea3.
+# Temporary branch, never merged. It proves fix/steady-browser-tests at ee22b6b9457c05c5c2984c5988fa367826f6d73c.
 jobs:
   twenty:
     name: twenty runs, part ${{ matrix.part }} of 5
@@ -27,7 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 9aaa85c2ad16b68d116c96b93915f2d535dfcea3
+          ref: ee22b6b9457c05c5c2984c5988fa367826f6d73c
       - uses: actions/checkout@v4
         with:
           path: proof
@@ -51,12 +51,12 @@ jobs:
           # Ubuntu 24.04 lets only the browsers it has an AppArmor profile for
           # make the user namespaces Chrome's sandbox needs
           echo 0 | sudo tee /proc/sys/kernel/apparmor_restrict_unprivileged_userns >/dev/null
-      - name: Four runs of the three files, with no retry
+      - name: Four runs of the three files and of brandPlacesBrowser, with no retry
         run: |
           git rev-parse HEAD
           for run in 1 2 3 4; do
             echo "== run $run of 4, part ${{ matrix.part }} of 5"
-            bunx vitest run $FILES --retry=0 > out.log 2>&1 || { cat out.log; exit 1; }
+            bunx vitest run $FILES tests/brandPlacesBrowser.test.ts --retry=0 > out.log 2>&1 || { cat out.log; exit 1; }
             grep -E 'Test Files |Tests |✓.*Browser' out.log
           done
 
@@ -94,7 +94,7 @@ jobs:
         run: |
           git rev-parse HEAD
           git apply "$RUNNER_TEMP/delays.patch"
-          git fetch -q --depth=1 origin 9aaa85c2ad16b68d116c96b93915f2d535dfcea3
+          git fetch -q --depth=1 origin ee22b6b9457c05c5c2984c5988fa367826f6d73c
           git checkout FETCH_HEAD -- tests/twoIdeasBrowser.test.ts
           bunx vitest run $FILES --retry=0 > out.log 2>&1 && { cat out.log; echo 'nothing was red'; exit 1; }
           sed -n '/Failed Tests/,$p' out.log
@@ -135,7 +135,7 @@ jobs:
       - name: The commit from before, with the new tests
         run: |
           git rev-parse HEAD
-          git fetch -q --depth=1 origin 9aaa85c2ad16b68d116c96b93915f2d535dfcea3
+          git fetch -q --depth=1 origin ee22b6b9457c05c5c2984c5988fa367826f6d73c
           git checkout FETCH_HEAD -- tests/twoIdeasBrowser.test.ts
           bunx vitest run tests/twoIdeasBrowser.test.ts --retry=0 > out.log 2>&1 && { cat out.log; echo 'nothing was red'; exit 1; }
           sed -n '/Failed Tests/,$p' out.log
@@ -144,13 +144,54 @@ jobs:
           done
           sed 's/\x1b\[[0-9;]*m//g' out.log | grep -q 'Tests  3 failed | 6 passed' || { echo 'something else was red'; exit 1; }
 
+  late-session:
+    name: a session 8 s late, brandPlaces is red before and green after
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 9aaa85c2ad16b68d116c96b93915f2d535dfcea3
+      - uses: actions/checkout@v4
+        with:
+          path: proof
+      # its copy of the tests must not run too
+      - run: mv proof/late-session.patch "$RUNNER_TEMP/" && rm -rf proof
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      # The browser tests drive the Chrome named in .chrome-version, not the one
+      # the runner image happens to ship: an image update must not be able to
+      # change what the suite runs on without a commit here.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/doop-chrome
+          key: chrome-${{ runner.os }}-${{ hashFiles('.chrome-version') }}
+      - name: Install the pinned Chrome
+        run: |
+          ./node_modules/.bin/browsers install "chrome@$(cat .chrome-version)" --path ~/.cache/doop-chrome > "$RUNNER_TEMP/chrome-install"
+          path=$(awk '{ print $2 }' "$RUNNER_TEMP/chrome-install")
+          "$path" --version
+          echo "CHROME_PATH=$path" >> "$GITHUB_ENV"
+          # Ubuntu 24.04 lets only the browsers it has an AppArmor profile for
+          # make the user namespaces Chrome's sandbox needs
+          echo 0 | sudo tee /proc/sys/kernel/apparmor_restrict_unprivileged_userns >/dev/null
+      - name: The session comes 8 s late
+        run: |
+          git rev-parse HEAD
+          git apply "$RUNNER_TEMP/late-session.patch"
+          bunx vitest run tests/brandPlacesBrowser.test.ts --retry=0 > out.log 2>&1 && { cat out.log; echo 'nothing was red'; exit 1; }
+          sed -n '/Failed Tests/,$p' out.log
+          sed 's/\x1b\[[0-9;]*m//g' out.log | grep -q 'brandPlacesBrowser.test.ts:90:' || { echo 'not red at :90'; exit 1; }
+          git fetch -q --depth=1 origin ee22b6b9457c05c5c2984c5988fa367826f6d73c
+          git checkout FETCH_HEAD -- tests/brandPlacesBrowser.test.ts
+          bunx vitest run tests/brandPlacesBrowser.test.ts --retry=0
+
   late-answers-after:
     name: late answers on the fix, the tests are green
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 9aaa85c2ad16b68d116c96b93915f2d535dfcea3
+          ref: ee22b6b9457c05c5c2984c5988fa367826f6d73c
       - uses: actions/checkout@v4
         with:
           path: proof

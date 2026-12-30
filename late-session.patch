@@ -1,0 +1,12 @@
+diff --git a/server/index.ts b/server/index.ts
+index 5d55e3f1..1eb17461 100644
+--- a/server/index.ts
++++ b/server/index.ts
+@@ -960,6 +960,7 @@ app.all('/api/auth/*', async (req, res, next) => {
+   /* Admin → Sign-in turned email/password sign-up off: the form is hidden,
+      and the call it would make is refused too. Sign-in, password resets and
+      provider sign-ups go on as before. */
++  if (req.path === '/api/auth/get-session') await new Promise((done) => setTimeout(done, 8_000)) // provoked delay
+   if (req.path === '/api/auth/sign-up/email' && !getInstanceSettings().emailPasswordSignup) {
+     return res
+       .status(403)
