@@ -35,11 +35,14 @@ export function comparedNow(): { asked: IdeasAnswer; frameId: string } | undefin
   return asked && frameId ? { asked, frameId } : undefined
 }
 
-export function useIsComparing(): boolean {
+/** The answer whose ideas the open card compares. */
+export function useComparedId(): string | null {
   const id = useOpenThread((s) => (s.asCard ? s.id : null))
-  const hasIdeas = useStore((s) => id !== null && !!ideasOf(s.comments, id))
-  return !useIsMobile() && hasIdeas
+  const askedId = useStore((s) => (id === null ? undefined : ideasOf(s.comments, id)?.id))
+  return (!useIsMobile() && askedId) || null
 }
+
+export const useIsComparing = (): boolean => useComparedId() !== null
 
 /** Whether a press on its pin opens the card: on a phone the pin opens the thread. */
 export const opensCard = (id: string): boolean => !phoneLayout() && !!ideasOf(useStore.getState().comments, id)
@@ -67,23 +70,30 @@ export function closeCardOnTake(account: string | undefined): () => void {
 /* ---- where the thing is ---- */
 
 interface ThingRoom {
+  /** the answer whose ideas are compared: what was seen for one card says nothing to the next */
+  askedId: string | null
   frameId: string | null
   now: Bounds | null
   room: Bounds | null
   /** the last page with an idea in it that the frame spoke of */
   page: string | undefined
 }
-const NOWHERE: ThingRoom = { frameId: null, now: null, room: null, page: undefined }
+const NOWHERE: ThingRoom = { askedId: null, frameId: null, now: null, room: null, page: undefined }
 
 /** Where the thing is, and all the room that it had since the card opened, in the px of its frame. The card
  *  stands beside that room: it never lies on the bigger idea, and stays still from one to the next. */
 export const useThingRoom = create<ThingRoom>(() => NOWHERE)
 
-export function thingIsAt(frameId: string, now: Bounds | undefined, page: string | undefined): void {
+export function thingIsAt(
+  { askedId, frameId }: { askedId: string; frameId: string },
+  now: Bounds | undefined,
+  page: string | undefined,
+): void {
+  const last = useThingRoom.getState()
+  const known = last.askedId === askedId && last.frameId === frameId ? last : NOWHERE
   /* it is not in the page: the card stands beside the pin */
-  if (!now) return useThingRoom.setState({ page })
-  const { frameId: known, room } = useThingRoom.getState()
-  useThingRoom.setState({ frameId, now, room: room && known === frameId ? around(room, now) : now, page })
+  if (!now) return useThingRoom.setState({ ...known, askedId, frameId, page })
+  useThingRoom.setState({ askedId, frameId, now, room: known.room ? around(known.room, now) : now, page })
 }
 
 /* a page that never answers does not keep the card away */
@@ -91,8 +101,8 @@ const PLACE_WAIT_MS = 3_000
 
 /** Whether the card has its place. It comes once the page has drawn the first idea and said where the thing
  *  is: a card that comes before moves from under the pointer, and a press on it is lost. From then on it stays. */
-export function useHasPlace(html: string | null): boolean {
-  const isKnown = useThingRoom((s) => html === null || s.page === html)
+export function useHasPlace(askedId: string, html: string | null): boolean {
+  const isKnown = useThingRoom((s) => html === null || (s.askedId === askedId && s.page === html))
   const [hasPlace, setHasPlace] = useState(isKnown)
   if (isKnown && !hasPlace) setHasPlace(true)
   useEffect(() => {

@@ -69,7 +69,7 @@ function Card(props: CardProps) {
   const onKeyDown = useThreadKeys({ box, stage: props.stage })
   const [shown, setShown] = useState<Compared>('A')
   const html = useShownIdea(props.root, props.asked, shown)
-  return useHasPlace(html) ? <CardBox {...props} {...{ box, onKeyDown, shown, setShown }} /> : null
+  return useHasPlace(props.asked.id, html) ? <CardBox {...props} {...{ box, onKeyDown, shown, setShown }} /> : null
 }
 
 function CardBox({
@@ -216,7 +216,8 @@ function useShownIdea(root: ElementComment, asked: IdeasAnswer, shown: Compared)
     showPages({ pages: { [frameId]: html } })
   }, [frameId, html])
   useEffect(settleThingRoom, [frame?.html])
-  useEffect(
+  /* before the card that takes its place shows its own page, in the same step */
+  useLayoutEffect(
     () => () => {
       showPagesOfNow()
       forgetThingRoom()

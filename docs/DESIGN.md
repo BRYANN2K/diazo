@@ -796,7 +796,8 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   opens a card of 320px in place of the thread: "A B", the thing, "two ideas from Claude Code"; then Before, Idea A and Idea B on
   a `Segmented` of 36px, where each is a stop of Tab; then "Two others" and the one black button, "Use A". It starts on idea A, and
   the page shows what is chosen, to this person alone. It comes once the page has drawn idea A, at its place, so that it never moves
-  from under a press; after 3 s it comes anyway. The card is under the thing, else beside it or over it, and never on the
+  from under a press; after 3 s it comes anyway. One that takes the place of an open card comes the same way, on its own idea A, and
+  the frame of the first has its page back. The card is under the thing, else beside it or over it, and never on the
   bigger of the two ideas nor on the pin. The thing has no line meanwhile. Enter on an idea takes it, on Before it does nothing, and
   "Use A" is off there. When the thing was changed since, the sentence and its two buttons take the place of the foot. The line above
   the bar says "Two ideas", Tab on yellow, "shows the next one on the page. Enter takes it." Who cannot edit has the three choices

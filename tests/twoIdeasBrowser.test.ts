@@ -13,6 +13,7 @@ const CARD = '[data-idea-card]'
 const LINE = '[data-ideas-line]'
 const NOTICE = '[data-slot="toast"]'
 const PIN = pinOf('Show me two')
+const OTHER_PIN = pinOf('And two here')
 const at = (which: 'before' | 'A' | 'B') => `[data-compare="${which}"]`
 const USE = `${CARD} [data-use-idea]`
 const OTHERS = `${CARD} [data-two-others]`
@@ -22,6 +23,8 @@ const HTML = `<body style="margin:0;background:#fff;height:500px"><h1 data-doop-
 const idea = (words: string, height: number) =>
   `<h1 style="position:absolute;margin:0;left:40px;top:40px;width:300px;height:${height}px;font-size:40px">${words}</h1>`
 const IDEAS = [idea('Talk. Done.', 60), idea('Find it again tonight', 160)]
+const line = (says: string) => `<p style="position:absolute;left:40px;top:300px">${says}</p>`
+const IDEAS_BELOW = [line('Tap to start'), line('Hold to talk')]
 
 describe.skipIf(!findBrowserPath())('two ideas on the page', { timeout: 60_000 }, () => {
   let rig: EditorRig
@@ -48,36 +51,48 @@ describe.skipIf(!findBrowserPath())('two ideas on the page', { timeout: 60_000 }
     await ann.client.patch(`/api/canvases/${id}`, { linkAccess })
     const place = { x: 0, y: 0, width: 400, height: 500 }
     const frame = await send<Frame>(`/api/canvases/${id}/frames`, { name: 'Record', html: HTML, ...place })
-    const comment = await send<ElementComment>(`/api/frames/${frame.id}/comments`, {
-      selector: '[data-doop-id="title0"]',
-      elementId: 'title0',
-      snippet: '',
-      text: 'Show me two ideas',
-      x: 200,
-      y: 60,
-      elementOrigin: { x: 40, y: 40 },
-    })
     const tool = (name: string, args: Record<string, unknown>) =>
       rig.callTool(ann, name, { canvas_id: id, agent_name: AGENT, ...args })
     await tool('set_status', { status: 'Looking' })
-    await send(`/api/canvases/${id}/asks`, { agent: AGENT, commentIds: [comment.id] })
-    await tool('get_review', { comment_ids: [comment.id], claim: true })
-    await tool('reply_to_comment', { comment_id: comment.id, text: 'A is loud, B is quiet.', ideas: IDEAS })
-    const html = async () => {
-      const canvas = (await (await ann.client.get(`/api/canvases/${id}`)).json()) as Canvas
-      return canvas.frames[0]!.html
+    const give = async (commentId: string, ideas: string[]) => {
+      await tool('get_review', { comment_ids: [commentId], claim: true })
+      await tool('reply_to_comment', { comment_id: commentId, text: 'A is loud, B is quiet.', ideas })
     }
+    /** A comment on something in a frame, with two ideas for it. */
+    const ask = async (frameId: string, elementId: string, text: string, y: number, ideas: string[]) => {
+      const comment = await send<ElementComment>(`/api/frames/${frameId}/comments`, {
+        selector: `[data-doop-id="${elementId}"]`,
+        elementId,
+        snippet: '',
+        text,
+        x: 200,
+        y,
+        elementOrigin: { x: 40, y: y - 20 },
+      })
+      await send(`/api/canvases/${id}/asks`, { agent: AGENT, commentIds: [comment.id] })
+      await give(comment.id, ideas)
+      return comment.id
+    }
+    const commentId = await ask(frame.id, 'title0', 'Show me two ideas', 60, IDEAS)
+    const html = async (nth = 0) => {
+      const canvas = (await (await ann.client.get(`/api/canvases/${id}`)).json()) as Canvas
+      return canvas.frames[nth]!.html
+    }
+    /** The same page once more, beside the first one. */
+    const secondFrame = () =>
+      send<Frame>(`/api/canvases/${id}/frames`, { name: 'Copy', html: HTML, ...place, x: place.width + 100 })
     const edit = (from: string, to: string) =>
       tool('edit_frame_html', { frame_id: frame.id, old_str: from, new_str: to })
-    return { id, html, edit }
+    return { id, frameId: frame.id, commentId, html, edit, ask, give, secondFrame }
   }
 
   /** The words of the page as this person sees it. */
-  async function seen(page: Page): Promise<string> {
-    const doc = await (await page.$('[data-frame-surface] iframe'))?.contentFrame()
+  async function seen(page: Page, nth = 0): Promise<string> {
+    const doc = await (await page.$$('[data-frame-surface] iframe'))[nth]?.contentFrame()
     return (await doc?.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').trim())) ?? ''
   }
-  const shows = (page: Page, words: string) => expect.poll(() => seen(page), { timeout: 8000 }).toContain(words)
+  const shows = (page: Page, words: string, nth = 0) =>
+    expect.poll(() => seen(page, nth), { timeout: 8000 }).toContain(words)
   const focused = (page: Page) =>
     page.evaluate(() => {
       const el = document.activeElement as HTMLElement
@@ -90,6 +105,45 @@ describe.skipIf(!findBrowserPath())('two ideas on the page', { timeout: 60_000 }
     await stillBox(page, PIN)
     await page.click(PIN)
     await page.waitForSelector(CARD)
+  }
+  /** Every place of the card from now on. One that takes the place of another starts again. */
+  const watchCard = (page: Page) =>
+    page.evaluate((card) => {
+      const places: string[] = []
+      let last: Element | null = null
+      const look = () => {
+        const el = document.querySelector(card)
+        if (el !== last) places.length = 0
+        last = el
+        const box = el?.getBoundingClientRect()
+        const place = box && `${Math.round(box.x)}, ${Math.round(box.y)}`
+        if (place && place !== places.at(-1)) places.push(place)
+        requestAnimationFrame(look)
+      }
+      look()
+      Object.assign(window, { places })
+    }, CARD)
+  const placesOfCard = (page: Page) => page.evaluate(() => (window as unknown as { places: string[] }).places)
+  /** A card comes after 3 s whatever the page has drawn. In this tab these never pass: it comes
+   *  because its page is there, or not at all. */
+  const neverAnyway = (page: Page) =>
+    page.evaluateOnNewDocument(() => {
+      if (window !== window.top) return
+      const later = window.setTimeout.bind(window)
+      const but3s = (run: TimerHandler, ms?: number, ...args: unknown[]) => (ms === 3_000 ? 0 : later(run, ms, ...args))
+      Object.assign(window, { setTimeout: but3s })
+    })
+  /** What one does while a card is open brings another: it has its own idea A on the page, and one place. */
+  async function newCard(page: Page, act: () => Promise<unknown>, { says, nth = 0 }: { says: string; nth?: number }) {
+    await page.$eval(CARD, (el) => el.setAttribute('data-old-card', ''))
+    await act()
+    await page.waitForSelector(`${CARD}:not([data-old-card])`, { timeout: 10_000 })
+    expect(await seen(page, nth)).toContain(says)
+    expect(await words(page, `${CARD} [data-state="on"]`)).toEqual(['Idea A'])
+    /* longer than a frame takes to answer */
+    await new Promise((done) => setTimeout(done, 600))
+    expect(await placesOfCard(page)).toHaveLength(1)
+    expect(await seen(page, nth)).toContain(says)
   }
   const meet = (a: Box, b: Box) =>
     a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
@@ -162,17 +216,7 @@ describe.skipIf(!findBrowserPath())('two ideas on the page', { timeout: 60_000 }
       })
     const page = await ann.open(id, undefined, late)
     await stillBox(page, PIN)
-    await page.evaluate((card) => {
-      const places: string[] = []
-      const look = () => {
-        const box = document.querySelector(card)?.getBoundingClientRect()
-        const place = box && `${Math.round(box.x)}, ${Math.round(box.y)}`
-        if (place && place !== places.at(-1)) places.push(place)
-        requestAnimationFrame(look)
-      }
-      look()
-      Object.assign(window, { places })
-    }, CARD)
+    await watchCard(page)
     await page.click(PIN)
     await page.waitForSelector(CARD)
     /* a press as soon as it is there, held for longer than an answer of the frame takes */
@@ -180,10 +224,81 @@ describe.skipIf(!findBrowserPath())('two ideas on the page', { timeout: 60_000 }
     await page.mouse.move(x + width / 2, y + height / 2)
     await page.mouse.down()
     await new Promise((done) => setTimeout(done, 1_000))
-    expect(await page.evaluate(() => (window as unknown as { places: string[] }).places)).toHaveLength(1)
+    expect(await placesOfCard(page)).toHaveLength(1)
     await page.mouse.up()
     await page.waitForSelector(CARD, { hidden: true })
     expect(await html()).toContain('Talk. Done.')
+  })
+
+  it('goes from one card to another in the same frame, and takes the idea that it shows', async () => {
+    const { id, frameId, html, ask } = await board()
+    await ask(frameId, 'words0', 'And two here', 320, IDEAS_BELOW)
+    const page = await ann.open(id, undefined, neverAnyway)
+    await openCard(page)
+    await watchCard(page)
+    await newCard(page, () => page.click(OTHER_PIN), { says: `${NOW} Tap to start` })
+    /* and back, from its idea B */
+    await page.click(at('B'))
+    await shows(page, `${NOW} Hold to talk`)
+    await newCard(page, () => page.click(PIN), { says: 'Talk. Done. Press once' })
+    await newCard(page, () => page.click(OTHER_PIN), { says: `${NOW} Tap to start` })
+    await page.click(USE)
+    await page.waitForSelector(CARD, { hidden: true })
+    await expect.poll(() => html()).toContain('Tap to start')
+    expect(await html()).toContain(NOW)
+    await shows(page, `${NOW} Tap to start`)
+  })
+
+  it('goes from one card to another in a copy of the frame, and gives the first one its page back', async () => {
+    const { id, html, ask, secondFrame } = await board()
+    /* the same page and the same ideas: only the comment tells one card from the other */
+    await ask((await secondFrame()).id, 'title0', 'And two here', 60, IDEAS)
+    const page = await ann.open(id, undefined, neverAnyway)
+    await openCard(page)
+    await watchCard(page)
+    await newCard(page, () => page.click(OTHER_PIN), { says: 'Talk. Done.', nth: 1 })
+    await shows(page, NOW)
+    await newCard(page, () => page.click(PIN), { says: 'Talk. Done.' })
+    await shows(page, NOW, 1)
+    await newCard(page, () => page.click(OTHER_PIN), { says: 'Talk. Done.', nth: 1 })
+    await page.keyboard.press('Escape')
+    await page.waitForSelector(CARD, { hidden: true })
+    await shows(page, NOW)
+    await shows(page, NOW, 1)
+    /* it is taken where it was shown */
+    await page.click(OTHER_PIN)
+    await page.waitForSelector(CARD)
+    await page.click(USE)
+    await page.waitForSelector(CARD, { hidden: true })
+    await expect.poll(() => html(1)).toContain('Talk. Done.')
+    expect(await html()).toContain(NOW)
+  })
+
+  it('starts again when two others come while it is open', async () => {
+    const { id, commentId, html, give } = await board()
+    const [page, other] = [await ann.open(id, undefined, neverAnyway), await ben.open(id)]
+    const askOthers = async () => {
+      await other.bringToFront()
+      await openCard(other)
+      await other.click(OTHERS)
+      await other.waitForSelector(CARD, { hidden: true })
+      await page.bringToFront()
+    }
+    await page.bringToFront()
+    await openCard(page)
+    await watchCard(page)
+    await askOthers()
+    await page.click(at('B'))
+    await shows(page, 'Find it again tonight')
+    const quiet = idea('Say it once', 90)
+    await newCard(page, () => give(commentId, [quiet, idea('Never lose it', 60)]), { says: 'Say it once' })
+    /* the agent may keep one of the two */
+    await askOthers()
+    await newCard(page, () => give(commentId, [quiet, idea('All in one place', 60)]), { says: 'Say it once' })
+    await page.click(USE)
+    await page.waitForSelector(CARD, { hidden: true })
+    await expect.poll(() => html()).toContain('Say it once')
+    await shows(page, 'Say it once')
   })
 
   it('puts the idea in the new page when somebody changes it meanwhile', async () => {
@@ -239,7 +354,7 @@ describe.skipIf(!findBrowserPath())('two ideas on the page', { timeout: 60_000 }
     await page.keyboard.press('Tab')
     await shows(page, 'Find it again tonight')
     await page.keyboard.press('Enter')
-    await expect.poll(html).toContain('Find it again tonight')
+    await expect.poll(() => html()).toContain('Find it again tonight')
   })
 
   it('puts an idea on the page: one notice, no pin, and the other person reads who took it', async () => {

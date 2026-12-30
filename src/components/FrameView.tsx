@@ -1221,7 +1221,14 @@ export const FrameView = memo(function FrameView({
     localHtml.current = heldHtml.current = null
     htmlRequest.current++
     noteFrameDocument(frame.id, null)
-    void requestFrame(frame.id, 'doop:html', { html: instead }).then((reply) => reply && pageIsDrawn(frame.id, instead))
+    let isShown = true
+    void requestFrame(frame.id, 'doop:html', { html: instead }).then(
+      (reply) => reply && isShown && pageIsDrawn(frame.id, instead),
+    )
+    return () => {
+      isShown = false
+      pageIsDrawn(frame.id, undefined)
+    }
   }, [runtimeReady, instead, frame.id])
   useEffect(() => {
     if (!runtimeReady || typeof instead === 'string' || html !== frame.html || html === localHtml.current) return

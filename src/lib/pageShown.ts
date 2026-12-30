@@ -16,21 +16,19 @@ export interface Shown {
 
 interface PageShown {
   shown: Shown | null
-  /** frame id -> the page of `shown` that its document said it has drawn */
-  drawn: Readonly<Record<string, string>>
+  /** frame id -> the page of `shown` that its document said it has drawn, as long as it is there */
+  drawn: Readonly<Record<string, string | undefined>>
 }
 
 export const usePageShown = create<PageShown>(() => ({ shown: null, drawn: {} }))
 
 export const showPages = (shown: Shown): void => usePageShown.setState({ shown })
 
-export const showPagesOfNow = (): void => usePageShown.setState({ shown: null, drawn: {} })
+export const showPagesOfNow = (): void => usePageShown.setState({ shown: null })
 
-/** The document of this frame has drawn this page. One that came too late says nothing. */
-export function pageIsDrawn(frameId: string, html: string): void {
-  if (pageShownIn(usePageShown.getState().shown, frameId) !== html) return
+/** The document of this frame has drawn this page; undefined, it has another one to draw. */
+export const pageIsDrawn = (frameId: string, html: string | undefined): void =>
   usePageShown.setState(({ drawn }) => ({ drawn: { ...drawn, [frameId]: html } }))
-}
 
 /** What this frame shows in the place of its page: undefined, its own page. */
 export const pageShownIn = (shown: Shown | null, frameId: string): string | null | undefined =>
