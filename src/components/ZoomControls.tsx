@@ -171,8 +171,12 @@ export function ZoomControls({
       <div
         data-zoom-controls=""
         /* a phone has no room beside the bar, so it sits 8px above the bar's right
-           end, and the run cards leave it room (RunCardStack) */
-        className={cn('absolute right-3 bottom-[calc(60px+env(safe-area-inset-bottom))] z-[35]', hidden && 'hidden')}
+           end, and the run cards leave it room (RunCardStack). A strip takes the whole
+           width: the figure goes over it (AskStrip) */
+        className={cn(
+          'absolute right-3 bottom-[calc(60px+var(--strip-room,0px)+env(safe-area-inset-bottom))] z-[35]',
+          hidden && 'hidden',
+        )}
       >
         {menu(
           <DropdownMenuTrigger asChild>

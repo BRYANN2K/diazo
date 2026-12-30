@@ -11,31 +11,39 @@ import { headGivesWay } from '../../lib/visibleWindow'
 import { Button } from '../ui/button'
 import { IconButton } from '../ui/icon-button'
 import { CommentIcon, XIcon } from '../ui/icons'
+import { SheetDescription, SheetTitle } from '../ui/sheet'
+import { cn } from '@/lib/utils'
 import { Reconnecting } from './CanvasTitle'
 
 /**
  * The head of a phone for something one does and then leaves: a bar as wide as the
  * screen, with a cross, a name, one line under it and what stands at the right.
  */
-function PhoneHead({
+export function PhoneHead({
   close,
   title,
   line,
   end,
+  inSheet = false,
 }: {
   close: { label: string; onClose: () => void }
   title: string
   line: ReactNode
   end?: ReactNode
+  /** at the top of a page of its own, which it names */
+  inSheet?: boolean
 }) {
   const seen = useVisibleWindow()
-  if (headGivesWay(seen)) return null
+  if (!inSheet && headGivesWay(seen)) return null
   return (
     <header
       data-phone-head=""
       data-keeps-window=""
-      className="absolute inset-x-0 z-40 flex min-h-14 items-center gap-1 border-b border-line bg-paper px-1.5 pt-[env(safe-area-inset-top)]"
-      style={{ top: seen.top }}
+      className={cn(
+        'flex min-h-14 flex-none items-center gap-1 border-b border-line bg-paper px-1.5 pt-[env(safe-area-inset-top)]',
+        !inSheet && 'absolute inset-x-0 z-40',
+      )}
+      style={inSheet ? undefined : { top: seen.top }}
     >
       <IconButton
         data-phone-head-close=""
@@ -46,8 +54,17 @@ function PhoneHead({
         <XIcon size={20} />
       </IconButton>
       <div className="min-w-0 flex-1 px-1">
-        <h2 className="m-0 text-heading font-medium text-ink">{title}</h2>
-        <p className="m-0 text-body text-ink-2">{line}</p>
+        {inSheet ? (
+          <>
+            <SheetTitle className="m-0">{title}</SheetTitle>
+            <SheetDescription className="m-0 text-body">{line}</SheetDescription>
+          </>
+        ) : (
+          <>
+            <h2 className="m-0 text-heading font-medium text-ink">{title}</h2>
+            <p className="m-0 text-body text-ink-2">{line}</p>
+          </>
+        )}
       </div>
       {end}
     </header>

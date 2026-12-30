@@ -191,6 +191,8 @@ export const stage: Catalog['stage'] = {
   agentNext: 'A seguir',
   agentNextFor: 'A seguir para {name}',
   waitingFor: 'Aguardando {name}',
+  isOnOf: '{name} está no {index} de {total}',
+  seeThem: 'Ver todos',
   agentDidNotFinish: '{name} não terminou',
   agentDidNotStart: '{name} não começou',
   agentDidNotDoIt: '{name} não fez isso',
@@ -347,6 +349,9 @@ export const stage: Catalog['stage'] = {
   askYou: 'você',
   askHereNow: 'aqui agora',
   askCopyRow: 'Copiar para outro agente',
+  askComments: { one: '{count} comentário', other: '{count} comentários' },
+  askCommentsOn: { one: '{count} comentário em {frame}', other: '{count} comentários em {frame}' },
+  askByMcp: 'Por MCP',
   askDone: { one: '{count} comentário pedido.', other: '{count} comentários pedidos.' },
   askNotFree: { one: '{count} não estava mais livre.', other: '{count} não estavam mais livres.' },
   askNoneFree: {

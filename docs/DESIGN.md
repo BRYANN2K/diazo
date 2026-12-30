@@ -317,7 +317,7 @@ The rules are in [interface.md, The editor](design/interface.md#the-editor). Fro
   the app picks by itself does not: a thing just drawn, copied or brought back, a link, a comment one goes to. Several
   frames, a click on the empty canvas, Esc, a comment one leaves and what others do keep the list.
 - **"Ask an agent"** (`AskAnAgent.tsx`) is in the head of the comments, between the name and the cross, for an editor on a
-  computer. It is outlined, 28px. Its menu, 300px wide, opens beside the column, over the canvas, so it covers no
+  computer. A phone has a page for it ([Mark on a phone](#mark-on-a-phone)). It is outlined, 28px. Its menu, 300px wide, opens beside the column, over the canvas, so it covers no
   comment. Its title counts: "Who does these 3". Each agent is a row of two lines with a square, cyan when it is here and
   white when not, and at the right "here now" or when it was last here: the one that drew the page, Diazo, then the others.
   Under a line, "Copy for another agent" and "Connect an agent".
@@ -923,18 +923,18 @@ One window for what one drew and what one clicked: `MarkWindow.tsx`. At 900px an
 
 ## Mark on a phone
 
-At 900px and under, while the pen is on (`PhoneHead.tsx`, `PhoneFoot.tsx`).
+At 900px and under, while the pen is on (`PhoneHead.tsx`, `PhoneFoot.tsx`), and what one then asks of an agent.
 
 - **The head** is as wide as the screen, 56px, on paper with a 1px line, in the place of the two islands: a cross of
   44px that puts Mark away, "Mark", one line under it ("Draw with one finger", "Comment only" or "Reconnecting…"), and,
   when there is one, the number of open comments, which opens the list. `PhoneHead` is one component for whatever one
-  does and then leaves.
+  does and then leaves: the page of agents has it too.
 - **The foot** is paper with top corners of 16, as wide as the screen up to 640px, then 560px in the middle. It has no
   tools. It holds the window for two words, else the open thread (half the screen at most), else one sentence: "Draw
   on the page. Two fingers move it.", "You can draw and comment.", or "Tap the thing this comment is about." A thread
   opens in it too with Mark away, in the place of the bar. Who is on it, with its buttons, scrolls with the messages, so
   that the field always has its place.
-- **Nothing else floats over the page**: no bar, zoom figure, first steps, note of access, card or suggestion. A notice
+- **Nothing else floats over the page** while the pen is on: no bar, zoom figure, first steps, note of access, card or suggestion. A notice
   stands above the foot.
 - **What one touches is 44px**, the foot's buttons and fields and the touch area of a pin. Where two pins are closer,
   the nearest opens (`meantPin`, `src/lib/pinTouch.ts`).
@@ -946,6 +946,18 @@ At 900px and under, while the pen is on (`PhoneHead.tsx`, `PhoneFoot.tsx`).
   way while one types. The keyboard is read in one place, `visibleWindow()`.
 - **Two fingers** move and zoom. The stroke under way is dropped, and nothing is drawn or clicked until every finger is
   up.
+- **"Ask an agent"** is there for an editor, 44px tall and as wide as the list, over its two tabs (`AskAgentPage.tsx`). It opens a page as
+  large as the screen, which comes and goes as a sheet does: `PhoneHead` with a cross, "Ask an agent" and "3 comments on Record", or
+  "3 comments" when they are on several frames. Under it, the choices of the menu of a computer in the same order (`useAgentChoices`),
+  each with its square and what it is under its name: "Drew this page, here now". "Copy for another agent" and "Connect an agent, By
+  MCP" come last. Choosing an agent asks, and closes the page and the list. The cross asks nobody and gives the list back. With nothing
+  to ask for, the button is in soft ink on fill 2, and a notice says why.
+- **A run on comments is one black line there, and no card** (`AskStrip.tsx`): 56px tall at least, 12px from each side of the screen, up to
+  536px. "Waiting for Claude Code", then "Claude Code is on 1 of 3" (`stripWords`), and once it is over or waits for somebody, the title
+  of its card and where it stands. Its one button, "See them", black on yellow, 44px, opens the list, where Stop is. There is one at a
+  time, for the run that would have the first card. The other runs keep their cards, over it. It stands on the bar, and the zoom figure
+  and the notices go up by its height (`--strip-room`). With the pen on it is in the foot, over the sentence. It is not there while the
+  list, a window or a thread is open.
 - **The microphone** of the field writes after what is there, once (`use-heard-words.ts`). It is not there where the
   browser cannot listen, and hears nothing more once the window closes, another opens or Mark is put away.
 

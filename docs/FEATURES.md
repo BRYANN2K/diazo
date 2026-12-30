@@ -515,7 +515,9 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
   foot in the place of the bar, with no tools. One finger draws, a tap is a click, two fingers move and zoom; a stroke
   under way is dropped when the second lands. The window for two words and the thread are in the foot, which stands on the
   keyboard while the page goes up to keep what was drawn in sight. The field has a microphone and takes the keyboard only
-  when touched. A pin is touched on 44px. A frame shown as a picture is woken to name what was tapped.
+  when touched. A pin is touched on 44px. A frame shown as a picture is woken to name what was tapped. "Ask an agent", at the head
+  of the list, opens a page with the agents, and a black line over the bar, or in the foot while the pen is on, says where
+  the one that was asked is. Files: `src/components/AskAgentPage.tsx`, `src/components/editor/AskStrip.tsx`.
 - **The window for two words** — it opens beside what one drew, or clicked with Mark: one field and a
   bin, no Save and no Send. Words are saved one second after the last key and when the window closes, also when one
   leaves for another page, Home or another site. A person or an agent they name with @ is told once, when the

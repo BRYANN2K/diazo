@@ -226,6 +226,8 @@ While the tab Agent is not in view, a run has a card above the bar, whoever aske
   the agent is on, then how far: "A softer title, 2 of 3". The stored title, "3 comments", is for a page opened before.
 - **While the properties are open** the stack is one line: the first run and how many more.
 - **Someone who cannot edit** reads the same cards without what they may not do.
+- **On a phone** an ask on comments has one black line in place of its card, with "See them", which opens the Comments list:
+  the first of them in the order of the cards ([DESIGN.md](DESIGN.md#mark-on-a-phone)). The other runs keep their cards.
 
 ### On a frame
 

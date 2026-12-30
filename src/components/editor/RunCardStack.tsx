@@ -1,14 +1,7 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-  type RefObject,
-} from 'react'
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import type { ListedRun } from '../../../shared/runList'
-import type { Run, RunState } from '../../../shared/runs'
+import { isOpen, type Run, type RunState } from '../../../shared/runs'
 import { isFirstClick } from '../../lib/agentUi'
 import { commentOn, isAsked } from '../../lib/askedRun'
 import { threadOfRun } from '../../lib/runThread'
@@ -51,6 +44,7 @@ import { AlertIcon, CheckIcon, ClockIcon, StopIcon, XIcon } from '../ui/icons'
 import { Pressable } from '../ui/pressable'
 import { RowMark } from '../ui/row-mark'
 import { runTone } from '../../lib/runTone'
+import { AskStrip } from './AskStrip'
 
 /* The agents' runs, stacked above the bar (Abyss rule 3): a 48px glass
    card for each, two at most, then "n more", which opens Runs in Ask. A card is
@@ -58,10 +52,15 @@ import { runTone } from '../../lib/runTone'
    action. Which runs have one, in what order and for how long is in
    src/lib/runCards.ts. */
 
+const NO_CARDS: readonly RunCard[] = []
+
 export interface RunCardStackProps {
   canvasId: string
   /** Ask is open, or somebody marks up: the cards keep their count unseen */
   hidden?: boolean
+  /** where a phone has the strip of a run on comments, in place of its card: over the bar, or
+   *  in this box of the foot of Mark. Null where none shows, and on a computer */
+  strip?: 'dock' | HTMLElement | null
   /** opens Ask on the runs */
   onShowAll: () => void
   /** opens Ask on a conversation */
@@ -70,7 +69,7 @@ export interface RunCardStackProps {
   onOpenRun: (runId: string) => void
 }
 
-export function RunCardStack({ canvasId, hidden = false, ...props }: RunCardStackProps) {
+export function RunCardStack({ canvasId, hidden = false, strip = null, ...props }: RunCardStackProps) {
   const [stack] = useState(() => new RunCards(canvasId))
   const cards = useSyncExternalStore(stack.subscribe, stack.getSnapshot)
   useLayoutEffect(() => {
@@ -89,15 +88,25 @@ export function RunCardStack({ canvasId, hidden = false, ...props }: RunCardStac
       stack.hold('page', true)
     }
   }, [stack])
-  if (hidden || !cards.length) return null
-  return <Cards canvasId={canvasId} stack={stack} cards={cards} {...props} />
+  const isMobile = useIsMobile()
+  const onLine = (card: RunCard) => isMobile && isAsked(card.run)
+  /* one line at a time: the most pressing one */
+  const first = strip === null ? undefined : cards.find(onLine)
+  const others = hidden ? NO_CARDS : isMobile ? cards.filter((card) => !onLine(card)) : cards
+  if (!first && !others.length) return null
+  return (
+    <LookedAt stack={stack}>
+      {others.length > 0 && <Cards canvasId={canvasId} stack={stack} cards={others} {...props} />}
+      {first && strip && <Strip key={first.run.id} card={first} place={strip} onSeen={stack.dismiss} />}
+    </LookedAt>
+  )
 }
 
 /** The cards wait while the pointer or the keyboard is on them. A card that
  *  goes takes no leave of either, so both are read from where they are now. */
-function useLookedAt(stack: RunCards, ref: RefObject<HTMLElement | null>) {
+function LookedAt({ stack, children }: { stack: RunCards; children: ReactNode }) {
   useEffect(() => {
-    const within = (e: Event) => e.target instanceof Node && !!ref.current?.contains(e.target)
+    const within = (e: Event) => isInCards(e.target)
     /* a finger is gone once it has tapped */
     const over = (e: PointerEvent) => stack.hold('pointer', e.pointerType !== 'touch' && within(e))
     /* a press leaves the focus where it was made: only the keyboard's counts */
@@ -111,10 +120,42 @@ function useLookedAt(stack: RunCards, ref: RefObject<HTMLElement | null>) {
       stack.hold('pointer', false)
       stack.hold('keyboard', false)
     }
-  }, [stack, ref])
+  }, [stack])
   useEffect(() => {
-    if (!ref.current?.contains(document.activeElement)) stack.hold('keyboard', false)
+    if (!isInCards(document.activeElement)) stack.hold('keyboard', false)
   })
+  return children
+}
+
+/** The strip may be in the foot, apart from the cards. */
+const isInCards = (el: EventTarget | null) =>
+  el instanceof Element && el.closest('[data-run-cards], [data-ask-strip]') !== null
+
+/** The run on comments that a phone tells of, on one line. */
+function Strip({
+  card: { run, leaving },
+  place,
+  onSeen,
+}: {
+  card: RunCard
+  place: 'dock' | HTMLElement
+  onSeen: (runId: string) => void
+}) {
+  const told = useRunsTold()
+  const reader = useReader()
+  if (!isAsked(run)) return null
+  const strip = (
+    <AskStrip
+      run={run}
+      leaving={leaving}
+      reader={reader}
+      told={told[run.id]}
+      /* what is over has been read; what goes on comes back with its line */
+      onSee={() => !isOpen(run.state) && onSeen(run.id)}
+      inFoot={place !== 'dock'}
+    />
+  )
+  return place === 'dock' ? strip : createPortal(strip, place)
 }
 
 function Cards({
@@ -124,11 +165,9 @@ function Cards({
   onShowAll,
   onOpenThread,
   onOpenRun,
-}: Omit<RunCardStackProps, 'hidden'> & { stack: RunCards; cards: readonly RunCard[] }) {
+}: Omit<RunCardStackProps, 'hidden' | 'strip'> & { stack: RunCards; cards: readonly RunCard[] }) {
   const t = useT()
   const isMobile = useIsMobile()
-  const ref = useRef<HTMLElement>(null)
-  useLookedAt(stack, ref)
   const names = useFrameNames()
   const told = useRunsTold()
   const reader = useReader()
@@ -141,7 +180,6 @@ function Cards({
   }
   return (
     <section
-      ref={ref}
       aria-label={t('runs.cards')}
       data-run-cards=""
       /* on a phone the stack keeps to the left and leaves the zoom pill its
@@ -166,7 +204,15 @@ function Cards({
         </Pressable>
       )}
       {shown.map(({ run, leaving }) => {
-        const props = { run, leaving, names, reader, told: told[run.id], onDismiss: stack.dismiss, onOpen: open }
+        const props = {
+          run,
+          leaving,
+          names,
+          reader,
+          told: told[run.id],
+          onDismiss: stack.dismiss,
+          onOpen: open,
+        }
         return run.state === 'queued' ? (
           <QueuedCard key={run.id} canvasId={canvasId} {...props} />
         ) : (

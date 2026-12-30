@@ -75,6 +75,8 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   ask for two others. "Put it back" lets you choose again.
 - Compare two ideas on the page. The pin of such a comment says "A B": click it, and a small card shows the page as it was,
   with idea A or with idea B, to you alone. Tab goes from one to the next and Enter takes it.
+- Ask an agent from your phone. "Ask an agent", at the head of the comments, opens a page with the agents, and one press asks. A
+  black line over the bar then says "Claude Code is on 1 of 3", also while you draw, and "See them" opens the comments, where Stop is.
 - Not happy with what an agent did? Click the black pin: "Do it another way" asks the same agent again in one press, and "Say
   one more thing" opens the field to add your words. With no task left, the comment stays solved.
 - A note that an agent solves goes to Memory also when the agent did not take it first.

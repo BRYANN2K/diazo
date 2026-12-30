@@ -192,6 +192,10 @@ export const stage = {
   agentNext: 'Next',
   agentNextFor: 'Next for {name}',
   waitingFor: 'Waiting for {name}',
+  /** how far an agent is in the comments it was asked for */
+  isOnOf: '{name} is on {index} of {total}',
+  /** opens the comments of a run */
+  seeThem: 'See them',
   agentDidNotFinish: '{name} did not finish',
   agentDidNotStart: '{name} did not start',
   agentDidNotDoIt: '{name} did not do it',
@@ -354,6 +358,10 @@ export const stage = {
   askYou: 'you',
   askHereNow: 'here now',
   askCopyRow: 'Copy for another agent',
+  /** the page of a phone: under its title, and under "Connect an agent" */
+  askComments: { one: '{count} comment', other: '{count} comments' },
+  askCommentsOn: { one: '{count} comment on {frame}', other: '{count} comments on {frame}' },
+  askByMcp: 'By MCP',
   askDone: { one: '{count} comment asked.', other: '{count} comments asked.' },
   askNotFree: { one: '{count} was no longer free.', other: '{count} were no longer free.' },
   askNoneFree: {

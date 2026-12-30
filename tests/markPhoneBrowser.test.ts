@@ -18,6 +18,9 @@ const HINT = '[data-phone-hint]'
 const WINDOW = `${FOOT} [data-mark-window]`
 const FIELD = `${WINDOW} textarea`
 const THREAD = `${FOOT} [data-comment-popover]`
+const LIST = '[data-ask-view="comments"]'
+const AGENTS = '[data-ask-page]'
+const STRIP = '[data-ask-strip]'
 
 /** Where the one thing of a frame stands. */
 const PLACED = 'style="position:absolute;margin:0;left:90px;top:120px;width:120px;height:60px"'
@@ -158,10 +161,10 @@ const strays = (page: Page) =>
       .map((el) => el.getAttribute('aria-label') ?? el.textContent),
   )
 
-/** What is smaller than a finger in the head and the foot, and what is cut there. */
-const unfit = (page: Page) =>
-  page.evaluate(() => {
-    const inside = [...document.querySelectorAll<HTMLElement>('[data-phone-head], [data-phone-foot]')].flatMap((el) => [
+/** What is smaller than a finger in the head and the foot, or in `within`, and what is cut there. */
+const unfit = (page: Page, within = `${HEAD}, ${FOOT}`) =>
+  page.evaluate((within) => {
+    const inside = [...document.querySelectorAll<HTMLElement>(within)].flatMap((el) => [
       ...el.querySelectorAll<HTMLElement>('*'),
     ])
     const seen = inside.filter((el) => el.checkVisibility() && !el.closest('.sr-only'))
@@ -179,7 +182,7 @@ const unfit = (page: Page) =>
       })
       .map((el) => `${el.tagName} ${el.textContent?.slice(0, 40)}`)
     return { small, cut }
-  })
+  }, within)
 
 /** A pin takes a finger 21px from its middle, on each side. */
 const pinTakes = (page: Page, selector: string) =>
@@ -224,7 +227,14 @@ describe.skipIf(!findBrowserPath())('Mark on a phone', { timeout: 120_000 }, () 
     return { id, comments, count, latest }
   }
 
-  async function phone(who: EditorPerson, id: string, width = 390, locale: 'en' | 'pt-BR' = 'en', canListen = true) {
+  async function phone(
+    who: EditorPerson,
+    id: string,
+    width = 390,
+    locale: 'en' | 'pt-BR' = 'en',
+    /* an agent on a frame keeps its document, whatever its size: `rests` is false */
+    { canListen = true, rests = true } = {},
+  ) {
     const page = await who.visit(`/c/${id}`, { width: 1, height: 1 }, locale)
     await rig153(page)
     await installEar(page)
@@ -239,7 +249,7 @@ describe.skipIf(!findBrowserPath())('Mark on a phone', { timeout: 120_000 }, () 
     /* its frames are drawn, so none of them alive is what it comes to */
     await page.waitForFunction(() => document.querySelectorAll('[data-frame-surface]').length === 4)
     await still(page)
-    await atRest(page, width)
+    if (rests) await atRest(page, width)
     return page
   }
   const takeThePen = async (page: Page) => {
@@ -687,7 +697,7 @@ describe.skipIf(!findBrowserPath())('Mark on a phone', { timeout: 120_000 }, () 
   it.each([390, 320])('lets somebody who can only comment draw, write and read, at %ipx', async (width) => {
     const { id, count } = await board()
     /* in a browser that cannot listen, the field has no microphone */
-    const page = await phone(ben, id, width, 'en', false)
+    const page = await phone(ben, id, width, 'en', { canListen: false })
     await takeThePen(page)
     expect(await textOf(page, HEAD)).toMatch(/^Mark\s+Comment only$/)
     expect(await textOf(page, HINT)).toBe('You can draw and comment.')
@@ -781,5 +791,134 @@ describe.skipIf(!findBrowserPath())('Mark on a phone', { timeout: 120_000 }, () 
       (await boxOf(page, FOOT)).y,
     )
     await page.close()
+  })
+
+  /* DIA-179 */
+  it.each([
+    {
+      ...{ width: 390, locale: 'en' as const, title: 'Ask an agent', on: '3 comments on One' },
+      ...{ drew: 'Drew this page, here now', now: 'Starts right away', mcp: 'By MCP' },
+      ...{ copy: 'Copy for another agent', connect: 'Connect an agent', close: 'Close', closeList: 'Close Ask' },
+      ...{ waits: 'Waiting for Claude Code', works: 'Claude Code is on 1 of 3', see: 'See them' },
+    },
+    {
+      ...{ width: 320, locale: 'pt-BR' as const, title: 'Pedir a um agente', on: '3 comentários em One' },
+      ...{ drew: 'Desenhou esta página, aqui agora', now: 'Começa agora mesmo', mcp: 'Por MCP' },
+      ...{
+        copy: 'Copiar para outro agente',
+        connect: 'Conectar um agente',
+        close: 'Fechar',
+        closeList: 'Fechar Perguntar',
+      },
+      ...{ waits: 'Aguardando Claude Code', works: 'Claude Code está no 1 de 3', see: 'Ver todos' },
+    },
+  ])('asks an agent from the list, and says on one line where it is, at $width px', async (says) => {
+    const fits = { small: [], cut: [] }
+    const { id, comments } = await board()
+    const calls = (name: string, args: Record<string, unknown>) =>
+      rig.callTool(ann, name, { canvas_id: id, agent_name: 'Claude Code', ...args })
+    const { frames } = (await (await ann.client.get(`/api/canvases/${id}`)).json()) as Canvas
+    const frame = frames.find((f) => f.name === 'One')!
+    /* its status opens its run, which keeps the frames it writes */
+    await calls('set_status', { status: 'Drawing' })
+    await calls('edit_frame_html', { frame_id: frame.id, old_str: '>Buy<', new_str: '>Buy it<' })
+    for (const [at, text] of ['Bigger', 'Darker', 'Rounder'].entries())
+      await ann.client.post(`/api/frames/${frame.id}/comments`, {
+        ...{ selector: 'body', snippet: '', x: 40 + 100 * at, y: 40, text },
+      })
+    const asked = async () => (await comments()).map((c) => c.targetAgent)
+    const page = await phone(ann, id, says.width, says.locale, { rests: false })
+    const reader = await phone(ben, id, says.width, says.locale, { rests: false })
+    const settled = (on: Page) =>
+      on.waitForFunction(() =>
+        document
+          .getAnimations()
+          .every((a) => a.playState !== 'running' || a.effect!.getTiming().iterations === Infinity),
+      )
+    const linesOf = async (on: Page, at: string) => (await textOf(on, at)).split(/\n+/).filter(Boolean)
+
+    /* somebody who can only comment has the list, and nobody to ask */
+    for (const on of [page, reader]) {
+      await takeThePen(on)
+      await on.tap('[data-head-comments]')
+      await on.waitForSelector(LIST)
+      await settled(on)
+    }
+    expect(await reader.$('[data-ask-an-agent]')).toBeNull()
+    await reader.tap(`[aria-label="${says.closeList}"]`)
+    await reader.waitForSelector(LIST, { hidden: true })
+
+    /* the button opens a page as large as the screen */
+    const button = '[data-ask-an-agent="3"]'
+    expect((await boxOf(page, button)).height).toBeGreaterThanOrEqual(44)
+    await page.tap(button)
+    await page.waitForSelector(`${AGENTS} [data-ask-agent="Claude Code"]`)
+    await settled(page)
+    expect(await boxOf(page, AGENTS)).toMatchObject({ x: 0, y: 0, width: says.width, height: 844 })
+    expect(await linesOf(page, AGENTS)).toEqual([
+      ...[says.title, says.on, 'Claude Code', says.drew, 'Diazo', says.now],
+      ...[says.copy, says.connect, says.mcp],
+    ])
+    expect(await unfit(page, AGENTS)).toEqual(fits)
+
+    /* the cross asks nobody, and the list is there */
+    await page.tap(`${AGENTS} [data-phone-head-close]`)
+    await page.waitForSelector(AGENTS, { hidden: true })
+    expect(await shows(page, button)).toBe(true)
+    expect(await asked()).toEqual([undefined, undefined, undefined])
+
+    /* a choice asks, and gives the canvas back: the pins have their square, the foot its strip */
+    await page.tap(button)
+    await page.waitForSelector(`${AGENTS} [data-ask-agent="Claude Code"]`)
+    await settled(page)
+    await page.tap(`${AGENTS} [data-ask-agent="Claude Code"]`)
+    await page.waitForSelector(LIST, { hidden: true })
+    expect(await page.$(AGENTS)).toBeNull()
+    for (const on of [page, reader]) {
+      await on.waitForSelector(`${FOOT} ${STRIP}`)
+      await settled(on)
+      expect(await linesOf(on, STRIP)).toEqual([says.waits, says.see])
+      expect(await unfit(on)).toEqual(fits)
+      await poll(() => on.$$eval('[data-agent-square]', (all) => all.length)).toBe(3)
+    }
+    expect(await asked()).toEqual(['Claude Code', 'Claude Code', 'Claude Code'])
+
+    /* a thread in the foot takes its place */
+    await still(page)
+    await page.tap('[data-comment-pin]')
+    await page.waitForSelector(THREAD)
+    expect(await page.$(STRIP)).toBeNull()
+    await page.tap(`${THREAD} [aria-label="${says.close}"]`)
+    await page.waitForSelector(`${FOOT} ${STRIP}`)
+
+    /* with Mark away it is over the bar, and what stands there is over it */
+    const ids = (await comments()).map((c) => c.id)
+    await calls('get_review', { comment_ids: ids, claim: true, include_images: false })
+    for (const on of [page, reader]) {
+      await on.tap('[data-phone-head-close]')
+      await on.waitForSelector('[data-bar-dock] [data-ask-strip="running"]')
+      await settled(on)
+      expect(await linesOf(on, STRIP)).toEqual([says.works, says.see])
+      const strip = await boxOf(on, STRIP)
+      expect([strip.x, strip.right]).toEqual([12, says.width - 12])
+      expect(strip.bottom).toBeLessThanOrEqual((await boxOf(on, '[data-editor-bar]')).y)
+      expect((await boxOf(on, '[data-zoom-controls]')).bottom).toBeLessThanOrEqual(strip.y)
+      expect(await unfit(on, STRIP)).toEqual(fits)
+      expect(await on.$$eval('[data-run-card-title]', (all) => all.map((el) => el.textContent))).not.toContain(
+        'Claude Code on your comments',
+      )
+    }
+
+    /* it opens the list, where an editor alone has Stop */
+    for (const on of [page, reader]) {
+      await on.tap('[data-see-comments]')
+      await on.waitForSelector(LIST)
+      await settled(on)
+    }
+    expect(await reader.$('[data-ask-stop]')).toBeNull()
+    expect((await boxOf(page, '[data-ask-stop]')).height).toBeGreaterThanOrEqual(44)
+    await page.tap('[data-ask-stop]')
+    await poll(asked).toEqual([undefined, undefined, undefined])
+    await Promise.all([page.close(), reader.close()])
   })
 })

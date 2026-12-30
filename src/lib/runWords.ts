@@ -19,7 +19,7 @@ import {
   type RunState,
 } from '../../shared/runs'
 import { formatClock } from './agentUi'
-import { askedStep, askedTitle, isAsked } from './askedRun'
+import { askedStep, askedTitle, isAsked, type AskedRun } from './askedRun'
 import { spentAt, timeSpent, type TimeSpent } from './askRun'
 import { getLocale, type PlainMessageKey, type Translate } from './i18n'
 import { timeAgo } from './time'
@@ -235,6 +235,25 @@ export function cardStands(run: ListedRun, told: RunTold | undefined, reader: Re
   if (cardAsks(run, told)) return t('runs.cardAskedWord')
   if (run.state === 'queued' && run.route && !run.route.agent) return t('runs.cardWaitsOutside')
   return cardState(run, told, reader, now, t)
+}
+
+/** What a run on comments says on the one line it has on a phone: "Waiting for Claude Code",
+ *  "Claude Code is on 1 of 3", then the title of its card and where it stands. */
+export function stripWords(
+  run: ListedRun & AskedRun,
+  told: RunTold | undefined,
+  reader: Reader,
+  now: number,
+  t: Translate,
+) {
+  const name = runAgent(run) ?? run.agent
+  if (run.state === 'queued') return t('stage.waitingFor', { name })
+  if (run.state === 'running') {
+    const { index = 1, total = 1 } = run.progress ?? {}
+    return total > 1 ? t('stage.isOnOf', { name, index, total }) : t('stage.isOnIt', { name })
+  }
+  const stands = cardStands(run, told, reader, now, t)
+  return [askedTitle(run, reader.meId, t), stands].filter(Boolean).join(', ')
 }
 
 /** Whether it waits for an answer, and not on a plan. */
