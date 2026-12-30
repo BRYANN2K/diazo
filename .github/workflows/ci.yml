@@ -15,7 +15,7 @@ concurrency:
 env:
   FILES: tests/mentionListBrowser.test.ts tests/twoIdeasBrowser.test.ts tests/giveToDiazoBrowser.test.ts
 
-# Temporary branch, never merged. It proves fix/steady-browser-tests at 3bdbb37f5385c89684320811228747ba13b567ce.
+# Temporary branch, never merged. It proves fix/steady-browser-tests at 9aaa85c2ad16b68d116c96b93915f2d535dfcea3.
 jobs:
   twenty:
     name: twenty runs, part ${{ matrix.part }} of 5
@@ -27,7 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 3bdbb37f5385c89684320811228747ba13b567ce
+          ref: 9aaa85c2ad16b68d116c96b93915f2d535dfcea3
       - uses: actions/checkout@v4
         with:
           path: proof
@@ -94,7 +94,7 @@ jobs:
         run: |
           git rev-parse HEAD
           git apply "$RUNNER_TEMP/delays.patch"
-          git fetch -q --depth=1 origin 3bdbb37f5385c89684320811228747ba13b567ce
+          git fetch -q --depth=1 origin 9aaa85c2ad16b68d116c96b93915f2d535dfcea3
           git checkout FETCH_HEAD -- tests/twoIdeasBrowser.test.ts
           bunx vitest run $FILES --retry=0 > out.log 2>&1 && { cat out.log; echo 'nothing was red'; exit 1; }
           sed -n '/Failed Tests/,$p' out.log
@@ -102,13 +102,55 @@ jobs:
             sed 's/\x1b\[[0-9;]*m//g' out.log | grep -q "FAIL.*$name" || { echo "not red: $name"; exit 1; }
           done
 
+  switch-before:
+    name: the three new tests on 3bdbb37f, each is red
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 3bdbb37f5385c89684320811228747ba13b567ce
+      - uses: actions/checkout@v4
+        with:
+          path: proof
+      # its copy of the tests must not run too
+      - run: mv proof/delays.patch "$RUNNER_TEMP/" && rm -rf proof
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      # The browser tests drive the Chrome named in .chrome-version, not the one
+      # the runner image happens to ship: an image update must not be able to
+      # change what the suite runs on without a commit here.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/doop-chrome
+          key: chrome-${{ runner.os }}-${{ hashFiles('.chrome-version') }}
+      - name: Install the pinned Chrome
+        run: |
+          ./node_modules/.bin/browsers install "chrome@$(cat .chrome-version)" --path ~/.cache/doop-chrome > "$RUNNER_TEMP/chrome-install"
+          path=$(awk '{ print $2 }' "$RUNNER_TEMP/chrome-install")
+          "$path" --version
+          echo "CHROME_PATH=$path" >> "$GITHUB_ENV"
+          # Ubuntu 24.04 lets only the browsers it has an AppArmor profile for
+          # make the user namespaces Chrome's sandbox needs
+          echo 0 | sudo tee /proc/sys/kernel/apparmor_restrict_unprivileged_userns >/dev/null
+      - name: The commit from before, with the new tests
+        run: |
+          git rev-parse HEAD
+          git fetch -q --depth=1 origin 9aaa85c2ad16b68d116c96b93915f2d535dfcea3
+          git checkout FETCH_HEAD -- tests/twoIdeasBrowser.test.ts
+          bunx vitest run tests/twoIdeasBrowser.test.ts --retry=0 > out.log 2>&1 && { cat out.log; echo 'nothing was red'; exit 1; }
+          sed -n '/Failed Tests/,$p' out.log
+          for name in 'to another in the same frame' 'to another in a copy of the frame' 'starts again when two others come'; do
+            sed 's/\x1b\[[0-9;]*m//g' out.log | grep -q "FAIL.*$name" || { echo "not red: $name"; exit 1; }
+          done
+          sed 's/\x1b\[[0-9;]*m//g' out.log | grep -q 'Tests  3 failed | 6 passed' || { echo 'something else was red'; exit 1; }
+
   late-answers-after:
     name: late answers on the fix, the tests are green
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 3bdbb37f5385c89684320811228747ba13b567ce
+          ref: 9aaa85c2ad16b68d116c96b93915f2d535dfcea3
       - uses: actions/checkout@v4
         with:
           path: proof
