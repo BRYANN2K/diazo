@@ -277,7 +277,6 @@ export const stage = {
   howTwoIdeasLook: 'shows the next one on the page.',
   useIdea: 'Use {idea}',
   twoOthers: 'Two others',
-  twoOthersSaid: 'Two others, please.',
   tookIdea: '{name} took idea {idea}',
   ideaOnPage: 'Idea {idea} is on the page.',
   notOnPage: 'This is not on the page any more.',

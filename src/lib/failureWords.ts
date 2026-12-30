@@ -9,7 +9,7 @@ import type { Translate } from './i18n'
 export function failureWords(said: string, t: Translate): string {
   if (said === DESKTOP_AWAY_REASON) return t('runs.desktopAway')
   if (said === ANOTHER_WAY) return t('stage.anotherWaySaid')
-  if (said === TWO_OTHERS) return t('stage.twoOthersSaid')
+  if (said === TWO_OTHERS) return t('stage.twoOthers')
   const agent = outOfTurnsAgent(said)
   return agent ? t('runs.outOfTurns', { agent }) : said
 }

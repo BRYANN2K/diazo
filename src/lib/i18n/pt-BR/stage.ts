@@ -272,7 +272,6 @@ export const stage: Catalog['stage'] = {
   howTwoIdeasLook: 'mostra a próxima na página.',
   useIdea: 'Usar {idea}',
   twoOthers: 'Outras duas',
-  twoOthersSaid: 'Outras duas, por favor.',
   tookIdea: '{name} escolheu a ideia {idea}',
   ideaOnPage: 'A ideia {idea} está na página.',
   notOnPage: 'Isto não está mais na página.',

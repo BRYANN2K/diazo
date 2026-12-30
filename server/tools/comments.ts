@@ -308,11 +308,11 @@ async function askThePerson(
 function twoIdeas(canvas: Canvas, found: ElementComment, given: readonly string[]): IdeasQuestion | ToolFailure {
   const root = (found.parentId && actions.findComment(found.parentId)) || found
   const inWords = 'Nothing was posted. Say your ideas in words, in this thread.'
-  /* one that is solved, or gone, says so by itself */
-  const why = root.resolvedAt ? undefined : whyNoIdeas(root)
-  if (why) return failure(`${why} ${inWords}`)
   const { frameId, elementId } = thingIn(root)
   const frame = store.getFrame(frameId)
+  /* one that is solved, or gone, says so by itself */
+  const why = root.resolvedAt ? undefined : whyNoIdeas(root, frame?.html)
+  if (why) return failure(`${why} ${inWords}`)
   if (!frame) return failure('This comment is not on the canvas any more, or its frame is gone.')
   if (actions.isDrawnInPieces(frameId))
     return failure('The frame is being drawn now. Nothing was posted: give your ideas once it is finished.')

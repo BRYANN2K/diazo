@@ -12,6 +12,9 @@ vi.mock('../server/db/persist.ts', () => ({
   saveCanvas: () => {},
   saveCanvasCopy: async () => {},
   saveFrame: () => {},
+  saveFrameNow: async () => {},
+  saveReview: () => {},
+  saveDecision: () => {},
   saveActivity: (line: unknown) => void activity.push(line),
   saveTask: () => {},
   saveComponent: () => {},
@@ -42,6 +45,7 @@ const actions = await import('../server/actions.ts')
 const { actingFor } = await import('../server/externalRuns.ts')
 const { buildMcpServer } = await import('../server/mcp.ts')
 const { execTool } = await import('../server/resident.ts')
+const { takeIdea } = await import('../server/ideaChoice.ts')
 const { answerTo } = await import('../server/sliderAnswers.ts')
 const { store } = await import('../server/store.ts')
 
@@ -546,12 +550,28 @@ describe('an older version', () => {
   })
 })
 
+describe('the idea of an agent that a person takes', () => {
+  it('leaves the value, also when the slider is written inside the thing that goes away', async () => {
+    const slider = time(18.75, { attrs: SET })
+    const id = saved(page('', `<div>${slider}<i class="sun"></i></div>`))
+    const comment = (await actions.addElementComment(id, { selector: 'body > div', text: 'Two ideas' }, 'Ana', OWNER))!
+    await mcp('get_review', { canvas_id: canvasId, claim: true, comment_ids: [comment.id], include_images: false })
+    const ideas = ['A', 'B'].map((name) => `<div><i class="sun">${name}</i></div>`)
+    await mcp('reply_to_comment', { canvas_id: canvasId, comment_id: comment.id, text: 'A or B.', ideas })
+    const question = actions.commentThread(actions.findComment(comment.id)!).at(-1)!.id
+    const by = { id: OWNER, name: 'Ana' }
+    expect(await takeIdea({ commentId: comment.id, question, name: 'A', by })).toHaveProperty('solved')
+    expect(htmlOf(id)).toContain('<i class="sun">A</i>')
+    expect(sliderOf(htmlOf(id))).toMatchObject({ text: '18.75', left: '13', by: 'Claude Code', setBy: 'noe-id' })
+  })
+})
+
 /** Everything on the server that writes the HTML of a frame, by file: how many calls, and why the values are
  *  safe there. A new way in fails this test until it is in the list, and in one of the tests above. */
 const WAYS: Record<string, [Record<string, number>, string]> = {
   'server/actions.ts': [
-    { updateFrame: 14, applyFrameVersion: 1, createFrame: 3 },
-    'the door itself, and what never changes a value: components, tokens, fonts, ids, places',
+    { updateFrame: 15, applyFrameVersion: 1, createFrame: 3 },
+    'the door itself, also for the idea that a person takes, and what never changes a value: components, tokens, fonts, ids, places',
   ],
   'server/tools/frames.ts': [{ createFrame: 2, updateFrame: 4, updateFrameMeta: 2 }, 'the door'],
   'server/mcp.ts': [{ createFrame: 1, appendFrameHtml: 1, restoreFrameVersion: 1 }, 'the door'],

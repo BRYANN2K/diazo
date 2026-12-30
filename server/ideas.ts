@@ -9,6 +9,7 @@ import { isWholeFrame } from '../shared/commentFacts.ts'
 import { USE_TAG } from '../shared/components.ts'
 import { ELEMENT_ID_ATTR } from '../shared/elementId.ts'
 import type { Idea, IdeasQuestion } from '../shared/questions.ts'
+import { isImageElementHtml } from '../shared/reviewInk.ts'
 import type { Canvas, ElementComment, Frame } from '../shared/types.ts'
 
 /**
@@ -23,13 +24,17 @@ export const MAX_IDEA_CHARS = 20_000
 
 /* ---- the thing they are for ---- */
 
-/** Why a comment can have no ideas. Undefined when it is about one thing of a page. */
-export function whyNoIdeas({ targets = [], frameId, elementId, snippet }: ElementComment): string | undefined {
+/** Why a comment can have no ideas. Undefined when it is about one thing of a page. `html` is the page
+ *  it is on: an image alone on the canvas is a page with nothing else in it. */
+export function whyNoIdeas(
+  { targets = [], frameId, elementId, snippet }: ElementComment,
+  html = '',
+): string | undefined {
+  if (isImageElementHtml(html) || targets.some((t) => t.kind === 'image-region'))
+    return 'This comment is on an image, and an idea is for one thing of a page.'
   const isOnFrame = !targets.length && !!frameId && !elementId && !snippet
   if (isOnFrame || targets.some(isWholeFrame))
     return 'This comment is on a whole frame, and an idea is for one thing in it.'
-  if (targets.some((t) => t.kind !== 'element'))
-    return 'This comment is on an image, and an idea is for one thing of a page.'
   if (targets.length > 1) return 'This comment is on several things, and an idea is for one.'
   if (targets[0]?.idWas === 'shared')
     return 'Other things have had the id of this one, so nothing says which one it is.'

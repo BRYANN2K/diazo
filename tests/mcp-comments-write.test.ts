@@ -8,6 +8,8 @@ import * as commentWords from '../server/commentWords.ts'
 import { onCanvasEvent, type CanvasEvent } from '../server/events.ts'
 import { takeIdea } from '../server/ideaChoice.ts'
 import { MAX_IDEA_CHARS } from '../server/ideas.ts'
+import { canvasImageHtml } from '../shared/canvasImage.ts'
+import { imageRegionTarget } from '../shared/reviewInk.ts'
 import { buildMcpServer } from '../server/mcp.ts'
 import * as runs from '../server/runs.ts'
 import { store } from '../server/store.ts'
@@ -1041,6 +1043,41 @@ describe('two ideas for the thing of a comment', () => {
     expect(raw).toContain(why)
     expect(raw).toContain('Say your ideas in words')
     expect(thread(id)).toHaveLength(1)
+  })
+
+  /** A drawing on an image pasted on the canvas: it is about the part that the ink covers. */
+  async function drawnOn(image: Frame) {
+    const points = [20, 80].map((x) => ({ x, y: 40 }))
+    const bbox = { x: 20, y: 40, width: 60, height: 1 }
+    const ink = { strokes: [{ kind: 'pen' as const, points }], bbox, frameId: image.id, frameVersion: image.updatedAt }
+    const targets = [imageRegionTarget(image.id, ink.strokes, image)!]
+    const made = await actions.addDrawnComment(canvas.id, { ink, targets, refs: [] }, 'alice', OWNER_ID)
+    expect(made!.targets).toMatchObject([{ kind: 'image-region' }])
+    return made
+  }
+  const clickedOn = (selector: string) => (image: Frame) =>
+    actions.addElementComment(image.id, { selector, text: 'Show me two ideas' }, 'alice', OWNER_ID)
+  it.each([
+    ['clicked', clickedOn('body > img')],
+    ['taken whole', clickedOn('body')],
+    ['drawn on', drawnOn],
+  ])('are refused for an image pasted on the canvas, %s', async (_how, comments) => {
+    const person = actions.resolveActor({ name: 'alice', kind: 'user' })
+    frame = actions.createFrame(canvas.id, { name: 'Shot', html: canvasImageHtml('/a.png', 'Shot') }, person)!
+    const { id } = (await comments(frame))!
+    await tool('get_review', { claim: true, comment_ids: [id], include_images: false })
+    const before = html()
+    const { raw, isError } = await gives(id, [BIG, SMALL])
+    expect([isError, thread(id).length, root(id).claimedBy, html()]).toEqual([true, 1, 'Claude', before])
+    expect(raw).toContain('This comment is on an image, and an idea is for one thing of a page. Nothing was posted.')
+    expect(raw).toContain('Say your ideas in words')
+  })
+
+  it('are taken for an image in a page, which is one thing of it', async () => {
+    const id = await taken({ selector: 'body > img' })
+    const given = await gives(id, ['<img src="/b.png" alt="">', '<img src="/c.png" alt="">'])
+    expect(given.isError, given.raw).toBeFalsy()
+    expect(thread(id).at(-1)!.question).toMatchObject({ kind: 'ideas' })
   })
 
   it('are refused for a comment on the canvas, in words too', async () => {

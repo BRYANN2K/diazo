@@ -1358,7 +1358,7 @@ describe('a comment put back, over the real server', { timeout: 60_000 }, () => 
     expect(res.status).toBe(200)
     expect((await answers()).map((c) => `${c.from}: ${c.text}`)).toEqual([
       `${AGENT}: A is loud, B is quiet.`,
-      'Olive: Two others, please.',
+      'Olive: Two others',
     ])
     expect(await now()).toMatchObject({ forAgent: true, targetAgent: AGENT })
     expect((await press()).status).toBe(409)

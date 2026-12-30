@@ -1797,14 +1797,15 @@ describe('the open comments, for an agent', () => {
     const heard: string[] = []
     const off = onCanvasEvent((_, event) => heard.push(event.type))
     try {
-      await withComments([click('a', { text: 'Warmer blue' })], async (read) => {
+      /* an id of its own: Memory has one decision for a comment, however often it is solved */
+      await withComments([click('remembered', { text: 'Warmer blue' })], async (read) => {
         await read({ claim_all: true, ...AGENT })
-        const taken = actions.findComment('a')!
+        const taken = actions.findComment('remembered')!
         expect(taken.claimedBy).toBe('Claude Code')
         expect(taken).not.toHaveProperty('forAgent')
         expect(heard).toEqual([])
         const before = actions.getDecisions(BOARD.id).length
-        actions.resolveComment('a', 'Claude Code')
+        actions.resolveComment('remembered', 'Claude Code')
         expect(actions.getDecisions(BOARD.id).length).toBe(before + 1)
       })
     } finally {

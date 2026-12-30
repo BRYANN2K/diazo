@@ -704,7 +704,7 @@ one above, with the kind `ideas`: what waits, who is on it and how the run stand
   comment is solved by the agent, and `ended` has `took` and `by`. The first press counts; the next one answers 409.
 - **The thing was changed since**: 409 with `changed`, and nothing moves until the same request comes with `isSure`. A thing that
   is gone answers `gone`, and a page that is being drawn `busy`.
-- **Two others** (the same request without `take`) is a new ask of the same agent, with "Two others, please." as the answer of
+- **Two others** (the same request without `take`) is a new ask of the same agent, with "Two others" as the answer of
   the person, and one task for Diazo. The agent reads the code of the two first ones in the thread. These can still be taken
   (`others` names the answer) until it gives new ones or asks something else. When one is taken meanwhile, the agent reads who
   took it at its next `reply_to_comment` or `resolve_comment`, and a task that nobody began goes back.

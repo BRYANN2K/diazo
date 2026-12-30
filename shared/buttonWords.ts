@@ -8,7 +8,7 @@
 export const ANOTHER_WAY = 'Do it another way.'
 
 /** "Two others", under the two ideas of an agent. */
-export const TWO_OTHERS = 'Two others, please.'
+export const TWO_OTHERS = 'Two others'
 
 const OF_BUTTONS: ReadonlySet<string> = new Set([ANOTHER_WAY, TWO_OTHERS])
 
