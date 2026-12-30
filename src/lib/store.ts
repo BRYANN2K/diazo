@@ -3,7 +3,10 @@ import type { CanvasSkill } from '../../shared/skills'
 import { create } from 'zustand'
 import { canvasPages, framePageId } from '../../shared/pages'
 import { sortByStack } from '../../shared/frameStack'
-import type { MarkColor, Review } from '../../shared/reviewInk'
+import { keptComments } from '../../shared/comments'
+import { leavingComments, unsentWords, withUnsentInk, withUnsentThings } from './leavingComments'
+import { withKnownTrial } from '../../shared/sliderTrial'
+import type { InkBox, Review } from '../../shared/reviewInk'
 import type { DesignToken } from '../../shared/designTokens'
 import type { FrameStatus } from '../../shared/frameStatuses'
 import type {
@@ -26,11 +29,16 @@ import type {
 import { roleAllows, type CanvasRole } from '../../shared/canvasRole'
 import type { PendingFrames, Run, RunEvent } from '../../shared/runs'
 import { markPending, type PendingMark } from './frameRuns'
+import type { Somebody } from './presence'
 import * as runSlice from './runs'
 import { clearComposerDraft, readComposerDraft, writeComposerDraft } from './composerDrafts'
+import type { MeasureLine } from './measure'
 import type { SnapGuide } from './snap'
 import { isDrawingTool, type Tool } from './tools'
 import { setOutlines } from './frameBridge'
+import { FIRST_RIGHT_TAB, type RightTab, type RightList } from './rightTab'
+import { readAssetsPart, readLeftTab, saveAssetsPart, saveLeftTab, type AssetsPart, type LeftTab } from './leftTabs'
+import { phoneLayout } from '../hooks/use-mobile'
 import { readViewOptions, writeViewOptions, type ViewOption, type ViewOptions } from './viewOptions'
 
 export interface Viewport {
@@ -41,7 +49,7 @@ export interface Viewport {
 
 /** What the Ask panel shows: the conversation, or one of its other views (the
  *  runs, the comments, the activity, Memory, the usage). */
-export type AskView = 'ask' | 'runs' | 'comments' | 'activity' | 'memory' | 'usage'
+export type AskView = 'ask' | 'past' | 'runs' | 'comments' | 'activity' | 'memory' | 'usage'
 
 /** A send from the Ask field: in flight, or why the last one failed. Lives in
  *  the store because the field unmounts with its panel and a failure must
@@ -49,7 +57,7 @@ export type AskView = 'ask' | 'runs' | 'comments' | 'activity' | 'memory' | 'usa
 type ComposerSend =
   { canvasId: string; status: 'busy' } | { canvasId: string; status: 'error'; message: string; at: number }
 
-interface State {
+export interface State {
   canvas: Canvas | null
   presences: Record<string, Presence>
   cursors: Record<string, { x: number; y: number }>
@@ -64,10 +72,10 @@ interface State {
   feedback: TaskFeedback[]
   /** element-anchored comments (newest first) */
   comments: ElementComment[]
-  /** Review Ink: the canvas's reviews (a draft is its author's) */
+  /** the ids of those whose author is still writing: no agent can be asked for them */
+  unfinishedComments: readonly string[]
+  /** the canvas's reviews, from before a drawing was a comment */
   reviews: Review[]
-  /** the Mark tool's ink colour, and with it the intent of the next mark */
-  markColor: MarkColor
   /** the canvas chat — humans and the resident agent (newest first) */
   chat: ChatMessage[]
   /** agent runs (shared/runs.ts), newest first, bounded (src/lib/runs.ts) */
@@ -101,14 +109,12 @@ interface State {
   /** a file is being dragged over the page: every frame keeps its shield up,
    *  so a drop over a frame being edited still reaches the canvas */
   fileDragging: boolean
-  /** the Inspector panel is showing — opened by clicking a frame's name, not
-   *  by mere selection, so clicking around a frame doesn't slide the panel in */
+  /** on a phone, the sheet with the settings of the frame is open: a tap on the
+   *  frame's name asks for it, not mere selection */
   inspectorOpen: boolean
-  /** the Page panel (the page's own settings) has the properties slot while
-   *  nothing is selected; opened from the rail, it stays until closed */
-  pagePanelOpen: boolean
-  /** open frame context menu; deferPanel hides the Inspector until it closes
-   *  (right-click selecting a frame must not slide a panel in under the menu) */
+  /** open frame context menu: while it is, the column at the right holds what it
+   *  showed (useRightView). deferPanel, on a phone: this right click picked the
+   *  frame, whose sheet must not open under the menu */
   ctxMenu: { frameId: string; deferPanel: boolean } | null
   /** the element outlined inside the selected frame — a click on the frame
    *  surface and a click on a Layers row both land here, so the outline in
@@ -123,17 +129,32 @@ interface State {
    *  it on the canvas, the same as a hover over the frame itself */
   hoveredLayer: { frameId: string; selector: string } | null
   /** a comment pin being dragged: its thread root and where the pointer
-   *  holds it, in world px — CanvasComments draws the ghost there, above
+   *  holds it, in world px — CommentPins draws the ghost there, above
    *  every frame, while the pin itself hides */
   commentDrag: { id: string; x: number; y: number } | null
-  /** the element properties panel is showing — opened by a pick (a click on
-   *  the frame surface or a Layers row), it then follows whatever element is
-   *  selected until it is closed */
-  elementPanelOpen: boolean
-  /** the Layers rail is showing (desktop); the choice sticks across visits */
-  layersOpen: boolean
-  /** which face the Layers panel shows: the layer tree, or the design tokens */
-  layersTab: 'layers' | 'components' | 'tokens' | 'library'
+  /** the left column is open (a computer); the choice sticks across visits */
+  columnOpen: boolean
+  /** the column at the right, on a computer, for somebody who can edit: what its
+   *  button last chose, kept by the browser. A role or a phone can keep the column away
+   *  without changing this */
+  rightColumnOpen: boolean
+  /** its open tab: the first one each time a canvas opens (rightTab.ts), then where one puts it */
+  rightTab: RightTab
+  /** the list an editor has in place of the tabs. Folded, it waits behind the button
+   *  of the column. Nothing of it is kept by the browser */
+  rightList: { of: RightList; folded: boolean } | null
+  /** the same column, for somebody who cannot edit: folded the first time, then as
+   *  they left it in this browser, under a key of its own. It opens on the comments */
+  readerColumnOpen: boolean
+  readerShows: 'comments' | 'agent'
+  /** the Layers sheet is open (a phone); it starts closed */
+  layersSheetOpen: boolean
+  /** the Ask sheet is open (a phone); it starts closed */
+  askSheetOpen: boolean
+  /** the tab of the left column, and the part of Assets that was used last; the
+   *  menu of a phone's Layers sheet picks among the same */
+  leftTab: LeftTab
+  assetsPart: AssetsPart
   /** ⌘. — every panel and toolbar is off screen, leaving only the canvas.
    *  A plain overlay flag: the panels' own open/closed state is untouched
    *  underneath, so toggling back shows exactly what was open before */
@@ -144,6 +165,8 @@ interface State {
   viewport: Viewport
   /** live alignment guide lines while a frame drag is snapped to a neighbour */
   snapGuides: SnapGuide[]
+  /** how far a moving frame is from what it lines up with */
+  snapDistances: MeasureLine[]
   /** ⇧R — the rulers along the stage's top and left edges; the choice sticks */
   rulers: boolean
   /** the pixel grid, other people's cursors and the comment pins; the choice sticks */
@@ -167,14 +190,17 @@ interface State {
   signInRequired: boolean
   /** a reconnect revealed a newer client bundle on the server — offer a reload */
   updateReady: boolean
-  /** frameId -> color, set briefly when a remote actor updates a frame */
-  flashes: Record<string, { color: string; at: number }>
+  /** frameId -> who changed it, set briefly when a remote actor updates a frame */
+  flashes: Record<string, { by: Somebody; at: number }>
   /** frameId -> actor currently streaming a design into it */
-  streams: Record<string, { name: string; color: string }>
+  streams: Record<string, { name: string }>
+  /** frames an agent drew under this page: a drawing that ended badly is shown
+   *  mended, so the HTML held here may not be the saved one (sliderSaves.ts) */
+  drawnFrames: Readonly<Record<string, true>>
   /** a transient toast — in the store so long actions fired from surfaces
    *  that close at once (a context menu) can still report back. A `busy`
    *  notice (an export in flight) stays up until the next notice replaces it. */
-  notice: { text: string; at: number; busy?: boolean } | null
+  notice: Notice | null
   /** the free-tier wall is showing — in the store so any surface that hits
    *  the resident-task limit (board, prompt bar, element comment) can raise it */
   limitWall: boolean
@@ -183,10 +209,15 @@ interface State {
   allowanceVersion: number
   /** a request for the Stage to glide the camera to a frame — the prompt bar
    *  raises it so a first deliverable streams in on-screen, never off-canvas */
-  flyTo: { frameId: string; at: number } | { point: { x: number; y: number }; at: number } | null
-  /** a request for the frame holding this comment thread to open its pin —
-   *  the Comments panel raises it; the FrameView that owns the root consumes it */
-  threadRequest: { id: string; at: number } | null
+  flyTo:
+    | { frameId: string; at: number }
+    | { point: { x: number; y: number }; at: number }
+    | { drawing: InkBox; at: number }
+    | null
+  /** a request to open the thread of this comment once its page shows: a link or a
+   *  row of the list raises it, the pins consume it (src/components/CommentPins.tsx).
+   *  `from` takes the focus back when the thread closes */
+  threadRequest: { id: string; at: number; from?: HTMLElement; byKeyboard?: boolean; naming?: string } | null
   /** when the Ask field was last asked to take the keyboard (⌘/) — a
    *  timestamp, so a field that mounts long after an old request does not
    *  grab it */
@@ -239,12 +270,12 @@ interface State {
   setFeedback(feedback: TaskFeedback[]): void
   upsertFeedback(fb: TaskFeedback): void
   setComments(comments: ElementComment[]): void
+  setUnfinishedComments(ids: readonly string[]): void
   upsertComment(c: ElementComment): void
   /** a draft mark was deleted */
   removeComment(id: string): void
   setReviews(reviews: Review[]): void
   upsertReview(review: Review): void
-  setMarkColor(color: MarkColor): void
   setChat(messages: ChatMessage[]): void
   upsertChat(m: ChatMessage): void
   setRuns(runs: Run[]): void
@@ -254,6 +285,10 @@ interface State {
   /** a run left a frame to decide on, or somebody decided */
   markPendingFrame(mark: PendingMark): void
   upsertFrame(f: Frame): void
+  /** a frame the page held when it asked, as the reply brings it: left out when the room
+   *  brought a newer one meanwhile, or took the frame away. Says whether it went in: undo
+   *  gets a step that writes a design back only when it did */
+  refreshFrame(f: Frame): boolean
   patchFrameLocal(frameId: string, patch: Partial<Frame>): void
   /** the HTML of frames that arrived deferred; a frame already holding its own is left alone */
   mergeFrameHtml(frames: FrameHtml[]): void
@@ -280,15 +315,21 @@ interface State {
   upsertProposal(proposal: MemoryProposal): void
   setAskView(view: AskView): void
   /** show `text` as a toast for a few seconds — or, with `busy`, with a
-   *  spinner until the next notice replaces it */
-  pushNotice(text: string, options?: { busy?: boolean }): void
+   *  spinner until the next notice replaces it, or, with `long`, for as long as one
+   *  with a word to press. `undo` are the comments that its "Undo" puts back (UndoWord.tsx) */
+  pushNotice(
+    text: string,
+    options?: { busy?: boolean; long?: boolean; action?: NoticeAction; undo?: readonly string[] },
+  ): void
   setLimitWall(v: boolean): void
   allowanceChanged(): void
   requestFlyTo(frameId: string): void
   /** glide the camera to a world point at the current zoom (a peer's cursor) */
   requestFlyToPoint(x: number, y: number): void
+  /** glide the camera to the whole of a drawing, further out when it has to (drawingView.ts) */
+  requestFlyToDrawing(box: InkBox): void
   /** open the pin of this comment thread on its frame (the Comments panel) */
-  requestOpenThread(commentId: string): void
+  requestOpenThread(commentId: string, by?: { from: HTMLElement; byKeyboard: boolean; naming?: string }): void
   /** the owning frame has opened the thread */
   clearThreadRequest(): void
   /** put the keyboard in the Ask field (the page opens the panel on it first) */
@@ -304,23 +345,21 @@ interface State {
   toggleSelect(id: string): void
   /** marquee: replace the selection with these frames */
   selectMany(ids: string[]): void
-  /** picks a tool the caller's role allows; drawing needs edit, the
-   *  Comment tool needs comment — anything else is ignored */
+  /** picks a tool the caller's role allows; drawing needs edit, Mark
+   *  needs comment — anything else is ignored */
   setTool(tool: Tool): void
   /** the share link changed under an open canvas: the caller's role now */
   setRole(role: CanvasRole): void
   setPanMode(v: boolean): void
   setFileDragging(v: boolean): void
   setInspectorOpen(v: boolean): void
-  setPagePanelOpen(v: boolean): void
   openCtxMenu(menu: { frameId: string; deferPanel: boolean }): void
   closeCtxMenu(): void
   setSelectedElement(el: { frameId: string; selector: string } | null): void
   setHoveredLayer(el: { frameId: string; selector: string } | null): void
   setCommentDrag(drag: { id: string; x: number; y: number } | null): void
   /** an element picked by the user — on the frame surface or in the Layers
-   *  rail: selects it and opens its properties panel; picking nothing clears
-   *  the selection and closes the panel */
+   *  rail; picking nothing clears the selection */
   pickElement(el: { frameId: string; selector: string } | null, only?: boolean): void
   /** add the element to the picked set of its frame, or drop it from the
    *  set; an element in another frame starts a new set */
@@ -328,13 +367,20 @@ interface State {
   /** replace the picked set with these elements of one frame, the last
    *  the primary (⌘A inside a frame, a keyboard walk of the tree) */
   pickElements(frameId: string, selectors: string[]): void
-  setElementPanelOpen(v: boolean): void
-  setLayersOpen(v: boolean): void
-  setLayersTab(tab: 'layers' | 'components' | 'tokens' | 'library'): void
+  setColumnOpen(v: boolean): void
+  setRightColumnOpen(v: boolean): void
+  setRightTab(tab: RightTab): void
+  setRightList(list: State['rightList']): void
+  setReaderColumnOpen(v: boolean): void
+  setReaderShows(what: State['readerShows']): void
+  setLayersSheetOpen(v: boolean): void
+  setAskSheetOpen(v: boolean): void
+  setLeftTab(tab: LeftTab): void
+  setAssetsPart(part: AssetsPart): void
   toggleUiHidden(): void
   setPrototypeMode(on: boolean): void
   setViewport(v: Viewport): void
-  setSnapGuides(guides: SnapGuide[]): void
+  setSnapGuides(guides: SnapGuide[], distances?: MeasureLine[]): void
   toggleRulers(): void
   toggleViewOption(name: ViewOption): void
   toggleOutlines(): void
@@ -342,23 +388,71 @@ interface State {
   selectGuide(id: string | null): void
   /** add or move (guide set) or remove (null) a ruler guide on the open canvas */
   setGuideLocal(id: string, guide: CanvasGuide | null): void
-  flash(frameId: string, color: string): void
-  setStream(frameId: string, actor: { name: string; color: string } | null): void
+  /** somebody else just changed the frame */
+  flash(frameId: string, by: Somebody): void
+  setStream(frameId: string, actor: { name: string } | null): void
   /** the room's `init`: what the agents' runs left and are streaming, as it is now */
   setFrameWork(work: Pick<State, 'pendingFrames' | 'streams'>): void
+  /** the HTML of this frame is the saved one again */
+  forgetDrawn(frameId: string): void
 }
 
-const LAYERS_OPEN_KEY = 'doop:layers-open'
+/** How long a notice with a word to press stays: twice as long as another, and on
+ *  while the pointer or the focus is on it. */
+export const ACTION_NOTICE_MS = 10_000
+
+/** The one word a notice may have to press. */
+export interface NoticeAction {
+  label: string
+  run: () => void
+}
+
+interface Notice {
+  text: string
+  at: number
+  busy?: boolean
+  action?: NoticeAction
+  undo?: readonly string[]
+}
+
+/** The list with one more: a comment that comes back, by itself or with its frame, has the place it had. */
+function newestFirst(c: ElementComment, comments: readonly ElementComment[]): ElementComment[] {
+  const after = comments.findIndex((other) => other.at <= c.at)
+  const place = after < 0 ? comments.length : after
+  return [...comments.slice(0, place), c, ...comments.slice(place)]
+}
+
+/** A comment that the room says, with the new words and the things its author has here. */
+function withUnsent(said: ElementComment): ElementComment {
+  const c = withUnsentInk(withUnsentThings(said))
+  const unsent = unsentWords.get(c.id)
+  if (!unsent) return c
+  unsent.saved = c.text
+  return { ...c, text: unsent.text }
+}
+
+const LEFT_COLUMN_KEY = 'doop:left-column'
+const RIGHT_COLUMN_KEY = 'doop:right-column'
+const READER_COLUMN_KEY = 'doop:reader-column'
 const RULERS_KEY = 'doop:rulers'
 /* longer than the slowest real export (Canva: render + verify, ~3 min) */
 const BUSY_NOTICE_MAX_MS = 5 * 60_000
 
-/* canvas first: Layers is summoned, so it starts closed unless it was left open */
-function readLayersOpen(): boolean {
+/* what somebody chose for a column in this browser, or what it does the first time */
+function readColumnOpen(key: string, first = true): boolean {
   try {
-    return localStorage.getItem(LAYERS_OPEN_KEY) === '1'
+    const kept = localStorage.getItem(key)
+    return kept ? kept !== 'closed' : first
   } catch {
-    return false
+    return first
+  }
+}
+
+function saveColumnOpen(key: string, open: boolean) {
+  try {
+    localStorage.setItem(key, open ? 'open' : 'closed')
+  } catch {
+    /* private mode: the choice just doesn't stick */
   }
 }
 
@@ -373,6 +467,20 @@ function readRulers(): boolean {
 /** ends a follow: the leader and, for an agent, its last-seen record */
 const UNFOLLOW = { following: null, followedAgent: null }
 
+/** A frame that arrives, with the trial of its sliders that this page already had when its own checks
+ *  have none or an older one: the checks come from several places, in any order. */
+function keepingTrial(frame: Frame, held: Frame | undefined): Frame {
+  if (!frame.checks || !held?.checks || frame.checks === held.checks) return frame
+  const checks = withKnownTrial(frame.checks, held.checks)
+  return checks === frame.checks ? frame : { ...frame, checks }
+}
+
+function withHeldTrials(canvas: Canvas, before: Canvas | null): Frame[] {
+  if (before?.id !== canvas.id) return canvas.frames
+  const held = new Map(before.frames.map((frame) => [frame.id, frame]))
+  return canvas.frames.map((frame) => keepingTrial(frame, held.get(frame.id)))
+}
+
 export const useStore = create<State>((set, get) => ({
   canvas: null,
   activePageId: null,
@@ -383,8 +491,8 @@ export const useStore = create<State>((set, get) => ({
   tasks: [],
   feedback: [],
   comments: [],
+  unfinishedComments: [],
   reviews: [],
-  markColor: 'red',
   chat: [],
   runs: [],
   runEvents: {},
@@ -409,19 +517,27 @@ export const useStore = create<State>((set, get) => ({
   panMode: false,
   fileDragging: false,
   inspectorOpen: false,
-  pagePanelOpen: false,
   ctxMenu: null,
   selectedElement: null,
   selectedElements: [],
   hoveredLayer: null,
   commentDrag: null,
-  elementPanelOpen: false,
-  layersOpen: readLayersOpen(),
-  layersTab: 'layers',
+  columnOpen: readColumnOpen(LEFT_COLUMN_KEY),
+  rightColumnOpen: readColumnOpen(RIGHT_COLUMN_KEY),
+  rightTab: FIRST_RIGHT_TAB,
+  rightList: null,
+  readerColumnOpen: readColumnOpen(READER_COLUMN_KEY, false),
+  readerShows: 'comments',
+  layersSheetOpen: false,
+  askSheetOpen: false,
+  /* a phone's sheet opens on Layers, whatever the column of a computer had */
+  leftTab: phoneLayout() ? 'layers' : readLeftTab(),
+  assetsPart: readAssetsPart(),
   uiHidden: false,
   prototypeMode: false,
   viewport: { x: 0, y: 0, zoom: 1 },
   snapGuides: [],
+  snapDistances: [],
   rulers: readRulers(),
   viewOptions: readViewOptions(),
   selectedGuideId: null,
@@ -435,11 +551,12 @@ export const useStore = create<State>((set, get) => ({
   notice: null,
   flashes: {},
   streams: {},
+  drawnFrames: {},
 
   setCanvas: (canvas, pageId) =>
     set((s) => ({
       /* the stage paints frames in array order: back to front */
-      canvas: canvas && { ...canvas, frames: sortByStack(canvas.frames) },
+      canvas: canvas && { ...canvas, frames: sortByStack(withHeldTrials(canvas, s.canvas)) },
       /* leaving a canvas (CanvasPage unmounts or its id changes) ends ⌘.
          hide-UI, so the next canvas never opens with its chrome gone; a
          re-join of the same canvas keeps it */
@@ -460,11 +577,11 @@ export const useStore = create<State>((set, get) => ({
         selectedId: null,
         selectedIds: [],
         selectedElement: null,
-        elementPanelOpen: false,
         inspectorOpen: false,
         ctxMenu: null,
         ...(opts?.keepFollow ? {} : UNFOLLOW),
         snapGuides: [],
+        snapDistances: [],
         selectedGuideId: null,
         viewport: { x: 0, y: 0, zoom: 1 },
       }
@@ -499,7 +616,6 @@ export const useStore = create<State>((set, get) => ({
               selectedIds: [],
               selectedElement: null,
               inspectorOpen: false,
-              elementPanelOpen: false,
               ctxMenu: null,
               ...UNFOLLOW,
             }
@@ -581,15 +697,18 @@ export const useStore = create<State>((set, get) => ({
       return { tasks }
     }),
   setFeedback: (feedback) => set({ feedback }),
-  setComments: (comments) => set({ comments }),
-  upsertComment: (c) =>
+  setUnfinishedComments: (unfinishedComments) => set({ unfinishedComments }),
+  setComments: (comments) => set({ comments: comments.filter((c) => !leavingComments.has(c.id)).map(withUnsent) }),
+  upsertComment: (sent) => {
+    if (leavingComments.has(sent.id)) return
+    const c = withUnsent(sent)
     set((s) => {
-      /* the window keeps the newest 100, and every comment of a review, so an open review never loses a mark */
       const comments = s.comments.some((x) => x.id === c.id)
         ? s.comments.map((x) => (x.id === c.id ? c : x))
-        : [c, ...s.comments].filter((x, i) => i < 100 || x.reviewId !== undefined)
+        : keptComments(newestFirst(c, s.comments), (x) => x.reviewId !== undefined)
       return { comments }
-    }),
+    })
+  },
   removeComment: (id) => set((s) => ({ comments: s.comments.filter((c) => c.id !== id) })),
   setReviews: (reviews) => set({ reviews }),
   upsertReview: (review) =>
@@ -598,7 +717,6 @@ export const useStore = create<State>((set, get) => ({
         ? s.reviews.map((r) => (r.id === review.id ? review : r))
         : [review, ...s.reviews],
     })),
-  setMarkColor: (markColor) => set({ markColor }),
   setChat: (chat) => set({ chat }),
   setRuns: (runs) => set((s) => runSlice.setRuns(s, runs)),
   upsertRun: (run) => set((s) => ({ ...runSlice.upsertRun(s, run), runHeard: run })),
@@ -623,7 +741,7 @@ export const useStore = create<State>((set, get) => ({
       if (!s.canvas || f.canvasId !== s.canvas.id) return {}
       const frames = sortByStack(
         s.canvas.frames.some((x) => x.id === f.id)
-          ? s.canvas.frames.map((x) => (x.id === f.id ? f : x))
+          ? s.canvas.frames.map((x) => (x.id === f.id ? keepingTrial(f, x) : x))
           : [...s.canvas.frames, f],
       )
       const hidden = s.selectedIds.includes(f.id) && framePageId(s.canvas, f) !== s.activePageId
@@ -635,15 +753,20 @@ export const useStore = create<State>((set, get) => ({
               selectedId: null,
               selectedElement: null,
               inspectorOpen: false,
-              elementPanelOpen: false,
             }
           : {}),
       }
     }),
+  refreshFrame: (f) => {
+    const held = get().canvas?.frames.find((x) => x.id === f.id)
+    const newest = !!held && held.updatedAt <= f.updatedAt
+    if (newest) get().upsertFrame(f)
+    return newest
+  },
   patchFrameLocal: (frameId, patch) =>
     set((s) => {
       if (!s.canvas) return {}
-      const frames = s.canvas.frames.map((f) => (f.id === frameId ? { ...f, ...patch } : f))
+      const frames = s.canvas.frames.map((f) => (f.id === frameId ? keepingTrial({ ...f, ...patch }, f) : f))
       return { canvas: { ...s.canvas, frames: 'z' in patch ? sortByStack(frames) : frames } }
     }),
   mergeFrameHtml: (loaded) =>
@@ -725,10 +848,10 @@ export const useStore = create<State>((set, get) => ({
     set((s) => {
       /* upsert by id — the summarizer re-broadcasts the same decision with
          its generalized summary attached a moment after capture */
-      const decisions = s.decisions.some((d) => d.id === decision.id)
-        ? s.decisions.map((d) => (d.id === decision.id ? decision : d))
-        : [decision, ...s.decisions].slice(0, 100)
-      return { decisions }
+      if (s.decisions.some((d) => d.id === decision.id && d.at === decision.at))
+        return { decisions: s.decisions.map((d) => (d.id === decision.id ? decision : d)) }
+      /* a comment solved again has more words: its one decision is the newest */
+      return { decisions: [decision, ...s.decisions.filter((d) => d.id !== decision.id)].slice(0, 100) }
     }),
   setProposals: (proposals) => set({ proposals }),
   upsertProposal: (proposal) =>
@@ -741,8 +864,10 @@ export const useStore = create<State>((set, get) => ({
   setAskView: (askView) => set({ askView }),
   pushNotice: (text, options) => {
     const busy = options?.busy === true
+    const action = options?.action
     const at = Date.now()
-    set({ notice: { text, at, busy } })
+    const undo = options?.undo
+    set({ notice: { text, at, busy, ...(action ? { action } : {}), ...(undo ? { undo } : {}) } })
     if (busy) {
       /* a backstop for a request that never settles (a stalled Canva
          export) — normally the outcome replaces a busy notice long before */
@@ -751,11 +876,15 @@ export const useStore = create<State>((set, get) => ({
       }, BUSY_NOTICE_MAX_MS)
       return
     }
-    setTimeout(() => {
-      const cur = get().notice
+    const leave = () => {
       /* only clear our own notice — a newer one restarts the clock */
-      if (cur && !cur.busy && Date.now() - cur.at >= 4900) set({ notice: null })
-    }, 5000)
+      if (get().notice?.at !== at) return
+      /* somebody is about to press its word */
+      if ((action || undo) && document.querySelector('[data-notice-action]:is(:hover, :focus-within)')) {
+        setTimeout(leave, 1000)
+      } else set({ notice: null })
+    }
+    setTimeout(leave, action || options?.long ? ACTION_NOTICE_MS : 5000)
   },
   setLimitWall: (limitWall) => set({ limitWall }),
   allowanceChanged: () => set((s) => ({ allowanceVersion: s.allowanceVersion + 1 })),
@@ -766,7 +895,8 @@ export const useStore = create<State>((set, get) => ({
     set({ flyTo: { frameId, at: Date.now() } })
   },
   requestFlyToPoint: (x, y) => set({ flyTo: { point: { x, y }, at: Date.now() } }),
-  requestOpenThread: (id) => set({ threadRequest: { id, at: Date.now() } }),
+  requestFlyToDrawing: (drawing) => set({ flyTo: { drawing, at: Date.now() } }),
+  requestOpenThread: (id, by) => set({ threadRequest: { id, at: Date.now(), ...by } }),
   clearThreadRequest: () => set({ threadRequest: null }),
   requestComposerFocus: () => set({ composerFocusAt: Date.now() }),
   setComposerDraft: (canvasId, text) => {
@@ -800,7 +930,7 @@ export const useStore = create<State>((set, get) => ({
       const selectedIds = selectedId ? [selectedId] : []
       return s.selectedId === selectedId
         ? { selectedId, selectedIds }
-        : { selectedId, selectedIds, inspectorOpen: false, selectedElement: null, elementPanelOpen: false }
+        : { selectedId, selectedIds, inspectorOpen: false, selectedElement: null }
     })
   },
   toggleSelect: (id) =>
@@ -809,7 +939,7 @@ export const useStore = create<State>((set, get) => ({
       const selectedId = selectedIds[selectedIds.length - 1] ?? null
       return selectedId === s.selectedId
         ? { selectedIds }
-        : { selectedIds, selectedId, inspectorOpen: false, selectedElement: null, elementPanelOpen: false }
+        : { selectedIds, selectedId, inspectorOpen: false, selectedElement: null }
     }),
   selectMany: (ids) => {
     const state = get()
@@ -819,7 +949,7 @@ export const useStore = create<State>((set, get) => ({
       const selectedId = ids[ids.length - 1] ?? null
       return selectedId === s.selectedId
         ? { selectedIds: ids }
-        : { selectedIds: ids, selectedId, inspectorOpen: false, selectedElement: null, elementPanelOpen: false }
+        : { selectedIds: ids, selectedId, inspectorOpen: false, selectedElement: null }
     })
   },
   setTool: (tool) => set((s) => (toolAllowed(tool, roleOf(s)) ? { tool } : {})),
@@ -830,14 +960,13 @@ export const useStore = create<State>((set, get) => ({
       return {
         canvas: { ...s.canvas, role },
         tool: toolAllowed(s.tool, role) ? s.tool : 'select',
-        /* an open Design panel or Inspector would keep offering edits */
-        ...(demoted ? { inspectorOpen: false, elementPanelOpen: false } : {}),
+        /* open settings would keep offering edits */
+        ...(demoted ? { inspectorOpen: false } : {}),
       }
     }),
   setPanMode: (panMode) => set({ panMode }),
   setFileDragging: (fileDragging) => set({ fileDragging }),
   setInspectorOpen: (inspectorOpen) => set({ inspectorOpen }),
-  setPagePanelOpen: (pagePanelOpen) => set({ pagePanelOpen }),
   openCtxMenu: (ctxMenu) => set({ ctxMenu }),
   closeCtxMenu: () => set({ ctxMenu: null }),
   setCommentDrag: (commentDrag) => set({ commentDrag }),
@@ -860,44 +989,53 @@ export const useStore = create<State>((set, get) => ({
      already picked */
   pickElement: (el, only = false) =>
     set((s) => {
-      if (!el)
-        return s.selectedElement || s.elementPanelOpen
-          ? { selectedElement: null, selectedElements: [], elementPanelOpen: false }
-          : s
+      if (!el) return s.selectedElement ? { selectedElement: null, selectedElements: [] } : s
       const same = s.selectedElement?.frameId === el.frameId && s.selectedElement?.selector === el.selector
       const collapse = only && pickedSelectors(s).length > 1
-      if (same && s.elementPanelOpen && !collapse) return s
-      return same && !collapse
-        ? { elementPanelOpen: true }
-        : { selectedElement: el, selectedElements: [el.selector], elementPanelOpen: true }
+      return same && !collapse ? s : { selectedElement: el, selectedElements: [el.selector] }
     }),
   toggleElement: (el) =>
     set((s) => {
       const picked = s.selectedElement?.frameId === el.frameId ? pickedSelectors(s) : []
       if (!picked.includes(el.selector)) {
-        return { selectedElement: el, selectedElements: [...picked, el.selector], elementPanelOpen: true }
+        return { selectedElement: el, selectedElements: [...picked, el.selector] }
       }
       const rest = picked.filter((x) => x !== el.selector)
       const primary = rest.at(-1)
       return primary
         ? { selectedElement: { frameId: el.frameId, selector: primary }, selectedElements: rest }
-        : { selectedElement: null, selectedElements: [], elementPanelOpen: false }
+        : { selectedElement: null, selectedElements: [] }
     }),
   pickElements: (frameId, selectors) => {
     const primary = selectors.at(-1)
     if (!primary) return
-    set({ selectedElement: { frameId, selector: primary }, selectedElements: selectors, elementPanelOpen: true })
+    set({ selectedElement: { frameId, selector: primary }, selectedElements: selectors })
   },
-  setElementPanelOpen: (elementPanelOpen) => set({ elementPanelOpen }),
-  setLayersOpen: (layersOpen) => {
-    try {
-      localStorage.setItem(LAYERS_OPEN_KEY, layersOpen ? '1' : '0')
-    } catch {
-      /* private mode: the choice just doesn't stick */
-    }
-    set({ layersOpen })
+  setColumnOpen: (columnOpen) => {
+    saveColumnOpen(LEFT_COLUMN_KEY, columnOpen)
+    set({ columnOpen })
   },
-  setLayersTab: (layersTab) => set({ layersTab }),
+  setRightColumnOpen: (rightColumnOpen) => {
+    saveColumnOpen(RIGHT_COLUMN_KEY, rightColumnOpen)
+    set({ rightColumnOpen })
+  },
+  setRightTab: (rightTab) => set({ rightTab }),
+  setRightList: (rightList) => set({ rightList }),
+  setReaderColumnOpen: (readerColumnOpen) => {
+    saveColumnOpen(READER_COLUMN_KEY, readerColumnOpen)
+    set({ readerColumnOpen })
+  },
+  setReaderShows: (readerShows) => set({ readerShows }),
+  setLayersSheetOpen: (layersSheetOpen) => set({ layersSheetOpen }),
+  setAskSheetOpen: (askSheetOpen) => set({ askSheetOpen }),
+  setLeftTab: (leftTab) => {
+    saveLeftTab(leftTab)
+    set({ leftTab })
+  },
+  setAssetsPart: (assetsPart) => {
+    saveAssetsPart(assetsPart)
+    set({ assetsPart })
+  },
   /* hidden guides cannot stay selected: Delete would remove one unseen */
   toggleUiHidden: () => set((s) => ({ uiHidden: !s.uiHidden, ...(s.uiHidden ? {} : { selectedGuideId: null }) })),
   setPrototypeMode: (prototypeMode) => set({ prototypeMode }),
@@ -905,8 +1043,8 @@ export const useStore = create<State>((set, get) => ({
   setViewport: (viewport) => set({ viewport, ...UNFOLLOW }),
   /* fires on every pointermove during a drag — skip the no-op transitions
      so unsnapped drags don't render the (empty) guide layer each frame */
-  setSnapGuides: (snapGuides) =>
-    set((s) => (snapGuides.length === 0 && s.snapGuides.length === 0 ? s : { snapGuides })),
+  setSnapGuides: (snapGuides, snapDistances = []) =>
+    set((s) => (snapGuides.length === 0 && s.snapGuides.length === 0 ? s : { snapGuides, snapDistances })),
   toggleRulers: () =>
     set((s) => {
       try {
@@ -948,11 +1086,21 @@ export const useStore = create<State>((set, get) => ({
       const streams = { ...s.streams }
       if (actor) streams[frameId] = actor
       else delete streams[frameId]
-      return { streams }
+      return { streams, drawnFrames: { ...s.drawnFrames, [frameId]: true } }
     }),
-  setFrameWork: ({ pendingFrames, streams }) => set({ pendingFrames, streams }),
-  flash: (frameId, color) => {
-    set((s) => ({ flashes: { ...s.flashes, [frameId]: { color, at: Date.now() } } }))
+  setFrameWork: ({ pendingFrames, streams }) =>
+    set((s) => ({
+      pendingFrames,
+      streams,
+      drawnFrames: Object.keys(streams).reduce((drawn, id) => ({ ...drawn, [id]: true as const }), s.drawnFrames),
+    })),
+  forgetDrawn: (frameId) =>
+    set((s) => {
+      const { [frameId]: _drawn, ...drawnFrames } = s.drawnFrames
+      return { drawnFrames }
+    }),
+  flash: (frameId, by) => {
+    set((s) => ({ flashes: { ...s.flashes, [frameId]: { by, at: Date.now() } } }))
     setTimeout(() => {
       const cur = get().flashes[frameId]
       if (cur && Date.now() - cur.at >= 1150) {
@@ -991,10 +1139,10 @@ export function canCommentOpenCanvas(s: Pick<State, 'canvas'>): boolean {
   return roleAllows(roleOf(s), 'comment')
 }
 
-/** Select, Hand and the Comment tool for commenters; every tool for editors. */
+/** Select, Hand and Mark for commenters; every tool for editors. */
 export function toolAllowed(tool: Tool, role: CanvasRole): boolean {
   if (isDrawingTool(tool)) return roleAllows(role, 'edit')
-  /* a mark is a comment with ink: the same right */
-  if (tool === 'comment' || tool === 'mark') return roleAllows(role, 'comment')
+  /* what Mark leaves is a comment: the same right */
+  if (tool === 'mark') return roleAllows(role, 'comment')
   return true
 }

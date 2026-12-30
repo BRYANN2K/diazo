@@ -18,9 +18,9 @@ import type { FrameApproval } from './types.ts'
  * The status lives on the frame's `approval` record (`statusId`, `category`); a
  * frame without one is in the first draft status.
  *
- * Review Ink moves frames between the draft and review categories (the review
- * loop, server/actions.ts): sending a review puts a frame with a fix mark in
- * Changes requested, resolving its last open mark puts it in Ready for review.
+ * Comments move a frame once (server/actions.ts): solving the last open one of
+ * a frame in Changes requested, drawn or left by a click, puts it in Ready for
+ * review. A review from before put it in Changes requested when it was sent.
  * Nothing but a person (or an agent a person asked) ever signs a frame off.
  */
 

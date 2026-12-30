@@ -80,7 +80,7 @@ function CommandItem({ className, ...props }: React.ComponentProps<typeof Comman
   )
 }
 
-/** The chord at a row's end, in a small key cap (mono, on the well). */
+/** The chord at a row's end, in a small key cap. */
 /** The row's chord as one key cap, the same `Kbd` as menus and tooltips. */
 function CommandShortcut({ className, ...props }: React.ComponentProps<'kbd'>) {
   return <Kbd data-slot="command-shortcut" className={cn('ml-auto', className)} {...props} />

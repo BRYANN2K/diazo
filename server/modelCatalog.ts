@@ -3,7 +3,15 @@ import { z } from 'zod'
 import { env } from './env.ts'
 import { personAnthropicClient } from './personAnthropicClient.ts'
 import type { BuiltinAccountKind, ModelAccount } from './modelAccounts.ts'
-import { ACCOUNT_KIND_LABELS, openaiModelName, type ModelOption } from '../shared/modelMenu.ts'
+import packageJson from '../package.json' with { type: 'json' }
+import { EFFORT_LEVELS, orderedLevels } from '../shared/effort.ts'
+import {
+  ACCOUNT_KIND_LABELS,
+  kimiModelName,
+  openaiModelName,
+  wordedModelName,
+  type ModelOption,
+} from '../shared/modelMenu.ts'
 
 /**
  * The models a connected account can run right now, asked of the provider
@@ -16,14 +24,16 @@ import { ACCOUNT_KIND_LABELS, openaiModelName, type ModelOption } from '../share
  * list this process received is served, else none, with `live: false` and a
  * message saying which: a menu never makes up for a list it could not read.
  *
- * The catalogs do not say what a model can do, so each loader keeps a
- * family filter of its own: the agent needs tools, screenshots and room for
- * a full turn, and a catalog lists plenty of models that offer none of that
- * (embeddings, audio, image generation, realtime). Those filters admit new
- * revisions of a known family; a new family is a review, not a regex edit.
+ * The catalogs of Anthropic, OpenAI and Google do not say what a model can do,
+ * so each of these loaders keeps a family filter of its own: the agent needs
+ * tools, screenshots and room for a full turn, and a catalog lists plenty of
+ * models that offer none of that (embeddings, audio, image generation,
+ * realtime). Those filters admit new revisions of a known family; a new family is
+ * a review, not a regex edit. OpenRouter, DeepSeek and Kimi do say it: whether a
+ * model sees images and which efforts it takes come from their answer, and are
+ * kept with the account for its runs (server/modelAccounts.ts).
  * A name that moves (`gemini-flash-latest`) is left out: the model behind it is
- * listed under its own. OpenRouter, DeepSeek and Kimi stay on the rosters of
- * shared/modelMenu.ts, whose vision flags are all a run knows of their models.
+ * listed under its own.
  */
 
 export interface ModelCatalog {
@@ -189,6 +199,178 @@ async function chatgptModels(account: ModelAccount, signal: AbortSignal): Promis
     }))
 }
 
+/* ---- the providers that say what each model can do ---- */
+
+/** A provider's list sits beside its chat endpoint, so an operator who moves one
+ *  (`KIMI_CHAT_URL`, for a key of Moonshot's China platform) moves both. */
+function besideChat(chatUrl: string, path: string): URL {
+  return new URL(chatUrl.replace(/\/chat\/completions\/?$/, '') + path)
+}
+
+/** The entries of `{ data: […] }` that have the shape asked for. One the
+ *  provider writes otherwise is left out, and does not cost the whole list. */
+function listedEntries<T>(answer: unknown, shape: z.ZodType<T, z.ZodTypeDef, unknown>): T[] {
+  const { data } = z.object({ data: z.array(z.unknown()) }).parse(answer)
+  return data.flatMap((entry) => {
+    const parsed = shape.safeParse(entry)
+    return parsed.success ? [parsed.data] : []
+  })
+}
+
+const openrouterModel = z.object({
+  id: z.string(),
+  name: z.string(),
+  created: z.number().default(0),
+  architecture: z.object({
+    input_modalities: z.array(z.string()),
+    output_modalities: z.array(z.string()).default(['text']),
+  }),
+  supported_parameters: z.array(z.string()),
+  top_provider: z.object({ max_completion_tokens: z.number().nullish() }).nullish(),
+  reasoning: z.object({ supported_efforts: z.array(z.string()).nullish() }).nullish(),
+  /* on a name that moves: the model it is today */
+  alias_target: z.object({ slug: z.string() }).nullish(),
+})
+type OpenrouterModel = z.infer<typeof openrouterModel>
+
+/* `~openai/gpt-sol-latest`, `openai/gpt-chat-latest`, and OpenRouter's own
+   routers (`openrouter/auto`), which choose a model at each request */
+const OPENROUTER_MOVES = /^~|^openrouter\/|-latest(?::|$)/
+
+const makerOf = (id: string) => id.slice(0, id.indexOf('/'))
+
+/** The efforts OpenRouter says a model takes: its list, any of them for a null
+ *  one, no control when the model has no list at all. */
+function openrouterEfforts({ reasoning }: OpenrouterModel) {
+  const efforts = reasoning?.supported_efforts
+  if (efforts === null) return EFFORT_LEVELS.filter((level) => level !== 'none')
+  return orderedLevels(efforts ?? [])
+}
+
+/** The few models OpenRouter's menu opens on: OpenRouter keeps names that follow
+ *  the current model of a line ("GPT Sol Latest"); of the models these are today,
+ *  the newest one of each maker. */
+function currentOfMakers(listed: readonly OpenrouterModel[], offered: readonly OpenrouterModel[]): Set<string> {
+  const current = new Set(
+    listed.flatMap(({ id, alias_target }) => (alias_target && !id.includes(':') ? [alias_target.slug] : [])),
+  )
+  const newest = new Map<string, string>()
+  /* `offered` is newest first */
+  for (const { id } of offered) if (current.has(id) && !newest.has(makerOf(id))) newest.set(makerOf(id), id)
+  return new Set(newest.values())
+}
+
+/** What OpenRouter sells this account, newest first: the list for the key, which
+ *  follows the person's own privacy and provider settings there. It says for each
+ *  model whether it takes tools and images, and its efforts. A variant
+ *  (`:free`, `:batch`) is the same model sold another way: it is left out beside
+ *  the model itself, and `:batch`, which answers hours later, always. */
+async function openrouterModels(apiKey: string, signal: AbortSignal): Promise<ModelOption[]> {
+  const listed = listedEntries(
+    await fetchCatalog(
+      besideChat(env.OPENROUTER_CHAT_URL, '/models/user'),
+      { Authorization: `Bearer ${apiKey}` },
+      signal,
+    ),
+    openrouterModel,
+  )
+  const able = listed.filter(
+    (model) =>
+      model.supported_parameters.includes('tools') &&
+      model.architecture.output_modalities.includes('text') &&
+      (model.top_provider?.max_completion_tokens ?? TURN_OUTPUT_TOKENS) >= TURN_OUTPUT_TOKENS &&
+      !OPENROUTER_MOVES.test(model.id),
+  )
+  const ids = new Set(able.map((model) => model.id))
+  const offered = able
+    .filter(({ id }) => {
+      const [model = id, variant] = id.split(':')
+      return !variant || (variant !== 'batch' && !ids.has(model))
+    })
+    .sort((a, b) => b.created - a.created || a.id.localeCompare(b.id))
+  const first = currentOfMakers(listed, offered)
+  return offered.map((model) => {
+    /* "OpenAI: GPT-6.3 Astra": the maker is the blurb, as the id has it too */
+    const [, maker = '', name = model.name] = /^([^:]+): (.+)$/.exec(model.name) ?? []
+    return {
+      id: model.id,
+      name,
+      blurb: maker,
+      vision: model.architecture.input_modalities.includes('image'),
+      efforts: openrouterEfforts(model),
+      ...(first.has(model.id) ? { recommended: true } : {}),
+    }
+  })
+}
+
+const deepseekModel = z.object({
+  id: z.string(),
+  name: z.string().optional(),
+  input_modalities: z.array(z.string()).default([]),
+  max_output_tokens: z.number().optional(),
+  effort: z.object({ supported_levels: z.array(z.string()) }).optional(),
+})
+
+/** DeepSeek's chat models, in its order. Its list says which see images and the
+ *  efforts of each; tools it does not mention, since every one takes them. */
+async function deepseekModels(apiKey: string, signal: AbortSignal): Promise<ModelOption[]> {
+  const url = besideChat(env.DEEPSEEK_CHAT_URL, '/models')
+  return listedEntries(await fetchCatalog(url, { Authorization: `Bearer ${apiKey}` }, signal), deepseekModel)
+    .filter((model) => (model.max_output_tokens ?? TURN_OUTPUT_TOKENS) >= TURN_OUTPUT_TOKENS)
+    .map((model) => ({
+      id: model.id,
+      name: wordedModelName(model.name ?? model.id),
+      blurb: '',
+      vision: model.input_modalities.includes('image'),
+      efforts: orderedLevels(model.effort?.supported_levels ?? []),
+    }))
+}
+
+/* Kimi writes the same facts in two ways: its platform with flags
+   (`supports_image_in`, `think_efforts`), Kimi Code with groups (`modalities`,
+   `reasoning`). Neither is whole in its documentation; both are what Kimi's own
+   client reads (MoonshotAI/kimi-code, providerCatalog) */
+const kimiModel = z.object({
+  id: z.string(),
+  display_name: z.string().nullish(),
+  supports_tool_use: z.boolean().nullish(),
+  supports_image_in: z.boolean().nullish(),
+  think_efforts: z.object({ support: z.boolean().nullish(), valid_efforts: z.array(z.string()).nullish() }).nullish(),
+  modalities: z.object({ input: z.array(z.string()).nullish() }).nullish(),
+  reasoning: z.object({ effort: z.object({ valid: z.array(z.string()).nullish() }).nullish() }).nullish(),
+})
+
+function kimiOptions(answer: unknown): ModelOption[] {
+  return listedEntries(answer, kimiModel)
+    .filter((model) => model.supports_tool_use !== false && !/-latest$/.test(model.id))
+    .map((model) => {
+      const { think_efforts: flagged, reasoning } = model
+      const efforts = reasoning?.effort?.valid ?? (flagged?.support ? flagged.valid_efforts : undefined)
+      return {
+        id: model.id,
+        name: model.display_name || kimiModelName(model.id),
+        blurb: '',
+        vision: model.supports_image_in ?? model.modalities?.input?.includes('image') ?? false,
+        efforts: orderedLevels(efforts ?? []),
+      }
+    })
+}
+
+/** Kimi's K models, in its order. The platform still lists the older
+ *  `moonshot-v1` ones, whose windows are too small for a run. */
+async function kimiModels(apiKey: string, signal: AbortSignal): Promise<ModelOption[]> {
+  const url = besideChat(env.KIMI_CHAT_URL, '/models')
+  const options = kimiOptions(await fetchCatalog(url, { Authorization: `Bearer ${apiKey}` }, signal))
+  return options.filter((model) => model.id.startsWith('kimi-k'))
+}
+
+/** What a Kimi membership runs. Kimi Code's terms ask every tool to name itself. */
+async function kimiCodeModels(apiKey: string, signal: AbortSignal): Promise<ModelOption[]> {
+  const url = besideChat(env.KIMI_CODE_CHAT_URL, '/models')
+  const headers = { Authorization: `Bearer ${apiKey}`, 'User-Agent': `Diazo/${packageJson.version}` }
+  return kimiOptions(await fetchCatalog(url, headers, signal))
+}
+
 const keyed =
   (load: (apiKey: string, signal: AbortSignal) => Promise<ModelOption[]>): Loader =>
   (account, signal) => {
@@ -203,6 +385,10 @@ const LOADERS: Partial<Record<BuiltinAccountKind, Loader>> = {
   'anthropic-key': keyed(anthropicModels),
   'openai-key': keyed(openaiModels),
   'gemini-key': keyed(geminiModels),
+  'openrouter-key': keyed(openrouterModels),
+  'deepseek-key': keyed(deepseekModels),
+  'kimi-key': keyed(kimiModels),
+  'kimi-code': keyed(kimiCodeModels),
 }
 
 /* the last list each account's provider gave, for the times it does not answer.
@@ -217,16 +403,16 @@ function remember(key: string, models: ModelOption[]) {
   if (oldest !== undefined) lastLists.delete(oldest)
 }
 
-/** The menu for this account: what its provider lists, or the roster of a kind
- *  with no catalog (`roster`, a custom provider's own included). */
-export async function modelCatalogFor(account: ModelAccount, roster: ModelOption[]): Promise<ModelCatalog> {
+/** The menu for this account: what its provider lists, or what the person of a
+ *  custom provider wrote (`written`). */
+export async function modelCatalogFor(account: ModelAccount, written: ModelOption[]): Promise<ModelCatalog> {
   /* a custom provider's menu is the list its person wrote, which is as live
      as it gets: Settings fetches the endpoint's own list while editing */
-  if (account.custom) return { models: roster, live: true }
+  if (account.custom) return { models: written, live: true }
   const kind = account.kind as BuiltinAccountKind
   const load = LOADERS[kind]
   const label = kind === 'elevenlabs-key' ? 'ElevenLabs' : ACCOUNT_KIND_LABELS[kind]
-  if (!load) return { models: roster, live: false }
+  if (!load) return { models: [], live: false }
   const key = `${account.userId}:${kind}`
   try {
     const models = await load(account, AbortSignal.timeout(8_000))

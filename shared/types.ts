@@ -8,8 +8,11 @@ import type { ComponentDef } from './components.ts'
 import type { DesignToken } from './designTokens.ts'
 import type { RunnerPick } from './agentRunner.ts'
 import type { CardRoute } from './cardRoute.ts'
+import type { CommentQuestion } from './questions.ts'
 import type { PendingFrames, Run, RunEvent, RunFrame } from './runs.ts'
+import type { PulledSlider } from './sliderPull.ts'
 import type { FrameLint } from './slopRules.ts'
+import type { CommentStanding } from './comments.ts'
 import type { FrameChecks } from './frameChecks.ts'
 import type { DevTask } from './devTasks.ts'
 import type { MarkInk, MarkIntent, MarkRef, MarkTarget, Review } from './reviewInk.ts'
@@ -347,7 +350,7 @@ export interface MemoryReference {
 }
 
 /** A resolved design decision, captured automatically when an agent addresses
- *  human feedback or an @agent element comment gets resolved. Raw material
+ *  human feedback, or a comment an agent was asked for or had taken gets resolved. Raw material
  *  the distiller condenses into rule proposals. */
 export interface DesignDecision {
   id: string
@@ -357,7 +360,7 @@ export interface DesignDecision {
    *  capture (e.g. "Prefer white and blue; no italic serif") — what the UI
    *  leads with; absent until the summarizer has run (or without an API key) */
   summary?: string
-  /** where the decision came from: task feedback, an @agent element comment,
+  /** where the decision came from: task feedback, an element comment an agent had,
    *  or the human's own conversation with a connected agent (save_decision) */
   source: 'feedback' | 'comment' | 'chat' | 'duel'
   frameId?: string
@@ -611,6 +614,9 @@ export interface ElementComment {
   forAgent?: boolean
   /** which resident agent was mentioned; defaults to Doop */
   targetAgent?: string
+  /** a click whose words its author may still change or delete, while
+   *  `drawingLock` (shared/comments.ts) lets them; a drawing's always may */
+  changes?: true
   claimedBy?: string
   claimedAt?: number
   /** unsuccessful agent attempt; the comment remains paused until retried */
@@ -621,17 +627,25 @@ export interface ElementComment {
   /** set on a reply: the root comment of its thread. Replies inherit the
    *  root's anchor and are listed under its pin instead of getting their own */
   parentId?: string
-  /* Review Ink (shared/reviewInk.ts): a root comment with ink is a mark. It
-     is pinned to the canvas at its badge; the frame it was drawn over is
-     `ink.frameId`. Its text is the note, possibly empty. */
+  /* Ink (shared/reviewInk.ts): a root comment with ink was drawn. It is pinned
+     to the canvas at its badge; the frame it was drawn over is `ink.frameId`.
+     Its words come after it, or never. */
   ink?: MarkInk
+  /** only on the mark of a review */
   intent?: MarkIntent
   /** the elements (or image region) under the ink */
   targets?: MarkTarget[]
   /** other frames its strokes ended on */
   refs?: MarkRef[]
-  /** the review it belongs to: a draft until sent */
+  /** the ask it is in (shared/asks.ts), or its review, from before a drawing was a comment */
   reviewId?: string
+  /** a mark that was never sent, as its author alone gets it. Never stored */
+  onlyYou?: boolean
+  /** only on an answer of an agent that asks something (shared/questions.ts) */
+  question?: CommentQuestion
+  /** on the first comment of a thread: the answer whose question waits for a person. The server
+   *  says it, and reads it back from the answers at a start */
+  questionId?: string
 }
 
 export interface ActivityItem {
@@ -777,8 +791,12 @@ export type ClientMessage =
   /** Ask for the HTML of frames that arrived deferred: every frame on `pageId`,
    *  and/or the named frames (any page). Answered by `frames:html` messages. */
   | { type: 'frames:load'; pageId?: string; frameIds?: string[] }
+  /** A guest has no comments: where does the one of their link stand? */
+  | { type: 'comment:standing'; id: string }
   /** a client's playhead on a page's composition — presence, like cursor */
   | { type: 'composition:playhead'; pageId: string; t: number; playing?: boolean }
+  /** every slider this client pulls now or is saving, in all their frames; none: it has let go */
+  | { type: 'slider:pull'; pulls: PulledSlider[] }
 
 export type ServerMessage =
   | {
@@ -791,6 +809,8 @@ export type ServerMessage =
       tasks: AgentTask[]
       feedback: TaskFeedback[]
       comments: ElementComment[]
+      /** the ids of those whose author is still writing */
+      unfinishedComments?: string[]
       /** Review Ink: the reviews of the canvas (drafts are their author's) */
       reviews?: Review[]
       chat: ChatMessage[]
@@ -820,8 +840,12 @@ export type ServerMessage =
   | { type: 'task'; task: AgentTask }
   | { type: 'feedback'; feedback: TaskFeedback }
   | { type: 'comment'; comment: ElementComment }
-  /** a draft mark was deleted (only drafts can be) */
+  /** a drawing was deleted by its author */
   | { type: 'comment:deleted'; id: string }
+  /** the answer to a guest: a word, and nothing else of the comment */
+  | { type: 'comment:standing'; id: string; is: CommentStanding }
+  /** the comments of the canvas whose author is still writing: all of them, each time one begins or ends */
+  | { type: 'comments:unfinished'; ids: string[] }
   /** a review was started, sent or finished */
   | { type: 'review'; review: Review }
   /** the canvas's workspace changed its frame statuses */
@@ -844,8 +868,12 @@ export type ServerMessage =
       height: number
       rotation?: number
     }
+  /** the hand of somebody on the sliders: presence, never saved. `pull` names the hand and not the
+   *  person, who may have two tabs; the name and the account are the server's. No `pulls`: it is over */
+  | { type: 'slider:pull'; pull: string; userId?: string; name: string; pulls: PulledSlider[] }
   | { type: 'frame:created'; frame: Frame; actor: Actor }
-  | { type: 'frame:updated'; frame: Frame; actor: Actor }
+  /** `annotation`: only the ids that point at its elements changed */
+  | { type: 'frame:updated'; frame: Frame; actor: Actor; annotation?: true }
   | { type: 'frame:deleted'; frameId: string; actor: Actor }
   | { type: 'frame:streaming'; frameId: string; active: boolean; actor: Actor }
   /** a lint pass landed: the badge and Quality rail read this — slimmer than

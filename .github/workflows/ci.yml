@@ -3,6 +3,8 @@ name: CI
 on:
   push:
     branches: [main, staging, dev]
+  # by hand, on a branch that has no pull request yet
+  workflow_dispatch:
   pull_request:
 
 # A new push to the same PR supersedes the run in flight; main is never cancelled.

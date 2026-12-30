@@ -96,7 +96,7 @@ it('shows Claude Code’s command plus the sign-in step', async () => {
 it('switches the generic MCP screen between browser sign-in and an agent key', async () => {
   await mount('c1')
   await pickAgent('Other MCP client')
-  expect(button('Sign in with a browser')?.getAttribute('aria-pressed')).toBe('true')
+  expect(button('Sign in with a browser')?.getAttribute('aria-checked')).toBe('true')
   expect(text()).toContain('"mcpServers"')
   expect(text()).not.toContain('Bearer dpk_')
 
@@ -136,7 +136,7 @@ it('skips the canvas prompt and the arrival status when opened without a canvas'
 it('explains the local desktop path and keeps file installation as a collapsed fallback', async () => {
   await mount('desktop-canvas')
   await pickAgent('Add Diazo to Claude')
-  expect(button('Desktop app')?.getAttribute('aria-pressed')).toBe('true')
+  expect(button('Desktop app')?.getAttribute('aria-checked')).toBe('true')
   const download = document.querySelector<HTMLAnchorElement>('a[download="doop.mcpb"]')
   expect(download?.getAttribute('href')).toBe('/claude-extension/doop.mcpb')
   expect(download?.closest('[data-slot="disclosure"] > [data-state]')?.getAttribute('data-state')).toBe('closed')
@@ -157,7 +157,7 @@ it('defaults to a prefilled Add to Claude link on hosted Diazo, without a downlo
   vi.stubGlobal('location', new URL('https://design.example.com'))
   await mount('hosted-canvas')
   await pickAgent('Add Diazo to Claude')
-  expect(button('Connect online')?.getAttribute('aria-pressed')).toBe('true')
+  expect(button('Connect online')?.getAttribute('aria-checked')).toBe('true')
   const link = document.querySelector<HTMLAnchorElement>('a[href*="claude.ai"]')!
   const url = new URL(link.href)
   expect(link.textContent).toBe('Add to Claude')

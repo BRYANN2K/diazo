@@ -101,7 +101,7 @@ export function FrameCodeModal({ frameId, onClose }: { frameId: string; onClose:
       </Modal>
     )
   return (
-    <Modal size="xl" onClose={onClose} aria-label={t('inspector.frameCodeTitle')}>
+    <Modal size="code" onClose={onClose} aria-label={t('inspector.frameCodeTitle')}>
       <ModalTitle>{t('inspector.frameCodeTitle')}</ModalTitle>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Segmented value={framework} onValueChange={(v) => pickFramework(v as FrameCodeFramework)}>

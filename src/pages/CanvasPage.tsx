@@ -1,8 +1,10 @@
 import { CAPTURE_PREFIX, pasteWebCapture } from '../lib/webCapture'
 import { DialogFamilyProvider, DialogFamilyTabs } from '../components/DialogFamily'
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { canEditOpenCanvas, roleOf, useStore, type AskView } from '../lib/store'
+import { useGuideDrag } from '../lib/guideDrag'
+import { toolTakesEscape } from '../lib/escapeTurn'
 import { MOD_KEY, isControlTarget, isTypingTarget } from '../lib/keys'
 import { enterSelection, exitSelection, selectSibling } from '../lib/selectionKeys'
 import { dispatchActionKey, setActionHost, type ActionHost } from '../lib/actions/registry'
@@ -23,27 +25,36 @@ import {
 import { navigate } from '../App'
 import { DiazoMark } from '../components/Logo'
 import { EditorTopBar } from '../components/editor/EditorTopBar'
+import { PhoneFoot, useFootTaken } from '../components/editor/PhoneFoot'
+import { RightColumn } from '../components/editor/RightColumn'
+import { firstRightTab, FIRST_RIGHT_TAB, forgetPrompted } from '../lib/rightTab'
+import { rightShown, viewOfPicked } from '../lib/rightView'
+import { RightHead } from '../components/editor/RightHead'
 import { EditorBar } from '../components/editor/EditorBar'
 import { RunCardStack } from '../components/editor/RunCardStack'
-import { AskSheet } from '../components/editor/AskSheet'
-import { ReviewDraftChip } from '../components/editor/ReviewBar'
 import { ensureTab, openExternal } from '../lib/desktop'
+import { HELP_URL } from '../lib/siteLinks'
 import { Stage } from '../components/Stage'
 import { COMPONENT_DRAG_TYPE, dropComponent } from '../lib/components'
 import { Inspector } from '../components/Inspector'
-import { PagePanel } from '../components/PagePanel'
-import { ElementPanel } from '../components/ElementPanel'
+import { AskDictation, useAskDictation } from '../components/ask/AskDictation'
 import { AskPanel } from '../components/ask/AskPanel'
 import { ConnectModal } from '../components/ConnectModal'
 import { LimitWall, isResidentLimit } from '../components/TeamAllowance'
+import { ColumnMenu } from '../components/editor/ColumnMenu'
+import { LeftColumn } from '../components/editor/LeftColumn'
 import { LayersPanel } from '../components/LayersPanel'
-import { Onboarding } from '../components/Onboarding'
+import { GettingStartedSheet } from '../components/GettingStarted'
 import { AccessBanner } from '../components/AccessBanner'
+import { AccessNote, AccessNoteSaid, useLimitedTo } from '../components/editor/AccessNote'
+import { CommentLine, GuideLine, IdeasLine, PinLine } from '../components/editor/ToolLine'
+import { AskSliderLine, TuneLine, TuneLineSaid } from '../components/editor/TuneLine'
+import { SliderAskSaid } from '../components/tune/TuneAsks'
 import { ShareModal } from '../components/ShareModal'
 import { ExportModal } from '../components/ExportModal'
 import { AppIcon } from '../components/ui/brand-mark'
 import { pageFrames } from '../../shared/pages'
-import { colorFor, type Frame } from '../../shared/types'
+import type { Frame } from '../../shared/types'
 import type { DriftComparison } from '../../shared/drift'
 import { DriftModal } from '../components/DriftModal'
 import { ImportStepFooter, ImportStepHeader, SourcePicker } from '../components/ImportSources'
@@ -55,9 +66,12 @@ import { CommandPalette } from '../components/CommandPalette'
 import { ShortcutsSheet } from '../components/ShortcutsSheet'
 import { ConvertToLibraryModal } from '../components/library/ConvertToLibraryModal'
 import { FindBar } from '../components/FindBar'
+import { AskBeside } from '../components/ask/AskBeside'
+import { AskHint, AskHintSaid, useAskHint } from '../components/ask/AskHint'
 import { InsertedBlockBox } from '../components/InsertedBlockBox'
 import { pickInsertedBlock } from '../lib/insertedBox'
 import { LinkDialog } from '../components/LinkDialog'
+import { PutBackAsk } from '../components/PutBackAsk'
 import { FrameHistoryModal } from '../components/FrameHistoryModal'
 import { getIdentity, setName } from '../lib/identity'
 import {
@@ -70,111 +84,86 @@ import {
   svgMarkupOf,
 } from '../lib/frameClipboard'
 import { clearHistory } from '../lib/history'
+import { keepLayerEscapes } from '../lib/layerEscape'
 import { openAskThread } from '../lib/askField'
-import { openRun, showRuns } from '../lib/runsView'
+import { closeBeside, toggleBeside, useAskBeside } from '../lib/askBeside'
+import { besideWidth } from '../lib/besidePlace'
+import {
+  foldRight,
+  closeRight,
+  openAskField,
+  openAskView,
+  toggleAsk,
+  toggleComments,
+  useAskInView,
+} from '../lib/askOpen'
+import { forgetKept } from '../hooks/use-kept'
+import { openRun } from '../lib/runsView'
 import { deleteSelection, nudgeSelection } from '../lib/layerEdits'
 import { copySelection, cutSelection, hasElementClip, pasteLayer } from '../lib/elementClipboard'
 import { isCanvasClipboard } from '../lib/canvasClipboard'
 import { authClient } from '../lib/auth'
 import { avatarUrl } from '../../shared/avatar'
 import { openSupportChat, posthog } from '../lib/posthog'
+import { useBarWidth } from '../hooks/use-bar-width'
+import { useNoticeLift } from '../hooks/use-notice-lift'
 import { useIsMobile } from '../hooks/use-mobile'
+import { useSlidersToPull } from '../hooks/use-sliders-to-pull'
 import { cn } from '@/lib/utils'
 import { Button } from '../components/ui/button'
+import { Panel } from '../components/ui/panel'
 import { Sheet, SheetContent, SheetTitle } from '../components/ui/sheet'
 import { PageStateScreen } from '../components/ui/page'
 import { BrainIcon, CopyIcon, GithubIcon, XIcon } from '../components/ui/icons'
 import { SelectionBar, SelectionBarAction } from '../components/ui/selection-bar'
+import { KeepsDialogs } from '../components/ui/keeps-dialogs'
 import { Input } from '../components/ui/input'
 import { Field } from '../components/ui/field'
 import { MOTION_TIMELINE_H, MotionTimeline } from '../components/motion/MotionTimeline'
 import { FailureLine } from '../components/FailureLine'
 import { Checkbox, CheckboxCard } from '../components/ui/checkbox'
+import { NoticeWord } from '../components/StoreNotice'
+import { UndoWord } from '../components/UndoWord'
+import { useAskNotice } from '../hooks/use-ask-notice'
+import { useSolvedPinsWatch } from '../hooks/use-solved-pins'
+import { isSaidByNotice } from '../lib/askNotice'
+import { LeaveUnsaved } from '../components/LeaveUnsaved'
+import { ControlScale } from '../components/ui/control-scale'
 import { Toast, ToastAction, ToastSpinner, ToastStack } from '../components/ui/toast'
 import { Note } from '../components/ui/note'
 import { Pressable } from '../components/ui/pressable'
 import { Textarea } from '../components/ui/textarea'
 import { Modal, ModalActions, ModalLede, ModalTitle } from '../components/ui/modal'
 import { createCenteredFrame } from '../lib/framePlacement'
-import { RULER_PX } from '../components/Rulers'
 import { NO_CANVAS, onViewCommand, syncViewMenu } from '../lib/viewMenu'
-import { LAYERS_MIN, fitPanelWidths } from '../lib/panelWidths'
+import { readColumnWidth, saveColumnWidth } from '../lib/panelWidths'
+import { useOpenShell } from '../lib/stageRoom'
+import { ABOVE_BAR, BAR_BOTTOM, EDGE, HEAD_H, editorShell } from '../lib/editorShell'
+import { barLine } from '../lib/barLine'
+import { useIsComparing } from '../lib/ideaCard'
+import { usePinDrag } from '../lib/pinDrag'
+import { useSliderHand } from '../lib/sliderHand'
+import { SLIDER_AGENT, placeKey } from '../lib/askForSlider'
+import { inField, useSliderAsks, watchSliderAsks } from '../lib/sliderAsks'
+import { watchGettingStarted } from '../lib/gettingStarted'
+import { toggleLayers, useLayersOpen } from '../lib/layersOpen'
 import { loadCanvasFonts } from '../lib/customFonts'
 import { t as translate, useT } from '../lib/i18n'
-import { NO_INSETS, type StageInsets } from '../lib/viewFit'
+import { NO_INSETS } from '../lib/viewFit'
 import { usePanelLayout } from '../lib/panelLayout'
 
-/* The Abyss shell's geometry, in px from the window's edges (docs/design/abyss.md).
-   The canvas takes the whole window; over it float two glass islands at the
-   top (the canvas and its page on the left, presence and Share on the right),
-   the bar at the bottom centre (with the agents' run cards or the Ask sheet just
-   above it), and two summoned panels: Layers on the left when someone opens
-   it, the Inspector on the right while a frame is selected. --chrome-left /
-   --chrome-right mark where the open canvas begins and ends, for the find
-   bar and toasts. With rulers on, the chrome layer starts RULER_PX further in
-   on the top and left. Docked (Settings → Appearance → Canvas panels), the
-   same two panels are columns flush with the window's edges under a solid
-   top line, and the stage fills the gap between them. */
-const EDGE = 12
 const ARROW_NUDGE: Record<string, [number, number]> = {
   ArrowLeft: [-1, 0],
   ArrowRight: [1, 0],
   ArrowUp: [0, -1],
   ArrowDown: [0, 1],
 }
-const LAYERS_W = 252
-const INSPECTOR_W = 288
-/* the top line on desktop: two 40px islands 12px from the top; panels hang
-   8px under them */
-const TOP_H = 52
-const PANEL_TOP = 60
-/* the docked top line is a flat strip */
-const DOCKED_TOP_H = 56
-/* the bar: 44px tall, 16px off the bottom; what floats above it starts 12px higher */
-const BAR_BOTTOM = 16
-const BAR_H = 44
-const ABOVE_BAR = BAR_BOTTOM + BAR_H + 12
-/* the narrowest stage docked panels squeeze it to, while their minimums allow */
-const DOCKED_STAGE_MIN = 320
-const AGENTS_W = 360
 /* the Motion timeline sits this far above the canvas area's bottom edge */
 const TIMELINE_GAP = 12
-const PANEL_WIDTH_KEY = 'doop:canvas-panel-widths'
-
-function readPanelWidths(): { layers: number; agents: number } {
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(PANEL_WIDTH_KEY) ?? 'null')
-    if (saved && typeof saved === 'object' && 'layers' in saved && 'agents' in saved) {
-      return {
-        layers: typeof saved.layers === 'number' && Number.isFinite(saved.layers) ? saved.layers : LAYERS_W,
-        agents: typeof saved.agents === 'number' && Number.isFinite(saved.agents) ? saved.agents : AGENTS_W,
-      }
-    }
-  } catch {
-    /* Unavailable or invalid storage must not prevent opening a canvas. */
-  }
-  return { layers: LAYERS_W, agents: AGENTS_W }
-}
-
-/** Where the open canvas begins and ends left and right: past Layers when it
- *  is summoned, before the Inspector while it shows. */
-function chromeLayout({
-  layersOpen,
-  propertiesShown,
-  layersWidth,
-  docked,
-}: {
-  layersOpen: boolean
-  propertiesShown: boolean
-  layersWidth: number
-  docked: boolean
-}) {
-  if (docked) return { left: layersOpen ? layersWidth : 0, right: propertiesShown ? INSPECTOR_W : 0 }
-  return {
-    left: layersOpen ? EDGE + layersWidth + EDGE : EDGE,
-    right: propertiesShown ? EDGE + INSPECTOR_W + EDGE : EDGE,
-  }
-}
+/* a phone's top line, its islands and their air */
+const PHONE_TOP = 56
+/* what the suggestion of Memory leaves at the right at 900px, with a frame picked */
+const PHONE_SETTINGS = 312
 
 const STARTER_HTML = `<!doctype html>
 <html>
@@ -200,21 +189,30 @@ const STARTER_HTML = `<!doctype html>
 const PHONE_SHEET = 'h-[min(78svh,680px)] max-h-[calc(100svh-56px)] gap-0 p-0'
 
 /* Small captions the import flow repeats under its fields. */
-const importNoteCls = 'mt-2.5 text-[11.5px] leading-[1.4] text-ink-faint'
+const importNoteCls = 'mt-2.5 text-meta text-ink-faint'
 
-export function CanvasPage({
-  canvasId,
-  guest = false,
-  onSignUp,
-  onSignIn,
-}: {
+interface CanvasPageProps {
   canvasId: string
   /** a signed-out visitor on a link-shared canvas: view only, no account
    *  chrome, and a banner asking them to sign up (AccessBanner) */
   guest?: boolean
   onSignUp?: () => void
   onSignIn?: () => void
-}) {
+}
+
+/** The editor, where a button and a field are 28px; a dialog opened over it has
+ *  the sizes of a page. */
+export function CanvasPage(props: CanvasPageProps) {
+  return (
+    <ControlScale scale="editor">
+      <AskDictation canvasId={props.canvasId} guest={!!props.guest}>
+        <CanvasEditor {...props} />
+      </AskDictation>
+    </ControlScale>
+  )
+}
+
+function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPageProps) {
   const t = useT()
   const canvas = useStore((s) => s.canvas)
   const connected = useStore((s) => s.connected)
@@ -229,30 +227,19 @@ export function CanvasPage({
      arrives with the canvas (roleOf reads a missing canvas as edit) */
   const readOnly = useStore((s) => guest || !canEditOpenCanvas(s))
   const editorReady = useStore((s) => !guest && s.canvas?.id === canvasId && canEditOpenCanvas(s))
+  useEffect(() => (editorReady ? watchGettingStarted() : undefined), [editorReady])
+  useEffect(() => (readOnly ? undefined : watchSliderAsks(canvasId)), [readOnly, canvasId])
   const isMobile = useIsMobile()
-  const [panelWidths, setPanelWidths] = useState(readPanelWidths)
+  const [columnWidth, setColumnWidth] = useState(readColumnWidth)
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth)
   useEffect(() => {
     const updateWidth = () => setViewportWidth(window.innerWidth)
     window.addEventListener('resize', updateWidth)
     return () => window.removeEventListener('resize', updateWidth)
   }, [])
-  useEffect(() => {
-    try {
-      localStorage.setItem(PANEL_WIDTH_KEY, JSON.stringify(panelWidths))
-    } catch {
-      /* Resizing still works when preferences cannot be saved. */
-    }
-  }, [panelWidths])
-  /* Ask: the composer sheet over the bar (the old right-hand panel, now
-     summoned). Closed on arrival: the canvas comes first. A guest has none —
-     the team's conversation is not sent to them. */
-  const [askOpen, setAskOpen] = useState(false)
-  /* Talk: the draft as it was when dictation began, so the transcript
-     replaces only what was heard */
-  const dictationBase = useRef('')
-  /* the Ask sheet, which the camera's flights keep clear of */
-  const askSheet = useRef<HTMLDivElement>(null)
+  /* the conversation with the agent: in the column at the right, or in a phone's
+     sheet (lib/askOpen.ts). A guest has none: it is not sent to them */
+  const askShown = useAskInView() && !guest
   /* ?connect=1 (the "connect your agent" email) lands on the Connect AI
      modal; the flag comes off the URL once the page is up so a reload or a
      copied link does not reopen it */
@@ -318,6 +305,11 @@ export function CanvasPage({
   const [showShare, setShowShare] = useState(false)
   /* the frame the player was launched on, while presenting */
   const [presenting, setPresenting] = useState<string | null>(null)
+  /* the player covers the field */
+  const { stop: stopDictation } = useAskDictation()
+  useEffect(() => {
+    if (presenting && !isMobile) stopDictation()
+  }, [presenting, isMobile, stopDictation])
   /* ⌘. acts only over the canvas view, outside PresentMode */
   const hideUiActive = canHideUi({ view: 'canvas', presenting: !!presenting })
   const activePageId = useStore((s) => s.activePageId)
@@ -383,7 +375,10 @@ export function CanvasPage({
 
   useEffect(() => {
     connect(canvasId, guest)
+    useStore.getState().setRightTab(firstRightTab(canvasId))
     return () => {
+      /* in development React takes the page down and puts it back where it is: one has not left */
+      if (location.pathname !== `/c/${canvasId}`) forgetPrompted(canvasId)
       disconnect()
       useStore.getState().setCanvas(null)
       useStore.getState().setPresences([])
@@ -391,6 +386,13 @@ export function CanvasPage({
       useStore.getState().setCanvasForbidden(false)
       select(null)
       useStore.getState().setTool('select')
+      /* the next canvas opens on its settings, not on this one's conversation or Memory */
+      useStore.getState().setAskView('ask')
+      useStore.getState().setRightTab(FIRST_RIGHT_TAB)
+      useStore.getState().setAskSheetOpen(false)
+      useStore.getState().setRightList(null)
+      useStore.getState().setReaderShows('comments')
+      forgetKept()
       clearHistory()
     }
   }, [canvasId, guest, select])
@@ -410,6 +412,8 @@ export function CanvasPage({
     document.addEventListener('visibilitychange', refresh)
     return () => document.removeEventListener('visibilitychange', refresh)
   }, [loadedCanvasId, fontScope, guest])
+
+  useEffect(keepLayerEscapes, [])
 
   /* broadcast which frame I'm focused on */
   useEffect(() => {
@@ -461,8 +465,10 @@ export function CanvasPage({
         if (nudgeSelection(nudge[0] * step, nudge[1] * step)) e.preventDefault()
         return
       }
-      if (e.key === 'Escape') {
-        select(null)
+      /* the menu of the line that asks has taken it; a tooltip that it closed has not */
+      if (e.key === 'Escape' && !(e.defaultPrevented && useAskBeside.getState().line)) {
+        /* one thing at a time: the tool, then what is picked */
+        if (!toolTakesEscape(e)) select(null)
         useStore.getState().setFollowing(null)
       }
     }
@@ -610,49 +616,24 @@ export function CanvasPage({
     setExporting({ frames, selected: s.selectedIds.filter((id) => frames.some((f) => f.id === id)) })
   }
 
-  /* the agent's composer: ⌘/ (and / outside a field) opens Ask on its
-     conversation and puts the keyboard in the field. Asking for it ends
-     ⌘. hide-UI — a field under `hidden` cannot take focus. */
+  /* ⌘/ (and / outside a field), Ask in the bar and in the palette */
   function openAgent() {
-    const state = useStore.getState()
-    /* the composer is an editor's: readers (and guests) have none */
-    if (guest || !state.canvas || !canEditOpenCanvas(state)) return
-    setAskOpen(true)
-    if (state.uiHidden) state.toggleUiHidden()
-    state.setAskView('ask')
-    state.requestComposerFocus()
+    if (!guest) openAskField()
   }
 
-  /* Ask on one of its views: the runs, the activity, memory, comments */
-  function openAskView(view: AskView) {
-    if (guest) return
-    const state = useStore.getState()
-    if (state.uiHidden) state.toggleUiHidden()
-    if (view === 'runs') showRuns(canvasId)
-    else state.setAskView(view)
-    setAskOpen(true)
+  /* a list of the right column, or Ask on one of its views */
+  function openView(view: AskView) {
+    if (!guest) openAskView(canvasId, view)
   }
 
   /* Ask on one conversation, or on one run: what a run's card opens */
   function openThread(threadId: string) {
     openAskThread(canvasId, threadId)
-    openAskView('ask')
+    openView('ask')
   }
   function openOneRun(runId: string) {
-    openAskView('runs')
+    openView('runs')
     openRun(canvasId, runId)
-  }
-
-  /* Talk heard something: the first words of a session open Ask on the
-     composer, and each update rewrites what this session added to the draft */
-  function dictate(text: string, start: boolean) {
-    const state = useStore.getState()
-    if (start) {
-      dictationBase.current = (state.composerDrafts[canvasId] ?? '').trim()
-      openAgent()
-    }
-    const base = dictationBase.current
-    state.setComposerDraft(canvasId, base ? `${base} ${text}` : text)
   }
 
   function copyText(text: string, done: string) {
@@ -661,6 +642,8 @@ export function CanvasPage({
       .then(() => showToast(done))
       .catch(() => showToast(translate('canvas.copyFailed')))
   }
+  const copyCanvasId = () => copyText(canvasId, translate('canvas.idCopied'))
+  const copyCanvasLink = () => copyText(`${location.origin}/c/${canvasId}`, translate('canvas.linkCopied'))
 
   /* lend the action registry what only this page holds, fresh every render */
   useEffect(() => {
@@ -669,14 +652,14 @@ export function CanvasPage({
       guest,
       presenting: !!presenting,
       hideUiActive,
-      agentsOpen: askOpen,
+      agentsOpen: askShown,
       openPalette: () => setPaletteOpen(true),
       openAgent,
       openShortcuts: () => setShortcutsOpen(true),
       goToFiles: () => navigate('/'),
       openDocs: () => {
         /* the desktop shell drops window.open, so it hands the page to the system browser */
-        if (!openExternal(`${location.origin}/docs`)) window.open('/docs', '_blank', 'noopener,noreferrer')
+        if (!openExternal(HELP_URL)) window.open(HELP_URL, '_blank', 'noopener,noreferrer')
       },
       contactSupport: () => void openSupportChat(),
       openFind: (mode) => setFind((open) => (open === 'replace' ? open : mode)),
@@ -711,14 +694,26 @@ export function CanvasPage({
         if (from) setPresenting(from)
       },
       toggleHideUi,
-      toggleAgents: () => setAskOpen((open) => !open),
+      toggleAgents: toggleAsk,
+      motionOpen,
+      toggleMotion: () => setMotionOpen((open) => !open),
     }
     setActionHost(host)
   })
   useEffect(() => () => setActionHost(null), [])
 
+  /* the face's photo comes from the account, not the room: our own presence
+     is never in the roster */
+  const { data: session } = authClient.useSession()
+  /* the pins that an agent turned black, and what an ask ended with: on a computer, for an
+     account. At 900px and under, a solved comment goes as before */
+  const account = guest || isMobile ? undefined : session?.user.id
+  useSolvedPinsWatch(account)
+  useAskNotice(account)
+
   /* a pending Memory suggestion gets its own toast beside the side panel;
-     clicking it opens Memory in Ask, ✕ mutes it for this session */
+     clicking it opens Memory, ✕ mutes it for this session. Both this and the
+     decision below are for people who can edit: the others have no Memory */
   const pendingProposal = useStore((s) => s.proposals.find((p) => p.status === 'pending'))
   const askView = useStore((s) => s.askView)
   const [mutedProposal, setMutedProposal] = useState<string | null>(null)
@@ -734,13 +729,16 @@ export function CanvasPage({
   const decisionToastTimer = useRef<number | null>(null)
   useEffect(() => {
     if (!loadedAt.current) loadedAt.current = Date.now()
+    /* the notice of the ask says it to the person who asked (useAskNotice) */
+    const { comments, reviews } = useStore.getState()
+    if (latestDecision && account && isSaidByNotice(latestDecision, comments, { me: account, reviews })) return
     if (latestDecision && latestDecision.at > loadedAt.current) {
       const line = latestDecision.summary ?? latestDecision.text
       setDecisionToast(line.length > 64 ? line.slice(0, 61) + '…' : line)
       if (decisionToastTimer.current) window.clearTimeout(decisionToastTimer.current)
       decisionToastTimer.current = window.setTimeout(() => setDecisionToast(null), 6000)
     }
-  }, [latestDecision])
+  }, [latestDecision, account])
 
   async function addFrame() {
     if (readOnly) return
@@ -750,74 +748,41 @@ export function CanvasPage({
   }
 
   const me = getIdentity()
-  /* the face's photo comes from the account, not the room: our own presence
-     is never in the roster */
-  const { data: session } = authClient.useSession()
   const others = useMemo(
     () => Object.values(presences).filter((p) => p.clientId !== me.clientId),
     [presences, me.clientId],
   )
 
   const selectedFrame = canvas?.frames.find((f) => f.id === selectedId) ?? null
-  /* Abyss: the Inspector is contextual — it shows on the right while one frame
-     is selected (on a phone, as before, only once its name opens it) */
+  /* a phone's sheet: only once the frame's name opens it */
   const inspectorOpen = useStore((s) => s.inspectorOpen)
-  const singleSelection = useStore((s) => s.selectedIds.length <= 1)
-  /* a right-click that selected the frame keeps the Inspector out until the
-     context menu closes — it would slide in right under the open menu */
+  /* on a phone, a long press that selected the frame keeps its sheet out until the
+     context menu closes: it would open right over the menu */
   const deferPanel = useStore((s) => !!s.ctxMenu?.deferPanel)
-  const layersOpen = useStore((s) => s.layersOpen)
+  const phoneSettings = useStore((s) => ['frame', 'element'].includes(viewOfPicked(s).of)) && !readOnly && !deferPanel
+  const columnOpen = useStore((s) => s.columnOpen)
+  const layersOpen = useLayersOpen()
+  /* a phone's sheets, also while they wait out of sight for a dialog opened from them */
+  const layersSheetOpen = useStore((s) => s.layersSheetOpen)
+  const askSheetOpen = useStore((s) => s.askSheetOpen) && !guest
   /* ⌘. — the canvas view with nothing over it; the board and PresentMode keep their chrome */
   const uiHidden = useStore((s) => s.uiHidden) && hideUiActive
-  /* the element panel takes the frame inspector's spot while an element is
-     picked; it follows the element selection until it is closed */
-  const selectedElement = useStore((s) => s.selectedElement)
-  const elementPanelOpen = useStore((s) => s.elementPanelOpen)
-  const panelElement = elementPanelOpen && selectedElement?.frameId === selectedFrame?.id ? selectedElement : null
-  /* docked panels: the stage sits between the columns, under a solid top line */
+  /* docked: the columns lie on the window's edges, and the canvas is between them */
   const docked = usePanelLayout() === 'docked' && !isMobile
-  /* the Ask sheet and the run cards share the room above the bar; review
-     mode keeps it for its own line */
-  const askShown = askOpen && !guest && !isMobile
-  /* Ask has the floor while it is open: what is selected goes in its field,
-     and the floating properties are back when it closes. Docked, they are a
-     column of the window and stay. */
-  const propertiesOut = readOnly || deferPanel || (askShown && !docked)
-  /* with nothing selected the slot is the page's own settings, once opened
-     from "…", until closed */
-  const pagePanelOpen = useStore((s) => s.pagePanelOpen)
-  const pageShown = !propertiesOut && !selectedFrame && pagePanelOpen
-  const inspectorShown = !propertiesOut && !!selectedFrame && (!!panelElement || singleSelection)
-  /* the frame Inspector, the element panel or the Page panel, whichever has the slot */
-  const propertiesShown = inspectorShown || pageShown
-  /* ⇧R docks the rulers on the canvas's top and left edges; the floating
+  /* what the column at the right holds, or nothing while it is folded */
+  const rightHolds = useStore((s) => (guest ? null : rightShown(s)))
+  const rightShows = isMobile ? null : rightHolds
+  const memoryShown = isMobile ? askShown && askView === 'memory' : rightShows === 'memory'
+  /* ⇧R puts the rulers on the canvas's top and left edges; the floating
      chrome steps in past them (the same test Stage draws them by) */
   const rulers = useStore((s) => s.rulers)
   const chromeHidden = useStore((s) => s.uiHidden)
   const rulersShown = rulers && !chromeHidden && !isMobile
-  const panelSurface = docked ? 'docked' : 'floating'
-  /* docked, the rulers sit on the stage's own edges inside the columns, so
-     nothing steps in past them */
-  const rulerInset = rulersShown && !docked ? RULER_PX : 0
   const hasSelection = useStore((s) => s.selectedIds.length > 0)
   const tool = useStore((s) => s.tool)
-
-  const panels = fitPanelWidths({
-    saved: panelWidths,
-    viewport: viewportWidth,
-    /* what the open canvas keeps beside Layers: the Inspector and the gaps,
-       and docked, a usable stage */
-    reserved:
-      chromeLayout({ layersOpen, propertiesShown, layersWidth: 0, docked }).left +
-      chromeLayout({ layersOpen, propertiesShown, layersWidth: 0, docked }).right +
-      rulerInset +
-      (docked ? DOCKED_STAGE_MIN : 240),
-    layersOpen,
-    agentsOpen: false,
-  })
-  const layersWidth = panels.layers
-  const chrome = chromeLayout({ layersOpen, propertiesShown, layersWidth, docked })
-  const topH = isMobile ? 56 : docked ? DOCKED_TOP_H : TOP_H
+  /* with the pen on, or a thread open, a phone has its foot in the place of its bar */
+  const footTaken = useFootTaken() && isMobile
+  const [stripSlot, setStripSlot] = useState<HTMLElement | null>(null)
 
   /* the desktop shell's View menu: its toggles act here, and it mirrors
      their state; leaving the canvas disables its canvas items */
@@ -827,10 +792,10 @@ export function CanvasPage({
         const s = useStore.getState()
         if (command === 'rulers') s.toggleRulers()
         else if (command === 'ui' && hideUiActive) toggleHideUi()
-        else if (command === 'layers') s.setLayersOpen(!s.layersOpen)
-        else if (command === 'agents') setAskOpen((open) => !open)
+        else if (command === 'layers') toggleLayers()
+        else if (command === 'agents' && !guest) toggleAsk()
       }),
-    [hideUiActive], // eslint-disable-line react-hooks/exhaustive-deps
+    [hideUiActive, guest], // eslint-disable-line react-hooks/exhaustive-deps
   )
   useEffect(() => {
     syncViewMenu({
@@ -839,66 +804,132 @@ export function CanvasPage({
       ui: !uiHidden,
       uiToggle: hideUiActive,
       layers: layersOpen,
-      agents: askOpen,
+      agents: askShown,
       selection: hasSelection,
     })
-  }, [rulers, uiHidden, hideUiActive, layersOpen, askOpen, hasSelection])
+  }, [rulers, uiHidden, hideUiActive, layersOpen, askShown, hasSelection])
   useEffect(() => () => syncViewMenu(NO_CANVAS), [])
-  const timelineShown = motionOpen && !!activePageId && !readOnly && !isMobile
+  const timelineOpen = motionOpen && !readOnly
+  const timelineShown = timelineOpen && !!activePageId && !isMobile
   /* what the Motion timeline takes off the bottom of the canvas area: the
-     bar, the zoom label, the toasts and the stage's fit area sit above it */
+     bar, the toasts and the stage's fit area sit above it */
   const chromeBottom = timelineShown && !uiHidden ? MOTION_TIMELINE_H + TIMELINE_GAP : 0
-  const chromeVars = {
-    '--chrome-bottom': `${chromeBottom}px`,
-    '--chrome-top': `${topH + rulerInset}px`,
-    '--chrome-left': `${chrome.left}px`,
-    '--chrome-right': `${chrome.right}px`,
-    /* the zoom keeps its corner under a floating Inspector, and steps aside
-       for a docked one, which goes down to the window's edge */
-    '--zoom-right': docked ? `${chrome.right}px` : '0px',
-  } as CSSProperties
-  /* what the top line, the bar and the summoned panels cover of the stage,
-     which spans the whole window; phones open their panels as sheets */
-  const stageInsets: StageInsets =
-    isMobile || uiHidden
-      ? NO_INSETS
-      : docked
-        ? { ...NO_INSETS, bottom: chromeBottom + ABOVE_BAR }
-        : {
-            top: TOP_H + rulerInset,
-            right: chrome.right,
-            bottom: chromeBottom + ABOVE_BAR,
-            left: chrome.left + rulerInset,
-          }
+  /* one place says what the chrome covers and what is left of the canvas */
+  const dock = useRef<HTMLDivElement>(null)
+  /* the Stage writes the zoom straight into its figure, in the head at the right */
+  const [zoomSlot, setZoomSlot] = useState<HTMLSpanElement | null>(null)
+  const barWidth = useBarWidth(dock)
+  const shell = editorShell({
+    viewport: viewportWidth,
+    docked,
+    leftOpen: columnOpen,
+    leftWidth: columnWidth,
+    rightOpen: !!rightShows,
+    rulers: rulersShown,
+    bottom: chromeBottom,
+    barWidth,
+  })
+  /* read by what lies over a frame: the small bar of an element (ElementBar) */
+  useLayoutEffect(() => useOpenShell.setState({ shell: isMobile || uiHidden ? null : shell }))
+  useEffect(() => () => useOpenShell.setState({ shell: null }), [])
+  /* the floating chrome lies in a layer that starts past the rulers */
+  const layerStart = shell.step ? { top: shell.step, left: shell.step } : undefined
+  /* the line beside what is picked, while it stands just above the bar: what else stands
+     there is over it */
+  const lineOpened = useAskBeside((s) => s.line?.opening)
+  const lineOpen = lineOpened !== undefined
+  const lineOnBar = useAskBeside((s) => (s.side === 'bar' ? s.height : 0))
+  const lineWidth = besideWidth({ left: shell.shows.left, right: viewportWidth - shell.shows.right })
+  const lineFits = !isMobile && !presenting
+  /* what a commenter may do shows until they put it away */
+  const [accessRead, setAccessRead] = useState(false)
+  const limited = useLimitedTo(guest)
+  const held = useSliderHand((s) => s.held)
+  const isGuiding = useGuideDrag((s) => s.drag !== null)
+  const toPull = useSlidersToPull()
+  const toAsk = useAskHint(lineFits && !uiHidden && !readOnly)
+  /* the words in the field that asks for a slider, while it shows */
+  const askedFor = useSliderAsks(({ asks, field }) =>
+    field === null ? null : (asks.find((ask) => inField(ask) && placeKey(ask.place) === field)?.words ?? null),
+  )
+  /* the one black line above the bar */
+  const isMovingPin = usePinDrag((s) => s.isHeld)
+  const isComparing = useIsComparing()
+  const line = barLine({
+    isMovingPin,
+    isComparing,
+    tool,
+    isGuiding,
+    isPulling: !!held,
+    isAsking: askedFor !== null,
+    hasSliders: !!toPull,
+    hasHint: !!toAsk,
+    isCommenter: limited === 'comment' && !accessRead,
+  })
+  const tuneWords = line === 'pull' ? held : line === 'sliders' ? toPull : null
+  const chromeVars: Record<`--${string}`, string> = isMobile
+    ? {
+        '--chrome-bottom': '0px',
+        '--chrome-top': `${PHONE_TOP}px`,
+        /* a phone's panels are sheets */
+        '--chrome-left': `${EDGE}px`,
+        '--chrome-right': `${phoneSettings ? PHONE_SETTINGS : EDGE}px`,
+      }
+    : {
+        '--chrome-bottom': `${chromeBottom}px`,
+        '--chrome-top': `${shell.insets.top}px`,
+        '--chrome-left': `${shell.sides.left}px`,
+        '--chrome-right': `${shell.sides.right}px`,
+        '--bar-middle': `${shell.bar.middle}px`,
+        '--bar-room': `${shell.bar.room}px`,
+        '--line-room': `${shell.line.room}px`,
+        /* how much the line that asks lifts what stands above the bar (AskBeside reads it) */
+        '--asks-on-bar': `${lineOnBar && lineOnBar + EDGE}px`,
+      }
+  /* the line of the tool in use, which the Stage draws in the stack above the bar */
+  const [toolSlot, setToolSlot] = useState<HTMLDivElement | null>(null)
   /* toasts and the update card are mounted outside this page's layers
-     (ToastStack, UpdateCard in main.tsx): they float above the zoom label at
-     the bottom right, clear of the Inspector */
-  const floatRight = isMobile ? 8 : 24
+     (ToastStack, UpdateCard in main.tsx): they float at the bottom right, from
+     the top of the bar up, between the columns, or higher where they would lie on
+     what stands above it */
+  const { right: floatRight, room: floatRoom } = shell.notices
   const floatBottom = chromeBottom + ABOVE_BAR - 12
+  useEffect(() => {
+    if (!lineFits) closeBeside()
+  }, [lineFits])
+  useEffect(() => closeBeside, [canvasId])
   useEffect(() => {
     if (isMobile || uiHidden) return
     const root = document.documentElement.style
     root.setProperty('--float-right', `${floatRight}px`)
-    root.setProperty('--float-bottom', `${floatBottom}px`)
+    root.setProperty('--float-room', `${floatRoom}px`)
     return () => {
       root.removeProperty('--float-right')
-      root.removeProperty('--float-bottom')
+      root.removeProperty('--float-room')
     }
-  }, [isMobile, uiHidden, floatRight, floatBottom])
-  /* docked, the stage is the gap between the top line and the columns; ⌘.
-     gives it the whole window back */
-  const stageBounds: StageInsets | undefined =
-    docked && !uiHidden ? { top: DOCKED_TOP_H, right: chrome.right, bottom: 0, left: chrome.left } : undefined
+  }, [isMobile, uiHidden, floatRight, floatRoom])
+  useNoticeLift(dock, {
+    on: !isMobile && !uiHidden,
+    base: floatBottom,
+    right: floatRight,
+    shown: `${storeNotice?.text ?? ''}|${toast ?? ''}|${updateReady}|${lineOpened ?? ''}`,
+  })
   const meFace = {
     name: me.name,
     image: avatarUrl(session?.user.image),
-    /* the account's colour, as on every other page and as the others see it */
-    color: session ? colorFor(session.user.id) : 'var(--brand)',
   }
 
+  /* opened from the field of Agent, it gives the field its keyboard back */
+  const connectFromField = useRef(false)
   function openConnect() {
     posthog.capture('agent_connection_opened')
+    connectFromField.current = !isMobile && !!document.activeElement?.closest('[data-ask-field]')
     setShowConnect(true)
+  }
+  function closeConnect() {
+    setShowConnect(false)
+    if (connectFromField.current) useStore.getState().requestComposerFocus()
+    connectFromField.current = false
   }
 
   /* the canvas is there but not for this account: say so, with the way
@@ -937,73 +968,142 @@ export function CanvasPage({
     /* --app-inset is 0 normally; the impersonation shell raises it so this
        fixed layer starts below the banner instead of under it */
     <div className="fixed inset-x-0 bottom-0 top-[var(--app-inset,0px)] bg-canvas">
-      {/* The top line over the canvas. ⌘. hides the chrome (this line, the
-          bar, the panels) with display:none rather than unmounting it, so
-          what it holds — a composer draft, the expanded layers, a scroll
-          position — is exactly as it was when ⌘. brings it back. With rulers
-          on, the top ruler takes the window's top edge and the line sits
-          below it. */}
-      <EditorTopBar
-        guest={guest}
-        readOnly={readOnly}
-        role={role}
-        connected={connected}
-        docked={docked}
-        hidden={uiHidden}
-        me={meFace}
-        others={others}
-        playFrom={playFrom}
-        playFromFrame={!!selectedId}
-        onRenameSelf={() => setRenaming(true)}
-        onPlay={() => setPresenting(playFrom)}
-        onShare={() => setShowShare(true)}
-        style={rulerInset ? { top: rulerInset, left: rulerInset } : undefined}
-      />
+      {/* ⌘. hides the chrome (the column, the islands, the bar, the settings)
+          with display:none rather than unmounting it, so what it holds — a
+          composer draft, the expanded layers, a scroll position — is exactly
+          as it was when ⌘. brings it back. */}
+      <KeepsDialogs shown={!isMobile}>
+        <LeftColumn
+          guest={guest}
+          readOnly={readOnly}
+          role={role}
+          connected={connected}
+          place={shell.column}
+          docked={docked}
+          hidden={uiHidden || isMobile}
+          menu={
+            <ColumnMenu
+              canvasId={canvasId}
+              guest={guest}
+              onConnect={openConnect}
+              onCopyLink={copyCanvasLink}
+              onCopyId={copyCanvasId}
+            />
+          }
+          onAddFrame={addFrame}
+          onResize={(width) => {
+            /* a press on the edge that moves nothing chooses nothing: the column
+               may be narrow only because the window is */
+            if (width === shell.column.width) return
+            setColumnWidth(width)
+            saveColumnWidth(width)
+          }}
+          onSignUp={onSignUp}
+          onSignIn={onSignIn}
+        />
+      </KeepsDialogs>
+      {isMobile ? (
+        <EditorTopBar
+          guest={guest}
+          readOnly={readOnly}
+          role={role}
+          connected={connected}
+          hidden={uiHidden}
+          me={meFace}
+          others={others}
+          playFrom={playFrom}
+          playFromFrame={!!selectedId}
+          onRenameSelf={() => setRenaming(true)}
+          onPlay={() => setPresenting(playFrom)}
+          onShare={() => setShowShare(true)}
+        />
+      ) : (
+        <RightHead
+          guest={guest}
+          me={meFace}
+          others={others}
+          place={shell.head}
+          onColumn={!!rightShows}
+          {...(guest ? {} : { onFold: foldRight })}
+          hidden={uiHidden}
+          zoomSlot={setZoomSlot}
+          play={{ frame: playFrom, selected: !!selectedId }}
+          onRenameSelf={() => setRenaming(true)}
+          commentsOpen={rightShows === 'comments'}
+          onComments={toggleComments}
+          onPlay={() => setPresenting(playFrom)}
+          onShare={() => setShowShare(true)}
+        />
+      )}
+      <KeepsDialogs shown={!isMobile}>
+        {rightHolds && (
+          <RightColumn
+            canvasId={canvasId}
+            place={shell.rightColumn}
+            docked={docked}
+            hidden={uiHidden || isMobile}
+            shown={rightHolds}
+            agent={
+              <AskPanel
+                canvasId={canvasId}
+                host={readOnly ? { in: 'column', onClose: closeRight } : { in: 'column' }}
+                {...(readOnly ? {} : { onConnect: openConnect })}
+              />
+            }
+            onConnect={openConnect}
+          />
+        )}
+      </KeepsDialogs>
 
-      {/* the canvas runs under the transparent top line to the window's top
-          edge; the floating chrome gets its own layer, so every offset below
-          is measured from the window */}
-      <div className="absolute inset-0 overflow-hidden" style={chromeVars}>
+      {/* the canvas fills the window, whatever lies over it; the floating chrome
+          gets its own layer, so every offset below is measured from the window */}
+      {/* `clip` cannot be scrolled: the keyboard on a pin out of sight moves the view, not the box */}
+      <div className="absolute inset-0 overflow-hidden supports-[overflow:clip]:overflow-clip" style={chromeVars}>
         {find && !presenting && !uiHidden && <FindBar mode={find} step={findStep} onClose={() => setFind(null)} />}
         {!presenting && !uiHidden && <InsertedBlockBox />}
         <Stage
           onAddFrame={addFrame}
-          insets={stageInsets}
-          bounds={stageBounds}
-          {...(askShown && !uiHidden ? { cover: askSheet } : {})}
+          insets={isMobile || uiHidden ? NO_INSETS : shell.insets}
+          {...(isMobile || uiHidden ? {} : { edges: shell.canvas })}
+          zoomSlot={zoomSlot}
+          toolSlot={toolSlot}
         />
-        {/* the canvas steps back under Ask, still live */}
-        {askShown && !uiHidden && (
-          <div
-            aria-hidden
-            data-ask-veil=""
-            className="pointer-events-none absolute inset-0 animate-[fade-in_var(--dur-base)_var(--ease-out)_both] bg-(--veil)"
-          />
-        )}
+        {lineFits && <AskBeside shell={shell} onConnect={openConnect} connecting={showConnect} />}
         <div
           data-chrome-layer=""
-          className={cn('pointer-events-none absolute inset-0', uiHidden && 'hidden')}
+          className={cn('group/chrome pointer-events-none absolute inset-0', uiHidden && 'hidden')}
           /* moving this layer past the rulers moves every panel with it */
-          style={rulerInset ? { top: rulerInset, left: rulerInset } : undefined}
+          style={isMobile ? undefined : layerStart}
         >
-          {/* Memory's suggestions and decisions, top right under the line */}
+          {/* Memory's suggestions and decisions, top right under the head; on a phone, under
+              "Getting started" while that is there */}
           <div
-            className="pointer-events-none absolute right-[var(--chrome-right)] z-30 flex flex-col items-end gap-2 transition-[right] duration-slow ease-abyss [&>*]:pointer-events-auto max-md:right-2 max-md:left-2"
-            style={{ top: topH + 8 }}
+            className={cn(
+              'pointer-events-none absolute right-(--chrome-right) z-30 flex flex-col items-end gap-2 transition-[right] duration-slow ease-abyss [&>*]:pointer-events-auto max-md:right-2 max-md:left-2 max-md:group-has-[[data-getting-started]]/chrome:pt-12',
+              isMobile && tool === 'mark' && 'hidden',
+            )}
+            style={
+              isMobile
+                ? { top: PHONE_TOP + 8 }
+                : {
+                    top: HEAD_H + EDGE + (docked ? 0 : EDGE),
+                    right: shell.memory.right,
+                    maxWidth: shell.memory.room,
+                  }
+            }
           >
-            {pendingProposal && mutedProposal !== pendingProposal.id && !(askOpen && askView === 'memory') && (
-              <div className="glass flex items-center rounded-pill">
+            {!readOnly && pendingProposal && mutedProposal !== pendingProposal.id && !memoryShown && (
+              <div className="glass flex items-center rounded-row">
                 <Button
                   variant="bare"
-                  className="h-8 pr-1 pl-3 text-label font-medium text-ink hover:bg-transparent hover:text-ink"
-                  onClick={() => openAskView('memory')}
+                  className="pr-1 pl-3 text-ink hover:bg-transparent"
+                  onClick={() => openView('memory')}
                 >
-                  <DiazoMark size={12} /> {t('canvas.memorySuggestionReview')}
+                  <DiazoMark size={16} /> {t('canvas.memorySuggestionReview')}
                 </Button>
                 <Button
                   variant="bare"
                   size="icon-sm"
-                  className="mr-1 size-6 rounded-pill text-ink-faint"
                   title={t('canvas.hideForNow')}
                   aria-label={t('canvas.hideForNow')}
                   onClick={() => setMutedProposal(pendingProposal.id)}
@@ -1012,13 +1112,13 @@ export function CanvasPage({
                 </Button>
               </div>
             )}
-            {decisionToast && (
+            {!readOnly && decisionToast && (
               <Pressable
                 focus="ring"
                 className="glass press flex w-auto max-w-full items-start gap-2.5 rounded-card px-3.5 py-2.5 hover:over-fill-2 sm:max-w-[320px]"
                 title={t('canvas.openMemory')}
                 onClick={() => {
-                  openAskView('memory')
+                  openView('memory')
                   setDecisionToast(null)
                 }}
               >
@@ -1030,187 +1130,167 @@ export function CanvasPage({
               </Pressable>
             )}
           </div>
-          {timelineShown && activePageId && (
-            <MotionTimeline
-              canvasId={canvasId}
-              pageId={activePageId}
-              pageName={activePageName}
-              onClose={() => setMotionOpen(false)}
-              onToast={showToast}
-              style={{ left: chrome.left, right: chrome.right, bottom: TIMELINE_GAP }}
-            />
-          )}
-          {!readOnly && <Onboarding canvasId={canvasId} />}
-          {!isMobile && layersOpen && (
-            <LayersPanel
-              onAddFrame={addFrame}
-              surface={panelSurface}
-              style={docked ? { top: DOCKED_TOP_H } : { top: PANEL_TOP, bottom: chromeBottom + ABOVE_BAR }}
-              resize={{
-                label: t('canvas.resizeLayers'),
-                edge: 'right',
-                width: layersWidth,
-                min: LAYERS_MIN,
-                max: panels.layersMax,
-                onResize: (layers) => setPanelWidths((widths) => ({ ...widths, layers })),
-              }}
-            />
-          )}
-          {!isMobile && inspectorShown && selectedFrame && panelElement && (
-            <ElementPanel
-              /* keyed by frame, not element: picking the next element swaps
-                 the values in place instead of remounting the panel blank */
-              key={selectedFrame.id}
-              frame={selectedFrame}
-              selector={panelElement.selector}
-              surface={panelSurface}
-              className="w-[288px]"
-              style={
-                docked
-                  ? { right: 0, top: DOCKED_TOP_H }
-                  : { right: EDGE, top: PANEL_TOP, bottom: chromeBottom + ABOVE_BAR }
-              }
-            />
-          )}
-          {!isMobile && inspectorShown && selectedFrame && !panelElement && (
-            <Inspector
-              frame={selectedFrame}
-              surface={panelSurface}
-              className="w-[288px]"
-              style={
-                docked
-                  ? { right: 0, top: DOCKED_TOP_H }
-                  : { right: EDGE, top: PANEL_TOP, maxHeight: `calc(100% - ${PANEL_TOP + chromeBottom + ABOVE_BAR}px)` }
-              }
-            />
-          )}
-          {!isMobile && pageShown && (
-            <PagePanel
-              surface={panelSurface}
-              className="w-[288px]"
-              style={
-                docked
-                  ? { right: 0, top: DOCKED_TOP_H }
-                  : { right: EDGE, top: PANEL_TOP, bottom: chromeBottom + ABOVE_BAR }
-              }
-            />
-          )}
-          {/* the bar, and what rises from it: the agents' run cards, a review
-              draft's chip, the note of a canvas one can only look at, or the
-              Ask sheet */}
-          <div
-            data-bar-dock=""
-            className="pointer-events-none absolute left-1/2 z-40 flex -translate-x-1/2 flex-col items-center gap-2 max-md:bottom-[calc(8px+env(safe-area-inset-bottom))]"
-            style={isMobile ? undefined : { bottom: chromeBottom + BAR_BOTTOM }}
-          >
-            {askShown && (
-              <AskSheet
-                ref={askSheet}
+          <KeepsDialogs shown={!isMobile}>
+            {timelineOpen && activePageId && (
+              <MotionTimeline
                 canvasId={canvasId}
-                onClose={() => setAskOpen(false)}
-                {...(readOnly ? {} : { onConnect: openConnect })}
+                pageId={activePageId}
+                pageName={activePageName}
+                onClose={() => setMotionOpen(false)}
+                onToast={showToast}
+                className={cn(isMobile && 'hidden')}
+                style={{ left: shell.sides.left - shell.step, right: shell.sides.right, bottom: TIMELINE_GAP }}
               />
             )}
-            {!askShown && <ReviewDraftChip />}
+          </KeepsDialogs>
+          {isMobile && !readOnly && tool !== 'mark' && (
+            <GettingStartedSheet canvasId={canvasId} onConnect={() => setShowConnect(true)} />
+          )}
+          {isMobile && <PhoneFoot hidden={uiHidden} stripRef={setStripSlot} />}
+          {!isMobile && <AccessNoteSaid guest={guest} />}
+          {!isMobile && <TuneLineSaid words={tuneWords} />}
+          {!isMobile && !readOnly && <SliderAskSaid />}
+          {!isMobile && <AskHintSaid on={line === 'hint'} />}
+          {/* the bar, and what stands on it, 12px apart. On a computer, from the bar up:
+              the line that asks, when it stands there, a guest's note, the one black line
+              (barLine.ts), the agents' run cards */}
+          <div
+            data-bar-dock=""
+            ref={dock}
+            className={cn(
+              'pointer-events-none absolute left-1/2 z-40 flex -translate-x-1/2 flex-col items-center max-md:bottom-[calc(8px+env(safe-area-inset-bottom))]',
+              isMobile ? 'gap-2' : 'gap-3',
+              footTaken && 'hidden',
+            )}
+            style={isMobile ? undefined : { bottom: chromeBottom + BAR_BOTTOM, left: shell.bar.middle - shell.step }}
+          >
             {!guest && (
               <RunCardStack
                 key={canvasId}
                 canvasId={canvasId}
-                hidden={askOpen || tool === 'mark'}
-                folded={!isMobile && propertiesShown}
-                onShowAll={() => openAskView('runs')}
+                /* what an agent does is read in the conversation; the pen keeps the room
+                   for the page */
+                hidden={askShown || tool === 'mark'}
+                /* a phone has it with the pen too, in the foot */
+                strip={!isMobile || askShown ? null : tool === 'mark' ? stripSlot : 'dock'}
+                onShowAll={() => openView('runs')}
                 onOpenThread={openThread}
                 onOpenRun={openOneRun}
+                {...(readOnly ? {} : { onConnect: openConnect })}
               />
             )}
-            {/* put away for the sheet, not unmounted: once dismissed it stays so */}
-            <AccessBanner
-              guest={guest}
-              onSignUp={onSignUp}
-              onSignIn={onSignIn}
-              className={askShown ? 'hidden' : undefined}
-            />
+            {!isMobile && (
+              <>
+                <div ref={setToolSlot} data-short={shell.line.short || undefined} className="contents" />
+                {tuneWords && <TuneLine words={tuneWords} />}
+                {line === 'ask' && askedFor !== null && <AskSliderLine words={askedFor} agent={SLIDER_AGENT} />}
+                {line === 'hint' && toAsk && <AskHint name={toAsk} />}
+                {line === 'pin' && <PinLine />}
+                {line === 'ideas' && <IdeasLine canEdit={!readOnly} />}
+                {line === 'guide' && <GuideLine />}
+                {line === 'comment' && <CommentLine onDismiss={() => setAccessRead(true)} />}
+                {!columnOpen && guest && <AccessNote place="bar" guest onSignUp={onSignUp} onSignIn={onSignIn} />}
+                {/* the place of the line that asks (AskBeside), 12px from the bar and from
+                    what is over it */}
+                {!!lineOnBar && (
+                  <div
+                    aria-hidden
+                    data-beside-place=""
+                    className="flex-none"
+                    style={{ height: lineOnBar, width: lineWidth }}
+                  />
+                )}
+              </>
+            )}
+            {isMobile && (
+              <AccessBanner
+                guest={guest}
+                away={accessRead}
+                onDismiss={() => setAccessRead(true)}
+                onSignUp={onSignUp}
+                onSignIn={onSignIn}
+              />
+            )}
             <EditorBar
               canvasId={canvasId}
               guest={guest}
-              askOpen={askOpen}
-              onToggleAsk={() => {
-                if (askOpen) return setAskOpen(false)
-                if (canEditOpenCanvas(useStore.getState())) openAgent()
-                else openAskView('comments')
+              /* the button opens and closes: the sheet on a phone, the line on a computer */
+              {...(isMobile ? { askPressed: askShown } : readOnly ? {} : { askPressed: lineOpen })}
+              onAsk={() => {
+                if (isMobile && askShown) return toggleAsk()
+                if (!canEditOpenCanvas(useStore.getState())) openView('comments')
+                else if (isMobile) openAgent()
+                else toggleBeside()
               }}
-              onDictate={dictate}
+              room={shell.bar.room}
               menu={{
                 onConnectAi: readOnly ? undefined : openConnect,
                 onPresent: isMobile && playFrom ? () => setPresenting(playFrom) : undefined,
-                motionOpen,
-                onToggleMotion: guest || readOnly || isMobile ? undefined : () => setMotionOpen((open) => !open),
-                onPageSettings:
-                  readOnly || isMobile
-                    ? undefined
-                    : () => {
-                        const s = useStore.getState()
-                        s.select(null)
-                        s.setPagePanelOpen(true)
-                      },
-                onOpenView: openAskView,
-                onCopy: copyText,
+                onOpenView: openView,
+                onCopyId: copyCanvasId,
+                onCopyLink: copyCanvasLink,
               }}
             />
           </div>
         </div>
       </div>
 
-      {isMobile && (
-        <>
-          <Sheet open={layersOpen && !uiHidden} onOpenChange={(open) => useStore.getState().setLayersOpen(open)}>
-            <SheetContent
-              side="bottom"
-              showCloseButton={false}
-              /* the first focusable is the panel's close button, whose
+      <KeepsDialogs shown={isMobile} onLeft={closeSheets}>
+        <Sheet
+          open={layersSheetOpen && !uiHidden}
+          onOpenChange={(open) => useStore.getState().setLayersSheetOpen(open)}
+        >
+          <SheetContent
+            side="bottom"
+            showCloseButton={false}
+            /* the first focusable is the panel's close button, whose
                  tooltip would pop on the sheet's auto-focus; the finger is
                  the focus on a phone anyway */
-              onOpenAutoFocus={(e) => e.preventDefault()}
-              className={PHONE_SHEET}
-            >
-              <SheetTitle className="sr-only">{t('canvas.layers')}</SheetTitle>
-              <LayersPanel
-                onAddFrame={addFrame}
-                surface="inline"
-                onClose={() => useStore.getState().setLayersOpen(false)}
-              />
-            </SheetContent>
-          </Sheet>
-          {/* ⌘. closes the sheets (and their backdrops) for the moment only:
+            onOpenAutoFocus={(e) => e.preventDefault()}
+            className={PHONE_SHEET}
+          >
+            <SheetTitle className="sr-only">{t('canvas.layers')}</SheetTitle>
+            <LayersPanel
+              guest={guest}
+              onAddFrame={addFrame}
+              surface="inline"
+              onClose={() => useStore.getState().setLayersSheetOpen(false)}
+            />
+          </SheetContent>
+        </Sheet>
+        {/* ⌘. closes the sheets (and their backdrops) for the moment only:
               the open state they read from is untouched, so they are back
               as they were when ⌘. restores the chrome */}
-          <Sheet
-            open={!readOnly && !!selectedFrame && inspectorOpen && !deferPanel && !uiHidden}
-            onOpenChange={(open) => {
-              if (!open) select(null)
-            }}
-          >
-            <SheetContent side="bottom" showCloseButton={false} className={PHONE_SHEET}>
-              <SheetTitle className="sr-only">{t('canvas.frameInspector')}</SheetTitle>
-              {selectedFrame && <Inspector frame={selectedFrame} surface="inline" />}
-            </SheetContent>
-          </Sheet>
-          <Sheet open={askOpen && !guest && !uiHidden} onOpenChange={setAskOpen}>
-            <SheetContent side="bottom" showCloseButton={false} className={PHONE_SHEET}>
-              <SheetTitle className="sr-only">{t('editor.askHeading')}</SheetTitle>
-              <AskPanel
-                canvasId={canvasId}
-                onClose={() => setAskOpen(false)}
-                {...(readOnly ? {} : { onConnect: openConnect })}
-              />
-            </SheetContent>
-          </Sheet>
-        </>
-      )}
+        <Sheet
+          open={!readOnly && !!selectedFrame && inspectorOpen && !deferPanel && !uiHidden}
+          onOpenChange={(open) => {
+            if (!open) select(null)
+          }}
+        >
+          <SheetContent side="bottom" showCloseButton={false} className={PHONE_SHEET}>
+            <SheetTitle className="sr-only">{t('canvas.frameInspector')}</SheetTitle>
+            {selectedFrame && (
+              <Panel surface="inline" className="max-md:overflow-y-auto max-md:overscroll-contain">
+                <Inspector frame={selectedFrame} inSheet />
+              </Panel>
+            )}
+          </SheetContent>
+        </Sheet>
+        <Sheet open={askSheetOpen && !uiHidden} onOpenChange={(open) => useStore.getState().setAskSheetOpen(open)}>
+          <SheetContent side="bottom" showCloseButton={false} className={PHONE_SHEET}>
+            <SheetTitle className="sr-only">{t('editor.askHeading')}</SheetTitle>
+            <AskPanel
+              canvasId={canvasId}
+              host={{ in: 'sheet', onClose: () => useStore.getState().setAskSheetOpen(false) }}
+              {...(readOnly ? {} : { onConnect: openConnect })}
+            />
+          </SheetContent>
+        </Sheet>
+      </KeepsDialogs>
 
       {renaming && <RenameSelfModal current={me.name} onClose={() => setRenaming(false)} />}
       {/* ?connect=1 and ?import=1 can ask for these on any link; only an editor gets them */}
-      {showConnect && editorReady && <ConnectModal canvasId={canvasId} onClose={() => setShowConnect(false)} />}
+      {showConnect && editorReady && <ConnectModal canvasId={canvasId} onClose={closeConnect} />}
       {presenting && <PresentMode frameId={presenting} onClose={() => setPresenting(null)} />}
       {paletteOpen && (
         <CommandPalette
@@ -1227,6 +1307,7 @@ export function CanvasPage({
       )}
       {shortcutsOpen && <ShortcutsSheet onClose={() => setShortcutsOpen(false)} />}
       {linkOpen && <LinkDialog onClose={() => setLinkOpen(false)} />}
+      <PutBackAsk />
       {historyFrame && <FrameHistoryModal frame={historyFrame} onClose={() => setHistoryFrame(null)} />}
       {linkedDrift && (
         <DriftModal frame={linkedDrift.frame} initial={linkedDrift.comparison} onClose={() => setLinkedDrift(null)} />
@@ -1327,11 +1408,20 @@ export function CanvasPage({
       {/* every message at once, stacked: the newest in front. Out of the page's
           layers, so a phone's sheet does not cover it */}
       {createPortal(
-        <ToastStack>
+        /* a phone's foot says where its top is, for a notice to stand above it */
+        <ToastStack
+          className={cn(
+            'sm:max-w-(--float-room)',
+            isMobile &&
+              'max-sm:bottom-[var(--float-bottom,calc(76px+var(--strip-room,0px)+env(safe-area-inset-bottom)))]',
+          )}
+        >
           {storeNotice && (
             <Toast key="notice" tone={storeNotice.busy ? 'agent' : undefined}>
               {storeNotice.busy && <ToastSpinner />}
               {storeNotice.text}
+              {storeNotice.action && <NoticeWord {...storeNotice.action} />}
+              {storeNotice.undo && <UndoWord commentIds={storeNotice.undo} />}
             </Toast>
           )}
           {toast && <Toast key="toast">{toast}</Toast>}
@@ -1344,8 +1434,18 @@ export function CanvasPage({
         </ToastStack>,
         document.body,
       )}
+      <LeaveUnsaved />
     </div>
   )
+}
+
+/** A phone's sheets close when the window grows out of them. The name of a frame asks for
+ *  its settings on a computer too, where the column has them: that is dropped as well. */
+function closeSheets() {
+  const s = useStore.getState()
+  s.setLayersSheetOpen(false)
+  s.setInspectorOpen(false)
+  s.setAskSheetOpen(false)
 }
 
 function ImportModal({
@@ -1543,14 +1643,8 @@ function ImportModal({
     .filter(Boolean)
     .join(' + ')
 
-  const picking = !repoReview && !discovery && source === null
   return (
-    <Modal
-      /* the source list reads best narrow; every screen after it takes the review width */
-      size={picking ? 'lg' : 'xl'}
-      className={picking ? undefined : 'sm:max-w-[820px]'}
-      onClose={() => !busy && onClose()}
-    >
+    <Modal size="lg" onClose={() => !busy && onClose()}>
       <>
         {repoReview ? (
           <>
@@ -1606,19 +1700,19 @@ function ImportModal({
                     disabled={!!busy}
                     onChange={() => toggleScreen(screenKey(screen))}
                   />
-                  <span className="font-mono text-[9.5px] text-ink-faint">{String(index + 1).padStart(2, '0')}</span>
+                  <span className="text-meta text-ink-faint">{String(index + 1).padStart(2, '0')}</span>
                   <span className="min-w-0">
-                    <b className="block overflow-hidden whitespace-nowrap text-ellipsis text-[12.5px] text-ink">
+                    <b className="block overflow-hidden whitespace-nowrap text-ellipsis text-body text-ink">
                       {screen.title}
                     </b>
-                    <span className="mt-[3px] block overflow-hidden whitespace-nowrap text-ellipsis font-mono text-[10px] text-ink-faint">
+                    <span className="mt-[3px] block overflow-hidden whitespace-nowrap text-ellipsis text-meta text-ink-faint">
                       {screen.route}
                     </span>
                   </span>
                   <span
                     className={cn(
-                      'rounded-full px-2 py-[3px] text-micro font-medium',
-                      screen.source === 'placeholder' ? 'bg-paper-deep text-ink-2' : 'bg-accent-ink/10 text-accent-ink',
+                      'rounded-row px-2 py-[3px] text-micro font-medium',
+                      screen.source === 'placeholder' ? 'bg-fill text-ink-2' : 'bg-fill-2 text-ink',
                     )}
                   >
                     {kindLabel(screen)}
@@ -1638,9 +1732,7 @@ function ImportModal({
               </Button>
             )}
             {repoReview.manifest.truncated && <p className={importNoteCls}>{t('canvas.repoTruncated')}</p>}
-            {busy === 'importing' && (
-              <p className={cn(importNoteCls, 'text-accent-ink')}>{t('canvas.repoImporting')}</p>
-            )}
+            {busy === 'importing' && <p className={cn(importNoteCls, 'text-ink')}>{t('canvas.repoImporting')}</p>}
             {error && <FailureLine className="mt-2.5">{error}</FailureLine>}
             <ModalActions className="justify-between">
               <Button
@@ -1679,12 +1771,12 @@ function ImportModal({
                   title={t('canvas.websiteTitle')}
                   lede={t('canvas.websiteLede')}
                 />
-                <Field className="mt-[22px]" label={t('canvas.websiteUrl')} labelVariant="form" htmlFor="import-url">
+                <Field className="mt-[22px]" label={t('canvas.websiteUrl')} htmlFor="import-url">
                   <Input
                     id="import-url"
                     variant="well"
                     inputSize="lg"
-                    className="font-mono"
+
                     autoFocus
                     placeholder="https://example.com"
                     value={url}
@@ -1797,12 +1889,12 @@ function ImportModal({
                       disabled={!!busy}
                       onChange={() => togglePage(page.url)}
                     />
-                    <span className="font-mono text-[9.5px] text-ink-faint">{String(index + 1).padStart(2, '0')}</span>
+                    <span className="text-meta text-ink-faint">{String(index + 1).padStart(2, '0')}</span>
                     <span className="min-w-0">
-                      <b className="block overflow-hidden whitespace-nowrap text-ellipsis text-[12.5px] text-ink">
+                      <b className="block overflow-hidden whitespace-nowrap text-ellipsis text-body text-ink">
                         {page.title}
                       </b>
-                      <span className="mt-[3px] block overflow-hidden whitespace-nowrap text-ellipsis font-mono text-[10px] text-ink-faint">
+                      <span className="mt-[3px] block overflow-hidden whitespace-nowrap text-ellipsis text-meta text-ink-faint">
                         {path || '/'}
                       </span>
                     </span>
@@ -1812,9 +1904,7 @@ function ImportModal({
             </div>
             {discovery.truncated && <p className={importNoteCls}>{t('canvas.pagesTruncated')}</p>}
             {busy === 'importing' && (
-              <p className={cn(importNoteCls, 'text-accent-ink')}>
-                {t('canvas.capturingPages', { count: selectedCount })}
-              </p>
+              <p className={cn(importNoteCls, 'text-ink')}>{t('canvas.capturingPages', { count: selectedCount })}</p>
             )}
             {error && <FailureLine className="mt-2.5">{error}</FailureLine>}
             <ModalActions className="justify-between">
@@ -1869,7 +1959,7 @@ function RenameSelfModal({ current, onClose }: { current: string; onClose: () =>
       <>
         <ModalTitle>{t('canvas.displayNameTitle')}</ModalTitle>
         <ModalLede>{t('canvas.displayNameLede')}</ModalLede>
-        <Field className="mt-5" label={t('canvas.name')} labelVariant="form" htmlFor="display-name">
+        <Field className="mt-5" label={t('canvas.name')} htmlFor="display-name">
           <Input
             id="display-name"
             autoFocus
@@ -1967,8 +2057,8 @@ function SyncKeysSection({ canvasId, onBack }: { canvasId: string; onBack: () =>
       />
       {(keys ?? []).map((k) => (
         <div key={k.id} className="flex flex-col gap-1.5">
-          <div className="flex items-center gap-2 text-[13px]">
-            <b className="font-semibold">{k.name}</b>
+          <div className="flex items-center gap-2 text-body">
+            <b className="font-medium">{k.name}</b>
             <Note className="mr-auto">
               {k.frames
                 ? t('canvas.screens', { count: k.frames })
@@ -1979,7 +2069,7 @@ function SyncKeysSection({ canvasId, onBack }: { canvasId: string; onBack: () =>
             <Button
               variant="bare"
               size="icon-sm"
-              className="-mr-1.5 hover:bg-accent-ink/10 hover:text-accent-ink"
+              className="-mr-1.5 hover:text-danger"
               title={t('canvas.revokeKey')}
               aria-label={t('canvas.revokeKey')}
               onClick={() => revoke(k.id)}
@@ -1989,7 +2079,7 @@ function SyncKeysSection({ canvasId, onBack }: { canvasId: string; onBack: () =>
           </div>
           <div className="relative">
             <Textarea
-              className="resize-none border-line-soft bg-ink/[0.04] py-2 pl-2.5 pr-[84px] font-mono text-[11px] leading-normal text-ink-faint focus:border-line focus:text-ink focus:ring-0 md:text-[11px] [word-break:break-all]"
+              className="resize-none pr-[84px] md:pr-[84px] font-label text-ink-faint focus:text-ink md:text-meta [word-break:break-all]"
               readOnly
               rows={4}
               value={snippetFor(k.secret)}
@@ -1997,7 +2087,7 @@ function SyncKeysSection({ canvasId, onBack }: { canvasId: string; onBack: () =>
             />
             <Button
               size="sm"
-              className="absolute top-3 right-3.5 gap-1.5 px-2.5 text-xs"
+              className="absolute top-3 right-3.5 gap-1.5 px-2.5 text-meta"
               onClick={() => copySnippet(k)}
             >
               {copiedId === k.id ? (
@@ -2013,7 +2103,7 @@ function SyncKeysSection({ canvasId, onBack }: { canvasId: string; onBack: () =>
         </div>
       ))}
       <div className="mt-4 flex flex-col items-stretch gap-2 sm:flex-row">
-        <Field className="flex-1" label={t('canvas.appName')} labelVariant="form" htmlFor="sync-app-name">
+        <Field className="flex-1" label={t('canvas.appName')} htmlFor="sync-app-name">
           <Input
             id="sync-app-name"
             variant="well"
@@ -2027,24 +2117,24 @@ function SyncKeysSection({ canvasId, onBack }: { canvasId: string; onBack: () =>
         </Field>
         <Button
           variant="action"
-          className="justify-center rounded-field self-end sm:h-12"
+          className="justify-center self-end sm:h-12"
           disabled={busy || !name.trim()}
           onClick={create}
         >
           {t('canvas.createKey')}
         </Button>
       </div>
-      <ol className="mt-3 flex flex-col divide-y divide-line-soft rounded-[10px] border border-line">
+      <ol className="mt-3 flex flex-col divide-y divide-line-soft rounded-control border border-line">
         {[
           [t('canvas.syncStep1Title'), t('canvas.syncStep1Detail')],
           [t('canvas.syncStep2Title'), t('canvas.syncStep2Detail')],
           [t('canvas.syncStep3Title'), t('canvas.syncStep3Detail')],
         ].map(([title, detail], i) => (
           <li key={title} className="flex gap-3.5 px-3.5 py-3">
-            <span className="font-mono text-[11px] leading-[1.6] text-ink-faint">0{i + 1}</span>
+            <span className="text-meta text-ink-faint">0{i + 1}</span>
             <span className="min-w-0">
-              <b className="block text-[13.5px] font-semibold tracking-[-0.012em]">{title}</b>
-              <span className="text-[12.5px] leading-[1.45] text-ink-soft">{detail}</span>
+              <b className="block text-body font-medium">{title}</b>
+              <span className="text-body text-ink-soft">{detail}</span>
             </span>
           </li>
         ))}
@@ -2207,21 +2297,21 @@ function GithubSection({
       <div className="mt-[22px] flex flex-col gap-2.5">
         {(connections ?? []).map((conn) => (
           <div key={conn.id} className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-2 text-[13px]">
-              <b className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-semibold">
+            <div className="flex items-center gap-2 text-body">
+              <b className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-medium">
                 {conn.repo}
                 <span className="font-normal text-ink-faint">@{conn.branch}</span>
               </b>
               <Note className="mr-auto shrink-0">
                 {conn.frames ? t('canvas.screens', { count: conn.frames }) : t('canvas.nothingImported')}
               </Note>
-              <Button size="sm" className="px-2.5 text-xs" disabled={!!busy} onClick={() => analyze(conn)}>
+              <Button size="sm" className="px-2.5 text-meta" disabled={!!busy} onClick={() => analyze(conn)}>
                 {busy === conn.id ? t('canvas.analyzing') : t('canvas.analyze')}
               </Button>
               <Button
                 variant="bare"
                 size="icon-sm"
-                className="-mr-1.5 hover:bg-accent-ink/10 hover:text-accent-ink"
+                className="-mr-1.5 hover:text-danger"
                 title={t('canvas.disconnectRepo')}
                 aria-label={t('canvas.disconnectRepo')}
                 onClick={() => disconnect(conn.id)}
@@ -2233,17 +2323,17 @@ function GithubSection({
         ))}
         {unconnectedRepos && (
           <div className="flex flex-col gap-1.5 rounded-card bg-fill p-2.5">
-            <b className="text-[12px] text-ink-soft">{t('canvas.pickRepo')}</b>
+            <b className="text-meta text-ink-soft">{t('canvas.pickRepo')}</b>
             {unconnectedRepos.map((r) => (
-              <div key={r.fullName} className="flex items-center gap-2 text-[13px]">
+              <div key={r.fullName} className="flex items-center gap-2 text-body">
                 <GithubIcon width={13} height={13} className="shrink-0 text-ink-faint" />
-                <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap font-mono text-[12px]">
+                <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-meta">
                   {r.fullName}
-                  {r.private && <span className="ml-1.5 text-[10px] text-ink-faint">{t('canvas.private')}</span>}
+                  {r.private && <span className="ml-1.5 text-meta text-ink-faint">{t('canvas.private')}</span>}
                 </span>
                 <Button
                   size="sm"
-                  className="px-2.5 text-xs"
+                  className="px-2.5 text-meta"
                   disabled={!!busy}
                   onClick={() => connectInstalledRepo(r.fullName)}
                 >
@@ -2286,7 +2376,7 @@ function GithubSection({
             <div className="flex flex-col items-stretch gap-2 sm:flex-row">
               <Input
                 variant="well"
-                className="flex-1 font-mono text-[12px]"
+                className="flex-1"
                 placeholder={t('canvas.repoPlaceholder')}
                 value={repo}
                 disabled={!!busy}
@@ -2297,7 +2387,7 @@ function GithubSection({
               />
               <Input
                 variant="well"
-                className="flex-1 font-mono text-[12px]"
+                className="flex-1 font-label"
                 type="password"
                 placeholder={t('canvas.tokenPlaceholder')}
                 value={token}

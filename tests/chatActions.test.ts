@@ -44,7 +44,6 @@ const run = (extra: Record<string, unknown> = {}) => ({
   vision: false,
   imagesGenerated: 0,
   repliedThreads: new Set<string>(),
-  awaitingThreads: new Set<string>(),
   tokenWrites: 0,
   arrangeWrites: 0,
   chatDone: false,
@@ -402,6 +401,16 @@ describe('start_design', () => {
     asks[0]!.context = { frames: [{ id: frame.id, name: 'Hero' }] }
     await start(runState, { brief: 'Darker.' })
     expect(asks[0]?.design?.frameIds).toEqual([frame.id])
+  })
+
+  it.each([1, 12])('takes sliders for %i frames as they are named, with no plan', async (count) => {
+    const frames = Array.from({ length: count }, () => addFrame().id)
+    const { asks, runState } = claimed('Give me some sliders on these frames')
+    const result = await start(runState, { brief: 'Three to five sliders in each.', frame_ids: frames })
+    expect(result.is_error).toBeUndefined()
+    expect(asks[0]?.design?.frameIds).toEqual(frames)
+    expect(runState.chatDone).toBe(true)
+    expect(actions.getChat(canvasId).some((message) => message.plan)).toBe(false)
   })
 
   it('names which ask it is for when several are open, and the turn goes on for the others', async () => {

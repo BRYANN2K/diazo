@@ -115,10 +115,11 @@ it('shows a refused key directly under its field, and clears it on the next keys
   await act(async () => button('Replace key').click())
   const alert = document.querySelector('[role="alert"]')!
   expect(alert.textContent).toBe(hint)
-  /* right after the field, inside the modal, and named by it */
-  expect(input.nextElementSibling).toBe(alert)
+  /* right after the field, inside the modal, and read with it */
+  const reason = input.nextElementSibling!
+  expect(reason.contains(alert)).toBe(true)
   expect(input.getAttribute('aria-invalid')).toBe('true')
-  expect(input.getAttribute('aria-describedby')).toBe(alert.id)
+  expect(input.getAttribute('aria-describedby')).toBe(reason.id)
   /* not repeated under the lists */
   expect(document.querySelectorAll('[role="alert"]')).toHaveLength(1)
   await type('sk-ant-')

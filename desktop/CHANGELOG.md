@@ -5,9 +5,12 @@
 ### Features
 
 * **desktop:** ask the installed Claude Code which models it has, so the menu shows each one by name and version and a new one as soon as Claude Code knows it
+* **desktop:** in the View menu, the column at the left is "Layers, assets", and Ask shows the tab Agent of the column at the right, then its settings again
+* **desktop:** ask before quitting, closing the window or restarting to update while the page holds unsaved work
 
 ### Bug Fixes
 
+* **desktop:** pass on how a Claude Code run ended, so a card says that it ran out of turns and no longer that it hit a snag
 * **desktop:** pass on every Devin model — the list was cut at 400 lines, inside the pairs of models (Fusion), and the ten families listed after them never reached the menu
 * **desktop:** grant the page the `acp_*` commands it invokes — Connect on a Devin or Grok desktop agent was refused by the shell and looked dead
 

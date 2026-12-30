@@ -1,7 +1,8 @@
-import type { AgentTask, ChatMessage, Frame } from '../shared/types.ts'
+import type { AgentTask, ChatMessage, ElementComment, Frame } from '../shared/types.ts'
 import type { RunnerPick } from '../shared/agentRunner.ts'
 import { DEFAULT_ROLE_ID, roleName } from '../shared/agents.ts'
 import { contextFrameIds } from '../shared/askContext.ts'
+import { isResident, isSameAgent } from '../shared/asks.ts'
 import { chatThreadId } from '../shared/chat.ts'
 import {
   isOpen,
@@ -9,13 +10,20 @@ import {
   canAsk,
   isWorkOver,
   openAsk,
+  isDecidable,
   reviewOutcome,
   toRunEffort,
+  type AskedComment,
   type Run,
   type RunAsk,
+  type RunAsked,
   type RunKind,
   type TransitionOptions,
 } from '../shared/runs.ts'
+import { factsIn } from '../shared/commentFacts.ts'
+import { oneLine } from '../shared/markWords.ts'
+import { commentFrameId, type Review } from '../shared/reviewInk.ts'
+import { personWords } from '../shared/strokeWords.ts'
 import { contextPage } from './askContext.ts'
 import * as runs from './runs.ts'
 import * as runFrames from './runFrames.ts'
@@ -138,15 +146,16 @@ export async function settleReview(runId: string, by: string): Promise<Run | und
   return runs.moveRun(runId, 'done', { by, ...(outcome ? { outcome } : {}) })
 }
 
-/** A frame left the canvas by hand. A run still at work forgets it; for one
- *  waiting on its review, deleting the frame is the decision. */
+/** A frame left the canvas by hand. A run still at work forgets it; for one that
+ *  waits on its review, failed or was stopped, deleting the frame is the decision,
+ *  and stays it should the frame come back under its id. */
 export async function frameDeleted(frame: Pick<Frame, 'id' | 'name'>, by: string): Promise<void> {
   runFrames.forgetDeleted(frame.id)
   try {
     for (const record of await runFrames.recordsOnFrame(frame.id)) {
       if (record.decision !== 'pending') continue
       const run = await runs.holdRun(record.runId)
-      if (run?.state !== 'needs_review') continue
+      if (!run || !isDecidable(run.state)) continue
       runFrames.recordDecision(record, { decision: 'reverted', by: { name: by } })
       runs.recordDecision(run.id, { frameId: frame.id, name: record.name, decision: 'revert', by, deleted: true })
       await settleReview(run.id, by)
@@ -241,6 +250,136 @@ export function askHandedOff(message: ChatMessage) {
 
 export function chatRetried(message: ChatMessage) {
   runs.moveRun(chatRun(message).id, 'queued', { reason: 'Retried' })
+}
+
+/* ---- asks on comments (shared/asks.ts) ---- */
+
+/** A comment of an ask, with what its run says of it. */
+export interface AskedWork {
+  comment: ElementComment
+  is: AskedComment['is']
+  /** its agent asked about it: nothing to do until a person answers */
+  asks?: true
+}
+
+/* longer is cut: the comment itself has the rest */
+const LABEL_CHARS = 60
+
+/** A comment in a few words, for who has not the comment itself. */
+function commentLabel({ text, targets }: ElementComment): string {
+  const facts = factsIn(targets)
+  const drawn = facts ? Object.values(personWords(facts, 'en')).join(', ') : 'A drawing'
+  return oneLine(text.trim() || drawn, LABEL_CHARS)
+}
+
+const askedComments = (work: readonly AskedWork[]): AskedComment[] =>
+  work.map(({ comment, is, asks }) => ({ id: comment.id, label: commentLabel(comment), is, ...(asks ? { asks } : {}) }))
+
+/** What a page from before a run had its comments reads: true, and the same for everybody. */
+const askTitle = ({ length }: readonly AskedWork[]) => `${length} comment${length === 1 ? '' : 's'}`
+
+/** The run of an ask, opened the moment it is made. One for an outside agent is left for it. */
+export function askRun(ask: Review, agent: string, work: readonly AskedWork[]): Run {
+  const existing = runs.runOfAsk(ask.id)
+  if (existing && !isWorkOver(existing.state)) return existing
+  const { canvasId, pageId, authorName, authorUserId } = ask
+  return runs.openRun({
+    canvasId,
+    kind: 'review',
+    agent,
+    owner: { ...(authorUserId ? { userId: authorUserId } : {}), name: authorName },
+    title: askTitle(work),
+    pageId,
+    frameIds: work.flatMap(({ comment }) => commentFrameId(comment) ?? []),
+    ...(isResident(agent) ? {} : { route: { to: 'outside', agent } }),
+    asked: { id: ask.id, comments: askedComments(work) },
+  })
+}
+
+/** The agent takes the ask, for the account it works for. */
+export function askTaken(run: Run, { name, account }: { name: string; account?: string }) {
+  const { account: _before, disconnected: _gone, ...asked } = run.asked!
+  runs.setAsked(run.id, { ...asked, ...(account ? { account } : {}) })
+  runs.moveRun(run.id, 'running', { by: name, reason: `Taken by ${name}` })
+}
+
+const NOTHING_LEFT = 'Nothing was left to do.'
+
+/** A person gave one of its comments to another agent, and it is about to leave the run. */
+export function askGiven(run: Run, given: NonNullable<RunAsked['given']>) {
+  if (run.asked) runs.setAsked(run.id, { ...run.asked, given })
+}
+
+/** Only questions are left of the ask: its run waits for the person. */
+export function askWaits(run: Run) {
+  if (run.state === 'queued') runs.moveRun(run.id, 'running')
+  runs.moveRun(run.id, 'needs_input')
+}
+
+/** The comments of the ask changed. Its run follows, and ends once none is left to do. It waits
+ *  for the person while only questions are left, and for its agent again once one is answered.
+ *  One of Diazo's that is at work moves with the session that works it, which still has words
+ *  to say (server/actions.ts, `closeRun`).
+ *  `notDone` is a comment that the agent just left, and that is out of the ask: a run that has
+ *  nothing else keeps it, to say what it was about, and is done all the same. */
+export function askFollowed(run: Run, inAsk: readonly AskedWork[], notDone?: ElementComment) {
+  if (!run.asked || isWorkOver(run.state)) return
+  const work = notDone && !inAsk.length ? [{ comment: notDone, is: 'failed' as const }] : inAsk
+  const isToDo = work.some(({ is, asks }) => (is === 'on' || is === 'next') && !asks)
+  const isAsking = work.some(({ asks }) => asks)
+  const isOver = !isToDo && !isAsking
+  const { given, left, ...asked } = run.asked
+  const comments = askedComments(work)
+  const gone = goneFrom(run.asked, comments)
+  /* it says who has them now once the last one is given, and not while it has others to do */
+  runs.setAsked(
+    run.id,
+    { ...asked, ...(isOver && given ? { given } : {}), ...(gone.length ? { left: gone } : {}), comments },
+    askTitle(work),
+  )
+  if (isToDo) {
+    if (run.state === 'needs_input') runs.moveRun(run.id, 'queued', { reason: 'Answered.' })
+    return
+  }
+  if (isResident(run.agent) && run.state === 'running') return
+  if (isAsking) return askWaits(run)
+  const solved = work.filter(({ is }) => is === 'done')
+  const isItsWork = run.state === 'running' || solved.some(({ comment }) => isSameAgent(comment.resolvedBy, run.agent))
+  if (!notDone && (!solved.length || !isItsWork)) {
+    const reason = given ? `${given.by} gave its comments to ${given.to}.` : NOTHING_LEFT
+    return void runs.moveRun(run.id, 'stopped', { reason })
+  }
+  if (run.state === 'queued') runs.moveRun(run.id, 'running')
+  runs.moveRun(run.id, 'done')
+}
+
+/** The comments that the run had and has no more. One that comes back is one of its own again. */
+function goneFrom({ comments, left = [] }: RunAsked, now: readonly AskedComment[]): string[] {
+  const here = new Set(now.map((c) => c.id))
+  return [...new Set([...left, ...comments.map((c) => c.id)])].filter((id) => !here.has(id))
+}
+
+/** The agent was silent for too long, or its connection was taken away: the ask waits for it again. */
+export function askReleased(run: Run, { disconnected }: { disconnected: boolean }) {
+  if (run.asked && disconnected) runs.setAsked(run.id, { ...run.asked, disconnected: true })
+  const what = disconnected ? 'was disconnected' : 'was silent for ten minutes'
+  runs.moveRun(run.id, 'queued', {
+    reason: `${run.agent} ${what}. Its comments wait for it again.`,
+    newAttempt: true,
+  })
+}
+
+/** The agent that was disconnected called again: its comments only wait for it now. */
+export function askAgentIsBack(run: Run) {
+  if (!run.asked?.disconnected) return
+  const { disconnected: _gone, ...asked } = run.asked
+  runs.setAsked(run.id, asked)
+}
+
+/** A person stopped it. `changed`: the agent had written something. */
+export function askStopped(run: Run, by: string, changed: boolean) {
+  if (run.asked) runs.setAsked(run.id, { ...run.asked, stopped: { by, changed } })
+  runs.moveRun(run.id, 'stopped', { by, reason: `Stopped by ${by}.` })
 }
 
 /* ---- a run waiting on the person ---- */

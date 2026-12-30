@@ -2,7 +2,9 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Run, RunEvent, RunState } from '../shared/runs'
+import { DESKTOP_AWAY_REASON } from '../shared/localAgent'
+import { outOfTurnsReason } from '../shared/outOfTurns'
+import type { Run, RunAsked, RunEvent, RunState } from '../shared/runs'
 import type { Canvas, Presence } from '../shared/types'
 import { aPlan, told } from './askRows'
 
@@ -22,7 +24,8 @@ vi.mock('../src/lib/api', async (importOriginal) => {
   return { ...actual, api: { ...actual.api, ...calls } }
 })
 
-const { ApiError } = await import('../src/lib/api')
+const { api, ApiError } = await import('../src/lib/api')
+const { setLocale } = await import('../src/lib/i18n')
 const { useStore } = await import('../src/lib/store')
 const { RunCards, CARD_LEAVES_MS, CARD_STAYS_MS } = await import('../src/lib/runCards')
 const { RunCardStack } = await import('../src/components/editor/RunCardStack')
@@ -179,12 +182,16 @@ let root: Root
 const onShowAll = vi.fn()
 const onOpenThread = vi.fn()
 const onOpenRun = vi.fn()
-const show = (props: { hidden?: boolean; folded?: boolean } = {}) =>
+const show = (props: Partial<React.ComponentProps<typeof RunCardStack>> = {}) =>
   act(async () => root.render(<RunCardStack canvasId="c" {...{ onShowAll, onOpenThread, onOpenRun }} {...props} />))
 const hear = (row: Run) => act(async () => useStore.getState().upsertRun(row))
 const wait = (ms: number) => act(async () => void vi.advanceTimersByTime(ms))
 const card = (state: RunState) => container.querySelector<HTMLElement>(`[data-run-card="${state}"]`)
-const title = (state: RunState) => card(state)!.querySelector('[data-run-card-title]')!.textContent
+/** What a screen reader hears: the title of an ask is drawn in pieces. */
+const title = (state: RunState) => {
+  const drawn = card(state)!.querySelector('[data-run-card-title]')!
+  return (drawn.querySelector('.sr-only') ?? drawn).textContent
+}
 const meta = (state: RunState) => card(state)!.querySelector('[data-run-card-meta]')!.getAttribute('title')
 const action = (state: RunState) => card(state)!.querySelector<HTMLButtonElement>('[data-run-card-action]')
 const dismiss = (state: RunState) => card(state)!.querySelector<HTMLButtonElement>('[data-run-dismiss]')
@@ -200,6 +207,7 @@ function open(role: 'edit' | 'view' = 'edit') {
       pages: [{ id: 'p', name: 'Page' }],
       frames: [frame('f1', 'Pricing'), frame('f2', 'Hero')],
     } as unknown as Canvas,
+    comments: [],
     runs: [],
     runHeard: null,
     runEvents: {},
@@ -267,6 +275,16 @@ describe('a card', () => {
     const error = 'Diazo hit a snag before finishing. Retry when you are ready.'
     await hear(run('w', 'failed', at, { endedAt: at + 182_000, error }))
     expect(meta('failed')).toBe('Diazo · hit a snag · 3:02')
+    await hear(run('w', 'failed', at, { endedAt: at + 182_000, error: DESKTOP_AWAY_REASON }))
+    expect(meta('failed')).toBe('Diazo · The desktop app stopped responding · 3:02')
+    await hear(run('w', 'failed', at, { endedAt: at + 182_000, error: outOfTurnsReason('Diazo') }))
+    expect(meta('failed')).toBe('Diazo · ran out of turns · 3:02')
+    act(() => setLocale('pt-BR'))
+    try {
+      expect(meta('failed')).toBe('Diazo · ficou sem turnos · 3:02')
+    } finally {
+      act(() => setLocale('en'))
+    }
     await press(dismiss('failed'))
     await wait(CARD_LEAVES_MS)
     expect(card('failed')).toBeNull()
@@ -296,6 +314,101 @@ describe('a card', () => {
     expect(title('running')).toBe('Rewriting the headline')
     await hear(own('done'))
     expect(title('done')).toBe('Title of x')
+  })
+
+  it('says an ask on comments for who reads it, and the comment its agent is on', async () => {
+    const comments = (...states: ('done' | 'on' | 'next')[]) =>
+      states.map((is, i) => ({ id: `c${i + 1}`, label: ['A softer title', 'More air', 'Round corners'][i]!, is }))
+    const asked = (state: RunState, extra: Partial<Run> = {}) =>
+      run('a', state, NOW - 42_000, {
+        kind: 'review',
+        taskId: undefined,
+        title: '3 comments',
+        agent: 'Claude Code',
+        owner: { userId: 'ann', name: 'Ann' },
+        asked: { id: 'ask-1', comments: comments('done', 'on', 'next') },
+        progress: { index: 2, total: 3, label: 'More air' },
+        ...extra,
+      })
+    await show()
+    const route = { to: 'outside', agent: 'Claude Code' } as const
+    const waits = { id: 'ask-1', comments: comments('next', 'next', 'next') }
+    await hear(asked('queued', { route, progress: undefined, startedAt: undefined, asked: waits }))
+    expect(title('queued')).toBe('Claude Code on your comments')
+    expect(meta('queued')).toBe('waits for Claude Code')
+    expect(action('queued')!.textContent).toBe('Stop')
+
+    await hear(asked('running'))
+    expect(title('running')).toBe('Claude Code on your comments')
+    expect(meta('running')).toBe('More air, 2 of 3 · 0:42')
+    /* the words of the comment now, and not those its run kept */
+    const live = { id: 'c2', canvasId: 'c', from: 'Ann', text: 'More  air\nplease', at: 1, snippet: '' }
+    act(() => useStore.setState({ comments: [live] }))
+    expect(meta('running')).toBe('More air please, 2 of 3 · 0:42')
+    await press(action('running'))
+    expect(calls.stopRun).toHaveBeenCalledWith('a')
+
+    /* somebody else's, one alone, and in the other language of the reader */
+    await hear(asked('running', { owner: { userId: 'noe', name: 'Noé' } }))
+    expect(title('running')).toBe('Claude Code on Noé’s comments')
+    const one = { id: 'ask-1', comments: comments('on') }
+    await hear(asked('running', { asked: one, progress: { index: 1, total: 1, label: 'A softer title' } }))
+    expect(title('running')).toBe('Claude Code on your comment')
+    expect(meta('running')).toBe('A softer title · 0:42')
+    await act(async () => setLocale('pt-BR'))
+    await hear(asked('running'))
+    expect(title('running')).toBe('Claude Code nos seus comentários')
+    expect(meta('running')).toBe('More air please, 2 de 3 · 0:42')
+    await act(async () => setLocale('en'))
+  })
+
+  it('says that nobody has come for an ask, or that its agent was disconnected, with the way out', async () => {
+    const ask = vi.spyOn(api, 'askAgent').mockResolvedValue({ asked: ['c1', 'c2'], notFree: [] })
+    const comments = ['c1', 'c2'].map((id) => ({ id, label: id, is: 'next' as const }))
+    const waits = (asked: Partial<RunAsked> = {}, extra: Partial<Run> = {}) =>
+      run('a', 'queued', NOW, {
+        ...{ kind: 'review', taskId: undefined, startedAt: undefined, agent: 'Claude Code' },
+        ...{ owner: { userId: 'ann', name: 'Ann' }, route: { to: 'outside', agent: 'Claude Code' } },
+        asked: { id: 'ask_1', comments, ...asked },
+        ...extra,
+      })
+    const waiting = { canvasId: 'c', from: 'Ann', text: 'x', at: 1, snippet: '', reviewId: 'ask_1' }
+    const live = comments.map(({ id }) => ({ ...waiting, id, forAgent: true, targetAgent: 'Claude Code' }))
+    const words = () => [...card('queued')!.querySelectorAll('button')].slice(1).map((el) => el.textContent)
+    await show()
+    act(() => useStore.setState({ comments: live }))
+    await hear(waits())
+    expect(meta('queued')).toBe('waits for Claude Code')
+    /* nobody touches the page */
+    await wait(24 * 60_000)
+    expect(title('queued')).toBe('Claude Code has not looked yet')
+    expect(meta('queued')).toBe('Your 2 comments have waited 24 minutes.')
+    expect(words()).toEqual(['Give them to Diazo', 'Stop'])
+    await press(card('queued')!.querySelector<HTMLElement>('[data-give-to-diazo]'))
+    expect(ask.mock.calls).toEqual([['c', 'Diazo', ['c1', 'c2'], 'Claude Code']])
+
+    await hear(waits({ disconnected: true, account: 'ann' }))
+    expect([title('queued'), meta('queued')]).toEqual([
+      'Claude Code was disconnected',
+      'Your 2 comments are still on the page.',
+    ])
+    /* hers to connect again, first, and nobody else's */
+    const connect = () => card('queued')!.querySelector<HTMLElement>('[data-connect-again]')
+    expect(connect()).toBeNull()
+    const onConnect = vi.fn()
+    await show({ onConnect })
+    expect(words()).toEqual(['Connect it again', 'Give them to Diazo', 'Stop'])
+    await press(connect())
+    expect(onConnect).toHaveBeenCalledOnce()
+    await hear(waits({ disconnected: true, account: 'noe' }))
+    expect(words()).toEqual(['Give them to Diazo', 'Stop'])
+    await hear(waits({ disconnected: true, account: 'ann' }))
+    act(() => useStore.setState((s) => ({ canvas: { ...s.canvas!, role: 'comment' } })))
+    expect(words()).toEqual([])
+
+    /* given away: its card says who has them, for as long as any that ended */
+    await hear(waits({ comments: [], given: { by: 'Ann', to: 'Diazo' } }, { state: 'stopped', endedAt: Date.now() }))
+    expect(meta('stopped')).toBe('now with Diazo')
   })
 
   it('names who stopped it when the room said so, and Open shows what it did', async () => {
@@ -372,6 +485,9 @@ describe('a card', () => {
     calls.stopRun.mockRejectedValueOnce(new ApiError(409, JSON.stringify({ error: 'This run already ended' })))
     await press(action('running'))
     expect(notice()?.text).toBe('This run already ended')
+    calls.stopRun.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    await press(action('running'))
+    expect(notice()?.text).toBe('That did not go through. Check your connection and try again.')
     /* the free tier has its own wall */
     act(() => useStore.setState({ notice: null }))
     await hear(run('w', 'failed'))
@@ -482,38 +598,110 @@ describe('the stack', () => {
   })
 })
 
-/* The one line the cards fold into while the properties are open: it has no
-   second line to name the agent, so its title says who draws what. */
-describe('the folded line', () => {
-  async function line(presences: Record<string, Presence>, agent = 'Diazo', others = 0) {
-    const row = run('w', 'running', 1, { agent, title: 'Adding the yearly toggle', frameIds: ['f2', 'f1'] })
-    const more = Array.from({ length: others }, (_, i) => run(`o${i}`, 'queued', 2 + i))
-    act(() => useStore.setState({ runs: [row, ...more], presences }))
-    await show({ folded: true })
-    return container.querySelector('[data-runs-folded]')?.textContent
-  }
-
-  it('names the agent and the frame it draws', async () => {
-    expect(await line(agentAt('Diazo', { activeFrameId: 'f1' }))).toBe('Diazo is drafting Pricing')
+/* DIA-179: on a phone, a run on comments is one black line */
+describe('on a phone', () => {
+  const wide = window.matchMedia
+  beforeEach(() => {
+    window.matchMedia = () => Object.assign(new EventTarget(), { matches: true }) as MediaQueryList
+  })
+  afterEach(() => {
+    window.matchMedia = wide
+    act(() => setLocale('en'))
   })
 
-  it('counts the runs behind it, and opens them all', async () => {
-    expect(await line(agentAt('Diazo', { activeFrameId: 'f1' }), 'Diazo', 2)).toBe('Diazo is drafting Pricing2 more')
-    await press(container.querySelector<HTMLElement>('[data-runs-folded]'))
-    expect(onShowAll).toHaveBeenCalled()
+  const line = () => container.querySelector<HTMLElement>('[data-ask-strip]')
+  const says = () => line()?.querySelector('span')?.textContent
+  const see = () => press(line()!.querySelector<HTMLElement>('[data-see-comments]'))
+  const comments = (['done', 'on', 'next'] as const).map((is, i) => ({ id: `c${i}`, label: `Comment ${i}`, is }))
+  const asked = (id: string, state: RunState, extra: Partial<Run> = {}, createdAt = NOW) =>
+    run(id, state, createdAt, {
+      ...{ kind: 'review', taskId: undefined, agent: 'Claude Code', owner: { userId: 'ann', name: 'Ann' } },
+      ...{ route: { to: 'outside', agent: 'Claude Code' }, asked: { id: `ask_${id}`, comments: [...comments] } },
+      ...extra,
+    })
+  const waits = { startedAt: undefined }
+  const progress = { index: 2, total: 3, label: 'Comment 1' }
+
+  it('says in one line where the agent of the comments stands, in both languages', async () => {
+    await show({ strip: 'dock' })
+    const is = async (en: string, pt: string) => {
+      expect(says()).toBe(en)
+      act(() => setLocale('pt-BR'))
+      expect(says()).toBe(pt)
+      act(() => setLocale('en'))
+    }
+    await hear(asked('a', 'queued', waits))
+    await is('Waiting for Claude Code', 'Aguardando Claude Code')
+    /* nobody touches the page */
+    await wait(24 * 60_000)
+    await is('Claude Code has not looked yet', 'Claude Code ainda não olhou')
+    await hear(asked('a', 'running', { progress }))
+    await is('Claude Code is on 2 of 3', 'Claude Code está no 2 de 3')
+    await hear(asked('a', 'running', { progress: { ...progress, index: 1, total: 1 } }))
+    await is('Claude Code is on it', 'Claude Code está cuidando disso')
+    await hear(asked('a', 'needs_input', { progress }))
+    await is('Claude Code on your comments, asked', 'Claude Code nos seus comentários, perguntou')
+    await hear(asked('a', 'done', { endedAt: NOW }))
+    await is('Claude Code on your comments, done', 'Claude Code nos seus comentários, concluído')
+    /* and it has no other button: Stop is in the list */
+    expect([...line()!.querySelectorAll('button')].map((el) => el.textContent)).toEqual(['See them'])
+    expect(listed()).toEqual([])
   })
 
-  it('keeps the run’s own words while its agent is on another frame', async () => {
-    expect(await line(agentAt('Diazo', { activeFrameId: 'f2' }))).toBe('Adding the yearly toggle')
+  it('is there once, for the first of them, and the other runs keep their cards', async () => {
+    await show({ strip: 'dock' })
+    for (const row of [asked('late', 'running', { progress }, 9), asked('first', 'running', { progress }, 8)])
+      await hear(row)
+    for (const id of ['w1', 'w2', 'w3']) await hear(run(id, 'running', 1))
+    expect([...container.querySelectorAll('[data-ask-strip]')].map((el) => el.getAttribute('data-run-id'))).toEqual([
+      'first',
+    ])
+    expect(listed()).toEqual(['w1', 'w2'])
+    /* what is on a line is not counted with the cards */
+    expect(container.querySelector('[data-runs-more]')!.textContent).toBe('1 more')
+    /* one that asks goes before one that works */
+    await hear(asked('late', 'needs_input', { progress }, 9))
+    expect(line()!.getAttribute('data-run-id')).toBe('late')
   })
 
-  it('keeps the run’s own words for another agent’s work on the frame', async () => {
-    expect(await line(agentAt('Diazo', { activeFrameId: 'f1' }), 'Claude Code')).toBe('Adding the yearly toggle')
+  it('goes to the foot while the pen is on, and nowhere while the list is open', async () => {
+    const foot = document.createElement('div')
+    document.body.append(foot)
+    await show({ strip: foot, hidden: true })
+    await hear(asked('a', 'running', { progress }))
+    await hear(run('w', 'running'))
+    expect(foot.querySelector('[data-ask-strip]')!.textContent).toContain('Claude Code is on 2 of 3')
+    expect(line()).toBeNull()
+    expect(listed()).toEqual([])
+    await show({ strip: null, hidden: true })
+    expect(document.querySelector('[data-ask-strip]')).toBeNull()
+    foot.remove()
   })
 
-  it('says in words what a mark says to the eye', async () => {
-    act(() => useStore.setState({ runs: [run('q', 'needs_input')] }))
-    await show({ folded: true })
-    expect(container.querySelector('[data-runs-folded] .sr-only')!.textContent).toBe('Needs your answer')
+  it('opens the comments, and is gone once what it says is over', async () => {
+    await show({ strip: 'dock' })
+    await hear(asked('a', 'running', { progress }))
+    await see()
+    expect(useStore.getState()).toMatchObject({ askSheetOpen: true, askView: 'comments' })
+    expect(says()).toBe('Claude Code is on 2 of 3')
+    await hear(asked('a', 'failed', { endedAt: NOW, error: 'lost its session' }))
+    expect(says()).toBe('Claude Code on your comments, lost its session')
+    await see()
+    await wait(CARD_LEAVES_MS)
+    expect(line()).toBeNull()
+    act(() => useStore.getState().setAskSheetOpen(false))
+  })
+
+  it('is for whoever reads, and a computer has the card', async () => {
+    act(() => useStore.setState((s) => ({ canvas: { ...s.canvas!, role: 'comment' } })))
+    await show({ strip: 'dock' })
+    await hear(asked('a', 'running', { progress }))
+    expect(says()).toBe('Claude Code is on 2 of 3')
+    window.matchMedia = wide
+    act(() => root.unmount())
+    root = createRoot(container)
+    await show()
+    expect(line()).toBeNull()
+    expect(listed()).toEqual(['a'])
   })
 })

@@ -26,17 +26,23 @@ import { Automations } from './pages/Automations'
 import { AutomationEditor } from './pages/AutomationEditor'
 import { Integrations } from './pages/Integrations'
 import { Workspace } from './pages/Workspace'
+import { NotFoundPage } from './pages/NotFoundPage'
+import { isAppPath } from './lib/appPaths'
 import { authClient } from './lib/auth'
 import { useStore } from './lib/store'
-import { setComposerDraftOwner } from './lib/composerDrafts'
+import { setKeptOwner } from './lib/keptComments'
+import { setWordsOwner } from './lib/parkedWords'
+import { forgetSliderAsks } from './lib/sliderAsks'
 import { setName } from './lib/identity'
 import { posthog, setSupportWidgetVisible, syncReplayForUser, suspendAnalyticsWhileImpersonating } from './lib/posthog'
 import { useMe } from './lib/me'
 import { adminApi } from './lib/api'
 import { Button } from './components/ui/button'
-import { Dot } from './components/ui/dot'
+import { StoreNotice } from './components/StoreNotice'
 import { AuthScreen } from './components/ui/screen'
 import { DesktopTabs, ShellDragBar } from './components/DesktopTabs'
+import { UnderStrip } from './components/ui/app-inset'
+import { useIsNarrow } from './hooks/use-mobile'
 import { setTabsUser } from './lib/desktop'
 import { isDesktopShell } from './lib/shell'
 import { SIGNUP_PARAM, parseSignupMethod } from '../shared/firstCanvas'
@@ -65,11 +71,12 @@ export function App() {
      render, not in an effect: the composer reads its parked draft from a
      mount effect, which runs before this component's own. A session that
      failed to load is not a sign-out, so it leaves the owner alone. */
-  const draftOwnerChanged = !isPending && !sessionError && setComposerDraftOwner(session?.user.id ?? null)
+  const draftOwnerChanged = !isPending && !sessionError && setWordsOwner(session?.user.id ?? null)
   /* a signed-out guest on a share link asked for the sign-in form */
   const [guestAuth, setGuestAuth] = useState<'signin' | 'signup' | null>(null)
   const signInRequired = useStore((s) => s.signInRequired)
   const me = useMe(session?.user.id)
+  const narrow = useIsNarrow()
   const identifiedUserId = useRef<string | null>(null)
 
   useEffect(() => {
@@ -134,8 +141,18 @@ export function App() {
 
   /* another account's in-memory drafts must not show either */
   useEffect(() => {
-    if (draftOwnerChanged) useStore.setState({ composerDrafts: {} })
+    if (!draftOwnerChanged) return
+    useStore.setState({ composerDrafts: {} })
+    forgetSliderAsks()
   }, [draftOwnerChanged])
+
+  /* what this account wrote and the server does not have leaves from every page. An admin
+     who looks as somebody else is not that person: nothing of theirs is kept or sent here */
+  const isBorrowed = !!(session?.session as { impersonatedBy?: string | null } | undefined)?.impersonatedBy
+  const writer = session && !isBorrowed ? session.user.id : null
+  useEffect(() => {
+    if (!isPending && !sessionError) setKeptOwner(writer)
+  }, [isPending, sessionError, writer])
 
   /* the desktop tab strip is per-account state: restore this user's tabs,
      and clear the strip the moment the session goes away */
@@ -222,7 +239,7 @@ export function App() {
       </>
     )
 
-  /* signed out: every path lands on the sign-in form. The marketing site is
+  /* signed out: every path of ours lands on the sign-in form. The marketing site is
      a separate service (see server/marketing.ts) that owns `/` for
      visitors; share links (/c/…) and interrupted MCP OAuth redirects keep
      their URL so the deep link / resume logic survives the sign-in. */
@@ -230,7 +247,7 @@ export function App() {
     return (
       <>
         <ShellDragBar />
-        <AuthPage initialMode={guestAuth ?? undefined} />
+        {isAppPath(path) ? <AuthPage initialMode={guestAuth ?? undefined} /> : <NotFoundPage />}
       </>
     )
 
@@ -242,7 +259,9 @@ export function App() {
 
   /* /c/<id>/proto: the prototype player, full page */
   const prototypeOf = path.match(/^\/c\/([^/]+)\/proto\/?$/)?.[1]
-  const page = prototypeOf ? (
+  const page = !isAppPath(path) ? (
+    <NotFoundPage />
+  ) : prototypeOf ? (
     <PrototypePage canvasId={prototypeOf} key={prototypeOf} />
   ) : canvasId ? (
     <CanvasPage canvasId={canvasId} key={canvasId} />
@@ -281,38 +300,47 @@ export function App() {
   /* The banner is not decoration: an impersonated session looks exactly like
      being signed in as that person, and forgetting you are in one is how
      support tools cause incidents. */
+  const body = canvasId ? (
+    page
+  ) : (
+    <>
+      {page}
+      <StoreNotice />
+    </>
+  )
   return me?.impersonating ? (
     <>
       <ImpersonationBanner name={session.user.name} />
       {/* --app-inset is the contract with fixed-position screens: the canvas
           workspace is `fixed inset-0` and ignores this padding, so it offsets
           itself by the same variable instead of hardcoding the banner height */}
-      <div className="h-dvh overflow-auto pt-14 [--app-inset:56px] sm:pt-10 sm:[--app-inset:40px]">{page}</div>
+      <UnderStrip height={narrow ? 56 : 40}>{body}</UnderStrip>
     </>
   ) : isDesktopShell() ? (
     /* the desktop shell's tab strip uses the same --app-inset contract as
        the banner: fixed screens (the canvas workspace) offset themselves */
     <>
       <DesktopTabs path={path} />
-      <div className="h-dvh overflow-auto pt-10 [--app-inset:40px]">{page}</div>
+      <UnderStrip height={40}>{body}</UnderStrip>
     </>
   ) : (
-    page
+    body
   )
 }
+import { AlertIcon } from './components/ui/icons'
 
 function ImpersonationBanner({ name }: { name: string }) {
   const t = useT()
   const [leaving, setLeaving] = useState(false)
-  /* Abyss: a calm bar, but never one to miss — the warn colour (a risky
-     state), a still dot and the person's name, over every page */
+  /* a calm bar, but never one to miss: a warning in ink with its glyph and
+     the person's name, over every page */
   return (
     <div
       role="status"
-      className="fixed inset-x-0 top-0 z-[900] flex min-h-14 items-center justify-between gap-2 border-b border-warn/40 px-3 py-[7px] text-label text-ink [background:color-mix(in_srgb,var(--warn)_16%,var(--ground))] sm:h-10 sm:min-h-0 sm:justify-center sm:gap-4 sm:text-body"
+      className="fixed inset-x-0 top-0 z-[900] flex min-h-14 items-center justify-between gap-2 border-b border-line px-3 py-[7px] text-label text-ink over-fill-2 sm:h-10 sm:min-h-0 sm:justify-center sm:gap-4 sm:text-body"
     >
       <span className="flex items-center gap-2">
-        <Dot size="sm" className="flex-none bg-warn" />
+        <AlertIcon size="rail" className="flex-none" />
         <span>
           {t('auth.viewingAsBefore')} <span className="font-medium">{name}</span> {t('auth.viewingAsAfter')}
         </span>

@@ -29,7 +29,7 @@ runs on **GPT, Claude, Gemini, DeepSeek, Kimi or Qwen** models
   OpenAI, Claude, Gemini, DeepSeek, Kimi or OpenRouter key), or on the server's `ANTHROPIC_API_KEY` for as many
   free tasks as `RESIDENT_TASK_LIMIT` grants (none by default) ([setup](#the-doop-agent)); the
   first-canvas welcome performance is scripted and runs without any of it.
-- **Pages within a canvas** — organize frames into named pages from the Layers panel. Add, rename,
+- **Pages within a canvas** — organize frames into named pages from the Layers tab. Add, rename,
   drag to reorder, double-click to rename, or right-click to rename and delete empty pages.
   Page edits support Undo/Redo; selected frames can move between pages. Agents can list pages
   with `get_canvas`, manage them with `set_canvas_pages` (passing the original list as
@@ -42,7 +42,7 @@ runs on **GPT, Claude, Gemini, DeepSeek, Kimi or Qwen** models
   HTML, then click through the flow with Play or share `/c/<id>/proto`. Agents use the same
   `data-doop-*` attributes plus `get_prototype` / `set_prototype_start`.
 - **A real canvas editor** — draw frames, shapes, pen paths and text, edit any element's fill,
-  type and flex layout, snap to rulers and guides, zoom from 8% to 1600%
+  type and flex layout, snap to rulers and guides, zoom from 2% to 1600%
   ([the editor](#the-canvas-editor)).
 - **True multiplayer** — live cursors, presence, follow mode, per-frame editing indicators,
   undo/redo, threaded comments on elements or the canvas, and an activity feed, all over one
@@ -145,7 +145,7 @@ layers of that frame, so agents read and edit them like any other markup.
   move it within or across frames. The **Design** tab edits fill, stroke, text (font, size, weight,
   alignment), opacity, corner radius, rotation, position, flex layout (direction, gap, padding,
   wrap, alignment) and image fills; **HTML** shows its source; **Prototype** wires interactions. The
-  floating toolbar adds Comment, **Ask AI** (pre-fills an `@mention`), Code, Edit text and Copy link.
+  small bar over it has **Ask**, Comment, Edit text, Code, Copy link and "…", the menu of a right click.
 - **Rich text** — double-click text to edit it. Select words and use the formatting toolbar for
   bold, italic, underline, strikethrough, bulleted lists or numbered lists. ⌘/Ctrl+B, I and U toggle
   inline formatting; ⌘/Ctrl+⇧+7 or 8 toggles numbered or bulleted lists. Enter continues a list;
@@ -161,10 +161,13 @@ layers of that frame, so agents read and edit them like any other markup.
   and Copy link to element.
 - **Rulers and guides** — ⇧R shows rulers; drag out of one to add a guide. Guides belong to the page,
   undo like any edit, and everything snaps to them within 8 screen pixels.
-- **Zoom** — 8% to 1600%. Wheel pans, ⌘/Ctrl + wheel or a pinch zooms; a 1px pixel grid fades in from
-  300%. The zoom menu has 50/100/200% presets and the rulers toggle.
-- **Panels** — **Ask** rises from the bar; the runs, the comments, the agent activity, Memory and
-  the usage open in the same sheet from the bar's "…" menu. L shows Layers, and ⌘. hides all UI.
+- **Zoom** — 2% to 1600%, from 8% on a phone. Wheel pans, ⌘/Ctrl + wheel or a pinch zooms; a 1px pixel grid fades in from
+  300%. The zoom menu has 50/100/200% presets, the Zoom tool (Z) and the rulers toggle.
+- **Panels** — **Ask** is the tab Agent of the column at the right; the runs are behind Runs
+  under its tabs, and the comments open in the same column from their button at the top right. On a phone all of these are
+  in the "…" of the bar. On a computer the "…" beside the tabs of the left
+  column has Memory, Usage, everything that happened, Connect an agent, the linked folder, and the link and the ID of the
+  canvas. L shows Layers, and ⌘. hides all UI.
 - **Themes** — Light, Dark or System under Settings → Appearance.
 - **Phones** — the canvas works on a phone: one-finger pan, pinch zoom, tap to comment, and bottom
   sheets for canvas actions, Layers and the Inspector.
@@ -234,8 +237,8 @@ Integrations page shows Linear, Slack and Meta Ads.
 comment is created, replied to or resolved, when a frame is created, or when an agent finishes or
 fails a board card, with retries and a test ping ([events and signatures](webhooks.md)).
 
-To reference a specific element in feedback, select it and choose **Copy link**
-in its floating toolbar, or right-click its Layers row and choose **Copy link to
+To reference a specific element in feedback, select it and choose **Copy link to
+element** in the small bar over it, or right-click its Layers row and choose **Copy link to
 element**. Opening the link selects the element and opens its properties on the
 correct page. The URL includes the canvas ID, frame ID and URL-encoded CSS
 `selector`, so an AI agent can locate it in the frame HTML. Canvas access rules
@@ -252,22 +255,21 @@ Approved and done count as sign-off. Older data reads as before: `ready_for_dev`
 
 Select a frame and pick a status under **Development → Status** in the inspector, or turn on
 **Mark as approved**; right-click one or more frames and choose **Mark ready for dev** to approve
-them together. The status shows above the screen and in Layers. Hover the toggle row or a badge to
-see who set it and when.
+them together. The status is a shape, above the screen and in Layers. Point at the toggle row or
+at a shape to see who set it and when.
 
 Changing the HTML or frame dimensions moves a signed-off screen to **Ready for review**, marked
-**Needs review**; review it and approve it again. Moving, renaming, hiding, locking, or moving
+**Look again** with a clock; review it and approve it again. Moving, renaming, hiding, locking, or moving
 between pages keeps the status. Copies start as drafts. A sign-off checks the frame revision so a
 concurrent edit cannot accidentally be approved, and waits for live design streams to finish.
 
-Review ink moves statuses on its own, never to sign-off. Sending a review moves each frame with a
-red (fix) mark to **Changes requested**. Resolving the last open mark on a frame in a draft status
-moves it to **Ready for review**. Nothing moves a frame to Approved but a person, or an agent a
+Drawing on a frame or writing about it never moves its status. Solving the last open comment of a frame
+in **Changes requested**, drawn or left by a click, moves it to **Ready for review**. Nothing moves a frame to Approved but a person, or an agent a
 person asked.
 
 Agents read `status`, `statusCategory`, `approvalStatus` (`draft`, `ready_for_dev`,
 `needs_review`) and `approval` attribution in `get_canvas` and `get_frame`; `get_canvas` also lists
-the canvas's `frameStatuses`, and `get_review` lists each marked frame's status and open marks.
+the canvas's `frameStatuses`, and `get_review` lists the status and the open comments of each frame it is about.
 Call `get_canvas({ canvas_id, status: "approved" })` (a status id, name or category) or
 `get_canvas({ canvas_id, approval_status: "ready_for_dev" })` to find approved screens, then
 re-read `get_frame` before implementing. `set_frame_approval({ frame_id, status })` sets a status,
@@ -284,7 +286,8 @@ returns `409` when the reviewed revision is stale. A workspace admin replaces th
 
 ## Clickable prototypes
 
-Turn frames into a flow you can click through. Switch on **Prototype mode** (top bar), pick an
+Turn frames into a flow you can click through. Switch on **Prototype mode** (in the bar, in View in
+the main menu, or in the "…" of the bar on a phone), pick an
 element and add an interaction in its **Prototype** tab, or drag the handle on its right edge
 onto another frame. Each interaction is a trigger (click, hover, press, a key or a delay) and an
 action (go to a frame, open one as an overlay, go back, close the overlay, scroll, open a link),
@@ -412,16 +415,16 @@ the operator or the desktop app provides them:
   backend that Plus/Pro/Business plans include. Tokens live in `model_accounts` and never reach a
   browser.
 - **OpenAI API key** — pay-as-you-go on the user's own OpenAI account, no subscription involved.
-- **OpenRouter API key** — one key for a curated multi-vendor roster: Kimi, Qwen, GLM, DeepSeek,
-  MiniMax, MiMo and Gemini Flash (the menu lives in
-  [`shared/modelMenu.ts`](../shared/modelMenu.ts)). Models without image input still work, in a
+- **OpenRouter API key** — one key for the models of many makers: every one that OpenRouter
+  lists for that key and that can use tools. The menu opens on the current model of a few makers, and
+  its search finds the others. Models without image input still work, in a
   degraded mode: the agent skips screenshot review, verifies through the frame HTML instead, and
   the picker labels them "no visual review".
 - **Gemini API key** — Google's Gemini models through their OpenAI-compatible endpoint, plus Nano
   Banana image generation.
-- **DeepSeek API key** — DeepSeek V4.1 Flash (with vision) and V4 Pro (text-only for now) on the
-  user's own platform.deepseek.com account.
-- **Kimi API key** — Moonshot's Kimi K3 models, all with vision, on the user's own
+- **DeepSeek API key** — the models DeepSeek lists, on the user's own platform.deepseek.com
+  account.
+- **Kimi API key** — Moonshot's Kimi K models, on the user's own
   platform.moonshot.ai account. A key from Moonshot's China platform needs an operator to point
   `KIMI_CHAT_URL` at `https://api.moonshot.cn/v1/chat/completions`.
 - **Kimi Code plan** — a Kimi membership (Plus and up) through a key from the Kimi Code console,
@@ -436,14 +439,15 @@ the operator or the desktop app provides them:
   local Claude Code login (`claude -p`), with a per-run scoped MCP token. Once switched on it takes
   precedence over connected accounts while the app is online. Setup: [`desktop/README.md`](../desktop/README.md#local-claude-cli).
 
-The ChatGPT, OpenAI, Claude and Gemini kinds get their model menu from the provider's own
+Every kind gets its model menu from the provider's own
 catalog, asked with that account's credential when the picker opens (`server/modelCatalog.ts`,
 `GET /api/model-account/models`): the Codex backend's catalog for a ChatGPT subscription (the
 same list the Codex CLI reads, asked as `CHATGPT_CODEX_CLIENT_VERSION`), OpenAI's and
-Anthropic's `/v1/models`, Gemini's `/v1beta/models`. A newly released model is on the menu
+Anthropic's `/v1/models`, Gemini's `/v1beta/models`, OpenRouter's `/models/user`, DeepSeek's and
+Kimi's `/models`. A newly released model is on the menu
 without an upgrade, and nothing the account cannot run is. If the provider does not answer, the
-menu keeps the last list it gave and says so. OpenRouter, DeepSeek, Kimi and Kimi Code stay on
-their curated rosters, whose hand-checked vision flags are what the run relies on. DeepSeek and Kimi return their reasoning as `reasoning_content`
+menu keeps the last list it gave and says so. OpenRouter, DeepSeek and Kimi also say which models see
+images and which efforts each takes, and the run goes by that. DeepSeek and Kimi return their reasoning as `reasoning_content`
 and refuse a tool-calling conversation that leaves it out, so the transport keeps it in the run's
 history and sends it back on every turn.
 
@@ -861,9 +865,11 @@ Steering happens at three layers (the same architecture paper.design uses, plus 
    the agent it hasn't _seen_ its design yet and to call `get_frame_screenshot` before moving on.
    Other results remind an agent to read canvas style guides it hasn't opened, to announce itself
    with `set_status`, and point out HTML that arrived escaped; open human feedback rides along too.
+   After a whole frame is written, one note says what to mend in its [sliders](sliders.md), or that a new
+   frame has fewer than three.
 
 `get_guide` has one topic, `doop-instructions`, covering human feedback, the design brief, images,
-style guides and memory, redesigns, prototypes and exporting; extensions such as Linear add their
+style guides and memory, redesigns, sliders, prototypes and exporting; extensions such as Linear add their
 own lines. The built-in Doop Agent gets the same text in its system prompt and most of the same
 tools; `tests/agentToolParity.test.ts` lists the MCP tools it does not have yet.
 
@@ -873,63 +879,63 @@ tools; `tests/agentToolParity.test.ts` lists the MCP tools it does not have yet.
 registers ([`server/linear/extension.ts`](../server/linear/extension.ts)). Every tool carries
 read-only / destructive / idempotent annotations; the server registers no MCP prompts.
 
-| Tool                     | What it does                                                                                                                                   |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `get_guide`              | The agent playbook — agents are instructed to load this first                                                                                  |
-| `set_status`             | Broadcast a one-line "what I'm working on" — shown live in the working-now strip, avatar tooltip, and activity feed                            |
-| `get_profile`            | The Doop account this connection is signed in as                                                                                               |
-| **Canvases**             |                                                                                                                                                |
-| `list_canvases`          | List the canvases you can open, including workspace canvases                                                                                   |
-| `create_canvas`          | Create a canvas (optionally in a workspace), returns its shareable id                                                                          |
-| `get_canvas`             | Canvas layout: every frame's position/size/meta                                                                                                |
-| `find_in_canvas`         | Search frames across every page (and every canvas when no id is given): names, visible text and script strings — ⌘F with All pages, for agents |
-| `set_canvas_pages`       | Create, rename, reorder or delete canvas pages                                                                                                 |
-| `set_page_background`    | Paint one page's canvas a colour of its own, or clear it back to the theme paper                                                               |
-| **Frames**               |                                                                                                                                                |
-| `create_frame`           | Add a frame with HTML (auto-placed if no x/y)                                                                                                  |
-| `get_frame`              | Read a frame including its HTML                                                                                                                |
-| `append_frame_html`      | **Stream** a design in chunks (`start=true` first, `done=true` last) — viewers watch it build up                                               |
-| `set_frame_html`         | Replace a frame's design in one shot — renders live for everyone                                                                               |
-| `edit_frame_html`        | Targeted exact find/replace in a frame's HTML — morphs into the render in place                                                                |
-| `update_frame`           | Rename / move / resize a frame                                                                                                                 |
-| `delete_frame`           | Remove a frame                                                                                                                                 |
-| `list_frame_versions`    | Earlier states of a frame, newest first, with author and time                                                                                  |
-| `restore_frame_version`  | Put a frame back to an earlier state; the replaced design is kept as a version                                                                 |
-| `get_frame_screenshot`   | Render the frame headlessly and return a PNG — lets agents _see_ and iterate on their design                                                   |
-| `export_frame`           | PNG/JPG URLs that re-render when the design changes, or a vector PDF                                                                           |
-| **Prototypes**           |                                                                                                                                                |
-| `get_prototype`          | Each page's flow start and every interaction (trigger, action, target), flagging links to missing frames                                       |
-| `set_prototype_start`    | Choose the frame a page's clickable prototype starts on                                                                                        |
-| **Collaboration**        |                                                                                                                                                |
-| `get_feedback`           | Fetch & claim open human feedback requests — for agents whose job is to poll the canvas periodically                                           |
-| `list_queued_cards`      | The board cards no agent has taken yet, those left for you first, then oldest first: run id, request, who asked, who it is left for            |
-| `claim_card`             | Take a queued card (edit access) not left for another agent: the resident leaves it alone, the result is its full brief                        |
-| `finish_card`            | Close a claimed card, done (with a summary; its frames then wait for a person to keep or revert) or failed (with the reason)                   |
-| `get_comments`           | Read element and canvas comments with their replies, optionally filtered by frame or resolution state, no claiming                             |
-| `reply_to_comment`       | Reply inside an element-comment thread; `@mention` of a resident role is metered like a browser comment                                        |
-| `resolve_comment`        | Resolve an element-comment thread; resolving an `@mention` thread records the exchange in canvas Memory                                        |
-| `report_issue`           | Report a tool failure or missing capability to the instance admins                                                                             |
-| `share_feedback`         | Share suggestions and feedback with the instance admins                                                                                        |
-| **Design memory**        |                                                                                                                                                |
-| `list_guidelines`        | List a canvas's style guides (brand rules, style recipes) with one-line summaries                                                              |
-| `get_guidelines`         | Read one style guide in full — the rules every frame on the canvas must follow                                                                 |
-| `set_guidelines`         | Write or revise a style guide (versioned, with history)                                                                                        |
-| `get_reference`          | Read a frame a human pinned as a "more like this" style reference                                                                              |
-| `save_decision`          | Record a design decision so later agents don't re-litigate it; feeds the distiller                                                             |
-| **Assets & inspiration** |                                                                                                                                                |
-| `search_images`          | Stock photo search (Pexels) — returns thumbnails the agent picks from                                                                          |
-| `search_icons`           | 200,000+ open-source icons (Iconify) as hotlinkable SVGs                                                                                       |
-| `search_logos`           | Real company logos by brand name or domain (Brandfetch, vector marks)                                                                          |
-| `list_backgrounds`       | Curated hero/section/bento backgrounds (glows, grainy meshes, aurora, painterly) as thumbnails                                                 |
-| `search_inspiration`     | Curated live landing pages with style, colour, fonts and sections (One Page Love)                                                              |
-| `generate_image`         | Generate an image with the model the user picked in Settings (GPT Image, Nano Banana or Seedream) → asset URL                                  |
-| `upload_asset`           | Store your own file (URL, one-time local-file upload URL or base64); `place` also drops it on the canvas                                       |
-| **Web**                  |                                                                                                                                                |
-| `view_website`           | Inspect one public page read-only; returns a desktop screenshot and visible text without changing the canvas                                   |
-| `import_webpage`         | Import one public URL onto a canvas as an editable HTML snapshot/frame                                                                         |
-| **Linear**               |                                                                                                                                                |
-| `list_linear_issues`     | List tickets through the user's Linear connection (open, most recently updated first)                                                          |
-| `get_linear_issue`       | Read a Linear ticket and its description by UUID or identifier                                                                                 |
+| Tool                     | What it does                                                                                                                                       |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get_guide`              | The agent playbook — agents are instructed to load this first                                                                                      |
+| `set_status`             | Broadcast a one-line "what I'm working on" — shown live in the working-now strip, avatar tooltip, and activity feed                                |
+| `get_profile`            | The Doop account this connection is signed in as                                                                                                   |
+| **Canvases**             |                                                                                                                                                    |
+| `list_canvases`          | List the canvases you can open, including workspace canvases                                                                                       |
+| `create_canvas`          | Create a canvas (optionally in a workspace), returns its shareable id                                                                              |
+| `get_canvas`             | Canvas layout: every frame's position/size/meta, and how many sliders it has                                                                       |
+| `find_in_canvas`         | Search frames across every page (and every canvas when no id is given): names, visible text and script strings — ⌘F with All pages, for agents     |
+| `set_canvas_pages`       | Create, rename, reorder or delete canvas pages                                                                                                     |
+| `set_page_background`    | Paint one page's canvas a colour of its own, or clear it back to the theme paper                                                                   |
+| **Frames**               |                                                                                                                                                    |
+| `create_frame`           | Add a frame with HTML (auto-placed if no x/y)                                                                                                      |
+| `get_frame`              | Read a frame including its HTML, and its [sliders](sliders.md): name, value, ends, who set it                                                      |
+| `append_frame_html`      | **Stream** a design in chunks (`start=true` first, `done=true` last) — viewers watch it build up                                                   |
+| `set_frame_html`         | Replace a frame's design in one shot — renders live for everyone                                                                                   |
+| `edit_frame_html`        | Targeted exact find/replace in a frame's HTML — morphs into the render in place                                                                    |
+| `update_frame`           | Rename / move / resize a frame                                                                                                                     |
+| `delete_frame`           | Remove a frame                                                                                                                                     |
+| `list_frame_versions`    | Earlier states of a frame, newest first, with author and time                                                                                      |
+| `restore_frame_version`  | Put a frame back to an earlier state; the replaced design is kept as a version                                                                     |
+| `get_frame_screenshot`   | Render the frame headlessly and return a PNG — lets agents _see_ and iterate on their design                                                       |
+| `export_frame`           | PNG/JPG URLs that re-render when the design changes, or a vector PDF                                                                               |
+| **Prototypes**           |                                                                                                                                                    |
+| `get_prototype`          | Each page's flow start and every interaction (trigger, action, target), flagging links to missing frames                                           |
+| `set_prototype_start`    | Choose the frame a page's clickable prototype starts on                                                                                            |
+| **Collaboration**        |                                                                                                                                                    |
+| `get_feedback`           | Fetch & claim open human feedback requests — for agents whose job is to poll the canvas periodically                                               |
+| `list_queued_cards`      | The board cards no agent has taken yet, those left for you first, then oldest first: run id, request, who asked, who it is left for                |
+| `claim_card`             | Take a queued card (edit access) not left for another agent: the resident leaves it alone, the result is its full brief                            |
+| `finish_card`            | Close a claimed card, done (with a summary; its frames then wait for a person to keep or revert) or failed (with the reason)                       |
+| `get_comments`           | Read element and canvas comments with their replies, optionally filtered by frame or resolution state, no claiming                                 |
+| `reply_to_comment`       | Reply inside an element-comment thread; `@mention` of a resident role is metered like a browser comment                                            |
+| `resolve_comment`        | Resolve a thread saying in `done` what was done, or end it with `not_done` and why; what a resolved thread asked of an agent goes to canvas Memory |
+| `report_issue`           | Report a tool failure or missing capability to the instance admins                                                                                 |
+| `share_feedback`         | Share suggestions and feedback with the instance admins                                                                                            |
+| **Design memory**        |                                                                                                                                                    |
+| `list_guidelines`        | List a canvas's style guides (brand rules, style recipes) with one-line summaries                                                                  |
+| `get_guidelines`         | Read one style guide in full — the rules every frame on the canvas must follow                                                                     |
+| `set_guidelines`         | Write or revise a style guide (versioned, with history)                                                                                            |
+| `get_reference`          | Read a frame a human pinned as a "more like this" style reference                                                                                  |
+| `save_decision`          | Record a design decision so later agents don't re-litigate it; feeds the distiller                                                                 |
+| **Assets & inspiration** |                                                                                                                                                    |
+| `search_images`          | Stock photo search (Pexels) — returns thumbnails the agent picks from                                                                              |
+| `search_icons`           | 200,000+ open-source icons (Iconify) as hotlinkable SVGs                                                                                           |
+| `search_logos`           | Real company logos by brand name or domain (Brandfetch, vector marks)                                                                              |
+| `list_backgrounds`       | Curated hero/section/bento backgrounds (glows, grainy meshes, aurora, painterly) as thumbnails                                                     |
+| `search_inspiration`     | Curated live landing pages with style, colour, fonts and sections (One Page Love)                                                                  |
+| `generate_image`         | Generate an image with the model the user picked in Settings (GPT Image, Nano Banana or Seedream) → asset URL                                      |
+| `upload_asset`           | Store your own file (URL, one-time local-file upload URL or base64); `place` also drops it on the canvas                                           |
+| **Web**                  |                                                                                                                                                    |
+| `view_website`           | Inspect one public page read-only; returns a desktop screenshot and visible text without changing the canvas                                       |
+| `import_webpage`         | Import one public URL onto a canvas as an editable HTML snapshot/frame                                                                             |
+| **Linear**               |                                                                                                                                                    |
+| `list_linear_issues`     | List tickets through the user's Linear connection (open, most recently updated first)                                                              |
+| `get_linear_issue`       | Read a Linear ticket and its description by UUID or identifier                                                                                     |
 
 Mutating tools accept `agent_name`; the agent then appears in the presence stack (pulsing square avatar),
 gets an "editing" ring + chip on the frame it touched, and its actions land in the activity feed. Agents
@@ -954,9 +960,10 @@ going silent) ends the open task. Agents that never call `set_status` still show
 infers a task from what they visibly do (_"Designing 'Hero'"_, italicized in the panel), closes it
 when the stream finishes, and nudges them in tool results to start announcing — so the panel works
 even for sessions that connected before the tool existed or skipped the guide. **Runs**, in the head of
-Ask and in the bar's "…" menu, lists the work of every agent with where it stands and how long it
-took, and opens each one line by line ([runs.md](runs.md#runs-in-ask)); **Agent activity**, in the
-same menu, is the raw event feed. Task history survives agents leaving and is sent to late joiners.
+Ask, lists the work of every agent with where it stands and how long it
+took, and opens each one line by line ([runs.md](runs.md#runs-in-ask)); **Everything that
+happened**, in the "…" beside the tabs of the left column, is the raw event feed. On a phone both are in the "…" of the
+bar, where the feed is called "Agent activity". Task history survives agents leaving and is sent to late joiners.
 
 ### Steering agents: feedback on tasks
 
@@ -980,10 +987,11 @@ caretaker, point an agent at `get_feedback` — a non-blocking fetch-and-claim d
 
 ### Element comments through MCP
 
-Call `get_comments({ canvas_id })` to read the canvas's retained element comments and replies
-(up to 100 entries, newest first). Each entry includes its ID, frame ID, author, text, timestamp,
+Call `get_comments({ canvas_id })` to read the canvas's comments and replies, newest first: every
+open thread and the newest 100 comments, each thread whole. Each entry includes its ID, frame ID, author, text, timestamp,
 CSS selector, HTML snippet, and any claim, failure, or resolution metadata. Replies carry a
-`parentId` pointing to their root comment.
+`parentId` pointing to their root comment. `unfinished: true` means that its author is still writing:
+the words may change, and nobody was asked yet.
 
 Pass `frame_id` to read only comments on a frame belonging to that canvas, or
 `include_resolved: false` to exclude resolved entries. Resolved entries are included by default
@@ -992,8 +1000,14 @@ canvas access permissions as other MCP reads; optional `agent_name` announces pr
 It does not claim task feedback or comments, or mark anything resolved.
 
 `reply_to_comment({ canvas_id, comment_id, text, agent_name })` adds a reply to a thread,
-inheriting the root's element anchor. `resolve_comment({ canvas_id, comment_id, agent_name })`
-closes it, and resolving an `@mention` thread also records the exchange in canvas Memory. Both
+inheriting the root's element anchor. With `choices` or `ideas` it asks a person to choose, about a comment that the agent
+has ([runs.md](runs.md#a-question-about-a-comment)). `resolve_comment({ canvas_id, comment_id, agent_name, done })`
+closes it. Resolving a thread that an agent was asked for, or had taken, also records what was asked in canvas Memory.
+A note that no agent had is taken first by the agent that solves it, so it is recorded too; one answer that asked
+nobody, solved alone, is not, nor is a thread that a person solves and no agent had. `done` is one sentence on
+what was done, cut at 500 letters: it is written as the agent's answer, then the thread is solved, both or neither.
+It is optional: without it the agent's last answer says what was done. With `not_done`, the reason, the
+agent that has the comment says that it did not do it: the reason is its answer, and the comment stays open. Both
 require the same canvas access as every other MCP tool. A reply whose text `@mentions` a resident
 role spends one resident task from the account's allowance — the same free-tier meter that a board
 card, an `@mention` comment, or task feedback consumes (`server/allowance.ts`); plain replies are
@@ -1119,7 +1133,26 @@ Frame HTML renders in `<iframe sandbox="allow-scripts">` — scripts run, but no
 no reach into the app. Each iframe loads a small bootstrap once; new HTML is `postMessage`d in and
 **DOM-morphed in place** (`src/lib/frameRuntime.ts`), so updates and streaming ticks never white-flash
 the frame with a full document reload. Changed `<script>`s re-execute; unchanged styles/fonts are
-untouched. The realtime layer is plain JSON over a per-canvas WebSocket room;
+untouched. A `<canvas>` keeps the size its script gave it (`width`, `height`, and the same two inline
+styles), and so its drawing, until the HTML's own value changes. A new `width` or `height` in the HTML also
+takes the place of the inline one its script had set, and the canvas is empty until a reload; a new inline
+size alone keeps the pixels and the drawing. It follows its own element when the page
+around it changes (by its `id`, else by the HTML, the text or the script of the box it is in, else by its
+order); when nothing tells which one it was, it is a new, empty canvas. When a script that draws in it
+changes or goes, the canvas is replaced by the one of the HTML, the old one gives up its WebGL context (a
+browser keeps about sixteen for all the frames), and any other script that draws in it runs again
+(`src/lib/frameCanvasRuntime.ts`). Once a page has a canvas, a script that changed or went does nothing more
+to one: its timers, frames and listeners do not run, and a promise of it gets a canvas that nobody sees.
+What a function of another script draws later, after an `await`, a timer or an image, belongs to the script
+that called it, and ends with it; one loop that draws for several scripts goes on for those that are there.
+Only a script that really called counts, not one that holds the call for a button or a timer: a function that a
+script calls and does not declare has a stand-in that notes its callers (a `Proxy`, with the same name, length and
+text; a `const` that holds such a function runs as a `let`).
+A changed script may declare its `const`, `let` or `class` again (it then runs inside a block), and a script
+that reads a name it declares runs again after it (`src/lib/frameScriptNames.ts` reads the names of a script).
+A script that declares the same name (`var c` in each card) does not: it keeps its canvas, and the name has the
+value of the last script of the page again, as in a fresh load. Any other attribute a script sets is
+dropped by the next change. The realtime layer is plain JSON over a per-canvas WebSocket room;
 REST/MCP mutations are broadcast to the room by the shared actions layer, so human and agent edits go
 through identical plumbing.
 

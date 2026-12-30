@@ -1,5 +1,7 @@
 import { COMPONENT_ATTR, INSTANCE_ATTR } from '../../shared/components'
 import { ELEMENT_ID_ATTR, newElementId } from '../../shared/elementId'
+import type { ElementStyles } from './frameBridge'
+import { withoutSliders } from './styleCarry'
 
 /**
  * The Layers panel's view of a frame: the element tree of its HTML, parsed
@@ -120,7 +122,7 @@ export function findLayer(nodes: LayerNode[], selector: string): LayerNode | nul
 }
 
 /** The name a node shows for itself: "aside.rail", "#nav", or its text. */
-export function layerName(node: LayerNode): string {
+export function layerName(node: Pick<LayerNode, 'tag' | 'label' | 'detail'>): string {
   return node.detail ? `${node.tag}${node.detail}` : node.label
 }
 
@@ -148,12 +150,19 @@ function detailOf(el: Element): string {
 }
 
 function toNode(el: Element): LayerNode {
-  const node = defaultNode(el)
-  const name = el.getAttribute(NAME_ATTR)?.trim()
-  return name ? { ...node, label: name, detail: '' } : node
+  const layer = describeLayer(el)
+  /* an svg and an image are leaves, whatever is inside them */
+  return { ...layer, children: layer.kind === 'svg' || layer.kind === 'image' ? [] : layerChildren(el) }
 }
 
-function defaultNode(el: Element): LayerNode {
+/** A layer without what is inside it. */
+function describeLayer(el: Element): Omit<LayerNode, 'children'> {
+  const layer = defaultLayer(el)
+  const name = el.getAttribute(NAME_ATTR)?.trim()
+  return name ? { ...layer, label: name, detail: '' } : layer
+}
+
+function defaultLayer(el: Element): Omit<LayerNode, 'children'> {
   const tag = el.tagName.toLowerCase()
   const drawingName = el.hasAttribute('data-doop-drawing') ? el.getAttribute('data-name') : null
   const base = {
@@ -168,24 +177,22 @@ function defaultNode(el: Element): LayerNode {
         ? { component: 'instance' as const, componentId: el.getAttribute(INSTANCE_ATTR) ?? '' }
         : {}),
   }
-  if (el.namespaceURI === 'http://www.w3.org/2000/svg')
-    return { ...base, label: drawingName ?? 'svg', kind: 'svg', children: [] }
-  if (IMAGE_TAGS.has(el.tagName)) return { ...base, label: drawingName ?? tag, kind: 'image', children: [] }
-  const children = layerChildren(el)
+  if (el.namespaceURI === 'http://www.w3.org/2000/svg') return { ...base, label: drawingName ?? 'svg', kind: 'svg' }
+  if (IMAGE_TAGS.has(el.tagName)) return { ...base, label: drawingName ?? tag, kind: 'image' }
   const text = ownText(el)
-  if (children.length === 0 && text) {
-    return { ...base, label: text.length > 60 ? text.slice(0, 57) + '…' : text, detail: '', kind: 'text', children }
-  }
-  return { ...base, label: drawingName ?? tag, kind: 'box', children }
+  if (text && !layerElements(el).length)
+    return { ...base, label: text.length > 60 ? text.slice(0, 57) + '…' : text, detail: '', kind: 'text' }
+  return { ...base, label: drawingName ?? tag, kind: 'box' }
+}
+
+/** The children that are layers: an imported file's gradients and clips ride
+ *  in a hidden defs host. */
+function layerElements(el: Element): Element[] {
+  return [...el.children].filter((child) => !HIDDEN_TAGS.has(child.tagName) && !child.hasAttribute('data-doop-defs'))
 }
 
 function layerChildren(el: Element): LayerNode[] {
-  const out: LayerNode[] = []
-  for (const child of el.children) {
-    /* an imported file's gradients and clips ride in a hidden defs host */
-    if (!HIDDEN_TAGS.has(child.tagName) && !child.hasAttribute('data-doop-defs')) out.push(toNode(child))
-  }
-  return out
+  return layerElements(el).map(toNode)
 }
 
 /** The frame's layer tree: the body's children, in document order. */
@@ -193,6 +200,17 @@ export function buildLayerTree(html: string): LayerNode[] {
   if (!html) return []
   const doc = new DOMParser().parseFromString(html, 'text/html')
   return layerChildren(doc.body)
+}
+
+/* the document last read: the pointer asks for one name after another in the same frame */
+let lastRead: { html: string; doc: Document } | null = null
+
+/** The one layer a selector names, without what is inside it: a tree is a lot
+ *  to build for the name of what is under the pointer. */
+export function layerAt(html: string, selector: string): Omit<LayerNode, 'children'> | null {
+  if (lastRead?.html !== html) lastRead = { html, doc: parse(html) }
+  const el = find(lastRead.doc, selector)
+  return el && describeLayer(el)
 }
 
 /** Keep the nodes whose label or detail matches `query`, plus their ancestors. */
@@ -346,6 +364,63 @@ export function elementFate(before: string, after: string, selector: string): 'k
   return count(doc) < count(el.ownerDocument) ? 'gone' : 'unsure'
 }
 
+/** How to know an element again in a later save of its frame when it carries no id,
+ *  or when the save lost it (an undo brings back the markup from before it). */
+export interface ElementMark {
+  selector: string
+  tag: string
+  /** its markup, without any id we gave */
+  markup: string
+  text: string
+  /** which one it is among the elements with the same markup, and how many there are */
+  twin: { index: number; count: number }
+  /** how many have its words */
+  sameText: number
+}
+
+function withoutIds(el: Element): string {
+  if (!el.hasAttribute(ELEMENT_ID_ATTR) && !el.querySelector(`[${ELEMENT_ID_ATTR}]`)) return el.outerHTML
+  const copy = el.cloneNode(true) as Element
+  for (const one of [copy, ...copy.querySelectorAll(`[${ELEMENT_ID_ATTR}]`)]) one.removeAttribute(ELEMENT_ID_ATTR)
+  return copy.outerHTML
+}
+
+const textOf = (el: Element) => (el.textContent ?? '').trim()
+
+const withText = (doc: Document, tag: string, text: string) =>
+  [...doc.getElementsByTagName(tag)].filter((el) => textOf(el) === text)
+
+/** Null for an element the saved markup does not hold: a script made it. */
+export function markElement(html: string, selector: string): ElementMark | null {
+  const doc = parse(html)
+  const el = find(doc, selector)
+  if (!el) return null
+  const [tag, markup, text] = [el.tagName, withoutIds(el), textOf(el)]
+  const alike = withText(doc, tag, text)
+  const twins = alike.filter((one) => withoutIds(one) === markup)
+  const twin = { index: twins.indexOf(el), count: twins.length }
+  return { selector: elementPath(el), tag, markup, text, twin, sameText: alike.length }
+}
+
+/** Where the element is in `html`, a later save: by its id, else by its markup, else in
+ *  the same place with the same words. Null when it is gone, or when another one could
+ *  be taken for it. */
+export function findMarked(html: string, id: string | null, mark: ElementMark | null): string | null {
+  const doc = parse(html)
+  const own =
+    id && [...doc.querySelectorAll(`[${ELEMENT_ID_ATTR}]`)].find((el) => el.getAttribute(ELEMENT_ID_ATTR) === id)
+  if (own) return elementPath(own)
+  if (!mark) return null
+  const alike = withText(doc, mark.tag, mark.text)
+  const twins = alike.filter((el) => withoutIds(el) === mark.markup)
+  /* one of several alike went or came: which one is this cannot be told */
+  if (twins.length || mark.twin.count > 1)
+    return twins.length === mark.twin.count ? elementPath(twins[mark.twin.index]!) : null
+  const there = find(doc, mark.selector)
+  const same = !!mark.text && !!there && alike.includes(there) && alike.length === mark.sameText
+  return same ? mark.selector : null
+}
+
 function shapeOf(el: Element): string {
   return `${el.tagName}(${[...el.children].map(shapeOf).join(',')})`
 }
@@ -450,6 +525,8 @@ export function duplicateElements(
   if (!els?.length) return null
   const originals = inDocumentOrder(els)
   const copies = originals.map((el) => el.cloneNode(true) as Element)
+  /* a frame has each slider once: a second one would hide the first */
+  for (const copy of copies) withoutSliders(copy)
   const renamed = renameIds(doc, copies)
   if (mark) for (const copy of copies) copy.setAttribute(mark.name, mark.value)
   originals.forEach((el, i) => el.after(copies[i]!))
@@ -786,17 +863,36 @@ export interface GroupOptions {
   style?: string
   /** inline styles each wrapped element takes on (auto layout drops their margins) */
   childStyle?: Record<string, string>
+  /** inline styles of single elements, in the wrapper or under it, which keep them where they are */
+  styles?: ElementStyles[]
+  /** where the wrapper goes: in the place of the first element, or after the last */
+  at?: 'first' | 'last'
+  /** what it holds is placed freely, and follows its size */
+  isFree?: boolean
+}
+
+/** On a group of freely placed elements: what it holds grows and shrinks with it. */
+const GROUP_ATTR = 'data-doop-group'
+
+const IMPORTANT = / !important$/
+
+/* the elements first: a wrapper that comes or goes changes the paths under it */
+function styleAll(doc: Document, styles: ElementStyles[]) {
+  const found = styles.map(({ selector, styles }) => ({ el: find(doc, selector) as HTMLElement | null, styles }))
+  for (const { el, styles } of found)
+    for (const [name, value] of Object.entries(styles))
+      el?.style.setProperty(name, value.replace(IMPORTANT, ''), IMPORTANT.test(value) ? 'important' : '')
 }
 
 /** The frame's HTML with the elements wrapped in one new `div`, placed where
  *  the first of them was, and the wrapper's path. The elements must share a
- *  parent (a group holds siblings); a wrapper in normal flow is static, so
- *  absolutely positioned children keep the box they were placed in. Null when
+ *  parent (a group holds siblings). Elements placed freely take their new
+ *  places from `styles` (frameGroupRuntime.ts). Null when
  *  they do not share one, sit in a table or list, or are locked. */
 export function groupElements(
   html: string,
   selectors: string[],
-  { name, style, childStyle }: GroupOptions,
+  { name, style, childStyle, styles = [], at = 'first', isFree }: GroupOptions,
 ): { html: string; selector: string } | null {
   const doc = parse(html)
   const found = findAll(doc, selectors)
@@ -809,8 +905,11 @@ export function groupElements(
   const svg = parent.namespaceURI === 'http://www.w3.org/2000/svg'
   const wrapper = svg ? doc.createElementNS(parent.namespaceURI, 'g') : doc.createElement('div')
   wrapper.setAttribute(NAME_ATTR, name)
+  if (isFree) wrapper.setAttribute(GROUP_ATTR, '')
   if (style && !svg) wrapper.setAttribute('style', style)
-  els[0]!.before(wrapper)
+  styleAll(doc, styles)
+  if (at === 'last') els.at(-1)!.after(wrapper)
+  else els[0]!.before(wrapper)
   for (const el of els) {
     wrapper.append(el)
     if (!childStyle || svg) continue
@@ -825,8 +924,12 @@ export function groupElements(
 /** The frame's HTML with each element swapped for its children, and the
  *  children's paths: the group goes, what it held stays where it was. Only
  *  boxes holding elements unwrap (text would lose the box that styled it);
- *  null when none of them can. */
-export function ungroupElements(html: string, selectors: string[]): { html: string; selectors: string[] } | null {
+ *  null when none of them can. `styles` keep in place what was placed in the group. */
+export function ungroupElements(
+  html: string,
+  selectors: string[],
+  styles: ElementStyles[] = [],
+): { html: string; selectors: string[] } | null {
   const doc = parse(html)
   const found = findAll(doc, selectors)
   if (!found?.length) return null
@@ -841,6 +944,7 @@ export function ungroupElements(html: string, selectors: string[]): { html: stri
       !(el.parentElement && UNWRAPPABLE_PARENTS.has(el.parentElement.tagName)),
   )
   if (!groups.length) return null
+  styleAll(doc, styles)
   const freed: Element[] = []
   for (const group of groups) {
     const children = [...group.children]

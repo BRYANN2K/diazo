@@ -1,13 +1,16 @@
-import type { ReactNode } from 'react'
+import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useT } from '@/lib/i18n'
 import { isRunnerProvider, knownModelName, modelOption } from '../../shared/agentRunner'
+import { SEARCH_FROM, searchModels, splitModels } from '../lib/modelLines'
 import { cn } from '@/lib/utils'
+import { MenuNote, MenuScroll } from './ModelRows'
 import { Badge } from './ui/badge'
 import { IconButton } from './ui/icon-button'
 import { MenuButton } from './ui/menu-button'
+import { SearchField } from './ui/search-field'
 import { Switch } from './ui/switch'
 import { StepSlider } from './ui/step-slider'
-import { CheckIcon, MoreHorizontalIcon } from './ui/icons'
+import { CheckIcon, ChevronRightIcon, MoreHorizontalIcon } from './ui/icons'
 import {
   DropdownMenu,
   DropdownMenuCaption,
@@ -187,7 +190,7 @@ export function ConnectionRow({
 export function FieldError({ id, className, children }: { id?: string; className?: string; children?: string }) {
   if (!children) return null
   return (
-    <p id={id} role="alert" className={cn('mt-1.5 text-label text-accent-ink', className)}>
+    <p id={id} role="alert" className={cn('mt-1.5 text-label text-danger', className)}>
       {children}
     </p>
   )
@@ -231,12 +234,31 @@ export interface ModelChoice {
   blurb?: string
   /** false: the model cannot see screenshots, so designs go unreviewed */
   vision?: boolean
+  /** one of the few a long list opens on */
+  recommended?: boolean
+}
+
+/** The front of a long list and what "More models" opens, as the composer's menu
+ *  splits them (src/lib/modelLines.ts). */
+function splitChoices(
+  provider: string,
+  choices: ModelChoice[],
+  model: string | undefined,
+): { front: ModelChoice[]; more: ModelChoice[] } {
+  if (!isRunnerProvider(provider)) return { front: choices, more: [] }
+  const options = choices.map((choice) => ({ ...choice, blurb: choice.blurb ?? '' }))
+  const upFront = splitModels(provider, options, model).front.map(({ id }) => id)
+  return {
+    front: upFront.flatMap((id) => choices.find((choice) => choice.id === id) ?? []),
+    more: choices.filter(({ id }) => !upFront.includes(id)),
+  }
 }
 
 /**
  * The model dropdown in a connected row: the models, then (where the
  * provider has the dial) the effort. Closed, it reads the model and, in a
- * lighter tone, the effort.
+ * lighter tone, the effort. A long list opens on a few models, with a search
+ * over the rest: OpenRouter lists hundreds.
  */
 export function ModelSelect({
   provider,
@@ -272,8 +294,55 @@ export function ModelSelect({
   const label = current?.name ?? t('models.pickModel')
   /* the CLI's own setting is no pick, so the closed dropdown names none */
   const effortName = effort === 'default' ? undefined : efforts?.find((e) => e.id === effort)?.name
+
+  const searchRef = useRef<HTMLInputElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const [query, setQuery] = useState('')
+  const [unfolded, setUnfolded] = useState(false)
+  const long = choices.length > SEARCH_FROM
+  const { front, more } = long ? splitChoices(provider, choices, current?.id) : { front: choices, more: [] }
+  const searching = long && query.trim() !== ''
+  const shown = searching ? searchModels([...front, ...more], query) : unfolded ? [...front, ...more] : front
+
+  /* a letter typed anywhere in the menu goes to the search; in the field, Enter
+     takes the first match and the arrows go down to the list */
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const search = searchRef.current
+    if (!search || event.metaKey || event.ctrlKey || event.altKey) return
+    const rows = listRef.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]')
+    if (event.target === search) {
+      if (event.key === 'ArrowDown') rows?.[0]?.focus()
+      else if (event.key === 'Enter' && searching && !event.nativeEvent.isComposing) rows?.[0]?.click()
+      else return
+      event.preventDefault()
+      return
+    }
+    const typed = event.key.length === 1 && event.key !== ' '
+    if (!typed && event.key !== 'Backspace') return
+    event.preventDefault()
+    setQuery(typed ? query + event.key : query.slice(0, -1))
+    search.focus()
+  }
+
+  const rows = (
+    <DropdownMenuRadioGroup value={current?.id ?? ''} onValueChange={onModel}>
+      {shown.map((m) => (
+        <DropdownMenuRadioItem key={m.id} value={m.id} title={m.blurb}>
+          <span className="flex items-center gap-2">
+            {m.name}
+            {m.vision === false && <NoVisionBadge />}
+          </span>
+        </DropdownMenuRadioItem>
+      ))}
+    </DropdownMenuRadioGroup>
+  )
   return (
-    <DropdownMenu>
+    <DropdownMenu
+      onOpenChange={() => {
+        setQuery('')
+        setUnfolded(false)
+      }}
+    >
       <DropdownMenuTrigger asChild>
         <MenuButton
           disabled={disabled}
@@ -281,22 +350,50 @@ export function ModelSelect({
           className="w-full min-w-0 justify-start text-ink [&>svg:last-child]:ml-auto"
         >
           <span className="truncate font-medium">{label}</span>
-          {effortName && <span className="flex-none text-ink-2">{effortName}</span>}
+          {effortName && <span className="flex-none font-normal text-ink">{effortName}</span>}
           {current?.vision === false && <NoVisionBadge />}
         </MenuButton>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" width="auto">
+      <DropdownMenuContent align="start" width="auto" onKeyDown={onKeyDown}>
         <DropdownMenuCaption>{t('models.model')}</DropdownMenuCaption>
-        <DropdownMenuRadioGroup value={current?.id ?? ''} onValueChange={onModel}>
-          {choices.map((m) => (
-            <DropdownMenuRadioItem key={m.id} value={m.id} title={m.blurb}>
-              <span className="flex items-center gap-2">
-                {m.name}
-                {m.vision === false && <NoVisionBadge />}
-              </span>
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
+        {long ? (
+          <>
+            <div className="px-1 pb-1.5">
+              <SearchField
+                ref={searchRef}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                /* the menu takes a letter for its own rows, and Home for its first one */
+                onKeyDown={(event) => {
+                  if (event.key.length === 1 || event.key === 'Home' || event.key === 'End') event.stopPropagation()
+                }}
+                placeholder={t('panels.modelSearch')}
+                aria-label={t('panels.modelSearch')}
+              />
+            </div>
+            {/* as tall while it searches, so the menu holds still under the hand */}
+            <div ref={listRef} className="flex h-72 flex-col px-1.5">
+              <MenuScroll>
+                {rows}
+                {shown.length === 0 && <MenuNote>{t('panels.modelNoMatch', { query: query.trim() })}</MenuNote>}
+                {!searching && !unfolded && more.length > 0 && (
+                  <DropdownMenuItem
+                    className="text-ink-2"
+                    onSelect={(event) => {
+                      event.preventDefault()
+                      setUnfolded(true)
+                    }}
+                  >
+                    <ChevronRightIcon size={14} aria-hidden />
+                    {t('modelMenu.more', { count: more.length })}
+                  </DropdownMenuItem>
+                )}
+              </MenuScroll>
+            </div>
+          </>
+        ) : (
+          rows
+        )}
         {efforts && efforts.length > 0 && onEffort && (
           <>
             <DropdownMenuSeparator />

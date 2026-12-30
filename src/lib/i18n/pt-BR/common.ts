@@ -9,6 +9,7 @@ export const common: Catalog['common'] = {
   cut: 'Recortar',
   copied: 'Copiado',
   back: 'Voltar',
+  noConnection: 'Sem conexão',
   loading: 'Carregando…',
   retry: 'Tentar de novo',
   empty: 'vazio',

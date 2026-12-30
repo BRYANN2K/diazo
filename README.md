@@ -78,8 +78,8 @@ The canvas holds frames that render real HTML. People edit them in the browser o
 
 ### Canvas and editor
 
-- The interface follows Abyss, the design of December 2026: the canvas first, one bar at the bottom, panels on demand, dark by default with a light theme, and one colour kept for agent work.
-- Diazo has its own marks, wordmark and agent face; `@diazo` mentions reach the agent.
+- The interface follows Abyss, the design of December 2026: the canvas first, one bar at the bottom, panels on demand, light by default with a dark theme, and colour kept for who is there: you, an agent, another person.
+- Diazo has its own mark and wordmark; `@diazo` mentions reach the agent.
 - Sixteen upstream pull requests are merged ahead of doop, among them off-screen frame culling, level of detail when zoomed out, a self-healing renderer, frame cut and paste, image placement at native size and external stylesheets in frames.
 - Agents can add a font file to a font library over MCP.
 
@@ -89,7 +89,7 @@ The canvas holds frames that render real HTML. People edit them in the browser o
 - The Diazo Agent answers a question in words, draws a clear change for you to keep or revert, and proposes a plan card to approve before larger work.
 - It runs on an account you connect: a Claude or OpenAI key, a ChatGPT subscription, Gemini, OpenRouter, DeepSeek, Kimi or a custom provider.
 - In the desktop app it also runs on subscriptions you already pay for: Claude through Claude Code, and the Devin and Grok CLIs over ACP.
-- Ask is one conversation and one field above the bar: what you select attaches itself, `@` points at a frame or a page, and you follow the agent's steps, answer it, approve its plan and keep or revert its frames in the thread, live with everyone on the canvas.
+- Ask is one conversation and one field in the right column, beside the canvas: what you select attaches itself, `@` points at a frame or a page, and you follow the agent's steps, answer it, approve its plan and keep or revert its frames in the thread, live with everyone on the canvas.
 - Canvas skills give each canvas named know-how the agent loads on its own, or you load with `/name`.
 - A reference library pins design items to a plan card for the agent to follow.
 - A duel sends one brief to two or three models into sibling frames, then compares their renders, cost, time and lint score.

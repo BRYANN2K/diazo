@@ -5,18 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
     <!-- Paints the saved theme before the bundle loads, so a reload never
-         flashes the wrong one. Dark first: no saved choice means dark; only
+         flashes the wrong one. Light first: no saved choice means light; only
          "system" follows the OS. src/lib/theme.ts owns the key and takes over. -->
     <script>
       ;(function () {
         try {
           var saved = localStorage.getItem('doop-theme')
-          var dark = saved === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : saved !== 'light'
+          var dark = saved === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : saved === 'dark'
           document.documentElement.classList.toggle('dark', dark)
           document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
         } catch (e) {
-          document.documentElement.classList.add('dark')
-          document.documentElement.style.colorScheme = 'dark'
+          document.documentElement.style.colorScheme = 'light'
         }
       })()
     </script>

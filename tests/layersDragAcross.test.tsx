@@ -20,6 +20,7 @@ vi.mock('../src/lib/api', () => ({
   errorMessage: (_err: unknown, fallback: string) => fallback,
 }))
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
+vi.mock('../src/lib/auth', () => ({ authClient: { useSession: () => ({ data: null }) } }))
 vi.mock('../src/lib/frameBridge', () => ({
   requestFrame: () => Promise.resolve(null),
   inspectElement: () => Promise.resolve({ rect: { x: 5, y: 5, width: 40, height: 20 } }),
@@ -87,6 +88,17 @@ function dragRow(from: string, to: string | HTMLElement, atY = 14) {
 
 const flush = () => act(async () => {})
 
+/* a row that a drop took to another frame is gone before the browser could send
+   its click, so the next click is a press of its own */
+function clickCaret(key: string) {
+  const caret = row(key).querySelector<HTMLElement>('[data-icon]')!
+  act(() => {
+    caret.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    window.dispatchEvent(new PointerEvent('pointerup'))
+    caret.click()
+  })
+}
+
 describe('LayersPanel drag between frames', () => {
   beforeEach(() => {
     updateFrame.mockClear()
@@ -148,8 +160,9 @@ describe('LayersPanel drag between frames', () => {
     const outlined = (el: HTMLElement) => el.className.includes('inset_0_0_0')
     expect(outlined(row('f1'))).toBe(false)
     expect(outlined(caption('f1'))).toBe(false)
-    expect(caption('f1').querySelector('.bg-brand')).not.toBeNull()
-    expect(row('f1').querySelector('.bg-brand')).toBeNull()
+    /* a line that starts with your square */
+    expect(caption('f1').querySelector('[data-drop-line] [data-slot="row-mark"]')).not.toBeNull()
+    expect(row('f1').querySelector('[data-drop-line]')).toBeNull()
     act(() => {
       window.dispatchEvent(new PointerEvent('pointerup', { clientX: 10, clientY: 14 }))
     })
@@ -177,6 +190,18 @@ describe('LayersPanel drag between frames', () => {
     dragRow(`f2|${P}`, 'f1')
     expect(html('f1')).toMatch(/<p[^>]*>only<\/p>/)
     expect(html('f2')).not.toContain('<p>')
+  })
+
+  it('opens and closes a frame at the first click on its arrow after a layer was dragged onto it', () => {
+    act(() => row('f1').querySelector<HTMLElement>('[data-icon]')!.click())
+    dragRow('f1|body:nth-of-type(1) > p:nth-of-type(1)', 'f2')
+    const layers = () => container.querySelectorAll('[data-row-key^="f2|"]').length
+    /* the drop opened it, on what it was given */
+    expect(layers()).toBeGreaterThan(0)
+    clickCaret('f2')
+    expect(layers()).toBe(0)
+    clickCaret('f2')
+    expect(layers()).toBeGreaterThan(0)
   })
 
   it('lists a standalone element as one layer at the root, and takes it into a frame without its shell', async () => {

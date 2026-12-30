@@ -2,15 +2,15 @@ import * as React from 'react'
 
 import { cn } from '@/lib/utils'
 
-/** A key cap: 16px tall, the key in small mono type on a quiet fill, with no
- *  edge, so it stays lighter than the words beside it. Shortcut hints in search fields and
- *  tooltips; a menu row's hint is the same cap without its fill (MenuKeys). */
+/** A key cap: 18px tall, the key in 12px on a quiet fill, with no
+ *  edge, so it stays lighter than the words beside it. A hint in a search field;
+ *  in a menu's row and in a tip the key has no cap (MenuKeys, ShortcutLabel). */
 function Kbd({ className, ...props }: React.ComponentProps<'kbd'>) {
   return (
     <kbd
       data-slot="kbd"
       className={cn(
-        'inline-flex h-4 min-w-4 flex-none items-center justify-center whitespace-nowrap rounded-[5px] bg-fill px-[5px] font-mono text-[10px] font-medium leading-none text-ink-2',
+        'inline-flex h-4.5 min-w-4.5 flex-none items-center justify-center whitespace-nowrap rounded-tick bg-fill px-[5px] font-ui text-meta text-ink-2',
         className,
       )}
       {...props}

@@ -1,7 +1,7 @@
 # Glossary
 
 Plain definitions of the terms used in Diazo's code, UI, docs and specs. Read by contributors, agents and curious users.
-Status: current, updated 2026-12-22
+Status: current, updated 2026-12-27
 
 ## How to use this glossary
 
@@ -30,6 +30,15 @@ Code: `<doop-use>`.
 **Token.** A typed design value (colour, spacing, radius, type scale…) stored per canvas and written into every frame as a CSS custom property. A **theme** gives a token a value per mode (light, dark…).
 Code: `<style data-doop-tokens>`. Avoid: variable (in UI copy).
 
+**Slider.** One value that an agent left open in a frame: a number, a colour, a small choice, on or off, or a word. It lives in the frame's HTML, and the rest of the frame reads it. See [sliders.md](sliders.md).
+Code: `<style data-doop-slider>`, `shared/sliders.ts`. Avoid: knob, control, parameter.
+
+**Tick.** The mark on the line of a slider where the agent had left the value. A click on it goes back there.
+Code: `data-left`.
+
+**Grip.** What one takes hold of in the drawing to move a slider: the element that says which slider moves it, with the square that the editor draws on it.
+Code: `data-doop-grip`, `src/components/grips/`. Avoid: handle (that is a square of what is picked).
+
 **Guideline.** A named style guide on a canvas (brand rules, style recipes) that every agent run reads in full.
 
 **Skill.** Named know-how on a canvas with a "when to use it" line; agents load the matching skill on their own, or a person types `/name`.
@@ -43,13 +52,37 @@ Code: `<style data-doop-tokens>`. Avoid: variable (in UI copy).
 **Version.** A snapshot of a frame's HTML taken before a redesign, stream or restore replaced it.
 Code: `frame_versions`.
 
-**Mark.** Ink a person draws over frames with the Mark tool: red fix, green keep or blue idea, numbered in its review, with a note. It is a root comment thread with ink attached, never written into the frame. Its **targets** are the elements under the ink; its **refs** are other frames a stroke reached.
-Code: `ink`, `intent`, `targets`, `refs`, `review_id` on `comments`. Avoid: annotation, scribble.
+**The "before" of a comment.** The frame as it was just before the first write an agent made for that comment. It is a version of the frame, named by a row that carries the id of the comment. A frame the agent made for the comment is kept as made for it.
+Code: `pageBefore` in `server/db/persist.ts`, `run_frames`.
 
-**Review.** One person's batch of marks on a page. It is a draft until "Send review", then agents read it with `get_review`; it is done once every mark is resolved.
+**Drawing.** Ink a person draws over the page with the Mark tool. It is an open comment as soon as it is saved, with its words written after, and it is never part of the frame. Its **targets** are the elements under the ink; its **refs** are other frames a stroke reached.
+Code: `ink`, `targets`, `refs` on `comments`, `isMark`. Avoid: annotation, scribble.
+
+**Finished words.** The words of a comment that its author has stopped writing: the browser says so, they rested for two minutes, or somebody answered, solved or took the comment. Until then the people of the canvas read them, and nobody is told or asked.
+Code: `done: false` on the routes, `server/commentLife.ts`, `unfinished` in `get_comments`. Avoid: draft, unsaved.
+
+**Taken.** A comment that an agent has, because a person asked it to work on it. Its pin says so, its author can no longer change its words, and no other agent gets it.
+Code: `claimedBy` on `comments`, `claim` and `claim_all` of `get_review`, `isTaken`. Avoid: claimed, assigned (in the interface).
+
+**Asked for.** Open comments that a person asked one agent to do, all at once: Diazo, or an outside agent by its name. Until they are solved nobody else takes them. They are one run of the person who asked.
+Code: a row of `reviews` whose id starts with `ask_`, `askAgent`, `whoHas`, `keptFor`. Avoid: assigned, sent, review (in the interface).
+
+**Did not do it.** What an agent says of a comment it had, with a reason, when the change is not possible here. The comment stays open, and one may ask again.
+Code: `not_done` of `resolve_comment`, `isNotDone`. Avoid: failed, refused, rejected. "Did not finish" is a run that ended by itself.
+
+**Pin.** What a comment is on the page: a round button with the letter of its author, on the thing it is about. A click opens its thread.
+Code: `CommentPins.tsx`, `shared/commentPlace.ts`. Avoid: badge, marker, bubble.
+
+**Thread.** A comment and its answers, until somebody solves it.
+Code: `ThreadWindow.tsx`, `parent_id` on `comments`. Avoid: conversation, note.
+
+**Mark.** The tool that draws (the bar, key M). In a review from before, also one of its drawings: red fix, green keep or blue idea, numbered.
+Code: `intent`, `review_id` on `comments`, `isReviewMark`.
+
+**Review.** From before drawings were comments: one person's batch of marks on a page, sent to the agents together. They read it with `get_review` and its id; it is done once every mark is resolved. Nothing makes a new one, and the marks of one never sent stay their author's alone, to share or delete one at a time.
 Code: `reviews` table, `status` (`draft`, `sent`, `done`). Avoid: feedback round.
 
-**Frame status.** Where a frame stands, picked from its workspace's list (Draft, Changes requested, Ready for review, Approved, Implemented by default). Sending a review moves a frame with a fix mark to Changes requested; resolving its last mark moves it to Ready for review.
+**Frame status.** Where a frame stands, picked from its workspace's list (Draft, Changes requested, Ready for review, Approved, Implemented by default). Solving the last open comment of a frame in Changes requested moves it to Ready for review.
 Code: `approval.statusId`, `workspaces.frame_statuses`, `shared/frameStatuses.ts`. Avoid: state, stage.
 
 **Status category.** The fixed kind a frame status belongs to: `draft`, `review`, `approved` or `done`. Code and automations read the category, never a status name.
@@ -58,7 +91,7 @@ Code: `approval.category`, `statusCategory`.
 **Approval.** A person's sign-off that a frame is ready for development: a status in the approved or done category. Any HTML or size edit reopens it to Ready for review.
 Code: `approvalStatus` (`draft`, `ready_for_dev`, `needs_review`), kept for older clients.
 
-**Review loop.** How an agent works through a sent review: `diazo wait`, `get_review`, fix, `check_frame`, then `resolve_comment` on each mark.
+**Review loop.** How an agent works through what people ask on the page: `diazo wait`, `get_review` for what a person asked it to take, fix, `check_frame`, then `resolve_comment` on each.
 
 ## Libraries
 
@@ -94,8 +127,14 @@ Code: `shared/cardRoute.ts`. Avoid: assignee.
 **Agent key.** A token from Settings → Agent keys that lets a headless agent or the CLI act as its owner.
 Code: `dpk_…`.
 
-**Ask.** One line sent to the Diazo Agent. It ends in words, a drawing to review, a plan or a question. The panel above the bar where it is written has the same name.
+**Ask.** One line sent to the Diazo Agent. It ends in words, a drawing to review, a plan or a question. It is written in the tab **Agent** of the right column. Somebody who cannot edit has no tab, and reads the **Conversation** there.
 Code: `chat_messages`, kind `chat`; the panel is `src/components/ask/`. Avoid: prompt, query, chat (for the panel).
+
+**Idea.** One of the two ways, A and B, in which an agent writes the thing of a comment again when a person asked for a choice. Nothing changes on the page until one of them is taken.
+Code: `ideas` of `reply_to_comment`, `server/ideas.ts`.
+
+**Name (in a comment).** `@` and the whole name of a person, of an outside agent, or of Diazo and its roles. A person who
+is named is told. An agent that is named by somebody who can edit is asked for the comment. Code: `shared/personMentions.ts`. Avoid: tag, ping.
 
 **Thread.** One conversation in Ask: a first line, the replies, the agent's answers and what its runs left to settle. The panel shows one at a time.
 Code: `chatThreadId`, `src/lib/askThreads.ts`. Avoid: chat, session.

@@ -151,7 +151,7 @@ export function LibraryInbox({ libraryId, onChanged }: { libraryId: string; onCh
                       {t('library.status_draft')}
                     </Badge>
                   )}
-                  <span className="truncate font-mono text-caption text-ink-3" title={item.id}>
+                  <span className="truncate text-caption text-ink-3" title={item.id}>
                     {item.id}
                   </span>
                 </span>

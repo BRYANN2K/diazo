@@ -113,14 +113,14 @@ export function ExportModal({
               <span className="block truncate text-copy font-medium text-ink">
                 {frame.name || t('panels.exportUntitled')}
               </span>
-              <span className="block font-mono text-caption text-ink-faint">
+              <span className="block text-caption text-ink-faint">
                 {Math.round(frame.width)} × {Math.round(frame.height)}
               </span>
             </span>
           </label>
         ))}
       </div>
-      <p className={cn('mt-2 px-0.5 text-caption', overPdfLimit ? 'text-accent-ink' : 'text-ink-faint')}>
+      <p className={cn('mt-2 px-0.5 text-caption', overPdfLimit ? 'text-danger' : 'text-ink-faint')}>
         {overPdfLimit
           ? `${t('panels.exportPdfMax', { count: MAX_PDF_FRAMES })} ${t('panels.exportUncheck', { count: extra })}`
           : t('panels.exportPdfHint')}

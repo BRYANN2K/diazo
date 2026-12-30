@@ -127,8 +127,8 @@ function LinearSettingsCard({ status, busy, setBusy, setStatus, requestDisconnec
           {linear.agent?.connected && <p className="text-copy text-ink-soft">{t('automations.linearDelegate')}</p>}
           {linear.agentConfigured && !linear.agent?.connected && (
             <div className="flex flex-col gap-2">
-              <h3 className="text-copy font-semibold">{t('automations.automaticPickup')}</h3>
-              <p className="text-copy leading-relaxed text-ink-soft">{t('automations.linearInstallBody')}</p>
+              <h3 className="text-copy font-medium">{t('automations.automaticPickup')}</h3>
+              <p className="text-copy text-ink-soft">{t('automations.linearInstallBody')}</p>
               <Button size="sm" disabled={busy} onClick={() => void installAgent()}>
                 {t('automations.installAgent')}
               </Button>
@@ -153,8 +153,8 @@ function LinearSettingsCard({ status, busy, setBusy, setStatus, requestDisconnec
                 void connect()
               }}
             >
-              <h3 className="text-copy font-semibold">{t('automations.readOnlyAccess')}</h3>
-              <p className="text-copy leading-relaxed text-ink-soft">
+              <h3 className="text-copy font-medium">{t('automations.readOnlyAccess')}</h3>
+              <p className="text-copy text-ink-soft">
                 {t('automations.linearKeyBefore')}{' '}
                 <a
                   href="https://linear.app/settings/account/security"

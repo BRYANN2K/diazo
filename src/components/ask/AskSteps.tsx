@@ -57,9 +57,19 @@ function Step({ row }: { row: StepRow }) {
   const frame = useStore((s) => (row.frameId ? s.canvas?.frames.find(({ id }) => id === row.frameId)?.name : undefined))
   const live = row.status === 'live'
   return (
-    <li data-ask-step={row.status} className="flex h-6.5 min-w-0 items-center gap-2.5">
+    <li
+      data-ask-step={row.status}
+      /* in the column its words wrap, and the frame goes under them */
+      className="flex h-6.5 min-w-0 items-center gap-2.5 in-data-right-column:h-auto in-data-right-column:min-h-6.5 in-data-right-column:flex-wrap in-data-right-column:items-start in-data-right-column:gap-y-0 in-data-right-column:py-1"
+    >
       <StepMark status={row.status} />
-      <span title={row.label} className={cn('min-w-0 truncate text-body', TEXT[row.status])}>
+      <span
+        title={row.label}
+        className={cn(
+          'min-w-0 truncate text-body in-data-right-column:flex-1 in-data-right-column:break-words in-data-right-column:whitespace-normal',
+          TEXT[row.status],
+        )}
+      >
         {row.label}
         {row.status !== 'done' && row.status !== 'live' && row.status !== 'todo' && (
           <span className="sr-only"> · {t(`ask.step_${row.status}`)}</span>
@@ -70,16 +80,14 @@ function Step({ row }: { row: StepRow }) {
           variant="bare"
           size="inline"
           title={t('panels.activityGoTo', { name: frame })}
-          className="ml-auto block max-w-[45%] min-w-0 shrink truncate font-mono font-normal text-ink-3 hover:text-ink"
+          className="ml-auto block max-w-[45%] min-w-0 shrink truncate font-normal text-ink-3 hover:text-ink in-data-right-column:ml-7 in-data-right-column:max-w-[calc(100%-1.75rem)]"
           onClick={() => goToFrame(row.frameId)}
         >
           {frame}
         </Button>
       )}
       {!live && row.took !== undefined && row.took >= 1000 && (
-        <span className="ml-auto flex-none font-mono text-caption text-ink-3 tabular-nums">
-          {formatDuration(row.took)}
-        </span>
+        <span className="ml-auto flex-none text-caption text-ink-3 tabular-nums">{formatDuration(row.took)}</span>
       )}
     </li>
   )
@@ -91,20 +99,20 @@ function StepMark({ status }: { status: StepStatus }) {
   return (
     <span aria-hidden className="grid size-4.5 flex-none place-items-center">
       {status === 'done' && (
-        <span className="grid size-full place-items-center rounded-pill bg-keep/14 text-keep">
+        <span className="grid size-full place-items-center rounded-tick bg-fill-2 text-ink">
           <CheckIcon className="size-3" strokeWidth={2.2} />
         </span>
       )}
       {(status === 'todo' || status === 'waiting') && (
         <span
           className={cn(
-            'size-[7px] rounded-pill shadow-[inset_0_0_0_1.5px_currentColor]',
+            'size-[7px] rounded-full shadow-[inset_0_0_0_1.5px_currentColor]',
             status === 'todo' ? 'text-ink-3' : 'text-ink',
           )}
         />
       )}
-      {status === 'failed' && <span className="size-[7px] rounded-pill bg-danger" />}
-      {status === 'stopped' && <span className="size-[7px] rounded-pill bg-ink-3" />}
+      {status === 'failed' && <span className="size-[7px] rounded-full bg-danger" />}
+      {status === 'stopped' && <span className="size-[7px] rounded-full bg-ink-3" />}
     </span>
   )
 }

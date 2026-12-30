@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 /**
  * pickModel routing for the wide-roster keys: the right transport, the right
  * label, and — the part the resident loop keys off — a truthful vision flag,
- * resolved from the written roster rather than assumed.
+ * resolved from what the provider listed rather than assumed.
  */
 
 const mocks = vi.hoisted(() => ({ account: vi.fn() }))
@@ -24,6 +24,7 @@ vi.mock('../server/modelAccounts.ts', async (importOriginal) => {
 })
 
 import { pickModel } from '../server/agentModel'
+import { KNOWN } from './modelLists'
 
 const request = { system: [{ text: 'Design', cache: true }], tools: [], messages: [], maxTokens: 2048 }
 afterEach(() => {
@@ -37,6 +38,7 @@ it('routes an OpenRouter account through the Chat Completions transport with its
     userId: 'alice',
     apiKey: 'sk-or-alice',
     model: 'moonshotai/kimi-k2.6',
+    known: KNOWN['openrouter-key'],
   })
   const fetchSpy = vi
     .spyOn(globalThis, 'fetch')
@@ -52,13 +54,25 @@ it('routes an OpenRouter account through the Chat Completions transport with its
   expect(String(fetchSpy.mock.calls[0]![0])).toContain('openrouter.ai')
 })
 
-it('marks a text-only roster pick as vision: false', async () => {
-  mocks.account.mockResolvedValue({ kind: 'openrouter-key', userId: 'a', apiKey: 'sk-or-a', model: 'z-ai/glm-5.3' })
+it('marks a pick listed as text-only as vision: false', async () => {
+  mocks.account.mockResolvedValue({
+    kind: 'openrouter-key',
+    userId: 'a',
+    apiKey: 'sk-or-a',
+    known: KNOWN['openrouter-key'],
+    model: 'z-ai/glm-5.3',
+  })
   expect(await pickModel('a')).toMatchObject({ vision: false, label: 'OpenRouter (z-ai/glm-5.3)' })
 })
 
 it('treats an off-menu OpenRouter override as text-only, the safe degraded default', async () => {
-  mocks.account.mockResolvedValue({ kind: 'openrouter-key', userId: 'a', apiKey: 'sk-or-a', model: 'acme/mystery-1' })
+  mocks.account.mockResolvedValue({
+    kind: 'openrouter-key',
+    userId: 'a',
+    apiKey: 'sk-or-a',
+    known: KNOWN['openrouter-key'],
+    model: 'acme/mystery-1',
+  })
   expect(await pickModel('a')).toMatchObject({ vision: false })
 })
 
@@ -74,7 +88,12 @@ it('routes a Gemini account with its default model and vision intact', async () 
 })
 
 it('routes a DeepSeek account to DeepSeek, Pro as text-only', async () => {
-  mocks.account.mockResolvedValue({ kind: 'deepseek-key', userId: 'c', apiKey: 'sk-deepseek-test-key-0123' })
+  mocks.account.mockResolvedValue({
+    kind: 'deepseek-key',
+    userId: 'c',
+    known: KNOWN['deepseek-key'],
+    apiKey: 'sk-deepseek-test-key-0123',
+  })
   const fetchSpy = vi
     .spyOn(globalThis, 'fetch')
     .mockResolvedValue(new Response(JSON.stringify({ choices: [{ message: { content: 'Done' } }] }), { status: 200 }))
@@ -83,14 +102,31 @@ it('routes a DeepSeek account to DeepSeek, Pro as text-only', async () => {
   expect(await model!.run(request)).toMatchObject({ stop_reason: 'end_turn' })
   expect(String(fetchSpy.mock.calls[0]![0])).toContain('api.deepseek.com')
 
-  mocks.account.mockResolvedValue({ kind: 'deepseek-key', userId: 'c', apiKey: 'sk-d', model: 'deepseek-v4-pro' })
+  mocks.account.mockResolvedValue({
+    kind: 'deepseek-key',
+    userId: 'c',
+    known: KNOWN['deepseek-key'],
+    apiKey: 'sk-d',
+    model: 'deepseek-v4-pro',
+  })
   expect(await pickModel('c')).toMatchObject({ vision: false })
-  mocks.account.mockResolvedValue({ kind: 'deepseek-key', userId: 'c', apiKey: 'sk-d', model: 'deepseek-v9' })
+  mocks.account.mockResolvedValue({
+    kind: 'deepseek-key',
+    userId: 'c',
+    known: KNOWN['deepseek-key'],
+    apiKey: 'sk-d',
+    model: 'deepseek-v9',
+  })
   expect(await pickModel('c')).toMatchObject({ vision: false })
 })
 
 it('routes a Kimi account to Moonshot with vision', async () => {
-  mocks.account.mockResolvedValue({ kind: 'kimi-key', userId: 'd', apiKey: 'sk-kimi-test-key-0123456' })
+  mocks.account.mockResolvedValue({
+    kind: 'kimi-key',
+    userId: 'd',
+    known: KNOWN['kimi-key'],
+    apiKey: 'sk-kimi-test-key-0123456',
+  })
   const fetchSpy = vi
     .spyOn(globalThis, 'fetch')
     .mockResolvedValue(new Response(JSON.stringify({ choices: [{ message: { content: 'Done' } }] }), { status: 200 }))
@@ -101,7 +137,12 @@ it('routes a Kimi account to Moonshot with vision', async () => {
 })
 
 it('routes a Kimi Code plan to the membership endpoint, naming Diazo as the client', async () => {
-  mocks.account.mockResolvedValue({ kind: 'kimi-code', userId: 'e', apiKey: 'kimi-code-test-key-01234' })
+  mocks.account.mockResolvedValue({
+    kind: 'kimi-code',
+    userId: 'e',
+    known: KNOWN['kimi-code'],
+    apiKey: 'kimi-code-test-key-01234',
+  })
   const fetchSpy = vi
     .spyOn(globalThis, 'fetch')
     .mockResolvedValue(new Response(JSON.stringify({ choices: [{ message: { content: 'Done' } }] }), { status: 200 }))

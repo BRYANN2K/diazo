@@ -2,8 +2,10 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { FetchLike } from '../src/client.ts'
+import { parseInvocation } from '../src/args.ts'
 import { main } from '../src/main.ts'
-import type { Clock } from '../src/session.ts'
+import { Session, type Clock } from '../src/session.ts'
+import { wait as firstWait } from './firstWait.ts'
 import { fakeIo, fakeServer, KEY, sandbox } from './helpers.ts'
 
 let box: ReturnType<typeof sandbox>
@@ -67,9 +69,134 @@ async function run(argv: string[], fetch: FetchLike, clock: Clock) {
   return { code, ...io }
 }
 
+/** The same with the `wait` that was published first. */
+async function runFirst(argv: string[], fetch: FetchLike, clock: Clock) {
+  const io = fakeIo()
+  const session = new Session(parseInvocation(argv), { environment: box.environment(), io: io.io, fetch, clock })
+  return { code: await firstWait(session), ...io }
+}
+
 const linked = () => JSON.parse(readFileSync(path.join(box.cwd, '.diazo.json'), 'utf8')) as Record<string, unknown>
 
 describe('diazo wait', () => {
+  /* what the server answers since get_review reads the open comments: the same for every
+     version of this command that is installed, and it asks for nothing by itself */
+  it.each([
+    ['this version', run],
+    ['the first one published', runFirst],
+  ])('keeps waiting on open comments nobody asked an agent for: %s', async (_, start) => {
+    setup({ canvas: 'can1', seenAt: T0 })
+    const { comments, state } = { comments: [] as unknown[], state: { reviews: [] as unknown[] } }
+    const open = { id: 'c1', from: 'Ana', text: 'Bigger', at: T0 + 1, frameId: 'fr1' }
+    comments.push(open, { ...open, id: 'c2', claimedBy: 'Claude Code', claimedAt: T0 + 2 })
+    const entry = { n: 1, frame: 'fr1', frameName: 'Home', note: 'Bigger', author: 'Ana', answers: [], commentId: 'c1' }
+    const server = fakeServer({
+      get_review: (args) =>
+        args.review_id
+          ? { ...review(String(args.review_id), T0 + 9_000), reviews: state.reviews }
+          : {
+              review: null,
+              marks: [entry],
+              frames: [],
+              reviews: state.reviews,
+              withAnotherAgent: [],
+              notInThisAnswer: [],
+            },
+      get_comments: () => comments,
+    })
+    const { clock, sleeps } = fakeClock((n) => {
+      if (n === 4)
+        state.reviews = [{ id: 'rev9', status: 'sent', author: 'Bryan', sentAt: new Date(T0 + 9_000).toISOString() }]
+    })
+    const { code, out } = await start(['wait'], server.fetch, clock)
+    expect(code).toBe(0)
+    expect(sleeps()).toBe(4)
+    expect(out).toEqual(['review rev9 from Bryan: 2 marks (1 fix, 1 keep) on “Home”'])
+  })
+
+  /** What get_review answers once a person has asked this agent for two comments. */
+  const asked = (id: string, agent: string, at: number, waiting = 2) => ({
+    ...{ id, status: 'sent', author: 'Bryan', marks: 2, open: 2, agent, waiting },
+    sentAt: new Date(at).toISOString(),
+  })
+  /** A canvas with these asks. A comment asked for has the id of its ask, as get_comments says it. */
+  const withAsks = (asks: () => ReturnType<typeof asked>[]) =>
+    fakeServer({
+      get_review: (args) => {
+        const one = asks().find((a) => a.id === args.review_id)
+        if (!one) return { review: null, marks: [], frames: [], reviews: asks() }
+        const read = review(one.id, Date.parse(one.sentAt))
+        return { ...read, review: { ...read.review, agent: one.agent }, reviews: asks() }
+      },
+      get_comments: () =>
+        asks().map((a) => ({ id: `c-${a.id}`, from: 'Ana', text: 'Bigger', at: 1, forAgent: true, review_id: a.id })),
+    })
+
+  it.each([
+    ['this version', run, ' for Claude Code'],
+    ['the first one published', runFirst, ''],
+  ])('wakes at once for the ask of any outside agent: %s', async (_, start, whose) => {
+    setup({ canvas: 'can1', seenAt: T0 })
+    const asks: ReturnType<typeof asked>[] = []
+    const { clock, sleeps } = fakeClock((n) => {
+      if (n === 2) asks.push(asked('ask_1', 'Claude Code', T0 + 9_000))
+    })
+    const { code, out } = await start(['wait'], withAsks(() => asks).fetch, clock)
+    expect([code, sleeps()]).toEqual([0, 2])
+    expect(out).toEqual([`review ask_1 from Bryan${whose}: 2 marks (1 fix, 1 keep) on “Home”`])
+    expect(linked().seenAt).toBe(T0 + 9_000)
+  })
+
+  it.each([
+    ['this version', run],
+    ['the first one published', runFirst],
+  ])('wakes for the answer to a question, and not while it waits: %s', async (_, start) => {
+    setup({ canvas: 'can1', seenAt: T0 + 9_000 })
+    /* the question of a comment waits: its ask has nothing for anybody, and the time it had */
+    const asks = [asked('ask_1', 'Claude Code', T0 + 9_000, 0)]
+    const { clock, sleeps } = fakeClock((n) => {
+      if (n === 3) asks[0] = asked('ask_1', 'Claude Code', T0 + 20_000, 1)
+    })
+    const { code, out } = await start(['wait'], withAsks(() => asks).fetch, clock)
+    expect([code, sleeps()]).toEqual([0, 3])
+    expect(out).toHaveLength(1)
+    expect(out[0]).toContain('review ask_1 from Bryan')
+    expect(linked().seenAt).toBe(T0 + 20_000)
+  })
+
+  it('--agent wakes for that name alone, in any capitals, and never sends it', async () => {
+    setup({ canvas: 'can1', seenAt: T0 })
+    const asks = [asked('ask_1', 'Codex', T0 + 5_000), asked('ask_2', 'My Own Agent', T0 + 1, 0)]
+    const server = withAsks(() => asks)
+    const { clock, sleeps } = fakeClock((n) => {
+      if (n === 3) asks.unshift(asked('ask_3', 'My Own Agent', T0 + 9_000))
+    })
+    const { code, out } = await run(['wait', '--agent', ' my own AGENT '], server.fetch, clock)
+    expect([code, sleeps()]).toEqual([0, 3])
+    expect(out).toEqual(['review ask_3 from Bryan for My Own Agent: 2 marks (1 fix, 1 keep) on “Home”'])
+    expect(JSON.stringify(server.calls).toLowerCase()).not.toContain('my own agent')
+    /* its mark is its own: a wait for anybody still has the ask of Codex to report */
+    expect(linked()).toMatchObject({ seenAt: T0, seenAtFor: { 'my own agent': T0 + 9_000 } })
+  })
+
+  it('--agent reports what waits already, the oldest first, one at a time', async () => {
+    setup()
+    const server = withAsks(() => [asked('ask_2', 'Codex', T0 + 2), asked('ask_1', 'Codex', T0 + 1)])
+    const { clock, sleeps } = fakeClock()
+    const wait = async () => (await run(['wait', '--agent', 'codex', '--timeout', '3'], server.fetch, clock)).out
+    expect((await wait())[0]).toMatch(/^review ask_1 /)
+    expect((await wait())[0]).toMatch(/^review ask_2 /)
+    expect(sleeps()).toBe(0)
+    expect(await wait()).toEqual([])
+  })
+
+  it('--agent needs a name', async () => {
+    setup()
+    const { code, err } = await run(['wait', '--agent', ' '], canvas().server.fetch, fakeClock().clock)
+    expect(code).toBe(2)
+    expect(err.join('\n')).toContain('--agent takes the name of an agent')
+  })
+
   it('blocks until a review is sent, prints its id and a summary, and remembers it', async () => {
     setup()
     const { state, server } = canvas()
@@ -124,6 +251,20 @@ describe('diazo wait', () => {
     const { code, out } = await run(['wait'], server.fetch, clock)
     expect(code).toBe(0)
     expect(out).toEqual(['comment c3 from Bryan on frame fr1: @diazo make the header sticky'])
+  })
+
+  it('does not wake for a request that came back as stopped, however old the last wait is', async () => {
+    setup({ canvas: 'can1', seenAt: T0 })
+    const { state, server } = canvas()
+    const asked = { from: 'Bryan', text: '@diazo bigger', forAgent: true }
+    state.comments = [{ ...asked, id: 'c1', at: T0 + 1, failedAt: T0 + 9 }]
+    const { clock } = fakeClock((n) => {
+      /* one that Diazo took and could not finish still counts */
+      if (n === 2) state.comments.push({ ...asked, id: 'c2', at: T0 + 2, claimedBy: 'Diazo', failedAt: T0 + 9 })
+    })
+    const { code, out } = await run(['wait'], server.fetch, clock)
+    expect(code).toBe(0)
+    expect(out).toEqual(['comment c2 from Bryan: @diazo bigger'])
   })
 
   it('gives up after --timeout with a clear message and exit code 3', async () => {

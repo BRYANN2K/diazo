@@ -13,7 +13,7 @@ const calloutVariants = cva('flex flex-wrap items-center gap-x-4 gap-y-2 rounded
     tone: {
       neutral: 'bg-fill-2 text-ink',
       error: 'bg-danger-wash text-danger',
-      success: 'bg-ok-wash text-ok',
+      success: 'bg-fill-2 text-ink',
     },
   },
   defaultVariants: { tone: 'neutral' },

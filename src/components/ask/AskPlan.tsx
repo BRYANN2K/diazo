@@ -2,9 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { isOpenPlan } from '../../../shared/chat'
 import { isWorkOver, openAsk, reviewOutcome, type Run, type RunEvent, type RunFrame } from '../../../shared/runs'
 import type { ChatMessage, ChatPlan, ChatPlanReference, ChatPlanScreen } from '../../../shared/types'
-import { isFirstClick, reportLimit } from '../../lib/agentUi'
+import { isFirstClick } from '../../lib/agentUi'
 import { api } from '../../lib/api'
 import { stoppedBy } from '../../lib/askRun'
+import { failureWords } from '../../lib/failureWords'
 import { goToFrame } from '../../lib/goTo'
 import { useT } from '../../lib/i18n'
 import { screenOfFrame } from '../../lib/planCards'
@@ -12,8 +13,10 @@ import { posthog } from '../../lib/posthog'
 import { answerRun } from '../../lib/runAnswer'
 import { syncRun } from '../../lib/runSync'
 import { canEditOpenCanvas, useStore } from '../../lib/store'
+import { useAskAction } from '@/hooks/use-ask-action'
 import { useRunReview } from '@/hooks/use-run-review'
 import { cn } from '@/lib/utils'
+import { FailureLine } from '../FailureLine'
 import { FrameDecision, FrameNotes, isPending, ReviewNotes, RunFrames } from '../RunFrames'
 import { RunQuestion } from '../RunQuestion'
 import { Button } from '../ui/button'
@@ -22,6 +25,7 @@ import { IconButton } from '../ui/icon-button'
 import { Input } from '../ui/input'
 import { Textarea } from '../ui/textarea'
 import { AskState } from './AskState'
+import { YesButton } from './YesButton'
 
 const NO_EVENTS: RunEvent[] = []
 const NO_RUNS: Run[] = []
@@ -51,20 +55,15 @@ export function AskPlan({ message, plan }: { message: ChatMessage; plan: ChatPla
   const t = useT()
   const canEdit = useStore(canEditOpenCanvas)
   const [editing, setEditing] = useState(false)
-  const [busy, setBusy] = useState(false)
   const past = plan.status === 'revised' || plan.status === 'canceled'
   const [unfolded, setUnfolded] = useState(false)
   const open = isOpenPlan(plan)
   const acts = open && canEdit
   const cards = usePlanCards(plan)
 
-  const act = (send: () => Promise<unknown>) => {
-    if (busy) return
-    setBusy(true)
-    send()
-      .catch(reportLimit)
-      .finally(() => setBusy(false))
-  }
+  const { busy, problem, act } = useAskAction(acts && !editing)
+  /* the screen whose reference was pressed; none for the plan's own buttons */
+  const [pressed, setPressed] = useState<number>()
 
   return (
     <section
@@ -73,9 +72,12 @@ export function AskPlan({ message, plan }: { message: ChatMessage; plan: ChatPla
       className="flex min-w-0 flex-col gap-2 rounded-field bg-fill px-3 py-2.5 text-body"
     >
       <div className="flex min-w-0 items-center gap-2">
-        <h3 className={cn('m-0 text-body font-medium', past ? 'text-ink-2' : 'text-ink')}>{t('ask.planTitle')}</h3>
-        <span className="min-w-0 truncate font-mono text-caption text-ink-3">
-          {plan.launchedBy ? t('ask.planLaunchedBy', { name: plan.launchedBy }) : t(`ask.planStatus_${plan.status}`)}
+        {/* in the column, the second goes under the first when both do not fit */}
+        <span className="contents in-data-right-column:flex in-data-right-column:min-w-0 in-data-right-column:flex-1 in-data-right-column:flex-wrap in-data-right-column:items-center in-data-right-column:gap-x-2">
+          <h3 className={cn('m-0 text-body font-medium', past ? 'text-ink-2' : 'text-ink')}>{t('ask.planTitle')}</h3>
+          <span className="min-w-0 truncate text-caption text-ink-3 in-data-right-column:break-words in-data-right-column:whitespace-normal">
+            {plan.launchedBy ? t('ask.planLaunchedBy', { name: plan.launchedBy }) : t(`ask.planStatus_${plan.status}`)}
+          </span>
         </span>
         {past && (
           <IconButton
@@ -105,7 +107,11 @@ export function AskPlan({ message, plan }: { message: ChatMessage; plan: ChatPla
                 screenOf={cards.screenOf}
                 removable={acts}
                 busy={busy}
-                onRemove={(libraryId) => act(() => api.removeChatPlanReference(message.id, i, libraryId))}
+                problem={pressed === i ? problem : undefined}
+                onRemove={(libraryId) => {
+                  setPressed(i)
+                  act(() => api.removeChatPlanReference(message.id, i, libraryId))
+                }}
               />
             ))}
           </ol>
@@ -129,7 +135,10 @@ export function AskPlan({ message, plan }: { message: ChatMessage; plan: ChatPla
                 size="sm"
                 disabled={busy}
                 title={t('ask.planCancelTitle')}
-                onClick={() => act(() => api.cancelChatPlan(message.id))}
+                onClick={() => {
+                  setPressed(undefined)
+                  act(() => api.cancelChatPlan(message.id))
+                }}
               >
                 {t('ask.planCancel')}
               </Button>
@@ -146,18 +155,19 @@ export function AskPlan({ message, plan }: { message: ChatMessage; plan: ChatPla
                 >
                   {t('ask.planRevise')}
                 </Button>
-                <Button
-                  variant="primary"
+                <YesButton
                   size="sm"
                   disabled={busy}
                   title={t('ask.planLaunchTitle')}
-                  onClick={() =>
+                  onClick={() => {
+                    setPressed(undefined)
                     act(() => api.launchChatPlan(message.id).then(() => posthog.capture('chat_plan_launched')))
-                  }
+                  }}
                 >
                   {t('ask.planLaunch')}
-                </Button>
+                </YesButton>
               </span>
+              {problem && pressed === undefined && <FailureLine className="basis-full">{problem}</FailureLine>}
             </div>
           )}
         </>
@@ -176,6 +186,7 @@ function PlanScreen({
   screenOf,
   removable,
   busy,
+  problem,
   onRemove,
 }: {
   index: number
@@ -188,6 +199,8 @@ function PlanScreen({
   screenOf: ReadonlyMap<string, number>
   removable: boolean
   busy: boolean
+  /** why one of its references is still there */
+  problem: string | undefined
   onRemove: (libraryId: string) => void
 }) {
   const t = useT()
@@ -196,7 +209,7 @@ function PlanScreen({
       <span
         aria-hidden
         className={cn(
-          'flex w-3 flex-none items-center self-start font-mono text-caption text-ink-3 tabular-nums',
+          'flex w-3 flex-none items-center self-start text-caption text-ink-3 tabular-nums',
           run ? 'h-6' : 'h-[1lh]',
         )}
       >
@@ -207,17 +220,24 @@ function PlanScreen({
           <PlanCard index={index} name={screen.name} run={run} screenOf={screenOf} />
         ) : (
           <div className="flex min-w-0 items-baseline gap-2">
-            <span className="min-w-0 truncate text-ink">{screen.name}</span>
-            <span className="ml-auto flex-none font-mono text-caption text-ink-3 tabular-nums">
+            <span className="min-w-0 truncate text-ink in-data-right-column:break-words in-data-right-column:whitespace-normal">
+              {screen.name}
+            </span>
+            <span className="ml-auto flex-none text-caption text-ink-3 tabular-nums">
               {screen.width} × {screen.height}
             </span>
           </div>
         )}
         {!launched && (
           <>
-            <p className="m-0 line-clamp-2 break-words text-ink-2">{screen.outline}</p>
+            <p className="m-0 line-clamp-2 break-words text-ink-2 in-data-right-column:line-clamp-none">
+              {screen.outline}
+            </p>
             {screen.reuse && screen.reuse.length > 0 && (
-              <p className="m-0 truncate text-meta text-ink-3" title={screen.reuse.join(', ')}>
+              <p
+                className="m-0 truncate text-meta text-ink-3 in-data-right-column:break-words in-data-right-column:whitespace-normal"
+                title={screen.reuse.join(', ')}
+              >
                 {t('ask.planReuse', { items: screen.reuse.join(', ') })}
               </p>
             )}
@@ -234,6 +254,7 @@ function PlanScreen({
                 ))}
               </div>
             )}
+            {problem && <FailureLine>{problem}</FailureLine>}
           </>
         )}
       </div>
@@ -282,7 +303,12 @@ function PlanCard({
   const frame = own.length === 1 && own[0]!.name === name ? own[0] : undefined
   const outcome = frame || own.some(isPending) ? null : reviewOutcome(own.map(({ decision }) => decision))
   const keeps = run.state === 'needs_review'
-  const quiet = '-my-1 h-6 flex-none px-2 text-meta [&_svg]:size-3'
+  const stops = canEdit && !isWorkOver(run.state)
+  const retries = canEdit && !!canvasId && !!run.taskId && (run.state === 'failed' || run.state === 'stopped')
+  const stop = useAskAction(stops)
+  const retry = useAskAction(retries)
+  const problem = stop.problem ?? retry.problem
+  const quiet = '-my-1 h-6 flex-none px-2 md:h-7 text-meta [&_svg]:size-3'
   return (
     <>
       <div className="flex min-h-6 min-w-0 flex-wrap items-center gap-x-2" data-run-frame={frame?.decision}>
@@ -291,13 +317,13 @@ function PlanCard({
           size="inline"
           disabled={!frameId}
           title={frameId ? t('panels.activityGoTo', { name }) : name}
-          className="block min-w-0 truncate text-left text-body font-normal text-ink disabled:opacity-100"
+          className="block min-w-0 truncate text-left text-body font-normal text-ink disabled:opacity-100 in-data-right-column:shrink in-data-right-column:break-words in-data-right-column:whitespace-normal"
           onClick={() => goToFrame(frameId)}
         >
           {name}
         </Button>
         {frame && <FrameNotes frame={frame} />}
-        <span className="ml-auto flex min-w-0 flex-none items-center gap-1">
+        <span className="ml-auto flex min-w-0 flex-none items-center gap-1 in-data-right-column:shrink in-data-right-column:flex-wrap in-data-right-column:justify-end in-data-right-column:gap-y-1.5">
           <AskState
             state={state}
             run={run}
@@ -305,7 +331,7 @@ function PlanCard({
             {...(state === 'stopped' ? { by: stoppedBy(events) } : {})}
           />
           {frame && (
-            <span className="ml-1 flex min-w-[104px] flex-none items-center justify-end gap-0.5">
+            <span className="ml-1 flex min-w-[104px] flex-none items-center justify-end gap-0.5 in-data-right-column:min-w-0">
               <FrameDecision
                 frame={frame}
                 keeps={keeps}
@@ -314,27 +340,27 @@ function PlanCard({
               />
             </span>
           )}
-          {canEdit && !isWorkOver(run.state) && (
+          {stops && (
             <Button
               variant="ghost"
               size="sm"
               className={quiet}
               title={t('panels.activityStopTitle')}
               onClick={(e) => {
-                if (isFirstClick(e)) void api.stopRun(run.id).catch(console.error)
+                if (isFirstClick(e)) stop.act(() => api.stopRun(run.id))
               }}
             >
               <StopIcon size={12} />
               {t('panels.runStop')}
             </Button>
           )}
-          {canEdit && canvasId && run.taskId && (run.state === 'failed' || run.state === 'stopped') && (
+          {retries && (
             <Button
               variant="ghost"
               size="sm"
               className={quiet}
               onClick={(e) => {
-                if (isFirstClick(e)) void api.retryCard(canvasId, run.taskId!).catch(reportLimit)
+                if (isFirstClick(e)) retry.act(() => api.retryCard(canvasId, run.taskId!))
               }}
             >
               {t('panels.activityRetry')}
@@ -342,6 +368,7 @@ function PlanCard({
           )}
         </span>
       </div>
+      {problem && <FailureLine>{problem}</FailureLine>}
       {question && (
         <RunQuestion
           key={question.id}
@@ -359,7 +386,9 @@ function PlanCard({
         />
       )}
       <ReviewNotes review={review} />
-      {run.state === 'failed' && run.error && <p className="m-0 text-meta break-words text-danger">{run.error}</p>}
+      {run.state === 'failed' && run.error && (
+        <p className="m-0 text-meta break-words text-danger">{failureWords(run.error, t)}</p>
+      )}
     </>
   )
 }
@@ -403,8 +432,12 @@ function PlanReference({
           loading="lazy"
           className="block aspect-[4/3] w-full object-cover object-top"
         />
-        <span className="block truncate px-1.5 pt-0.5 text-caption font-medium text-ink">{reference.label}</span>
-        <span className="block truncate px-1.5 pb-1 font-mono text-micro text-ink-3">{reference.frameId}</span>
+        <span className="block truncate px-1.5 pt-0.5 text-caption font-medium text-ink in-data-right-column:break-words in-data-right-column:whitespace-normal">
+          {reference.label}
+        </span>
+        <span className="block truncate px-1.5 pb-1 text-micro text-ink-3 in-data-right-column:break-all in-data-right-column:whitespace-normal">
+          {reference.frameId}
+        </span>
       </a>
       {removable && (
         <IconButton
@@ -441,16 +474,19 @@ function PlanEditor({
   const change = (at: number, patch: Partial<ChatPlanScreen>) =>
     setScreens((list) => list.map((screen, i) => (i === at ? { ...screen, ...patch } : screen)))
 
+  const { problem, act } = useAskAction(true)
+
   const save = () => {
     if (!summary.trim() || !screens.length) return
-    api
-      .editChatPlan(message.id, {
-        summary: summary.trim(),
-        screens,
-        ...(plan.openQuestions ? { openQuestions: plan.openQuestions } : {}),
-      })
-      .then(onDone)
-      .catch(reportLimit)
+    act(() =>
+      api
+        .editChatPlan(message.id, {
+          summary: summary.trim(),
+          screens,
+          ...(plan.openQuestions ? { openQuestions: plan.openQuestions } : {}),
+        })
+        .then(onDone),
+    )
   }
 
   return (
@@ -486,10 +522,11 @@ function PlanEditor({
           />
         </div>
       ))}
+      {problem && <FailureLine>{problem}</FailureLine>}
       <div className="flex items-center gap-1">
-        <Button variant="primary" size="sm" disabled={busy || !summary.trim()} onClick={save}>
+        <YesButton size="sm" disabled={busy || !summary.trim()} onClick={save}>
           {t('ask.planSave')}
-        </Button>
+        </YesButton>
         <Button variant="ghost" size="sm" disabled={busy} onClick={onDone}>
           {t('ask.planCancelEdit')}
         </Button>

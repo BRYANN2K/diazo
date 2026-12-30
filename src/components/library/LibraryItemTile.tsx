@@ -69,7 +69,7 @@ export function LibraryItemTile({
         </TileCover>
         <TileBody>
           <div className="truncate text-body font-medium text-ink">{item.label}</div>
-          <div className="truncate font-mono text-micro text-ink-3">{item.id}</div>
+          <div className="truncate text-micro text-ink-3">{item.id}</div>
           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-caption text-ink-3">
             {variantCount > 0 && <span>{t('library.countVariants', { count: variantCount })}</span>}
             {showStatus && <Badge tone="outline">{t(`library.status_${item.status}`)}</Badge>}

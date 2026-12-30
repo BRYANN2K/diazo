@@ -173,8 +173,8 @@ describe.skipIf(!findBrowserPath())('frame name stacking', () => {
       expect(box.left).toBeCloseTo(0, 0)
       expect(box.gap).toBeCloseTo(5, 0)
       expect(box.right).toBeGreaterThanOrEqual(-0.5)
-      // 13px type on the interface's own line (1.45), the same on screen whatever the zoom
-      expect(box.textHeight).toBeCloseTo(13 * 1.45, 0)
+      // 13px type on the interface's own 18px line, the same on screen whatever the zoom
+      expect(box.textHeight).toBeCloseTo(18, 0)
     }
   })
 })

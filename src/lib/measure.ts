@@ -28,22 +28,22 @@ export interface Measurement {
 }
 
 /* shorter than this is no distance: the edges meet */
-const EPSILON = 0.005
+export const EPSILON = 0.005
 
-interface Span {
+export interface Span {
   start: number
   end: number
 }
 
-function spanOf(rect: MeasureRect, axis: 'x' | 'y'): Span {
+export function spanOf(rect: MeasureRect, axis: 'x' | 'y'): Span {
   return axis === 'x' ? { start: rect.x, end: rect.x + rect.width } : { start: rect.y, end: rect.y + rect.height }
 }
 
-function overlaps(a: Span, b: Span): boolean {
+export function overlaps(a: Span, b: Span): boolean {
   return a.start < b.end && b.start < a.end
 }
 
-function overlapCentre(a: Span, b: Span): number {
+export function overlapCentre(a: Span, b: Span): number {
   return (Math.max(a.start, b.start) + Math.min(a.end, b.end)) / 2
 }
 

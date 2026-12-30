@@ -8,6 +8,7 @@ import {
   type AskElement,
   type AskTarget,
 } from '../shared/askContext.ts'
+import { elementIdOf } from '../shared/elementId.ts'
 import { canvasPages, framePageId, pageFrames } from '../shared/pages.ts'
 import type { Canvas, Frame } from '../shared/types.ts'
 import { resolveElement } from './elementIds.ts'
@@ -80,6 +81,9 @@ function elementOf(value: unknown, frameOn: (id: string) => Frame | undefined): 
     throw new AskContextError('context.element names a frame and a selector')
   const [frame] = targets([frameId], 'frame', frameOn)
   const el = elementAt(frameOn(frame!.id)!.html, path)
+  /* an id is written into the saved HTML before it is given out: not there, the
+     element was deleted, and the ask is about nothing */
+  if (!el && elementIdOf(path)) throw new AskContextError('the element is no longer in the frame', [path])
   /* a script may have made it: the saved HTML does not hold it, the person
      still saw it, so it goes by the last step of its path */
   const label = el ? elementLabel(el) : clip(path.split('>').at(-1)!.trim(), MAX_LABEL_CHARS)

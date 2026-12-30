@@ -2,6 +2,10 @@ import { useEffect, useMemo, useState, type RefObject } from 'react'
 import { useStore, type Viewport } from '../lib/store'
 import { frameLods, liveFrameBudget, type FrameLod, type LodRect } from '../lib/frameLod'
 import { CAMERA_SETTLE_MS } from '../lib/layoutZoom'
+import { useWokenFrames } from '../lib/frameWake'
+import { framesAlone, useOtherHands } from '../lib/otherHands'
+import { framesWithThings, useOpenAbout } from '../lib/openAbout'
+import { useShownSliders } from '../lib/sliderSaves'
 
 interface SettledView {
   camera: Viewport
@@ -37,6 +41,15 @@ export function useFrameLods(
       .filter(Boolean)
       .join('\n'),
   )
+  /* a picture cannot show the value of a slider that is pulled. One of several frames stays one, and
+     follows once it is drawn again */
+  const tunedIds = useShownSliders((s) => Object.keys(s.alone).join('\n'))
+  /* nor that of one that somebody else pulls: live while it is on the screen, and nothing to draw elsewhere */
+  const handIds = useOtherHands((s) => framesAlone(s.hands).join('\n'))
+  /* nor can a picture say where the thing is that the open comment is about */
+  const aboutIds = useOpenAbout((s) => framesWithThings(s.byFrame).join('\n'))
+  /* nor what is under what was just drawn or clicked on it: live until it has answered */
+  const wokenIds = useWokenFrames((s) => s.ids.join('\n'))
 
   useEffect(() => {
     const stage = stageRef.current
@@ -64,10 +77,28 @@ export function useFrameLods(
     if (menuFrameId) pinned.add(menuFrameId)
     for (const id of peerFrameIds.split('\n')) if (id) pinned.add(id)
     for (const id of streamIds.split('\n')) if (id) pinned.add(id)
+    for (const id of tunedIds.split('\n')) if (id) pinned.add(id)
+    const woken = new Set(wokenIds.split('\n').filter(Boolean))
+    for (const id of woken) pinned.add(id)
     return frameLods(frames, view.camera, view, {
-      budget,
+      /* a woken one takes the place of another: a phone keeps no more alive than before */
+      budget: Math.max(0, budget - woken.size),
       pinned,
-      preferred: new Set(streamIds ? streamIds.split('\n') : []),
+      preferred: new Set(`${streamIds}\n${handIds}\n${aboutIds}`.split('\n').filter(Boolean)),
     })
-  }, [frames, view, budget, selectedIds, prototypeMode, streamIds, pickedFrameId, menuFrameId, peerFrameIds])
+  }, [
+    frames,
+    view,
+    budget,
+    selectedIds,
+    prototypeMode,
+    streamIds,
+    pickedFrameId,
+    menuFrameId,
+    peerFrameIds,
+    tunedIds,
+    handIds,
+    aboutIds,
+    wokenIds,
+  ])
 }

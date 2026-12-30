@@ -51,6 +51,16 @@ When a deploy ships a new client bundle, long-running windows get a
 "doop was updated — Reload" toast on WebSocket reconnect (see `serverBuild`
 in the `init` message).
 
+## Unsaved work
+
+A page that holds unsaved work tells the shell so (`page_hold`, for shells that advertise
+`__DIAZO_PAGE_HOLD__`). Quitting, closing the window and the update dialog's **Restart Now** then
+reach the page as a `page-leave` event, the page asks its question, and `page_leave` does what was
+asked for when the person leaves after all (`src-tauri/src/page_hold.rs`, `src/lib/desktopHold.ts`).
+A page load clears it, a page older than this never sets it, and a page that does not answer within
+five seconds is taken for frozen: the shell goes on without it. On macOS the Chromium build also
+asks for Quit in the Dock and at the end of the session; the WebKit build ends there without asking.
+
 ## Updates
 
 Official release builds update themselves through `tauri-plugin-updater`
@@ -549,20 +559,16 @@ Retina and non-Retina displays alike.
 
 ## Icon
 
-`app-icon.png` (1024px, the layered-D mark from `src/App.tsx` `<Logo/>`) is
-the source for all platform icons. After replacing it:
+`app-icon.png` (1024px) and everything in `src-tauri/icons/` are made from the numbers of the mark
+(`src/lib/diazoMark.ts`), with the other icons of the repository. From the root:
 
 ```sh
-npx tauri icon app-icon.png
-rm -rf src-tauri/icons/ios src-tauri/icons/android
+npx tsx scripts/brand-images.ts
 ```
 
-Then rebuild `icon.ico` largest-first. Tauri embeds only the **first** image of the `.ico` as
-the Windows window icon (title bar and taskbar), so a small first entry gets upscaled and looks
-pixelated on high-DPI screens. The rest of the sizes serve the `.exe` and shortcuts:
-
-```sh
-sizes="256 128 64 48 40 32 24 20 16"
-for s in $sizes; do magick app-icon.png -filter Lanczos -resize ${s}x${s} -strip PNG32:/tmp/doop-$s.png; done
-magick $(for s in $sizes; do echo /tmp/doop-$s.png; done) src-tauri/icons/icon.ico
-```
+It needs neither a Mac nor `tauri icon`, and writes no icon for a phone. `icon.ico` holds PNG files,
+largest first: Tauri embeds only the **first** image of the `.ico` as the Windows window icon (title
+bar and taskbar), so a small first entry gets upscaled and looks pixelated on high-DPI screens. The
+rest of the sizes serve the `.exe` and shortcuts. The rounded square and its margin are those of the
+icon before this one. `tests/brandImages.test.ts` holds all of it. A new icon reaches the Dock with the
+next release of the app.

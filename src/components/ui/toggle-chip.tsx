@@ -4,12 +4,12 @@ import { cva, type VariantProps } from 'class-variance-authority'
 
 import { cn } from '@/lib/utils'
 
-/* The plan/model pickers: a row of soft pills where the chosen one is lit, one
+/* The plan/model pickers: a row of chips where the chosen one is lit, one
    step more fill and ink text. `idle` is the read-only form used on rows that
    only list what a connection can do. `sm` is the compact row: the gallery's
    shelf filter, the publish shelf picker. */
 const toggleChipVariants = cva(
-  'inline-flex items-center gap-1.75 rounded-row border font-medium transition-[background-color,color,box-shadow,border-color]',
+  'inline-flex items-center gap-1.75 rounded-row border font-medium md:h-7 md:py-0 transition-[background-color,color,box-shadow,border-color]',
   {
     variants: {
       state: {
@@ -18,7 +18,7 @@ const toggleChipVariants = cva(
         idle: 'cursor-default border-transparent bg-fill text-ink-2 opacity-75',
       },
       size: {
-        md: 'px-3 py-2 text-body/4',
+        md: 'px-3 py-1.75 text-body',
         sm: 'px-2.5 py-1 text-label',
       },
     },

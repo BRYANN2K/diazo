@@ -22,7 +22,7 @@ import { cn } from '@/lib/utils'
 
 /* a command inside the panel's prose */
 const codeChip =
-  'inline-block rounded-tag bg-fill-2 px-[7px] py-px font-mono text-label text-ink [overflow-wrap:anywhere]'
+  'inline-block rounded-tag bg-fill-2 px-[7px] py-px font-label text-label text-ink [overflow-wrap:anywhere]'
 
 const RUNNER = { devin: 'devin-local', grok: 'grok-local' } as const
 
@@ -158,7 +158,7 @@ export function AcpAgentRow({ agent, isDefault = false, onMakeDefault, onChange 
           </span>
           <code
             title={native.cliPath}
-            className="block truncate rounded-control bg-sub px-3 py-2 font-mono text-label text-ink shadow-ring"
+            className="block truncate rounded-control bg-sub px-3 py-2 font-label text-label text-ink shadow-ring"
           >
             {native.cliPath}
           </code>
@@ -196,7 +196,7 @@ export function AcpAgentRow({ agent, isDefault = false, onMakeDefault, onChange 
         <Disclosure
           label={running ? t('models.working') : t('models.lastTaskFailed')}
           className="text-ink-soft"
-          triggerClassName={cn(runnerError && 'text-accent-ink')}
+          triggerClassName={cn(runnerError && 'text-danger')}
         >
           <pre className="max-h-48 overflow-auto whitespace-pre-wrap font-sans" aria-live="polite">
             {runnerError || progress}
@@ -204,7 +204,7 @@ export function AcpAgentRow({ agent, isDefault = false, onMakeDefault, onChange 
         </Disclosure>
       )}
       {shownError && (
-        <p role="alert" className="text-accent-ink">
+        <p role="alert" className="text-danger">
           {shownError}
         </p>
       )}

@@ -1,10 +1,5 @@
-/** The anti-slop lint: the badge on the frame's name and the Quality
- *  section of the Inspector. */
+/** The anti-slop lint: the Quality section of the Inspector. */
 export const lint = {
-  badgeTitle: 'Anti-slop lint',
-  clean: 'No lint issues',
-  issueCount: { one: '{count} lint issue', other: '{count} lint issues' },
-  scoreLabel: 'score {score}/100',
   groupQuality: 'Quality',
   /* the one line of the Inspector; the issues themselves are one click below */
   summary: { one: '{count} issue · shown in review', other: '{count} issues · shown in review' },

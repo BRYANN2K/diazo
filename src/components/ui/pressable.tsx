@@ -7,12 +7,12 @@ import { cn } from '@/lib/utils'
    browser's button chrome taken away, a focus ring kept, nothing drawn. The
    content is the whole affordance. `focus` says where the ring goes — inside
    a tile whose edge is the card's, or around a free-standing action. */
-const pressableVariants = cva('cursor-pointer border-0 bg-transparent text-left focus-visible:outline-none', {
+const pressableVariants = cva('cursor-pointer border-0 bg-transparent text-left', {
   variants: {
     focus: {
-      inset: 'focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand',
-      ring: 'focus-visible:ring-2 focus-visible:ring-ring/40',
-      none: '',
+      inset: 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink',
+      ring: 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink',
+      none: 'focus-visible:outline-none',
     },
     /* a tile fills its card; an action sits inline with its neighbours */
     layout: { block: 'block w-full', inline: 'inline-flex items-center' },

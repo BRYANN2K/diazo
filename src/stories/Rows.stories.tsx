@@ -19,7 +19,6 @@ import {
 } from '@/components/ui/list'
 import { SelectionBar, SelectionBarAction } from '@/components/ui/selection-bar'
 import { Step, Steps } from '@/components/ui/steps'
-import { colorFor } from '../../shared/types'
 
 /** The small rows screens kept drawing by hand: a person on a line, the
  *  "N of M selected" bar over a checklist, and a numbered how-to. */
@@ -68,14 +67,14 @@ export const People: Story = {
     <div className="flex max-w-[420px] flex-col gap-1">
       <PersonRow
         className="py-1.5"
-        avatar={<Avatar name="Kevin Goedecke" color={colorFor('kevin')} size={28} />}
+        avatar={<Avatar name="Kevin Goedecke" who="you" size={28} />}
         name="Kevin Goedecke (you)"
         detail="kevin@doop.design"
         trailing={<span className="text-label text-ink-faint">Owner</span>}
       />
       <PersonRow
         className="py-1.5"
-        avatar={<Avatar name="Mia Chen" color={colorFor('mia')} size={28} />}
+        avatar={<Avatar name="Mia Chen" who="others" size={28} />}
         name="Mia Chen"
         detail="mia@example.com · joined 3d ago"
         trailing={
@@ -153,9 +152,9 @@ export const HowTo: Story = {
   name: 'Steps',
   render: () => (
     <Steps className="max-w-[420px]">
-      <Step>Copy your frames below.</Step>
-      <Step>In Figma, run the “Diazo — Editable import” plugin.</Step>
-      <Step>Paste, then add to your current page.</Step>
+      <Step>Choose Import, then Website.</Step>
+      <Step>Type the address of the site.</Step>
+      <Step>Choose the pages to bring in.</Step>
     </Steps>
   ),
 }
@@ -168,9 +167,9 @@ export const Choices: Story = {
     <ChoiceList className="max-w-[560px]">
       <ChoiceRow icon={<AppIcon brand="website" />} title="Website" description="One page, or discover a whole site." />
       <ChoiceRow
-        icon={<AppIcon brand="figma" />}
-        title="Figma file"
-        description="Paste a file link. Frames stay editable."
+        icon={<AppIcon brand="live-app" />}
+        title="Live app"
+        description="Behind a login, a VPN or localhost."
       />
       <ChoiceRow
         icon={<AppIcon brand="github" />}
@@ -178,9 +177,9 @@ export const Choices: Story = {
         description="Screens read from the repo’s routes."
       />
       <ChoiceRow
-        icon={<AppIcon brand="canva" />}
-        title="Canva design"
-        description="Paste a design link. Pages become frames."
+        icon={<AppIcon brand="live-frame" />}
+        title="Live frame"
+        description="A page from your dev server, kept fresh."
         disabled
         trailing={<span className="text-caption">Soon</span>}
       />

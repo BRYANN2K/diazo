@@ -1,3 +1,5 @@
+import { phoneLayout } from '../hooks/use-mobile'
+
 /** ⌘ on Mac, Ctrl elsewhere — for the shortcut hints in menus. */
 export const MOD_KEY = /mac/i.test(navigator.platform) ? '⌘' : 'Ctrl+'
 
@@ -39,10 +41,41 @@ export function isTypingTarget(target: EventTarget | null): target is HTMLElemen
   return target instanceof HTMLElement && (target.matches('input, textarea, select') || target.isContentEditable)
 }
 
+/** A swatch types nothing, so ⌘Z on it has nothing of its own to take back: inside
+ *  `data-canvas-undo` it is the canvas's. */
+export function leavesUndoToCanvas(target: EventTarget | null): boolean {
+  return target instanceof Element && target.matches('[data-canvas-undo] input[type="color"]')
+}
+
+/** ⌘Z and ⇧⌘Z, or Ctrl+Y where that is redo. */
+export function isUndoOrRedo(e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey'>): boolean {
+  return ['z', 'y'].includes(e.key.toLowerCase()) && (e.metaKey || e.ctrlKey) && !e.altKey
+}
+
 /** ⌘. (Ctrl+. elsewhere): Figma's "hide UI" — only the bare chord, so
  *  ⌘⇧. and ⌥-variants stay free for the browser and the OS. */
 export function isHideUiShortcut(e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>) {
   return e.key === '.' && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey
+}
+
+/** Esc in a field that keeps its value when one leaves it: the old value comes
+ *  back. In the tab Design the canvas then has the keyboard (leaveField.ts). One that only ends a composition is the IME's. */
+export function givesValueBack(e: { key: string; nativeEvent: { isComposing?: boolean } }): boolean {
+  return e.key === 'Escape' && !e.nativeEvent.isComposing
+}
+
+/** The bare keys pressed in an open menu are the menu's: they walk its rows or find one
+ *  by its first letters. The canvas listens on window, and there they are tools, or go
+ *  to another frame. Esc and the chords go on. */
+export function keepMenuKeys(e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'stopPropagation'>) {
+  if (e.key !== 'Escape' && !e.metaKey && !e.ctrlKey && !e.altKey) e.stopPropagation()
+}
+
+/** Esc in a menu of the head at the left, or in what the tab Agent opened: it closes that alone, and the
+ *  canvas, which listens on the window, lets go of nothing. Radix hears the key first, and
+ *  what it closes is gone before React could stop it. The sheets of a phone stay as they are. */
+export function keepEscape(e: KeyboardEvent): void {
+  if (!phoneLayout()) e.stopPropagation()
 }
 
 /** An Enter that only confirms an IME composition (Chinese, Japanese,
@@ -59,6 +92,9 @@ export function isComposingEnter(e: {
 
 /** ⌥ on Mac, Alt elsewhere — for the shortcut hints in menus. */
 export const ALT_KEY = /mac/i.test(navigator.platform) ? '⌥' : 'Alt+'
+
+/** ⇧ on Mac, Shift elsewhere — for the shortcut hints in menus. */
+export const SHIFT_KEY = /mac/i.test(navigator.platform) ? '⇧' : 'Shift+'
 
 /** The hint for ⌘⌥↩ / Ctrl+Alt+Enter, as a tooltip shows it. */
 export const PRESENT_SHORTCUT_HINT = `${MOD_KEY}${ALT_KEY}↩`

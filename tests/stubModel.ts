@@ -1,6 +1,7 @@
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { Client } from './harness.ts'
+import { LISTING_PROVIDERS, type ListingKind, type ModelLists } from './modelLists.ts'
 
 /**
  * A model that says what the test wants: a small local HTTP server speaking
@@ -47,6 +48,20 @@ export class StubRefusal extends Error {
   }
 }
 
+/** What Diazo does with the comments of its run: for each one, in the order it was told them, it
+ *  says what it changed and closes it; then it ends its run. `only` leaves the others open. */
+export function solvesComments(turn: StubTurn, { said = 'Done.', only }: { said?: string; only?: string[] } = {}) {
+  if (turn.since.length) return { text: 'The comments are done.' }
+  const told = [...turn.kickoff.matchAll(/^- comment (\S+) from /gm)].map(([, id = '']) => id)
+  const calls = told
+    .filter((id) => only?.includes(id) ?? true)
+    .flatMap((comment_id) => [
+      { name: 'reply_to_comment', args: { comment_id, text: said } },
+      { name: 'resolve_comment', args: { comment_id } },
+    ])
+  return { calls }
+}
+
 export type StubScript = (turn: StubTurn) => StubReply | Promise<StubReply>
 
 interface WireMessage {
@@ -74,17 +89,21 @@ type StubCallSent = StubCall & { id: string }
 /** One protocol the stub speaks: how a request reads and how a reply is written. */
 interface Wire {
   read: (body: string) => StubTurn
-  write: (res: http.ServerResponse, reply: StubReply, calls: StubCallSent[]) => void
+  /** `streaming`: the request wants the reply as events */
+  write: (res: http.ServerResponse, reply: StubReply, calls: StubCallSent[], streaming: boolean) => void
 }
 
 const chatCompletions: Wire = {
   read(body) {
-    const { model, messages, tools, reasoning_effort } = JSON.parse(body) as {
+    const { model, messages, tools, reasoning_effort, reasoning } = JSON.parse(body) as {
       model: string
       messages: WireMessage[]
       tools?: { function: { name: string } }[]
       reasoning_effort?: string
+      /** OpenRouter's own way to say it */
+      reasoning?: { effort?: string }
     }
+    const effort = reasoning_effort ?? reasoning?.effort
     const [system, kickoff, ...since] = messages.map(textOf)
     return {
       model,
@@ -93,28 +112,24 @@ const chatCompletions: Wire = {
       since,
       tools: (tools ?? []).map((tool) => tool.function.name),
       images: imagesOf(messages[1]),
-      ...(reasoning_effort ? { effort: reasoning_effort } : {}),
+      ...(effort ? { effort } : {}),
     }
   },
-  write(res, reply, calls) {
-    const tool_calls = calls.map(({ id, name, args }) => ({
+  write(res, reply, calls, streaming) {
+    const tool_calls = calls.map(({ id, name, args }, index) => ({
+      index,
       id,
       type: 'function',
       function: { name, arguments: JSON.stringify(args) },
     }))
-    res.writeHead(200, { 'Content-Type': 'application/json' })
-    res.end(
-      JSON.stringify({
-        model: 'stub-1',
-        usage: { prompt_tokens: 100, completion_tokens: 10 },
-        choices: [
-          {
-            finish_reason: calls.length ? 'tool_calls' : 'stop',
-            message: { content: reply.text ?? null, ...(calls.length ? { tool_calls } : {}) },
-          },
-        ],
-      }),
-    )
+    const message = { content: reply.text ?? null, ...(calls.length ? { tool_calls } : {}) }
+    const answer = JSON.stringify({
+      model: 'stub-1',
+      usage: { prompt_tokens: 100, completion_tokens: 10 },
+      choices: [{ finish_reason: calls.length ? 'tool_calls' : 'stop', [streaming ? 'delta' : 'message']: message }],
+    })
+    res.writeHead(200, { 'Content-Type': streaming ? 'text/event-stream' : 'application/json' })
+    res.end(streaming ? `data: ${answer}\n\ndata: [DONE]\n\n` : answer)
   },
 }
 
@@ -193,6 +208,9 @@ const messagesApi: Wire = {
 
 export class StubModel {
   readonly turns: StubTurn[] = []
+  /** every request for a list of models */
+  readonly asked: { kind: string; path: string; key?: string | undefined; client?: string | undefined }[] = []
+  private lists: ModelLists | number = {}
   private script: StubScript = () => ({ text: 'Nothing to say.' })
   private calls = 0
   private readonly server: http.Server
@@ -201,8 +219,10 @@ export class StubModel {
     this.server = http.createServer((req, res) => {
       const chunks: Buffer[] = []
       req.on('data', (chunk: Buffer) => chunks.push(chunk))
+      if (req.method === 'GET') return this.list(req, res)
       const wire = req.url?.endsWith('/messages') ? messagesApi : chatCompletions
-      req.on('end', () => void this.answer(wire, Buffer.concat(chunks).toString('utf8'), res))
+      const streaming = req.headers.accept?.includes('text/event-stream') ?? false
+      req.on('end', () => void this.answer(wire, Buffer.concat(chunks).toString('utf8'), res, streaming))
     })
   }
 
@@ -215,6 +235,33 @@ export class StubModel {
   /** What it answers from now on. */
   says(script: StubScript) {
     this.script = script
+  }
+
+  /** From now on the account kinds that ask their provider for its models
+   *  (./modelLists.ts) are answered this, or this status. */
+  listsModels(answer: ModelLists | number) {
+    this.lists = answer
+  }
+
+  /** The environment that puts this stub in the place of those providers. */
+  providersEnv(): Record<string, string> {
+    return Object.fromEntries(
+      Object.entries(LISTING_PROVIDERS).map(([kind, name]) => [name, `${this.origin}/${kind}/chat/completions`]),
+    )
+  }
+
+  private list(req: http.IncomingMessage, res: http.ServerResponse) {
+    const [, kind = '', ...path] = (req.url ?? '').split('/')
+    this.asked.push({
+      kind,
+      path: `/${path.join('/')}`,
+      key: req.headers.authorization,
+      client: req.headers['user-agent'],
+    })
+    const refused = typeof this.lists === 'number' ? this.lists : undefined
+    const list = typeof this.lists === 'number' ? undefined : this.lists[kind as ListingKind]
+    res.writeHead(refused ?? (list ? 200 : 404), { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify(list ? { object: 'list', data: list } : { error: { message: 'no list' } }))
   }
 
   private get origin(): string {
@@ -255,13 +302,13 @@ export class StubModel {
     await new Promise<void>((resolve) => this.server.close(() => resolve()))
   }
 
-  private async answer(wire: Wire, body: string, res: http.ServerResponse) {
+  private async answer(wire: Wire, body: string, res: http.ServerResponse, streaming: boolean) {
     const turn = wire.read(body)
     this.turns.push(turn)
     try {
       const reply = await this.script(turn)
       const calls = (reply.calls ?? []).map((call) => ({ ...call, id: `stub_${++this.calls}_${process.pid}` }))
-      wire.write(res, reply, calls)
+      wire.write(res, reply, calls, streaming)
     } catch (err) {
       res.writeHead(err instanceof StubRefusal ? err.status : 500, { 'Content-Type': 'application/json' })
       res.end(JSON.stringify({ error: { message: err instanceof Error ? err.message : 'stub failed' } }))

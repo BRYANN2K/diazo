@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import WebSocket from 'ws'
 import { Client, startServer, type Server } from './harness.ts'
 
 /**
@@ -238,6 +239,49 @@ describe('canvas access model', () => {
     expect((await invited.get(`/api/canvases/${canvasId}`)).status).toBe(403)
   })
 
+  it('shows a pull of a slider to everybody, from somebody who can edit only', async () => {
+    const link = (linkAccess: string) => owner.patch(`/api/canvases/${canvasId}`, { linkAccess })
+    const pull = { type: 'slider:pull', pulls: [{ variable: '--time', text: '18', frameIds: [frameId] }] }
+    const enter = async (client?: Client) => {
+      const ws = new WebSocket(`${BASE.replace('http', 'ws')}/ws`, client && { headers: { Cookie: client.header() } })
+      const messages: { type: string; name?: string }[] = []
+      ws.on('message', (data) => messages.push(JSON.parse(String(data))))
+      ws.on('open', () =>
+        ws.send(JSON.stringify({ type: 'join', canvasId, clientId: `p-${Math.random()}`, name: 'p', kind: 'user' })),
+      )
+      await expect.poll(() => messages.some((message) => message.type === 'init')).toBe(true)
+      return { ws, send: () => ws.send(JSON.stringify(pull)), seen: () => messages.filter((m) => m.type === pull.type) }
+    }
+    await link('view')
+    const [editor, visitor, guest] = [await enter(owner), await enter(stranger), await enter()]
+    const refused = async () => {
+      visitor.send()
+      guest.send()
+      /* once the server has answered on the same connections, it has read what was before */
+      for (const { ws } of [visitor, guest])
+        await new Promise((resolve) => {
+          ws.once('pong', resolve)
+          ws.ping()
+        })
+      expect(editor.seen()).toEqual([])
+    }
+    await refused()
+    await link('comment')
+    await refused()
+
+    editor.send()
+    for (const { seen } of [visitor, guest]) await expect.poll(seen).toEqual([expect.objectContaining(pull)])
+    await link('edit')
+    visitor.send()
+    await expect.poll(editor.seen).toEqual([expect.objectContaining(pull)])
+    /* a guest never edits, whatever the link says */
+    guest.send()
+    await expect.poll(guest.seen).toHaveLength(2)
+    expect(editor.seen()).toHaveLength(1)
+    for (const { ws } of [editor, visitor, guest]) ws.close()
+    await link('none')
+  })
+
   it('canvas deletion stays owner-only', async () => {
     await owner.post(`/api/canvases/${canvasId}/members`, { email: 'invited@test.dev' })
     expect((await invited.delete(`/api/canvases/${canvasId}`)).status).toBe(403)
@@ -251,5 +295,69 @@ describe('canvas access model', () => {
      canvas UI forever. The server should say clearly that it isn't there. */
   it('closes the socket right away for a canvas id that does not exist', async () => {
     expect(await owner.joinWs('this-canvas-id-was-never-created')).toEqual({ kind: 'closed', code: 4404 })
+  })
+})
+
+/* The share window's list: everyone who can open the canvas gets the names,
+   and only those who have it for good get the addresses. */
+describe('who reads the addresses of the people on a canvas', () => {
+  const OWNER = 'people-owner@test.dev'
+  const INVITED = 'people-invited@test.dev'
+  let owner: Client
+  let invited: Client
+  let teammate: Client
+  let visitor: Client
+  let workspaceId: string
+  let members: string
+
+  beforeAll(async () => {
+    owner = await new Client(server).signUp(OWNER, 'Olga')
+    invited = await new Client(server).signUp(INVITED, 'Ivan')
+    teammate = await new Client(server).signUp('people-mate@test.dev', 'Tina')
+    visitor = await new Client(server).signUp('people-visitor@test.dev', 'Vera')
+    const canvas = await (await owner.post('/api/canvases', { name: 'People' })).json()
+    members = `/api/canvases/${canvas.id}/members`
+    await owner.post(members, { email: INVITED })
+    workspaceId = (await (await owner.post('/api/workspaces', { name: 'Studio' })).json()).id
+    await owner.post(`/api/workspaces/${workspaceId}/members`, { email: 'people-mate@test.dev' })
+    expect((await owner.put(`/api/canvases/${canvas.id}/workspace`, { workspaceId })).status).toBe(200)
+  })
+
+  const setLink = async (linkAccess: string) =>
+    expect((await owner.patch(members.replace('/members', ''), { linkAccess })).status).toBe(200)
+  /** The list as this person gets it, without the ids. */
+  const people = async (reader: Client) => {
+    const res = await reader.get(members)
+    expect(res.status).toBe(200)
+    return ((await res.json()) as { userId: string }[]).map(({ userId: _userId, ...shown }) => shown)
+  }
+  const WITH_ADDRESSES = [
+    { name: 'Olga', email: OWNER, owner: true },
+    { name: 'Ivan', email: INVITED, owner: false },
+  ]
+  const NAMES_ONLY = [
+    { name: 'Olga', owner: true },
+    { name: 'Ivan', owner: false },
+  ]
+
+  it('gives them to the owner', async () => expect(await people(owner)).toStrictEqual(WITH_ADDRESSES))
+  it('gives them to somebody invited', async () => expect(await people(invited)).toStrictEqual(WITH_ADDRESSES))
+  it('gives them to a member of the workspace', async () =>
+    expect(await people(teammate)).toStrictEqual(WITH_ADDRESSES))
+
+  it.each(['edit', 'comment', 'view'])('gives names alone to a link that gives %s', async (link) => {
+    await setLink(link)
+    expect(await people(visitor)).toStrictEqual(NAMES_ONLY)
+    /* nor can they learn one by inviting: that answer is the owner's alone */
+    expect((await visitor.post(members, { email: INVITED })).status).toBe(403)
+  })
+
+  it('stops giving them to somebody who left the workspace, or whose invitation was taken back', async () => {
+    const idOf = async (person: Client) => (await (await person.get('/api/me')).json()).id
+    await setLink('edit')
+    expect((await owner.delete(`/api/workspaces/${workspaceId}/members/${await idOf(teammate)}`)).status).toBe(200)
+    expect(await people(teammate)).toStrictEqual(NAMES_ONLY)
+    expect((await owner.delete(`${members}/${await idOf(invited)}`)).status).toBe(200)
+    expect(await people(invited)).toStrictEqual([NAMES_ONLY[0]])
   })
 })

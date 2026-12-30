@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, expect } from 'vitest'
+import { afterAll, beforeEach, expect, vi } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import type { TextFormatCommand } from '../src/lib/richText'
 import { fixtureUrl, pagePerTest, type TestPages } from './browser'
@@ -113,6 +113,9 @@ async function openPage(pages: TestPages): Promise<Page> {
  *  calling `describe`, and fails the file on an uncaught page error. */
 export function drawingPage(): void {
   const pages = pagePerTest()
+  /* a poll waits as long as a step of the page does (openPage): one look at a drawing is several steps of
+     the page, and a save follows the frame's answers. On a busy machine that is over the poll's own second. */
+  vi.setConfig({ expect: { poll: { timeout: 10_000 } } })
 
   beforeEach(async () => {
     page = await openPage(pages)
@@ -152,9 +155,11 @@ export async function drag(from: [number, number], to: [number, number]) {
   await page.mouse.move(...to, { steps: 5 })
   await page.mouse.up()
 }
-/** Turns the vector pen on: it lives in the editor bar's "…" menu, not on the bar. */
+/** Turns the vector pen on, from the bar, or from its "…" on a phone. */
 export async function pickVectorPath() {
-  await page.click('[data-editor-more]')
+  const more = await page.$('[data-editor-more]')
+  if (!more) return page.click('[data-tool="path"]')
+  await more.click()
   const item = await page.waitForSelector('[role="menuitemcheckbox"][aria-label="Vector path"]')
   await item!.click()
   await page.waitForSelector('[data-editor-menu]', { hidden: true })
@@ -164,6 +169,15 @@ export async function holdReplies(type: `doop:${string}-result`) {
   await page.evaluate((type) => {
     window.heldReplies = { type, events: [] }
   }, type)
+}
+/** Gives the app every answer it missed since holdReplies, once there is one. */
+export async function releaseReplies() {
+  await page.waitForFunction(() => !!window.heldReplies?.events.length)
+  await page.evaluate(() => {
+    const events = window.heldReplies?.events ?? []
+    window.heldReplies = null
+    for (const { data, source } of events) window.dispatchEvent(new MessageEvent('message', { data, source }))
+  })
 }
 
 export async function waitForFrames(count: number) {

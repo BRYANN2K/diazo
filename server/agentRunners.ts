@@ -10,11 +10,12 @@ import { effortFor } from './openaiAgent.ts'
 import { geminiCloudWorkerFor } from './geminiCloudRuns.ts'
 import { localAgentRuns } from './localAgentRuns.ts'
 import { readConnections } from './agentDefaults.ts'
-import { modelCatalogFor, type ModelCatalog } from './modelCatalog.ts'
+import type { ModelCatalog } from './modelCatalog.ts'
 import {
   accountEffortLevels,
   accountModelFor,
   accountVisionFor,
+  askForModels,
   chatgptConnectEnabled,
   isKnownAccountModel,
   statusOf,
@@ -29,13 +30,7 @@ import { customProvidersEnabled } from './customProviderFetch.ts'
 import { CLAUDE_EFFORT_OPTIONS, claudeEffortLevels, claudeMenu, isClaudeModel } from '../shared/localAgent.ts'
 import { ACP_AGENTS, ACP_RUNNER, acpEffortLevels, acpMenu, isAcpModel } from '../shared/acpAgent.ts'
 import { effortNotches, type EffortLevel } from '../shared/effort.ts'
-import {
-  DEEPSEEK_MODELS,
-  KIMI_CODE_MODELS,
-  KIMI_MODELS,
-  OPENROUTER_MODELS,
-  reasoningEffortOptions,
-} from '../shared/modelMenu.ts'
+import { reasoningEffortOptions } from '../shared/modelMenu.ts'
 import type { ModelOption } from '../shared/modelMenu.ts'
 import {
   isRunnerProvider,
@@ -48,22 +43,6 @@ import {
   type RunnerProvider,
   type UnlistedReason,
 } from '../shared/agentRunner.ts'
-
-/** the rosters still written by hand, for the kinds whose provider is not asked
- *  yet; every other kind's models come from its provider (modelCatalog.ts) */
-export const ROSTER_MENUS: Partial<Record<BuiltinAccountKind, ModelOption[]>> = {
-  'openrouter-key': OPENROUTER_MODELS,
-  'deepseek-key': DEEPSEEK_MODELS,
-  'kimi-key': KIMI_MODELS,
-  'kimi-code': KIMI_CODE_MODELS,
-}
-
-/** The list one connected account has without asking its provider: a roster, or
- *  the models a custom provider's person listed. */
-function rosterFor(account: ModelAccount): ModelOption[] {
-  if (account.custom) return customMenu(account.custom)
-  return ROSTER_MENUS[account.kind as BuiltinAccountKind] ?? []
-}
 
 /** What the composer and the meter call a connection. */
 function nameOf(account: ModelAccount): string {
@@ -84,7 +63,7 @@ export async function catalogForAccount(account: ModelAccount): Promise<ModelCat
        not hold the picker past the catalog's own budget */
     new Promise<ModelAccount>((resolve) => setTimeout(resolve, 8_000, account).unref()),
   ])
-  const catalog = await modelCatalogFor(live, rosterFor(account))
+  const { catalog } = await askForModels(live, account.custom && customMenu(account.custom))
   const id = accountModelFor(account)
   if (catalog.models.length || !id) return catalog
   const inUse = {
@@ -104,7 +83,10 @@ function unlistedReason(catalog: readonly unknown[] | undefined, online: boolean
 }
 
 /** A connection's menu, each model with the effort notches it accepts. */
-function withNotches(models: readonly RunnerOption[], levelsOf: (id: string) => readonly EffortLevel[]) {
+function withNotches(
+  models: readonly RunnerOption[],
+  levelsOf: (id: string) => readonly EffortLevel[],
+): RunnerOption[] {
   return models.map((model) => ({ ...model, notches: effortNotches(levelsOf(model.id)) }))
 }
 
@@ -180,10 +162,13 @@ export async function runnerMenu(userId: string): Promise<RunnerMenu> {
       ...(account.email ? { email: account.email } : {}),
       model: accountModelFor(account),
       ...(effort ? { effort } : {}),
-      models: withNotches(
-        (catalogs[i]?.models ?? []).map(({ id, name, blurb }) => ({ id, name, blurb })),
-        (id) => accountEffortLevels(account, id),
-      ),
+      models: (catalogs[i]?.models ?? []).map(({ id, name, blurb, efforts, recommended }) => ({
+        id,
+        name,
+        blurb,
+        ...(recommended ? { recommended } : {}),
+        notches: effortNotches(efforts ?? accountEffortLevels(account, id)),
+      })),
       ...(effort ? { efforts: reasoningEffortOptions(effort) } : {}),
     })
   }
@@ -203,8 +188,8 @@ export interface AccountsView {
   accounts: AccountStatus[]
   default?: RunnerProvider
   chatgptEnabled: boolean
-  /** the lists that ask no provider: the rosters, and each connected custom
-   *  provider's own. Every other kind's come from `/api/model-account/models` */
+  /** the lists that ask no provider: each connected custom provider's own.
+   *  Every other kind's come from `/api/model-account/models` */
   menus: Record<string, ModelOption[]>
   /** whether this server lets people add custom providers at all */
   customProviders: boolean
@@ -216,10 +201,7 @@ export async function accountsView(userId: string): Promise<AccountsView> {
     accounts: connections.accounts.map(statusOf),
     ...(connections.default ? { default: connections.default } : {}),
     chatgptEnabled: chatgptConnectEnabled(),
-    menus: {
-      ...ROSTER_MENUS,
-      ...Object.fromEntries(connections.accounts.flatMap((a) => (a.custom ? [[a.kind, customMenu(a.custom)]] : []))),
-    },
+    menus: Object.fromEntries(connections.accounts.flatMap((a) => (a.custom ? [[a.kind, customMenu(a.custom)]] : []))),
     customProviders: customProvidersEnabled(),
   }
 }

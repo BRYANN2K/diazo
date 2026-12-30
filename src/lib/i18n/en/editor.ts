@@ -1,16 +1,27 @@
-/** The Abyss editor shell: the top line, the bottom bar and its "…" menu,
- *  Talk and Ask, and Review Ink's bar (src/components/editor/). */
+/** The shell of the editor: the columns, the bottom bar, and what a phone has in it
+ *  (Talk and "…") (src/components/editor/). */
 export const editor = {
   /* the top line */
   layersToggle: 'Layers',
-  pageSettings: 'Page settings',
+  columnToggle: 'Layers, assets',
+  rightColumnFold: 'Fold the right column',
+  rightColumnOpen: 'Open the right column',
 
-  /* the bottom bar */
+  /* the "…" of the left column */
+  columnMenu: 'About this canvas',
+  everything: 'Everything that happened',
+  connectAgent: 'Connect an agent',
+  linkedFolder: 'Linked folder',
+  copyCanvasLink: 'Copy the canvas link',
+  copyCanvasId: 'Copy the canvas ID',
+
+  /* the bottom bar; Talk, and what is in "…", are a phone's */
   barLabel: 'Canvas tools',
   talk: 'Talk',
   talkTitle: 'Talk: dictate to the agent',
   talkListening: 'Listening',
   talkStop: 'Stop dictation',
+  talkStopped: 'Dictation is off',
   talkDenied: 'Diazo could not use the microphone ({error}).',
   ask: 'Ask',
   askTitle: 'Ask the agent',
@@ -29,24 +40,13 @@ export const editor = {
   memory: 'Memory',
   versionHistoryReason: 'Select one frame to see its versions',
 
-  /* Review Ink's bar */
-  reviewBar: 'Review tools',
-  reviewHint: 'Review mode · draw on any frame',
-  reviewColour: 'colour',
-  reviewExit: 'exit',
-  reviewErase: 'Erase the last mark',
-  reviewClose: 'Leave review mode',
-  reviewCount: { one: '{count} mark', other: '{count} marks' },
-  reviewDelete: 'Delete mark',
+  /* the place where an agent will draw its first frame */
+  frameNext: 'Works here next',
 
-  /* the canvas labels */
-  frameDrafting: 'drafting',
-  frameDraftingStep: 'drafting, {index} of {total}',
-  frameWaiting: 'waiting',
-  frameWaitingAnswer: 'waiting for your answer',
-  frameWaitingAnyAnswer: 'waiting for an answer',
-  frameCreated: 'new',
+  /* what an agent does with a frame, on its title line */
+  frameDrawingStep: '{name}, {index} of {total}',
+  frameWaitingAnswer: 'waits for your answer',
+  frameWaitingAnyAnswer: 'waits for an answer',
   frameCreatedBy: 'new, by {name}',
-  frameChanged: 'changed',
   frameChangedBy: 'changed by {name}',
 } as const

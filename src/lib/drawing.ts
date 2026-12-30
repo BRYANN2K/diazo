@@ -205,8 +205,8 @@ export function saveDrawing(drawing: Drawing, target: DrawingTarget): Promise<vo
       const saved = await api.updateFrame(frame.id, { html })
       if (useStore.getState().canvas?.id !== target.canvasId) return
       // Each completed drawing is its own undo step, even when drawn quickly.
-      recordUpdates([{ frameId: frame.id, before: { html: frame.html }, after: { html } }])
-      useStore.getState().upsertFrame(saved)
+      if (useStore.getState().refreshFrame(saved))
+        recordUpdates([{ frameId: frame.id, before: { html: frame.html }, after: { html } }])
       if (useStore.getState().activePageId === target.pageId) {
         useStore.getState().select(frame.id)
         useStore.getState().pickElement({ frameId: frame.id, selector: `#${el.id}` })

@@ -9,6 +9,7 @@ vi.mock('../server/db/persist.ts', () => ({
   saveTask: () => {},
   saveFeedback: () => {},
   saveComment: () => {},
+  saveCommentNow: async () => {},
   saveActivity: () => {},
   saveDecision: () => {},
   saveProposal: () => {},
@@ -170,7 +171,6 @@ describe('in a resident run', () => {
     vision: false,
     imagesGenerated: 0,
     repliedThreads: new Set<string>(),
-    awaitingThreads: new Set<string>(),
     tokenWrites: 0,
     arrangeWrites: 0,
   })

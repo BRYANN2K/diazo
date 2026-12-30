@@ -1,22 +1,23 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot'
-import { fixtureUrl, pagePerTest } from './browser'
+import { fixtureUrl, frameBarrier, pagePerTest } from './browser'
+import { readSliders } from '../shared/sliders'
 import type { Frame } from '../shared/types'
 import type { ElementInfo, GeometryEdit } from '../src/lib/frameBridge'
 
 declare global {
   interface Window {
+    carryStyles: (source: string, selector: string, dest: string) => string
     elementPanelHarness: {
       seed: (frame: Frame) => void
       remote: (frame: Frame) => void
       select: (selector: string) => void
       selectFrame: () => void
       deselect: () => void
-      panelOpen: () => boolean
       picked: () => string[]
       pickAlso: (selector: string) => void
       nudge: (dx: number, dy: number) => boolean
@@ -29,7 +30,10 @@ declare global {
   }
 }
 
-describe.skipIf(!findBrowserPath())('element design controls', () => {
+describe.skipIf(!findBrowserPath())('element design controls', { timeout: 15_000 }, () => {
+  /* a poll waits as long as a step of the page does (setDefaultTimeout below): a save follows the frame's
+     answers, and on a busy machine these alone last over the poll's own second */
+  vi.setConfig({ expect: { poll: { timeout: 5_000 } } })
   const pages = pagePerTest()
   let page: Page
   let saved: Frame
@@ -1106,6 +1110,9 @@ describe.skipIf(!findBrowserPath())('element design controls', () => {
     await page.keyboard.press('Escape')
     await page.mouse.up()
     await frame.waitForFunction(() => (document.querySelector('#scrub') as HTMLElement).style.width === '120px')
+    /* the next drag starts from the field, which has its value back only once the panel has the frame's answers */
+    await frameBarrier(page)
+    await page.waitForFunction(() => document.querySelector<HTMLInputElement>('[aria-label="Width"]')?.value === '120')
     await startScrub('Width')
     await page.mouse.move(x + 24, y, { steps: 6 })
     await frame.waitForFunction(() => (document.querySelector('#scrub') as HTMLElement).style.width === '144px')
@@ -1119,6 +1126,60 @@ describe.skipIf(!findBrowserPath())('element design controls', () => {
     await frame.waitForFunction(() => (document.querySelector('#scrub') as HTMLElement).style.width === '120px')
     await page.evaluate(() => window.elementPanelHarness.redo())
     await frame.waitForFunction(() => (document.querySelector('#scrub') as HTMLElement).style.width === '134px')
+  }, 15_000)
+
+  it('keeps the sliders of a frame, their marks and their values, when a style is changed by hand', async () => {
+    const slider =
+      '<style data-doop-slider="Height" data-min="10" data-max="90" data-step="5" data-unit=" px" data-left="40" data-set-by="u1">:root{--tall:55}</style>'
+    const word = '<style data-doop-slider="Sign" data-kind="word">:root{--sign:"a } \\"b\\" <\\/style>"}</style>'
+    const frame = await seedScrubTarget(undefined, {
+      css: `</style>${slider}${word}<style>#tall{height:calc(var(--tall) * 1px)}`,
+      target:
+        '<div id="tall" data-doop-grip="--tall"></div><div id="scrub" style="display:flex;width:120px;padding:4px">Scrub me</div>',
+    })
+    await page.click('[aria-label="Width"]', { count: 3 })
+    await page.keyboard.type('150')
+    await page.keyboard.press('Enter')
+    await expect.poll(() => saved.html).toContain('width: 150px')
+    expect(saved.html).toContain(slider)
+    expect(saved.html).toContain(word)
+    expect(saved.html).toContain('data-doop-grip="--tall"')
+    expect(readSliders(saved.html).sliders.map(({ text }) => text)).toEqual(['55', '"a } \\"b\\" <\\/style>"'])
+    expect(await frame.$eval('#tall', (el) => getComputedStyle(el).height)).toBe('55px')
+  }, 15_000)
+
+  it('carries what a slider holds to a frame without it: a word whole, and a choice that CSS asks for', async () => {
+    const landed = await page.evaluate(async () => {
+      const slider = (name: string, value: string, attrs: string) =>
+        `<style data-doop-slider="${name}" ${attrs}>:root{--${name}:${value}}</style>`
+      const source = `<!doctype html><html><head>
+        ${slider('sign', '"a; } b"', 'data-kind="word"')}${slider('birds', 'on', 'data-kind="switch"')}
+        <style>.sign::after { content: var(--sign) } .sign { color: red }
+        @container style(--birds: on) { .sign { color: rgb(0, 0, 255) } }</style>
+        </head><body><p class="sign"></p></body></html>`
+      const look = (head: string) => {
+        const dest = `<!doctype html><html><head>${head}</head><body><p class="sign" data-doop-carried-scope="s"></p></body></html>`
+        const frame = document.createElement('iframe')
+        frame.srcdoc = window.carryStyles(source, '.sign', dest)
+        document.body.append(frame)
+        return new Promise<string[]>((resolve) => {
+          frame.onload = () => {
+            const p = frame.contentDocument!.querySelector('.sign')!
+            const view = frame.contentWindow!
+            resolve([view.getComputedStyle(p, '::after').content, view.getComputedStyle(p).color])
+            frame.remove()
+          }
+        })
+      }
+      return [
+        await look(''),
+        await look(slider('sign', '"Open"', 'data-kind="word"') + slider('birds', 'off', 'data-kind="switch"')),
+      ]
+    })
+    expect(landed).toEqual([
+      ['"a; } b"', 'rgb(0, 0, 255)'],
+      ['"Open"', 'rgb(255, 0, 0)'],
+    ])
   }, 15_000)
 
   it('covers numeric units, padding shorthand, CSS lengths, modifiers, and bounds', async () => {
@@ -1588,20 +1649,6 @@ describe.skipIf(!findBrowserPath())('element design controls', () => {
     await new Promise((resolve) => setTimeout(resolve, 400))
     expect(await position()).toEqual([20, 30])
     expect(saved.html).not.toContain('translate: 0px 7px')
-  })
-
-  it('keeps the element picked when its panel is closed', async () => {
-    await seedPanel(
-      `<!doctype html><html><head><style>#box { width: 120px; height: 40px }</style></head><body><div id="box"></div></body></html>`,
-      '#box',
-    )
-    await page.click('button[aria-label="Close"]')
-    await page.waitForSelector('[aria-label="Width"]', { hidden: true })
-    expect(await page.evaluate(() => window.elementPanelHarness.panelOpen())).toBe(false)
-    expect(await page.evaluate(() => window.elementPanelHarness.picked())).toEqual(['#box'])
-    /* picking it again reopens the panel */
-    await page.evaluate(() => window.elementPanelHarness.select('#box'))
-    await page.waitForSelector('[aria-label="Width"]')
   })
 
   it('leaves a standalone canvas element in place', async () => {

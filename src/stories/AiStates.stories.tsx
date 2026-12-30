@@ -1,16 +1,20 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { DraftingEdge, DraftSketch, RunLabel } from '@/components/FrameRunLabel'
+import { DraftSketch, RunLabel } from '@/components/FrameRunLabel'
+import { HeldLine, HolderSquares } from '@/components/HolderMarks'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Chip } from '@/components/ui/chip'
 import { NumberRoll } from '@/components/ui/number-roll'
+import { RowMark } from '@/components/ui/row-mark'
+import { StatusShape } from '@/components/ui/status-shape'
+import { SizeTag } from '@/components/ui/size-tag'
+import { Tag } from '@/components/ui/tag'
 import { ThinkingStatus } from '@/components/ui/thinking-status'
 
 /**
- * Agent orange is for anything an agent does: the status line, the beam round
- * a frame being written, agent badges and chips. Signal blue stays with people
- * and selection. Every AI state has a reduced-motion fallback.
+ * Cyan is an agent at work: its square, the ring round a frame being written.
+ * The words beside it are ink. Every AI state has a reduced-motion fallback.
  */
 const meta = { title: 'Primitives/AI states' } satisfies Meta
 export default meta
@@ -41,6 +45,39 @@ function RollDemo() {
 
 export const Numbers: Story = { name: 'Number roll', render: () => <RollDemo /> }
 
+/** Who is there, where only a mark fits. Its black edge is what shows it on white. */
+export const RowMarks: Story = {
+  name: 'Row marks',
+  render: () => (
+    <div className="flex items-center gap-5 text-body text-ink">
+      <span className="flex items-center gap-2">
+        <RowMark who="you" /> Waits for you
+      </span>
+      <span className="flex items-center gap-2">
+        <RowMark who="agent" /> Diazo Agent
+      </span>
+      <span className="flex items-center gap-2">
+        <RowMark who="others" /> Mia Chen
+      </span>
+    </div>
+  ),
+}
+
+/** A name, a few words or a distance, on the colour of who it is about. */
+export const NameTags: Story = {
+  name: 'Name tags',
+  render: () => (
+    <div className="flex items-center gap-3">
+      <Tag tone="you">Landing Hero</Tag>
+      <Tag tone="agent">Diazo</Tag>
+      <Tag tone="others">Mia Chen</Tag>
+      <Tag>Image</Tag>
+      <Tag tone="trace">120</Tag>
+      <SizeTag>1440 × 900</SizeTag>
+    </div>
+  ),
+}
+
 export const Tags: Story = {
   render: () => (
     <div className="flex flex-wrap items-center gap-2">
@@ -57,11 +94,25 @@ export const Tags: Story = {
   ),
 }
 
-export const Beam: Story = {
-  name: 'Agent writing beam',
+/** Where a frame stands: its shape says it, not its colour. A status that a
+ *  workspace made has the shape of its category, in the colour it was given. */
+export const Statuses: Story = {
   render: () => (
-    <div className="agent-beam relative grid h-[180px] w-[280px] place-items-center rounded-row bg-surface shadow-ring">
-      <span className="text-caption text-ink-3">Diazo is writing this frame</span>
+    <div className="flex flex-wrap items-center gap-6 text-body text-ink">
+      {(
+        [
+          ['ring', 'var(--ink-3)', 'Draft'],
+          ['disc', 'var(--fix)', 'Changes requested'],
+          ['half', 'var(--ink)', 'Ready for review'],
+          ['tick', 'var(--ink)', 'Approved'],
+          ['square', 'var(--ink)', 'Implemented'],
+          ['half', 'var(--idea)', 'Legal check, made by a workspace'],
+        ] as const
+      ).map(([kind, color, name]) => (
+        <span key={name} className="flex items-center gap-2">
+          <StatusShape kind={kind} color={color} /> {name}
+        </span>
+      ))}
     </div>
   ),
 }
@@ -74,7 +125,7 @@ export const FrameBeingDrawn: Story = {
     <div className="flex flex-wrap gap-12 bg-ground p-10">
       {(['Pricing', 'Checkout', 'Landing'] as const).map((name, i) => (
         <div key={name} className="flex flex-col gap-1.5">
-          <div className="flex gap-1.5 text-meta text-ink-3">
+          <div className="flex justify-between gap-2 text-meta text-ink-2">
             {name}
             <RunLabel
               note={
@@ -82,11 +133,17 @@ export const FrameBeingDrawn: Story = {
                   ? { kind: 'created', agent: 'Diazo' }
                   : { kind: 'drafting', agent: 'Diazo', step: { index: 3, total: 5 } }
               }
+              folded={false}
             />
           </div>
           <div className="relative h-[225px] w-[360px] bg-surface">
             {i < 2 && <DraftSketch width={360} height={225} moving={i === 0} />}
-            {i !== 1 && <DraftingEdge />}
+            {i !== 1 && (
+              <>
+                <HeldLine />
+                <HolderSquares who="agent" />
+              </>
+            )}
           </div>
         </div>
       ))}

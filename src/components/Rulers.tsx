@@ -1,18 +1,27 @@
-import { memo, useEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
-import { create } from 'zustand'
+import {
+  memo,
+  useEffect,
+  useMemo,
+  useRef,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+  type RefObject,
+} from 'react'
 import type { CanvasGuide } from '../../shared/types'
 import { currentPageCanvas } from '../lib/pages'
+import { useGuideDrag, type GuideDrag } from '../lib/guideDrag'
 import { commitGuide, newGuide, visibleGuides } from '../lib/guides'
 import { isTypingTarget } from '../lib/keys'
+import { layerOpen } from '../lib/layerEscape'
+import { RULER_PX } from '../lib/editorShell'
 import { boundsOf, formatRulerValue, rulerTicks } from '../lib/rulers'
 import { snapFrame } from '../lib/snap'
 import { canEditOpenCanvas, useStore } from '../lib/store'
 import { useIsMobile } from '../hooks/use-mobile'
 import { cn } from '../lib/utils'
 import { useT } from '../lib/i18n'
+import { Tag } from './ui/tag'
 
-/* The rulers' thickness, in screen px. */
-export const RULER_PX = 20
 /* tick lengths along the ruler's inner edge */
 const MAJOR_TICK_PX = 7
 const MINOR_TICK_PX = 3
@@ -22,13 +31,12 @@ const GUIDE_GRAB_PX = 3
 const GUIDE_REACH = 1_000_000
 /* a press that travels less than this is a click on the guide, not a drag */
 const DRAG_THRESHOLD_PX = 3
+/* the yellow stretch of what is picked, along the ruler's inner edge */
+const SELECTION_BAND_PX = 5
+/* between the position of a guide, its line and the ruler */
+const TAG_GAP_PX = 7
 
 type Axis = CanvasGuide['axis']
-
-/** The guide being dragged, for the position badge beside the pointer. */
-const useGuideDrag = create<{
-  drag: { axis: Axis; value: number; x: number; y: number; removing: boolean } | null
-}>(() => ({ drag: null }))
 
 interface Box {
   x: number
@@ -52,6 +60,22 @@ function overRuler(axis: Axis, clientX: number, clientY: number): boolean {
   if (!ruler) return false
   const box = ruler.getBoundingClientRect()
   return axis === 'h' ? clientY <= box.bottom : clientX <= box.right
+}
+
+/** Whether something of the page, a head or a floating column, lies where the ruler has the position
+ *  of a guide. */
+function isTagCovered(stage: HTMLElement, axis: Axis, across: number): boolean {
+  const ruler = document.querySelector(`[data-ruler="${axis === 'h' ? 'left' : 'top'}"]`)
+  if (!ruler) return false
+  const box = stage.getBoundingClientRect()
+  const strip = ruler.getBoundingClientRect()
+  /* its corner nearest to both, and about the opposite one */
+  return [TAG_GAP_PX + 2, TAG_GAP_PX + 16].some((far) => {
+    const [x, y] =
+      axis === 'h' ? [strip.right + far, box.top + across + far] : [box.left + across + far, strip.bottom + far]
+    const over = document.elementFromPoint(x, y)
+    return !!over && !stage.contains(over)
+  })
 }
 
 /** Drag a guide: a new one out of a ruler (`before` null), or an existing
@@ -93,12 +117,13 @@ function trackGuide(
     current = { id, pageId, axis, at: Math.round(at) }
     useStore.getState().setGuideLocal(id, current)
     const origin = rulerSelection()
+    const across = axis === 'v' ? vp.x + current.at * vp.zoom : vp.y + current.at * vp.zoom
     useGuideDrag.setState({
       drag: {
         axis,
         value: current.at - (origin ? (axis === 'v' ? origin.x : origin.y) : 0),
-        x: ev.clientX - box.left,
-        y: ev.clientY - box.top,
+        at: across,
+        isCovered: isTagCovered(stage, axis, across),
         removing: overRuler(axis, ev.clientX, ev.clientY),
       },
     })
@@ -166,7 +191,10 @@ interface Palette {
   line: string
   tick: string
   label: string
-  brand: string
+  /** the numbers at the ends of what is picked */
+  ink: string
+  /** what you picked */
+  you: string
   font: string
 }
 
@@ -178,8 +206,9 @@ function readPalette(el: Element): Palette {
     line: token('--line', '#dcdcdc'),
     tick: token('--ink-faint', '#9c9b99'),
     label: token('--ink-soft', '#5f5e5b'),
-    brand: token('--brand', '#0177d3'),
-    font: token('--font-mono', 'ui-monospace, monospace'),
+    ink: token('--ink', '#0b0b0c'),
+    you: token('--you', '#ffff2d'),
+    font: token('--font-ui', 'ui-sans-serif, sans-serif'),
   }
 }
 
@@ -234,15 +263,20 @@ function paintRuler(canvas: HTMLCanvasElement, side: 'top' | 'left', view: Ruler
 
   const start = view.worldStart - view.origin
   const ticks = rulerTicks(start, start + cssLength / view.zoom, view.zoom)
-  ctx.font = `${10 * dpr}px ${palette.font}`
+  ctx.font = `${12 * dpr}px ${palette.font}`
   ctx.textBaseline = 'top'
   const selection = view.selection?.map((world) => along(world)) as [number, number] | undefined
+  /* the hairline between the ruler and the canvas, then the stretch of what is
+     picked over it, and the ticks over both */
+  ctx.fillStyle = palette.line
+  if (side === 'top') ctx.fillRect(0, thick - hair, width, hair)
+  else ctx.fillRect(thick - hair, 0, hair, height)
   if (selection) {
-    ctx.fillStyle = palette.brand
-    ctx.globalAlpha = 0.12
-    if (side === 'top') ctx.fillRect(selection[0], 0, selection[1] - selection[0], thick)
-    else ctx.fillRect(0, selection[0], thick, selection[1] - selection[0])
-    ctx.globalAlpha = 1
+    const band = Math.round(SELECTION_BAND_PX * dpr)
+    const length = selection[1] - selection[0]
+    ctx.fillStyle = palette.you
+    if (side === 'top') ctx.fillRect(selection[0], thick - band, length, band)
+    else ctx.fillRect(thick - band, selection[0], band, length)
   }
   ctx.fillStyle = palette.tick
   for (const at of ticks.minor) tick(along(at + view.origin), MINOR_TICK_PX)
@@ -256,23 +290,38 @@ function paintRuler(canvas: HTMLCanvasElement, side: 'top' | 'left', view: Ruler
     label(pos, formatRulerValue(at), 'after')
   }
   if (selection && view.selection) {
-    ctx.fillStyle = palette.brand
-    tick(selection[0], thick / dpr)
-    tick(selection[1], thick / dpr)
+    ctx.fillStyle = palette.ink
+    tick(selection[0], MAJOR_TICK_PX)
+    tick(selection[1], MAJOR_TICK_PX)
     label(selection[0], formatRulerValue(view.selection[0] - view.origin), 'before')
     label(selection[1], formatRulerValue(view.selection[1] - view.origin), 'after')
   }
-  /* the hairline between the ruler and the canvas */
-  ctx.fillStyle = palette.line
-  if (side === 'top') ctx.fillRect(0, thick - hair, width, hair)
-  else ctx.fillRect(thick - hair, 0, hair, height)
 }
 
-/** Rulers docked on the stage's top and left edges (⇧R), in world px, counting
+/** Against the ruler that reads it and just past the guide, or clear of what lies there. */
+function tagPlace({ axis, at, isCovered }: GuideDrag, start: number): CSSProperties {
+  const past = (from: number) => Math.max(at, from) + TAG_GAP_PX
+  const left = axis === 'v' ? past(start + RULER_PX) : start + RULER_PX + TAG_GAP_PX
+  const top = axis === 'v' ? RULER_PX + TAG_GAP_PX : past(RULER_PX)
+  if (!isCovered) return { left, top }
+  return {
+    left: `max(${left}px, var(--chrome-left, 0px) + ${TAG_GAP_PX}px)`,
+    top: `max(${top}px, var(--chrome-top, 0px))`,
+  }
+}
+
+/** Rulers on the canvas's top and left edges (⇧R), in world px, counting
  *  from the selection's top-left or else the world origin. Dragging out of
  *  one creates a guide. Drawn on `<canvas>` straight from store
  *  subscriptions, so pan and zoom never re-render React. */
-export function Rulers({ stage }: { stage: RefObject<HTMLDivElement | null> }) {
+export function Rulers({
+  stage,
+  left: start = 0,
+}: {
+  stage: RefObject<HTMLDivElement | null>
+  /** where the canvas starts: beside the docked column, which lies over the stage */
+  left?: number
+}) {
   const top = useRef<HTMLCanvasElement>(null)
   const left = useRef<HTMLCanvasElement>(null)
   const drag = useGuideDrag((s) => s.drag)
@@ -337,6 +386,8 @@ export function Rulers({ stage }: { stage: RefObject<HTMLDivElement | null> }) {
     })
     const resize = new ResizeObserver(schedule)
     if (stage.current) resize.observe(stage.current)
+    /* the column beside it opened, closed or was dragged */
+    if (top.current) resize.observe(top.current)
     const theme = new MutationObserver(repaint)
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] })
     const dpr = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`)
@@ -361,9 +412,9 @@ export function Rulers({ stage }: { stage: RefObject<HTMLDivElement | null> }) {
 
   return (
     <>
-      {/* docked on the stage's edges, above the top bar: the page moves the
-          bar and its floating chrome RULER_PX in */}
-      <div data-rulers="" className="pointer-events-none absolute inset-0 z-[28]">
+      {/* on the canvas's edges. Floating, the page moves its chrome RULER_PX in;
+          docked, the head of a closed column lies over them */}
+      <div data-rulers="" className="pointer-events-none absolute inset-0 z-[28]" style={{ left: start }}>
         <canvas
           ref={top}
           data-ruler="top"
@@ -388,16 +439,15 @@ export function Rulers({ stage }: { stage: RefObject<HTMLDivElement | null> }) {
         />
       </div>
       {drag && (
-        <div
+        <Tag
           data-guide-position=""
-          className={cn(
-            'pointer-events-none absolute z-[29] whitespace-nowrap rounded-tag px-1.5 py-0.5 font-mono text-micro tabular-nums shadow-pop',
-            drag.removing ? 'bg-surface text-ink-faint' : 'bg-action text-on-action',
-          )}
-          style={{ left: drag.x + 12, top: drag.y + 12 }}
+          /* a sentence is read in the interface's own face */
+          className={cn('pointer-events-none absolute z-[29]', drag.removing && 'font-ui')}
+          /* against the ruler that reads it, just past the guide */
+          style={tagPlace(drag, start)}
         >
-          {drag.removing ? t('stage.guideRemove') : `${drag.axis === 'v' ? 'X' : 'Y'} ${formatRulerValue(drag.value)}`}
-        </div>
+          {drag.removing ? t('stage.guideRemove') : formatRulerValue(drag.value)}
+        </Tag>
       )}
     </>
   )
@@ -429,7 +479,7 @@ export const GuideLines = memo(function GuideLines({ stage }: { stage: RefObject
       const s = useStore.getState()
       const id = s.selectedGuideId
       if (!id || isTypingTarget(e.target)) return
-      if (e.key === 'Escape') return s.selectGuide(null)
+      if (e.key === 'Escape') return layerOpen() ? undefined : s.selectGuide(null)
       if ((e.key !== 'Delete' && e.key !== 'Backspace') || e.repeat) return
       /* a guide out of sight (rulers off, chrome hidden, another page, a
          phone) is not there to delete: let go of it and leave the key be */
@@ -480,8 +530,8 @@ export const GuideLines = memo(function GuideLines({ stage }: { stage: RefObject
           >
             <div
               className={cn(
-                'pointer-events-none shrink-0 group-hover/guide:bg-brand',
-                on ? 'bg-brand' : 'bg-brand/60',
+                'pointer-events-none shrink-0 group-hover/guide:bg-trace',
+                on ? 'bg-trace' : 'bg-trace/60',
                 vertical ? 'h-full w-[calc(1px/var(--zoom,1))]' : 'h-[calc(1px/var(--zoom,1))] w-full',
               )}
             />

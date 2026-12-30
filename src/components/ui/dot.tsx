@@ -14,9 +14,9 @@ const dotVariants = cva('inline-block shrink-0 forced-color-adjust-none', {
       /* takes its colour from an agent's assigned hue via `style` */
       current: 'bg-current',
       idle: 'bg-ink-faint',
-      running: 'bg-brand animate-[status-pulse_1.6s_ease-in-out_infinite]',
-      done: 'bg-success',
-      failed: 'bg-accent-ink',
+      running: 'bg-ink animate-[status-pulse_1.6s_ease-in-out_infinite]',
+      done: 'bg-ink',
+      failed: 'bg-danger',
       muted: 'bg-ink-3',
     },
     size: { sm: 'size-1.5', md: 'size-2', lg: 'size-2.5' },

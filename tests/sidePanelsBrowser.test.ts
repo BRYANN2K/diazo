@@ -2,10 +2,10 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import type { CanvasPageInfo, Frame } from '../shared/types'
 import { findBrowserPath } from '../server/screenshot'
-import { entered, fixtureUrl, pagePerTest } from './browser'
+import { entered, fixtureUrl, nextFrames, pagePerTest } from './browser'
 
 /* The Layers panel and the Inspector as the editor shows them: glass islands as
-   tall as their content, down to the bar, then scrolling inside. */
+   tall as the room they have, their lists scrolling inside. */
 
 interface Harness {
   sidePanels: {
@@ -79,7 +79,7 @@ describe.skipIf(!findBrowserPath())('the side panels', { timeout: 30_000 }, () =
     expect(await order()).toEqual(listed)
   })
 
-  it('goes down to the bar with the pages at its foot, however many frames it lists', async () => {
+  it('goes down to the foot of the window with the pages over the layers, however many frames it lists', async () => {
     const edges = async (selector: string) => {
       await entered(page, selector)
       return page.$eval(selector, (el) => {
@@ -90,8 +90,12 @@ describe.skipIf(!findBrowserPath())('the side panels', { timeout: 30_000 }, () =
     for (const count of [2, 60]) {
       await seed(Array.from({ length: count }, (_, i) => frame(`f${i}`)))
       await page.waitForFunction((n) => document.querySelectorAll('[data-row-key]').length === n, {}, count)
-      expect(await edges('[data-layers-panel]')).toEqual({ top: 60, bottom: 900 - 96 })
-      expect((await edges('[data-testid="pages-foot"]')).bottom).toBeGreaterThan(900 - 96 - 12)
+      expect(await edges('[data-layers-panel]')).toEqual({ top: 12, bottom: 900 - 12 })
+      const pagesList = await edges('[data-pages-section]')
+      const layers = await edges('[role="tree"]')
+      expect(pagesList.top).toBeGreaterThan(12)
+      expect(layers.top).toBeGreaterThan(pagesList.bottom)
+      expect(layers.bottom).toBeGreaterThan(900 - 12 - 12)
     }
   })
 
@@ -125,21 +129,31 @@ describe.skipIf(!findBrowserPath())('the side panels', { timeout: 30_000 }, () =
     /* one line, read whole at the panel's width */
     expect(await page.$eval('[data-quality-summary]', (el) => el.scrollWidth <= el.clientWidth)).toBe(true)
     expect(await text()).not.toContain('AS-COL-02')
-    const closed = (await line!.boundingBox())!
+    /* the line, the first issue under it and the foot of the panel, in one look: the panel may scroll a frame after
+       the list opens */
+    const look = async () => {
+      await nextFrames(page)
+      return page.$eval('[data-testid="frame-quality"]', (section) => {
+        const { top, bottom } = section.querySelector('button')!.getBoundingClientRect()
+        const issue = section.querySelector('li')?.getBoundingClientRect()
+        const foot = section.closest('[data-slot="panel-body"]')!.getBoundingClientRect().bottom
+        return { top, bottom, issue: issue && { top: issue.top, bottom: issue.bottom }, foot }
+      })
+    }
 
+    /* with room under the line, nothing moves */
+    await page.setViewport({ width: 1400, height: 1100 })
+    const closed = await look()
+    expect(closed.issue).toBeUndefined()
     await line!.click()
     await page.waitForFunction(() =>
       document.querySelector<HTMLElement>('[data-testid="frame-quality"]')!.innerText.includes('AS-COL-02'),
     )
-    expect((await line!.boundingBox())!.y).toBe(closed.y)
+    const open = await look()
+    expect(open.top).toBe(closed.top)
+    expect(open.issue!.top).toBeGreaterThan(open.bottom - 1)
+    expect(open.issue!.bottom).toBeLessThanOrEqual(open.foot)
     expect(await text()).toContain('Responsive and accessibility')
-    const issue = await page.waitForSelector('::-p-xpath(//button[contains(., "renders text as a gradient")])')
-    expect((await issue!.boundingBox())!.y).toBeGreaterThan(closed.y + closed.height - 1)
-    await issue!.click()
-    expect(await page.evaluate(() => (window as unknown as Harness).sidePanels.selectedElement())).toEqual({
-      frameId: 'a',
-      selector: '[data-doop-id="a-main"]',
-    })
 
     /* the same press folds it, from the keyboard too */
     await line!.focus()
@@ -148,14 +162,23 @@ describe.skipIf(!findBrowserPath())('the side panels', { timeout: 30_000 }, () =
       () => !document.querySelector<HTMLElement>('[data-testid="frame-quality"]')!.innerText.includes('AS-COL-02'),
     )
 
-    /* with no room left under the line, the panel scrolls the list up to it */
+    /* with no room left under the line, the panel scrolls: the line goes up, and the list is in view under it */
     await page.setViewport({ width: 1400, height: 640 })
+    const low = await look()
     await page.keyboard.press('Enter')
-    await page.waitForFunction(() => {
-      const issue = [...document.querySelectorAll('[data-testid="frame-quality"] li')][0]
-      const body = document.querySelector('[data-testid="frame-quality"]')!.closest('[data-slot="panel-body"]')!
-      return !!issue && issue.getBoundingClientRect().bottom <= body.getBoundingClientRect().bottom
+    await page.waitForSelector('[data-testid="frame-quality"] li')
+    const up = await look()
+    expect(up.top).toBeLessThan(low.top)
+    expect(up.issue!.top).toBeGreaterThan(up.bottom - 1)
+    expect(up.issue!.bottom).toBeLessThanOrEqual(up.foot)
+
+    /* an issue picks its element, whose settings take the place of the list */
+    await page.locator('::-p-xpath(//button[contains(., "renders text as a gradient")])').click()
+    expect(await page.evaluate(() => (window as unknown as Harness).sidePanels.selectedElement())).toEqual({
+      frameId: 'a',
+      selector: '[data-doop-id="a-main"]',
     })
+    await page.waitForSelector('[data-right-column="element"]')
   })
 
   /* letters typed with the focus elsewhere are the canvas's shortcuts: a field
@@ -177,7 +200,6 @@ describe.skipIf(!findBrowserPath())('the side panels', { timeout: 30_000 }, () =
           { id: 'p2', name: 'Pricing' },
         ],
       )
-      await page.click('[data-testid="pages-foot"]')
       const row = await page.waitForSelector('[data-page-id="p2"]')
       await row!.click({ button: 'right' })
       const rename = await page.waitForSelector('::-p-xpath(//*[@role="menuitem"][.="Rename"])')

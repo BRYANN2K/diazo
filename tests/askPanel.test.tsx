@@ -38,7 +38,7 @@ const calls = vi.hoisted(() => ({
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
 vi.mock('../src/lib/auth', () => ({ authClient: { useSession: () => ({ data: { user: { id: 'ann' } } }) } }))
 vi.mock('../src/components/TeamAllowance', () => ({
-  isResidentLimit: () => false,
+  isResidentLimit: (err: { body?: { error?: string } }) => err.body?.error === 'resident_limit',
   useAllowance: () => ({ allowance: null, refresh: () => {} }),
   meterText: () => null,
 }))
@@ -51,8 +51,13 @@ vi.mock('../src/lib/api', async (importOriginal) => {
   return { ...actual, api: calls }
 })
 
+const { ApiError } = await import('../src/lib/api')
 const { AskPanel } = await import('../src/components/ask/AskPanel')
+const { setLocale } = await import('../src/lib/i18n')
+const { DESKTOP_AWAY_REASON } = await import('../shared/localAgent')
+const { outOfTurnsReason } = await import('../shared/outOfTurns')
 const { useAskField } = await import('../src/lib/askField')
+const { useYeses } = await import('../src/lib/asksYes')
 const { useStore } = await import('../src/lib/store')
 const { TooltipProvider } = await import('../src/components/ui/tooltip')
 
@@ -120,7 +125,7 @@ async function open({ canvas = aCanvas(), chat = [], runs = [], events = {}, thr
   await act(async () =>
     root.render(
       <TooltipProvider>
-        <AskPanel canvasId="c" onClose={onClose} />
+        <AskPanel canvasId="c" host={{ in: 'sheet', onClose }} />
       </TooltipProvider>,
     ),
   )
@@ -411,11 +416,14 @@ describe('the state beside the agent’s name', () => {
     expect(state()).toBe('ready for review · 0:41')
   })
 
-  it('shows the jellyfish only while the agent works', async () => {
+  it('has a cyan face with one letter, ringed only while the agent works', async () => {
     await open({ chat: [ASK], runs: [aRun('running')], thread: 'q1' })
-    expect(find('[data-slot="jelly-glyph"]')).not.toBeNull()
+    const face = () => find('[data-slot="avatar"][data-who="agent"]')!
+    expect(face().textContent).toBe('D')
+    expect(face().className).toContain('var(--life)')
     await act(async () => useStore.getState().upsertRun(aRun('needs_input')))
-    expect(find('[data-slot="jelly-glyph"]')).toBeNull()
+    expect(face().textContent).toBe('D')
+    expect(face().className).not.toContain('var(--life)')
   })
 
   it('says who stopped it, and tries it again', async () => {
@@ -523,6 +531,27 @@ describe('an ask at work', () => {
     })
     await pressAgain(find('[data-ask-retry]'))
     expect(calls.retryChatAsk).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['the desktop app is gone', DESKTOP_AWAY_REASON, 'O app de desktop parou de responder. Abra-o e tente de novo.'],
+    [
+      'it ran out of turns',
+      outOfTurnsReason('Diazo'),
+      'Diazo ficou sem turnos antes de terminar. Tente de novo quando quiser.',
+    ],
+  ])('says that %s in the reader’s language, once', async (_what, reason, words) => {
+    const chat = [{ ...ASK, failedAt: 2, failureReason: reason }, told('m1', reason, 2)]
+    await open({ chat, runs: [aRun('failed', { error: reason, endedAt: 2 })], thread: 'q1' })
+    expect(find('[data-ask-failure]')?.textContent).toBe(reason)
+    act(() => setLocale('pt-BR'))
+    try {
+      expect(find('[data-ask-failure]')?.textContent).toBe(words)
+      expect(text().split(words)).toHaveLength(2)
+      expect(text()).not.toContain(reason)
+    } finally {
+      act(() => setLocale('en'))
+    }
   })
 
   it('gives its reason once when it failed, with a Retry', async () => {
@@ -671,6 +700,39 @@ describe('a design plan', () => {
     expect(find('[data-ask-stop]')).toBeNull()
   })
 
+  it('says that it waits for a yes, to the bar, until it has its answer', async () => {
+    const waits = () => useYeses.getState().shown
+    await open({ ...shown(), canvas: aCanvas('view') })
+    expect(waits()).toBe(0)
+    await open(shown())
+    expect(waits()).toBe(1)
+    /* two plans: until the last one, and Send is not one of them */
+    const second = told('m2', 'And this.', 3, { plan: aPlan() })
+    await open({ chat: [ASK, planned(), second], thread: 'q1' })
+    expect(waits()).toBe(2)
+    await open({ chat: [ASK, planned({ status: 'canceled' }), second], thread: 'q1' })
+    expect(waits()).toBe(1)
+    /* the editor has one black button too, in the place of the other */
+    await press(button('Edit'))
+    expect(button('Go design')).toBeUndefined()
+    expect(waits()).toBe(1)
+    await open({ chat: [ASK, planned({ status: 'canceled' })], thread: 'q1' })
+    expect(waits()).toBe(0)
+  })
+
+  it('says in the reader’s language that the desktop app was gone, under the screen that failed', async () => {
+    const failed = { kind: 'task', taskId: 't1', threadId: 'q1', error: DESKTOP_AWAY_REASON, endedAt: 3 } as const
+    await open({ ...shown({ status: 'launched', taskIds: ['t1', 't2'] }), runs: [aRun('failed', failed)] })
+    expect(find('[data-ask-plan]')?.textContent).toContain(DESKTOP_AWAY_REASON)
+    act(() => setLocale('pt-BR'))
+    try {
+      expect(find('[data-ask-plan]')?.textContent).toContain('O app de desktop parou de responder.')
+      expect(text()).not.toContain(DESKTOP_AWAY_REASON)
+    } finally {
+      act(() => setLocale('en'))
+    }
+  })
+
   it('launches on Go design', async () => {
     await open(shown())
     await press(button('Go design'))
@@ -808,6 +870,211 @@ describe('a plan that was launched', () => {
     expect(calls.retryCard).toHaveBeenCalledWith('c', 't2')
     await press(find('[data-run-option="Sea"]'))
     expect(calls.answerRun).toHaveBeenCalledWith('run_t1', { option: 'Sea' })
+  })
+})
+
+/* ---- what did not go through ---- */
+
+describe('an action that did not go through', () => {
+  const UNSENT = 'That did not go through. Check your connection and try again.'
+  const cut = () => Promise.reject(new TypeError('Failed to fetch'))
+  const refused = (error: string, status = 500) => Promise.reject(new ApiError(status, JSON.stringify({ error })))
+  /** What a screen reader is told, line by line. */
+  const alerts = () => all('[role="alert"]').map((el) => el.textContent)
+
+  const plan = (extra = {}) => told('m1', 'Here it is.', 2, { plan: aPlan(extra) })
+  const reference = { libraryId: 'l1', canvasId: 'kit', frameId: 'k1', label: 'Card', why: 'The tiers' }
+  const card = (cardState: RunState) => ({
+    ...aRun(cardState, { id: 'run_t1', kind: 'task', taskId: 't1', threadId: 'q1' }),
+    chatMessageId: undefined,
+  })
+  const launched = [{ ...ASK, answeredAt: 2 }, plan({ status: 'launched', taskIds: ['t1', 't2'] })]
+  const inPlan = (label: string) => all('[data-ask-plan] button').find((el) => el.textContent === label)
+
+  const doors: {
+    name: string
+    call: keyof typeof calls
+    shown: Shown
+    target: () => HTMLElement | null | undefined
+    /** what the line has to be in, beside the button */
+    beside: string
+  }[] = [
+    {
+      name: 'Stop on an answer',
+      call: 'stopChatAsk',
+      shown: { chat: [ASK], runs: [aRun('running')] },
+      target: () => find('[data-ask-stop]'),
+      beside: '[data-ask-turn="agent"]',
+    },
+    {
+      name: 'Retry on an answer',
+      call: 'retryChatAsk',
+      shown: { chat: [{ ...ASK, failedAt: 2, failureReason: 'No key' }], runs: [aRun('failed', { endedAt: 2 })] },
+      target: () => find('[data-ask-retry]'),
+      beside: '[data-ask-turn="agent"]',
+    },
+    {
+      name: 'Stop on a screen of a plan',
+      call: 'stopRun',
+      shown: { chat: launched, runs: [card('running') as unknown as Run] },
+      target: () => inPlan('Stop'),
+      beside: '[data-ask-plan] li',
+    },
+    {
+      name: 'Retry on a screen of a plan',
+      call: 'retryCard',
+      shown: { chat: launched, runs: [card('failed') as unknown as Run] },
+      target: () => inPlan('Retry'),
+      beside: '[data-ask-plan] li',
+    },
+    {
+      name: 'Go design',
+      call: 'launchChatPlan',
+      shown: { chat: [ASK, plan()] },
+      target: () => button('Go design'),
+      beside: '[data-ask-plan] > div:last-child',
+    },
+    {
+      name: 'Cancel on a plan',
+      call: 'cancelChatPlan',
+      shown: { chat: [ASK, plan()] },
+      target: () => button('Cancel'),
+      beside: '[data-ask-plan] > div:last-child',
+    },
+    {
+      name: 'the ✕ of a reference',
+      call: 'removeChatPlanReference',
+      shown: { chat: [ASK, plan({ screens: [{ ...aPlan().screens[0]!, references: [reference] }] })] },
+      target: () => labelled('Remove this reference from the plan'),
+      beside: '[data-ask-plan] li',
+    },
+  ]
+
+  it.each(doors)('is said beside $name, and leaves with the next press', async ({ call, shown, target, beside }) => {
+    await open({ ...shown, thread: 'q1' })
+    const send = calls[call] as ReturnType<typeof vi.fn>
+    send.mockImplementationOnce(cut)
+    await press(target())
+    expect(alerts()).toEqual([UNSENT])
+    expect(find(`${beside} [role="alert"]`)).not.toBeNull()
+
+    /* a server that answers keeps its own words */
+    send.mockImplementationOnce(() => refused('The agent is away'))
+    await press(target())
+    expect(alerts()).toEqual(['The agent is away'])
+
+    /* gone from the press on, not only once it worked */
+    let arrive = (_: object) => {}
+    send.mockImplementationOnce(() => new Promise((resolve) => (arrive = resolve)))
+    await press(target())
+    expect(alerts()).toEqual([])
+    await act(async () => arrive({}))
+    expect(alerts()).toEqual([])
+    expect(send).toHaveBeenCalledTimes(3)
+  })
+
+  it('keeps what was written in the edit of a plan, which can be saved again', async () => {
+    await open({ chat: [ASK, plan()], thread: 'q1' })
+    await press(button('Edit'))
+    const summary = () => find<HTMLTextAreaElement>('textarea[aria-label="Plan summary"]')
+    type(summary()!, 'One page only.')
+    calls.editChatPlan.mockImplementationOnce(cut)
+    await press(button('Save plan'))
+    expect(alerts()).toEqual([UNSENT])
+    expect(summary()!.value).toBe('One page only.')
+    await press(button('Save plan'))
+    expect(calls.editChatPlan).toHaveBeenCalledTimes(2)
+    expect(summary()).toBeNull()
+    expect(alerts()).toEqual([])
+  })
+
+  it('does not follow the plan into its edit, nor back', async () => {
+    await open({ chat: [ASK, plan()], thread: 'q1' })
+    calls.launchChatPlan.mockImplementationOnce(cut)
+    await press(button('Go design'))
+    await press(button('Edit'))
+    expect(alerts()).toEqual([])
+    await press(button('Back'))
+    expect(alerts()).toEqual([])
+    expect(button('Go design')).toBeTruthy()
+  })
+
+  it('leaves with the button it was about', async () => {
+    await open({ chat: [ASK], runs: [aRun('running')], thread: 'q1' })
+    calls.stopChatAsk.mockImplementationOnce(cut)
+    await press(find('[data-ask-stop]'))
+    expect(alerts()).toEqual([UNSENT])
+    const move = (to: RunState, line: ChatMessage) =>
+      act(async () => {
+        useStore.setState({ chat: [line] })
+        useStore.getState().upsertRun(aRun(to, to === 'failed' ? { endedAt: 2 } : {}))
+      })
+    await move('failed', { ...ASK, failedAt: 2 })
+    expect(find('[data-ask-retry]')).not.toBeNull()
+    expect(alerts()).toEqual([])
+    await move('running', ASK)
+    expect(alerts()).toEqual([])
+  })
+
+  it('puts up the wall of the free tasks, and no line', async () => {
+    await open({ chat: [ASK, plan()], thread: 'q1' })
+    useStore.setState({ limitWall: false })
+    calls.launchChatPlan.mockImplementationOnce(() => refused('resident_limit', 403))
+    await press(button('Go design'))
+    expect(useStore.getState().limitWall).toBe(true)
+    expect(alerts()).toEqual([])
+    useStore.setState({ limitWall: false })
+  })
+
+  it('says it once for several asks, and asks again only for those that are left', async () => {
+    const two = asked('q2', 'And the footer?', 2, { threadId: 'q1' })
+    const runs = [aRun('queued'), aRun('queued', { id: 'run_2', chatMessageId: 'q2' })]
+    await open({ chat: [ASK, two], runs, thread: 'q1' })
+    calls.stopChatAsk.mockImplementationOnce(() => Promise.resolve({})).mockImplementationOnce(cut)
+    await press(find('[data-ask-stop]'))
+    expect(calls.stopChatAsk.mock.calls).toEqual([['q1'], ['q2']])
+    expect(alerts()).toEqual([UNSENT])
+
+    /* the room tells of the one that stopped */
+    await act(async () => {
+      useStore.getState().upsertChat({ ...ASK, failedAt: 3 })
+      useStore.getState().upsertRun(aRun('stopped', { endedAt: 3 }))
+    })
+    calls.stopChatAsk.mockClear()
+    await press(find('[data-ask-stop]'))
+    expect(calls.stopChatAsk.mock.calls).toEqual([['q2']])
+    expect(alerts()).toEqual([])
+
+    /* and the same the other way: Stop is back under the pointer, so the line
+       itself asks again for the one that was not retried */
+    await act(async () => {
+      useStore.getState().upsertChat({ ...two, failedAt: 3 })
+      useStore.getState().upsertRun(aRun('stopped', { id: 'run_2', chatMessageId: 'q2', endedAt: 3 }))
+    })
+    calls.retryChatAsk.mockImplementationOnce(() => Promise.resolve({})).mockImplementationOnce(cut)
+    await press(find('[data-ask-retry]'))
+    await act(async () => {
+      useStore.getState().upsertChat(ASK)
+      useStore.getState().upsertRun(aRun('queued'))
+    })
+    expect(find('[data-ask-stop]')).not.toBeNull()
+    expect(alerts()).toEqual([`${UNSENT}Try again`])
+    calls.retryChatAsk.mockClear()
+    await press(button('Try again'))
+    expect(calls.retryChatAsk.mock.calls).toEqual([['q2']])
+    expect(alerts()).toEqual([])
+  })
+
+  it('names the connection in Portuguese too', async () => {
+    act(() => setLocale('pt-BR'))
+    try {
+      await open({ chat: [ASK], runs: [aRun('running')], thread: 'q1' })
+      calls.stopChatAsk.mockImplementationOnce(cut)
+      await press(find('[data-ask-stop]'))
+      expect(alerts()).toEqual(['Não foi enviado. Verifique sua conexão e tente de novo.'])
+    } finally {
+      act(() => setLocale('en'))
+    }
   })
 })
 

@@ -43,16 +43,9 @@ vi.mock('../server/modelAccounts.ts', async (importOriginal) => ({
 
 import { pickModel, serverDescriber } from '../server/agentModel.ts'
 import type { RunnerPick, RunnerProvider } from '../shared/agentRunner.ts'
-import {
-  effortLevels,
-  effortNotches,
-  isEffortKnown,
-  outputBudget,
-  resolveEffort,
-  type EffortLevel,
-} from '../shared/effort.ts'
+import { effortLevels, effortNotches, outputBudget, resolveEffort, type EffortLevel } from '../shared/effort.ts'
 import { RUN_EFFORTS, type RunEffort } from '../shared/runs.ts'
-import { DEEPSEEK_MODELS, KIMI_CODE_MODELS, KIMI_MODELS, OPENROUTER_MODELS } from '../shared/modelMenu.ts'
+import { KNOWN, type ListingKind } from './modelLists.ts'
 import { parseCustomProviderConfig } from '../shared/customProvider.ts'
 
 const off = { enabled: false, model: 'default' }
@@ -103,8 +96,12 @@ function connect(provider: RunnerProvider, custom?: ReturnType<typeof customAcco
       refreshToken: 'r',
       expiresAt: Date.now() + 3_600_000,
     })
-  else mocks.account.mockReturnValue({ kind: provider, apiKey: 'k' })
+  else mocks.account.mockReturnValue({ kind: provider, apiKey: 'k', known: KNOWN[provider as ListingKind] })
 }
+
+/** What the menu shows for a model: its levels, as its provider listed them if it did. */
+const levelsOf = (provider: RunnerProvider, model: string) =>
+  effortLevels(provider, model, KNOWN[provider as ListingKind]?.find(({ id }) => id === model)?.efforts)
 
 const EFFORT_FIELDS = ['reasoning', 'reasoning_effort', 'output_config']
 
@@ -195,7 +192,7 @@ const TABLE: Row[] = [
     'openrouter-key',
     'qwen/qwen3.8-max-0902',
     responses,
-    ['low', 'medium', 'high', 'xhigh'],
+    ['low', 'medium', 'high', 'max'],
     as('low', 'medium', 'high', 'max'),
     ALL,
   ],
@@ -268,7 +265,7 @@ describe('what each notch sends', () => {
     }
     /* nothing asked is Medium */
     expect(await sent({ provider, model })).toEqual({ wire: field(levels[1]), recorded: recorded[1] })
-    expect(effortNotches(effortLevels(provider, model))).toEqual(notches)
+    expect(effortNotches(levelsOf(provider, model))).toEqual(notches)
   })
 
   it('writes a Devin effort into the model id, the family’s own steps only', async () => {
@@ -305,12 +302,13 @@ describe('a model with no effort control', () => {
     ['anthropic-key', 'claude-haiku-4-5-20251001'],
     ['anthropic-key', 'claude-sonnet-4-5'],
     ['openrouter-key', 'moonshotai/kimi-k2.6'],
-    ['openrouter-key', 'minimax/minimax-m3'],
+    ['openrouter-key', 'acme/gift-1:free'],
+    ['kimi-key', 'kimi-k3'],
     ['gemini-key', 'gemini-2.0-flash'],
   ])('%s · %s gets no field, reports no notch and records none', async (provider, model) => {
     connect(provider)
     expect(await sent({ provider, model, effort: 'max' })).toEqual({ wire: {}, recorded: undefined })
-    expect(effortNotches(effortLevels(provider, model))).toEqual([])
+    expect(effortNotches(levelsOf(provider, model))).toEqual([])
   })
 
   it('is what a desktop CLI is told too', async () => {
@@ -410,14 +408,12 @@ describe('the server’s own tier', () => {
 })
 
 describe('the levels themselves', () => {
-  it('has every roster model written down', () => {
-    for (const [provider, roster] of [
-      ['openrouter-key', OPENROUTER_MODELS],
-      ['deepseek-key', DEEPSEEK_MODELS],
-      ['kimi-key', KIMI_MODELS],
-      ['kimi-code', KIMI_CODE_MODELS],
-    ] as const) {
-      for (const model of roster) expect(isEffortKnown(provider, model.id), model.id).toBe(true)
+  it('takes those of OpenRouter, DeepSeek and Kimi from their lists, and has none written down', () => {
+    for (const [provider, models] of Object.entries(KNOWN) as [ListingKind, (typeof KNOWN)[ListingKind]][]) {
+      for (const { id, efforts } of models) {
+        expect(effortLevels(provider, id), id).toEqual([])
+        expect(effortLevels(provider, id, efforts), id).toEqual(efforts)
+      }
     }
   })
 

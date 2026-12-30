@@ -1,26 +1,25 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type RefObject,
-} from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
 import { roleOf, useStore, type Viewport } from '../lib/store'
+import { linkedComment, sayArrival } from '../lib/commentArrival'
+import { useIsComparing } from '../lib/ideaCard'
+import { useOpenThread } from '../lib/openThread'
 import { usePaper, type Paper } from '../lib/paper'
 import { roleAllows } from '../../shared/canvasRole'
 import { onViewCommand } from '../lib/viewMenu'
 import type { Frame } from '../../shared/types'
 import { usePageCanvas, currentPageCanvas } from '../lib/pages'
+import { pickedByHand } from '../lib/rightView'
 import { sendWs } from '../lib/ws'
 import { throttle } from '../lib/throttle'
 import { type FrameLod } from '../lib/frameLod'
 import { FrameView, HiddenFrameView } from './FrameView'
-import { CanvasComments, type CanvasComposeAt } from './CanvasComments'
-import { placeComposer } from '../lib/composerPlacement'
-import { isCanvasComment, type CanvasComment } from '../../shared/comments'
+import { CommentPins } from './CommentPins'
+import { MarkWindow } from './MarkWindow'
+import { IdeaCard } from './IdeaCard'
+import { ThreadWindow } from './ThreadWindow'
+import { placeOf } from '../lib/pinPlaces'
+import { inkBox, type CommentPlace } from '../../shared/commentPlace'
 import { elementIdSelector, isElementId } from '../../shared/elementId'
 import { canvasPages, framePageId } from '../../shared/pages'
 import { FlowOverlay } from './FlowOverlay'
@@ -40,6 +39,7 @@ import { MeasureOverlay } from './MeasureOverlay'
 import { SnapGuides } from './SnapGuides'
 import { GuideLines, Rulers } from './Rulers'
 import { useIsMobile } from '../hooks/use-mobile'
+import { usePointAgainPress } from '../hooks/use-point-again'
 import { useFrameLods } from '../hooks/use-frame-lods'
 import { isTypingTarget, MOD_KEY } from '../lib/keys'
 import { cn } from '../lib/utils'
@@ -49,30 +49,31 @@ import { ClipboardIcon, PlusIcon } from './ui/icons'
 import { ContextMenuRow } from './ContextMenuRow'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
 import { ZoomControls } from './ZoomControls'
-import { isDrawingTool, resolvePointerAction, toolForKey, type Tool } from '../lib/tools'
+import { ToolLine, ToolLineSaid } from './editor/ToolLine'
+import { hasToolLine, isDrawingTool, resolvePointerAction, toolForKey, type Tool } from '../lib/tools'
 import { useCanvasDrawing } from './CanvasDrawing'
 import { useMarkTool } from './CanvasInk'
 import { FrameLabelLayer } from './FrameLabelLayer'
+import { PinLayer } from './PinLayer'
 import { pixelGridLines } from './PixelGrid'
-import { CAMERA_SETTLE_MS, settledLayoutZoom } from '../lib/layoutZoom'
+import { CAMERA_SETTLE_MS, counterZoom, settledLayoutZoom } from '../lib/layoutZoom'
+import { useWholePixels } from '../lib/wholePixels'
 import { useT } from '../lib/i18n'
-import { NO_INSETS, fitBeside, fitBox, type Camera, type StageInsets } from '../lib/viewFit'
+import { NO_INSETS, fitBox, type Camera, type StageInsets } from '../lib/viewFit'
+import { cameraOnDrawing } from '../lib/drawingView'
+import { usePinDrag } from '../lib/pinDrag'
+import { getStageInsets, setStageInsets, stageMiddle, stageRoom } from '../lib/stageRoom'
 import { spaceWouldScroll } from '../lib/spaceScroll'
+import { clampZoom, zoomLimits } from '../lib/zoomLimits'
 import { ZOOM_DRAG_MIN, ZOOM_TOOL_STEP, zoomAtPoint, zoomToBox } from '../lib/zoomTool'
 
-const MIN_ZOOM = 0.08
+const NO_EDGES = { left: 0, right: 0 }
 const NO_FRAMES: Frame[] = []
-/* The settled world is laid out at up to this zoom too (settledLayoutZoom), so
-   the desktop app stays sharp all the way in. That costs little: WebKit and
-   Chromium both tile what is on screen, so backing memory follows the
-   viewport rather than the zoom, and frame documents never re-lay out (each
-   iframe undoes the zoom). Mirrored by FOLLOW_MAX_ZOOM. */
-const MAX_ZOOM = 16
 
-/* The Comment tool's cursor wins over everything under the stage — frames
-   included, like the Hand tool's grab — except inside the comment UI itself
-   (pins, composer, threads: `data-comment-ui`), which keeps its own cursors. */
-const COMMENT_CURSOR = 'cursor-comment! [&_:not([data-comment-ui]_*)]:cursor-comment!'
+/* The pencil of Mark wins over everything under the stage — frames included, like
+   the Hand tool's grab — except inside the comment UI (pins, windows, the small bar:
+   `data-comment-ui`) and over a ruler, which keep their own cursors. */
+const MARK_CURSOR = 'cursor-mark! [&_:not([data-comment-ui]_*,[data-ruler],[data-ruler]_*)]:cursor-mark!'
 /* the Zoom tool's magnifier, forced over the frames the same way */
 const ZOOM_CURSOR = {
   in: 'cursor-zoom-in! [&_:not([data-comment-ui]_*)]:cursor-zoom-in!',
@@ -105,13 +106,6 @@ function pixelGridOpacity(zoom: number): number {
   return Math.min(1, Math.max(0, (zoom - PIXEL_GRID_FROM) / (PIXEL_GRID_FULL - PIXEL_GRID_FROM)))
 }
 
-/** The canvas-pinned root comment a ?comment= link names, if it is loaded. */
-function linkedCanvasComment(id: string | null): CanvasComment | null {
-  if (!id) return null
-  const c = useStore.getState().comments.find((x) => x.id === id)
-  return c && isCanvasComment(c) && !c.parentId ? c : null
-}
-
 /* controls that space presses natively */
 const PRESSABLE = 'button, [role="button"], [role="switch"], [role="checkbox"], [role="tab"]'
 
@@ -137,13 +131,12 @@ function lockTextSelection(): () => void {
   }
 }
 
-/* zoom to an absolute level pivoting on the view center — the world point in
-   the middle of the stage stays in the middle */
+/* zoom to an absolute level pivoting on the middle of the open part of the
+   stage: the world point there stays there */
 function zoomCentered(el: HTMLElement, next: number) {
-  const cx = el.clientWidth / 2
-  const cy = el.clientHeight / 2
+  const { x: cx, y: cy } = stageMiddle(el)
   const vp = useStore.getState().viewport
-  const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, next))
+  const zoom = clampZoom(next)
   const scale = zoom / vp.zoom
   useStore.getState().setViewport({
     x: cx - (cx - vp.x) * scale,
@@ -168,70 +161,62 @@ const sendViewport = throttle(
   50,
 )
 
-/** The stage's own paint when the page has a colour: the colour, and a dot
- *  grid that reads on it (the theme's dots are tuned to the theme paper). */
+/** The stage's own paint when the page has a colour. */
 function paperStyle(paper: Paper): CSSProperties {
-  if (!paper.background) return {}
-  return {
-    background: paper.background,
-    ['--dot' as string]: paper.tone === 'dark' ? 'rgba(255, 255, 255, 0.09)' : 'rgba(0, 0, 0, 0.09)',
-  }
+  return paper.background ? { background: paper.background } : {}
 }
 
 export function Stage({
   onAddFrame,
   insets = NO_INSETS,
-  bounds,
-  cover,
+  edges = NO_EDGES,
+  zoomSlot = null,
+  toolSlot = null,
 }: {
   onAddFrame: () => void
-  /** px the top bar, floating panels and islands cover at each of the
-   *  stage's edges — fits centre in what is left, and there is no room
-   *  under them for a comment composer */
+  /** px the columns, the head and the bar cover at each of the stage's edges:
+   *  whatever aims at the middle aims at what is left, and there is no room
+   *  under them for a comment composer. The stage itself fills the window, so
+   *  a change here moves nothing on the screen */
   insets?: StageInsets
-  /** where the stage sits inside the page when it is not the whole of it:
-   *  docked panels leave it the gap between their columns */
-  bounds?: StageInsets
-  /** what lies over the middle of the stage while it is open (the Ask
-   *  sheet): a frame the camera flies to lands beside it */
-  cover?: RefObject<HTMLElement | null>
+  /** where the canvas starts at the left and at the right: docked, beside the
+   *  columns. The rulers and the border of a follow lie on these edges */
+  edges?: { left: number; right: number }
+  /** where the zoom is on a computer: in the head at the right */
+  zoomSlot?: HTMLElement | null
+  /** where the line of a drawing tool is on a computer: above the bar */
+  toolSlot?: HTMLElement | null
 }) {
   const ref = useRef<HTMLDivElement>(null)
-  /* read by the fit callbacks, which outlive a render */
-  const insetsRef = useRef(insets)
-  /* a fit that opens a panel (a frame link opens the Inspector) runs once
-     more when that panel arrives, so the panel can't cover it: floating, it
-     changes the insets; docked, it narrows the stage itself */
-  const refitRef = useRef<(() => void) | null>(null)
-  const stageSizeRef = useRef({ width: 0, height: 0 })
+  /* a follow under way, fitted again in the room a column leaves or gives back */
+  const refollow = useRef<() => void>(() => {})
   useLayoutEffect(() => {
-    const el = ref.current
-    const size = { width: el?.clientWidth ?? 0, height: el?.clientHeight ?? 0 }
-    const changed =
-      (Object.keys(insets) as (keyof StageInsets)[]).some((k) => insets[k] !== insetsRef.current[k]) ||
-      size.width !== stageSizeRef.current.width ||
-      size.height !== stageSizeRef.current.height
-    insetsRef.current = insets
-    stageSizeRef.current = size
-    const refit = refitRef.current
-    refitRef.current = null
-    if (refit && changed) refit()
+    const before = getStageInsets()
+    const covered = (Object.keys(insets) as (keyof StageInsets)[]).some((k) => insets[k] !== before[k])
+    setStageInsets(insets)
+    if (covered) refollow.current()
   })
+  /* the next page's stage starts with nothing over it */
+  useEffect(() => () => setStageInsets(NO_INSETS), [])
   /* the camera that fits a world box into the open part of the stage */
   const fitView = useCallback(
     (el: HTMLElement, box: { x: number; y: number; width: number; height: number }, maxZoom: number) =>
-      fitBox(box, { width: el.clientWidth, height: el.clientHeight }, insetsRef.current, {
-        min: MIN_ZOOM,
-        max: Math.min(MAX_ZOOM, maxZoom),
+      fitBox(box, { width: el.clientWidth, height: el.clientHeight }, getStageInsets(), {
+        min: zoomLimits().min,
+        max: clampZoom(maxZoom),
       }),
     [],
   )
   const drawing = useCanvasDrawing(ref)
   const marking = useMarkTool(ref)
+  const isReading = useOpenThread((s) => s.id !== null)
+  const isComparing = useIsComparing()
+  const onPointAgain = usePointAgainPress()
   const worldRef = useRef<HTMLDivElement>(null)
-  const gridRef = useRef<HTMLDivElement>(null)
   const pixelGridRef = useRef<HTMLDivElement>(null)
   const [labelLayer, setLabelLayer] = useState<HTMLDivElement | null>(null)
+  const [pinLayer, setPinLayer] = useState<HTMLDivElement | null>(null)
+  useWholePixels(pinLayer)
   const labelLayerRef = useRef<HTMLDivElement | null>(null)
   const attachLabelLayer = useCallback((el: HTMLDivElement | null) => {
     labelLayerRef.current = el
@@ -252,11 +237,12 @@ export function Stage({
   const showCursors = useStore((s) => s.viewOptions.cursors)
   /* ⌘. — the tool pill and the zoom pill go with the rest of the chrome */
   const uiHidden = useStore((s) => s.uiHidden)
+  const isMovingPin = usePinDrag((s) => s.isHeld)
   /* ⇧R — phones have no room for rulers (nor a keyboard to ask for them) */
   const isMobile = useIsMobile()
   const showRulers = useStore((s) => s.rulers) && !uiHidden && !isMobile
   const tool = useStore((s) => s.tool)
-  /* view links get Select and Hand, comment links add the Comment tool */
+  /* view links get Select and Hand, comment links add Mark */
   const role = useStore(roleOf)
   const readOnly = !roleAllows(role, 'edit')
   const t = useT()
@@ -269,9 +255,6 @@ export function Stage({
   useEffect(() => () => endZoomGesture.current?.(), [])
   const [altHeld, setAltHeld] = useState(false)
   const [marquee, setMarquee] = useState<{ x: number; y: number; width: number; height: number } | null>(null)
-  /* where the Comment tool was clicked on empty canvas: the composer opens there */
-  const [composeAt, setComposeAt] = useState<CanvasComposeAt | null>(null)
-  const dismissCompose = useCallback(() => setComposeAt(null), [])
   /* where the background menu opened, so Paste drops the frame there */
   const bgAt = useRef({ x: 0, y: 0 })
   /* the world's layout zoom (see worldTransform) — caught up with the camera
@@ -299,7 +282,7 @@ export function Stage({
 
   /* Viewport → DOM without React: no component subscribes to the viewport, so
      pan/zoom never renders anything. A store subscription writes the world
-     transform, the grid layer, the --zoom variable (which counter-scales
+     transform, the pixel grid, the --zoom variable (which counter-scales
      labels/pins/cursors from CSS), and the zoom pill's % directly.
      The variables go on the only two subtrees that read them, the world and
      the label layer: a custom property changed on an element restyles
@@ -309,9 +292,8 @@ export function Stage({
     let zoomVar = ''
     function apply(vp: { x: number; y: number; zoom: number }) {
       const world = worldRef.current
-      const grid = gridRef.current
       const labels = labelLayerRef.current
-      if (!world || !grid || !labels) return
+      if (!world || !labels) return
       world.style.transform = worldTransform(vp, layoutZoomRef.current)
       if (zoomVar !== String(vp.zoom)) {
         zoomVar = String(vp.zoom)
@@ -322,18 +304,6 @@ export function Stage({
       /* the camera's offset, for chrome drawn in screen px (FrameLabelLayer) */
       labels.style.setProperty('--vx', `${vp.x}px`)
       labels.style.setProperty('--vy', `${vp.y}px`)
-      /* the dots keep their density: 24 screen px at 25, 50 and 100 %, and the
-         step doubles as the board shrinks or halves as it grows, so it stays
-         between 17 and 34. A film's camera can pass through zero or below, so
-         the zoom has a floor here */
-      const scale = Math.max(vp.zoom, 0.01)
-      const period = 24 * scale * 2 ** -Math.round(Math.log2(scale))
-      grid.style.backgroundSize = `${period}px ${period}px`
-      /* one period of overhang: the layer slides back by up to a period */
-      grid.style.width = grid.style.height = `calc(100% + ${period}px)`
-      const gx = (((vp.x % period) + period) % period) - period
-      const gy = (((vp.y % period) + period) % period) - period
-      grid.style.transform = `translate(${gx}px, ${gy}px)`
       const pixels = pixelGridRef.current
       if (pixels) {
         const opacity = useStore.getState().viewOptions.pixelGrid ? pixelGridOpacity(vp.zoom) : 0
@@ -364,7 +334,7 @@ export function Stage({
       if (ref.current) sendViewport(s.viewport, ref.current)
       window.clearTimeout(settle)
       settle = window.setTimeout(() => {
-        setLayoutZoom(settledLayoutZoom(layoutZoomRef.current, useStore.getState().viewport.zoom, MAX_ZOOM))
+        setLayoutZoom(settledLayoutZoom(layoutZoomRef.current, useStore.getState().viewport.zoom, zoomLimits().max))
       }, CAMERA_SETTLE_MS)
     })
     return () => {
@@ -385,6 +355,9 @@ export function Stage({
        off its spot and slid back. Transitions are off for this one change. */
     world.dataset.rezoom = ''
     world.style.zoom = String(layoutZoom)
+    /* the pins undo it, to keep the width of their edge (pin-point) */
+    world.style.setProperty('--laid', String(layoutZoom))
+    world.style.setProperty('--unlaid', String(counterZoom(layoutZoom)))
     world.style.transform = worldTransform(useStore.getState().viewport, layoutZoom)
     void world.offsetWidth
     delete world.dataset.rezoom
@@ -436,11 +409,11 @@ export function Stage({
       }
       const leaderViewport = s.peerViewports[s.following]
       const cursor = s.cursors[s.following]
-      const stage = { width: el.clientWidth, height: el.clientHeight }
+      const room = stageRoom(el)
       if (leaderViewport?.pageId && leaderViewport.pageId !== s.activePageId)
         s.setActivePage(leaderViewport.pageId, { keepFollow: true })
-      if (leaderViewport) target = cameraToFollow(leaderViewport, stage)
-      else if (cursor) target = cameraOnCursor(cursor, stage, s.viewport.zoom)
+      if (leaderViewport) target = cameraToFollow(leaderViewport, room)
+      else if (cursor) target = cameraOnCursor(cursor, room, s.viewport.zoom)
       else return
       if (!raf) raf = requestAnimationFrame(step)
     }
@@ -461,9 +434,11 @@ export function Stage({
         s.cursors[s.following] !== prev.cursors[s.following]
       if (started || moved) retarget()
     })
-    /* the stage growing or shrinking changes what we can see: followers of
+    refollow.current = retarget
+    /* the window growing or shrinking changes what we can see: followers of
        ours need the new size, and if we are following, the leader's view
-       has to be refitted to it */
+       has to be refitted to it. A column of ours that opens tells them
+       nothing: the stage they follow is the same, and so is their view */
     const el = ref.current
     const ro = new ResizeObserver(() => {
       if (!el) return
@@ -474,44 +449,23 @@ export function Stage({
     return () => {
       unsub()
       ro.disconnect()
+      refollow.current = () => {}
       if (raf) cancelAnimationFrame(raf)
     }
   }, [fitView])
 
   const flyTo = useStore((s) => s.flyTo)
-  /* the last flight that landed beside the cover, and where */
-  const besideRef = useRef<{ request: NonNullable<typeof flyTo>; camera: Camera } | null>(null)
 
-  /** the camera on a frame beside what covers the stage, when something does
-   *  and leaves the room */
-  function fitBesideCover(el: HTMLDivElement, frame: Frame): Camera | undefined {
-    const over = cover?.current?.getBoundingClientRect()
-    if (!over) return undefined
-    const { left, top } = el.getBoundingClientRect()
-    return fitBeside(
-      frame,
-      { width: el.clientWidth, height: el.clientHeight },
-      insetsRef.current,
-      { min: MIN_ZOOM, max: 1 },
-      { left: over.left - left, top: over.top - top, right: over.right - left },
-    )
-  }
-
-  /** where a fly-to lands: a frame fitted with padding, or a bare world
-   *  point centred at the zoom we already have (a peer's cursor) */
+  /** where a fly-to lands: a frame fitted with padding, a bare world point centred
+   *  at the zoom we already have (a peer's cursor), or the whole of a drawing */
   function flyTargetFor(req: NonNullable<typeof flyTo>, el: HTMLDivElement, from: Camera): Camera | undefined {
     if ('point' in req) {
-      return {
-        x: el.clientWidth / 2 - req.point.x * from.zoom,
-        y: el.clientHeight / 2 - req.point.y * from.zoom,
-        zoom: from.zoom,
-      }
+      const middle = stageMiddle(el)
+      return { x: middle.x - req.point.x * from.zoom, y: middle.y - req.point.y * from.zoom, zoom: from.zoom }
     }
+    if ('drawing' in req) return cameraOnDrawing(req.drawing, stageRoom(el), from.zoom)
     const f = currentPageCanvas()?.frames.find((x) => x.id === req.frameId)
-    if (!f) return undefined
-    const beside = fitBesideCover(el, f)
-    besideRef.current = beside ? { request: req, camera: beside } : null
-    return beside ?? fitView(el, f, 1)
+    return f && fitView(el, f, 1)
   }
 
   function fly(request: NonNullable<typeof flyTo>) {
@@ -543,17 +497,6 @@ export function Stage({
     if (flyTo) return fly(flyTo)
   }, [flyTo]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* the cover is gone: a frame still where its flight left it takes the room */
-  useEffect(() => {
-    const landed = besideRef.current
-    if (cover || !landed) return
-    besideRef.current = null
-    const { x, y, zoom } = useStore.getState().viewport
-    const { camera, request } = landed
-    if (Math.abs(x - camera.x) < 1 && Math.abs(y - camera.y) < 1 && Math.abs(zoom - camera.zoom) < 0.001)
-      return fly(request)
-  }, [cover]) // eslint-disable-line react-hooks/exhaustive-deps
-
   /* center one frame in the viewport and select it (shared frame links) */
   const focusFrame = useCallback(
     (f: Frame, selector: string | null) => {
@@ -561,9 +504,7 @@ export function Stage({
       if (!el) return
       select(f.id)
       focusedPage.current = useStore.getState().activePageId
-      const fit = () => setViewport(fitView(el, f, 1))
-      fit()
-      refitRef.current = fit
+      setViewport(fitView(el, f, 1))
       const s = useStore.getState()
       s.pickElement(null)
       if (selector) {
@@ -579,17 +520,17 @@ export function Stage({
     [setViewport, select, fitView],
   )
 
-  /* centre a canvas comment's pin at 100% on its page and open its thread
-     (the link in a comment email) */
-  const focusPoint = useCallback(
-    (c: CanvasComment) => {
+  /* centre the pin of a comment at 100% on its page (the link in a comment email) */
+  const focusPin = useCallback(
+    ({ pageId, point, strokes }: CommentPlace) => {
       const el = ref.current
       if (!el) return
       const s = useStore.getState()
-      focusedPage.current = c.pageId
-      s.setActivePage(c.pageId)
-      setViewport({ x: el.clientWidth / 2 - c.x, y: el.clientHeight / 2 - c.y, zoom: 1 })
-      s.requestOpenThread(c.id)
+      focusedPage.current = pageId
+      s.setActivePage(pageId)
+      if (strokes?.length) return setViewport(cameraOnDrawing(inkBox(strokes), stageRoom(el), 1))
+      const middle = stageMiddle(el)
+      setViewport({ x: middle.x - point.x, y: middle.y - point.y, zoom: 1 })
     },
     [setViewport],
   )
@@ -601,7 +542,7 @@ export function Stage({
       const el = ref.current
       if (!el) return
       if (!frames.length) {
-        const { left, top } = insetsRef.current
+        const { left, top } = getStageInsets()
         setViewport({ x: left + 80, y: top + 80, zoom: 1 })
         return
       }
@@ -639,37 +580,40 @@ export function Stage({
     fitted.current = true
     if (useStore.getState().following) return
     const params = deepLinkHandled.current ? null : new URLSearchParams(linkSearch)
+    /* read once: a later change of page is not this link again */
+    deepLinkHandled.current = true
     /* a thread moved since its link was made is where it is now: the
        linked root's own frame wins over the one the link names */
     const linkedId = params?.get('comment')
-    const linked = linkedId ? useStore.getState().comments.find((c) => c.id === linkedId && !c.parentId) : undefined
+    /* the comments came with the canvas, in one message (src/lib/ws.ts) */
+    const linked = linkedId ? linkedComment(linkedId) : undefined
+    if (linkedId) void sayArrival(linkedId, linked)
+    /* the frame may be on another page, mounting already selected: its thread opens
+       once its page shows. One that is solved opens nothing: the notice leads to it */
+    if (linked && !linked.resolvedAt) useStore.getState().requestOpenThread(linked.id)
     const focusId = linked ? linked.frameId : params?.get('frame')
     const target = focusId ? useStore.getState().canvas?.frames.find((f) => f.id === focusId) : null
     if (target) {
-      deepLinkHandled.current = true
       const element = params?.get('element')
       focusFrame(target, isElementId(element) ? elementIdSelector(element) : null)
-      /* the frame may be on another page, mounting already selected: ask
-         its view to open the thread as well as the ?comment= it reads */
-      if (linked) useStore.getState().requestOpenThread(linked.id)
       return
     }
-    const pinned = params ? linkedCanvasComment(params.get('comment')) : null
-    if (pinned) {
-      deepLinkHandled.current = true
-      focusPoint(pinned)
+    /* off every frame, or a drawing: where it is now, on whatever page */
+    const { canvas: all } = useStore.getState()
+    const place = linked && all && placeOf(all, linked)
+    if (place) {
+      focusPin(place)
       return
     }
     const page = params?.get('page')
     const whole = useStore.getState().canvas
     if (page && whole && page !== activePageId && canvasPages(whole).some((p) => p.id === page)) {
       /* the page switch re-runs this effect, which then fits that page */
-      deepLinkHandled.current = true
       useStore.getState().setActivePage(page)
       return
     }
     fit()
-  }, [canvas, activePageId, fit, focusFrame, focusPoint, linkSearch])
+  }, [canvas, activePageId, fit, focusFrame, focusPin, linkSearch])
 
   /* wheel: pan / pinch-zoom — needs a non-passive listener. Trackpads fire
      wheel events faster than the display refreshes, so deltas accumulate and
@@ -699,7 +643,7 @@ export function Stage({
            zoom tracks the finger spread 1:1 like Figma; per-event clamping
            (below) keeps discrete mouse-wheel notches from over-jumping */
         const factor = Math.exp(-zoomDelta * 0.01)
-        const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom * factor))
+        const next = clampZoom(zoom * factor)
         const scale = next / zoom
         x = pivotX - (pivotX - x) * scale
         y = pivotY - (pivotY - y) * scale
@@ -767,7 +711,7 @@ export function Stage({
       const cur = pinchOf(e.touches)
       if (!cur) return
       const vp = useStore.getState().viewport
-      const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, vp.zoom * (cur.dist / Math.max(1, prev.dist))))
+      const zoom = clampZoom(vp.zoom * (cur.dist / Math.max(1, prev.dist)))
       const scale = zoom / vp.zoom
       /* the world point under the previous midpoint stays under the new one */
       useStore.getState().setViewport({
@@ -786,13 +730,23 @@ export function Stage({
         return
       }
       prev = null
+      /* with the pen, what one finger left over does nothing: nothing is drawn and nothing
+         is clicked until every finger is up */
+      const isHeld = [...e.touches].some((touch) => el!.contains(touch.target as Node))
+      if (isHeld && useStore.getState().tool === 'mark') return
       gesture.pinching = false
     }
+    /* a first finger starts anew. The finger whose element left the page never says it lifted */
+    function onFirstFinger(e: PointerEvent) {
+      if (e.pointerType === 'touch' && e.isPrimary) gesture.pinching = false
+    }
+    window.addEventListener('pointerdown', onFirstFinger, true)
     el.addEventListener('touchstart', onStart, { passive: false })
     el.addEventListener('touchmove', onMove, { passive: false })
     el.addEventListener('touchend', onEnd)
     el.addEventListener('touchcancel', onEnd)
     return () => {
+      window.removeEventListener('pointerdown', onFirstFinger, true)
       el.removeEventListener('touchstart', onStart)
       el.removeEventListener('touchmove', onMove)
       el.removeEventListener('touchend', onEnd)
@@ -854,7 +808,9 @@ export function Stage({
        keyboard, space is the keyboard's press and no pan. `:focus-visible`
        cannot tell the two apart: Chromium turns it on at the keydown itself,
        so the last input is tracked instead. Only controls are caught this
-       early: Radix menus skip their own space once it is default-prevented. */
+       early: Radix menus skip their own space once it is default-prevented.
+       The rows of a frame's sliders (`data-keeps-space`) keep it: a switch
+       that was just clicked is turned again. */
     let byPointer = false
     let lastPressed: Element | null = null
     function onPointerDownCapture(e: PointerEvent) {
@@ -868,7 +824,7 @@ export function Stage({
       }
       if (isTyping(e) || !byPointer) return
       const control = (e.target as HTMLElement).closest<HTMLElement>(PRESSABLE)
-      if (!control) return
+      if (!control || control.closest('[data-keeps-space]')) return
       control.blur()
       /* this keydown still reaches the control (a Radix trigger would reopen
          its menu), so it is always cancelled; the repeats land on the body */
@@ -900,8 +856,9 @@ export function Stage({
   }, [])
 
   /* Bare shortcut keys pick a tool, Esc returns to Select — bare keys
-     only (no modifiers), and never while typing in a field. Esc is the one
-     exception for canvas composers: it drops their draft and returns to Select.
+     only (no modifiers), and never while typing in a field. The text one draws is
+     the one exception: Esc drops it and returns to Select. The window for two
+     words closes on it, and the tool stays (MarkWindow.tsx).
      Other fields keep Escape for their own editing behavior. Z is the Zoom
      tool only while it is held: letting go returns to the tool
      before it. The key-up is read by `code` too, since ⌥ held for a zoom-out
@@ -920,7 +877,7 @@ export function Stage({
     function onKey(e: KeyboardEvent) {
       if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat) return
       if (e.key === 'Escape') {
-        if (isTypingTarget(e.target) && !e.target.closest('[data-comment-ui], [data-drawing-input]')) return
+        if (isTypingTarget(e.target) && !e.target.closest('[data-drawing-input]')) return
         if (useStore.getState().tool !== 'select') useStore.getState().setTool('select')
         return
       }
@@ -978,32 +935,6 @@ export function Stage({
     if (action === 'pan') return startPan(e, isBackground)
     if (action === 'marquee') startMarquee(e)
     if (action === 'zoom') startZoom(e)
-    if (action === 'comment-canvas') {
-      /* a finger that moves is a pan, a finger that lifts in place is a
-         comment: the pan follows the movement, the comment checks the
-         distance on release and only opens when there was none */
-      if (e.pointerType === 'touch') startPan(e, isBackground)
-      startCanvasComment(e)
-    }
-  }
-
-  /* the Comment tool on empty canvas: a click (not a drag) opens the composer
-     at that point; the pin lands there when the comment is posted. Any
-     composer already open was closed by the press (CanvasComments). */
-  function startCanvasComment(e: React.PointerEvent) {
-    const origin = { x: e.clientX, y: e.clientY }
-    const point = toWorld(e.clientX, e.clientY)
-    /* the composer hangs beside the pin on whichever side keeps it on the
-       visible stage (the side panel overlays the stage's right edge) */
-    const rect = e.currentTarget.getBoundingClientRect()
-    const placement = placeComposer(e.clientX, rect.left, rect.right - insets.right)
-    function onUp(ev: PointerEvent) {
-      window.removeEventListener('pointerup', onUp)
-      if (Math.abs(ev.clientX - origin.x) + Math.abs(ev.clientY - origin.y) > 3) return
-      select(null)
-      setComposeAt({ x: point.x, y: point.y, placement, at: Date.now() })
-    }
-    window.addEventListener('pointerup', onUp)
   }
 
   function startPan(e: React.PointerEvent, isBackground: boolean) {
@@ -1101,13 +1032,13 @@ export function Stage({
       end()
       if (gesture.pinching) return
       const vp = useStore.getState().viewport
-      const limits = { min: MIN_ZOOM, max: MAX_ZOOM }
+      const limits = zoomLimits()
       const stage = { width: el.clientWidth, height: el.clientHeight }
       useStore
         .getState()
         .setViewport(
           box
-            ? zoomToBox(vp, box, stage, insetsRef.current, limits)
+            ? zoomToBox(vp, box, stage, getStageInsets(), limits)
             : zoomAtPoint(vp, origin, ev.altKey ? 1 / ZOOM_TOOL_STEP : ZOOM_TOOL_STEP, limits),
         )
     }
@@ -1168,14 +1099,17 @@ export function Stage({
       end()
       /* a plain click on empty canvas clears the selection */
       if (!moved && !e.shiftKey) select(null)
+      /* the box picks frames on its way: only what it holds in the end counts */
+      if (moved) pickedByHand()
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
     window.addEventListener('pointercancel', onCancel)
   }
 
-  function onPointerMove(e: React.PointerEvent) {
+  function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
     drawing.onPointerMove(e)
+    marking.onPointerMove(e)
     const { x, y } = toWorld(e.clientX, e.clientY)
     sendCursor(Math.round(x), Math.round(y))
   }
@@ -1183,7 +1117,8 @@ export function Stage({
   return (
     <>
       <ContextMenu>
-        <ContextMenuTrigger asChild>
+        {/* off for a reader: a finger opens the menu on a timer, with no event to stop */}
+        <ContextMenuTrigger asChild disabled={readOnly}>
           <div
             ref={ref}
             /* `stage` is a behaviour hook, not a style: frameClipboard.ts queries
@@ -1197,24 +1132,33 @@ export function Stage({
                   ? 'cursor-grab! [&_*]:cursor-grab!'
                   : tool === 'zoom'
                     ? ZOOM_CURSOR[altHeld ? 'out' : 'in']
-                    : tool === 'comment'
-                      ? COMMENT_CURSOR
-                      : tool === 'mark'
-                        ? 'cursor-crosshair! [&_:not([data-ink-ui]_*):not([data-comment-ui]_*)]:cursor-crosshair!'
-                        : isDrawingTool(tool)
-                          ? tool === 'text'
-                            ? 'cursor-text! [&_:not([data-comment-ui]_*)]:cursor-text!'
-                            : tool === 'path'
-                              ? PEN_CURSOR[drawing.penCursor]
-                              : 'cursor-crosshair! [&_:not([data-comment-ui]_*)]:cursor-crosshair!'
-                          : 'cursor-default',
+                    : tool === 'mark'
+                      ? MARK_CURSOR
+                      : isDrawingTool(tool)
+                        ? tool === 'text'
+                          ? 'cursor-text! [&_:not([data-comment-ui]_*)]:cursor-text!'
+                          : tool === 'path'
+                            ? PEN_CURSOR[drawing.penCursor]
+                            : 'cursor-crosshair! [&_:not([data-comment-ui]_*)]:cursor-crosshair!'
+                        : 'cursor-default',
             )}
-            style={{ ...bounds, ...paperStyle(paper) }}
+            /* what is drawn over the frames is black or white by the page's colour */
+            data-backdrop={paper.tone}
+            /* a page with a colour of its own: the title lines are black or white too */
+            data-page-colour={paper.background ? '' : undefined}
+            style={paperStyle(paper)}
             onPointerDownCapture={(e) => {
+              if (onPointAgain(e)) return
               marking.onPointerDown(e)
               drawing.onPointerDown(e)
             }}
             onDoubleClickCapture={drawing.onDoubleClick}
+            /* a finger held still with the pen is a dot, or nothing: it opens no menu */
+            onContextMenuCapture={(e) => {
+              if (tool !== 'mark' || (e.nativeEvent as globalThis.PointerEvent).pointerType !== 'touch') return
+              e.preventDefault()
+              e.stopPropagation()
+            }}
             onTouchStartCapture={drawing.onTouchStart}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
@@ -1231,12 +1175,6 @@ export function Stage({
               bgAt.current = { x: e.clientX, y: e.clientY }
             }}
           >
-            {/* dot grid on its own composited layer: panning is transform-only
-            (zero paint), zooming repaints just this layer's tiny tile */}
-            <div
-              className="pointer-events-none absolute left-0 top-0 origin-top-left will-change-transform [background-image:radial-gradient(circle,var(--dot)_1.2px,transparent_1.2px)]"
-              ref={gridRef}
-            />
             {/* the pixel grid over the bare paper. Each frame draws its own over
                 its document (FrameView's PixelGrid), under its pins, threads and
                 grips, so nothing the canvas puts over the frames is gridded;
@@ -1254,8 +1192,11 @@ export function Stage({
               className="world absolute left-0 top-0 origin-top-left will-change-transform data-rezoom:**:transition-none!"
               ref={worldRef}
             >
+              <CommentPins layer={setPinLayer} />
               <FrameLabelLayer.Provider value={labelLayer}>
-                <FrameStack frames={canvas?.frames ?? []} layoutZoom={layoutZoom} lods={lods} />
+                <PinLayer.Provider value={pinLayer}>
+                  <FrameStack frames={canvas?.frames ?? []} layoutZoom={layoutZoom} lods={lods} />
+                </PinLayer.Provider>
               </FrameLabelLayer.Provider>
               <GhostFrames />
               <FlowOverlay />
@@ -1263,13 +1204,13 @@ export function Stage({
               <PrototypeOverlay />
               <SnapGuides />
               <MeasureOverlay />
-              <CanvasComments composeAt={composeAt} onComposeDone={dismissCompose} />
               {marking.layer}
               {showCursors && <Cursors />}
               {drawing.preview}
               {marquee && (
                 <div
-                  className="pointer-events-none absolute bg-brand/10 [box-shadow:inset_0_0_0_calc(1px/var(--zoom,1))_var(--brand)]"
+                  data-marquee=""
+                  className="trace-line pointer-events-none absolute bg-trace/8"
                   style={{ left: marquee.x, top: marquee.y, width: marquee.width, height: marquee.height }}
                 />
               )}
@@ -1278,19 +1219,39 @@ export function Stage({
                 the world so no frame, however it stacks, covers it */}
             <div className="pointer-events-none absolute inset-0" ref={attachLabelLayer} />
             <div className="contents" ref={guidesLayerRef}>
-              {showRulers && <Rulers stage={ref} />}
+              {showRulers && <Rulers stage={ref} left={edges.left} />}
             </div>
+            {/* on a phone they are in its foot (PhoneFoot) */}
+            {!isMobile && <MarkWindow stage={ref} />}
+            {!isMobile && <ThreadWindow stage={ref} />}
+            {!isMobile && <IdeaCard stage={ref} />}
           </div>
         </ContextMenuTrigger>
-        <FollowFrame />
+        <FollowFrame edges={edges} insets={insets} heads={!!zoomSlot} />
 
-        {/* the drawing tools' hint (the vector pen's Finish and Cancel), a
-            glass line under the top line; the tools themselves are in the
-            page's bottom bar (EditorBar) */}
-        {isDrawingTool(tool) && !uiHidden && (
+        {/* how the tool in use works, with the vector pen's Finish and Cancel:
+            above the bar on a computer, under the top line on a phone */}
+        {toolSlot && <ToolLineSaid tool={hasToolLine(tool) && !uiHidden ? tool : null} />}
+        {toolSlot &&
+          hasToolLine(tool) &&
+          !isMovingPin &&
+          !isComparing &&
+          createPortal(
+            <ToolLine
+              tool={tool}
+              isSaved={marking.isSaved}
+              path={
+                drawing.pathActive
+                  ? { canFinish: drawing.canFinishPath, onFinish: drawing.finish, onCancel: drawing.cancel }
+                  : null
+              }
+            />,
+            toolSlot,
+          )}
+        {!toolSlot && isDrawingTool(tool) && !uiHidden && (
           <div
             data-drawing-hint
-            className="glass absolute left-1/2 z-[35] flex w-max max-w-[min(420px,calc(100vw-16px))] -translate-x-1/2 animate-enter flex-wrap items-center justify-center gap-3 rounded-pill px-4 py-2 text-center text-[13px] text-ink-2"
+            className="glass absolute left-(--bar-middle,50%) z-[35] flex w-max max-w-[min(420px,var(--bar-room,calc(100vw-16px)))] -translate-x-1/2 animate-enter flex-wrap items-center justify-center gap-3 rounded-bar px-4 py-2 text-center text-body text-ink-2"
             style={{ top: 'calc(var(--chrome-top, 56px) + 8px)' }}
           >
             <span>
@@ -1306,7 +1267,7 @@ export function Stage({
               <>
                 <button
                   type="button"
-                  className="font-medium text-action-ink disabled:opacity-40"
+                  className="font-medium text-ink underline decoration-edge underline-offset-4 disabled:opacity-40"
                   disabled={!drawing.canFinishPath}
                   onClick={drawing.finish}
                 >
@@ -1322,12 +1283,14 @@ export function Stage({
 
         <ZoomControls
           labelRef={zoomLabelRef}
-          hidden={uiHidden}
+          /* nothing floats over the page a phone marks, or reads a thread on */
+          hidden={uiHidden || (isMobile && (tool === 'mark' || isReading))}
           onZoomIn={() => ref.current && zoomCentered(ref.current, useStore.getState().viewport.zoom * 1.25)}
           onZoomOut={() => ref.current && zoomCentered(ref.current, useStore.getState().viewport.zoom / 1.25)}
           onZoomTo={(zoom) => ref.current && zoomCentered(ref.current, zoom)}
           onFit={fit}
           onFitSelection={fitSelection}
+          slot={zoomSlot}
         />
 
         {canvas && (
@@ -1374,7 +1337,7 @@ function FrameStack({
     <div className="absolute top-0 left-0 isolate">
       {mounted.map((f) =>
         f.hidden ? (
-          <HiddenFrameView key={f.id} frame={f} stack={rank.get(f.id)} />
+          <HiddenFrameView key={f.id} frame={f} />
         ) : (
           <FrameView
             key={f.id}

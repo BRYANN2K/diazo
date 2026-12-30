@@ -109,7 +109,7 @@ export function Integrations() {
   return (
     <DashLayout className={railLayout}>
       <AppRail active="integrations" canvases={canvases} />
-      <DashMain className="overflow-y-auto [background:var(--ground)]">
+      <DashMain className="overflow-y-auto">
         <PageHeader title={t('rail.integrations')} />
 
         <PageBody width="settings" className="pt-3">

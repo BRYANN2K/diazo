@@ -10,6 +10,7 @@ import { TooltipProvider } from '../src/components/ui/tooltip'
 import type { Frame } from '../shared/types'
 
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
+vi.mock('../src/lib/auth', () => ({ authClient: { useSession: () => ({ data: null }) } }))
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -34,7 +35,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(writeText)
   writeText.mockClear()
-  useStore.setState({ notice: null, selectedId: null, selectedIds: [], selectedElement: null, elementPanelOpen: false })
+  useStore.setState({ notice: null, selectedId: null, selectedIds: [], selectedElement: null })
 })
 
 afterEach(() => {

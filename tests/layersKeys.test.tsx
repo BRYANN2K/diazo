@@ -5,13 +5,23 @@ import { createRoot, type Root } from 'react-dom/client'
 import type { Canvas, Frame } from '../shared/types'
 
 const updateFrame = vi.fn(() => Promise.resolve())
-const deleteFrame = vi.fn(() => Promise.resolve())
+const deleteFrame = vi.fn((_id: string) => Promise.resolve())
+const createFrame = vi.fn((rest: Partial<Frame>) =>
+  Promise.resolve({ ...frame, ...rest, id: `${rest.name}-back` } as Frame),
+)
 vi.mock('../src/lib/api', () => ({
-  api: { updateFrame: () => updateFrame(), deleteFrame: () => deleteFrame() },
+  api: {
+    updateFrame: () => updateFrame(),
+    deleteFrame: (id: string) => deleteFrame(id),
+    createFrame: (_canvasId: string, rest: Partial<Frame>) => createFrame(rest),
+  },
+  ApiError: class extends Error {},
 }))
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
+vi.mock('../src/lib/auth', () => ({ authClient: { useSession: () => ({ data: null }) } }))
 
 const { pickedSelectors, useStore } = await import('../src/lib/store')
+const { clearHistory, undo } = await import('../src/lib/history')
 const { LayersPanel } = await import('../src/components/LayersPanel')
 const { TooltipProvider } = await import('../src/components/ui/tooltip')
 
@@ -50,12 +60,14 @@ describe('LayersPanel ⌫', () => {
   beforeEach(() => {
     updateFrame.mockClear()
     deleteFrame.mockClear()
+    createFrame.mockClear()
     reachedWindow.mockClear()
     window.addEventListener('keydown', reachedWindow)
     const canvas: Canvas = { id: 'c1', name: 'Canvas', frames: [frame] } as Canvas
     /* setCanvas also picks the active page; the panel lists that page's frames */
     useStore.getState().setCanvas(canvas)
     useStore.setState({ selectedId: 'f1', selectedIds: ['f1'], selectedElement: null })
+    clearHistory()
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
@@ -87,6 +99,65 @@ describe('LayersPanel ⌫', () => {
     pressDelete()
     expect(deleteFrame).toHaveBeenCalledTimes(1)
     expect(reachedWindow).not.toHaveBeenCalled()
+  })
+
+  /** Four frames, the third one locked, all picked. The current row is the last one clicked. */
+  function pickFour(role: 'edit' | 'view' = 'edit') {
+    const frames = ['f1', 'f2', 'f3', 'f4'].map((id) => ({ ...frame, id, name: id, locked: id === 'f3' }))
+    act(() => {
+      useStore.getState().setCanvas({ id: 'c1', name: 'Canvas', frames, role } as Canvas)
+      useStore.setState({ selectedId: 'f1', selectedIds: ['f1', 'f2', 'f3', 'f4'], selectedElement: null })
+    })
+  }
+  /** The frames the server was asked to delete: the room takes them away. */
+  const deleted = () => deleteFrame.mock.calls.map(([id]) => id)
+
+  it('deletes every frame that is picked but a locked one, as on the canvas, in one step to undo', async () => {
+    pickFour()
+    pressDelete()
+    expect(deleted()).toEqual(['f1', 'f2', 'f4'])
+    expect(reachedWindow).not.toHaveBeenCalled()
+    await act(() => undo())
+    expect(createFrame.mock.calls.map(([made]) => made.name).sort()).toEqual(['f1', 'f2', 'f4'])
+  })
+
+  it('deletes what is picked when the current row is not part of it', () => {
+    pickFour()
+    act(() => useStore.setState({ selectedId: 'f1', selectedIds: ['f2', 'f4'] }))
+    pressDelete()
+    expect(deleted()).toEqual(['f2', 'f4'])
+  })
+
+  it('leaves a locked frame that is picked alone, and still keeps the key', () => {
+    pickFour()
+    act(() => useStore.setState({ selectedId: 'f3', selectedIds: ['f3'] }))
+    pressDelete()
+    expect(deleted()).toEqual([])
+    expect(reachedWindow).not.toHaveBeenCalled()
+  })
+
+  it('deletes nothing for somebody who can only look, nor while the key is held', () => {
+    pickFour('view')
+    pressDelete()
+    pickFour()
+    act(() => {
+      container
+        .querySelector('[role="tree"]')!
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', repeat: true, bubbles: true }))
+    })
+    expect(deleted()).toEqual([])
+  })
+
+  it('is a letter in a name that is being typed', () => {
+    pickFour()
+    const row = container.querySelector<HTMLElement>('[data-row-key="f1"]')!
+    act(() => row.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
+    act(() => {
+      row
+        .querySelector('input')!
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true }))
+    })
+    expect(deleted()).toEqual([])
   })
 
   it('leaves ↵ on a focused lock button to the button, not to the tree', () => {

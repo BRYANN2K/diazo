@@ -4,32 +4,22 @@ import { awaitsDesign, frameNote, type FrameNote } from '../lib/frameRuns'
 import { canEditOpenCanvas, useStore } from '../lib/store'
 import { cn } from '@/lib/utils'
 import type { Frame } from '../../shared/types'
+import { titlePart } from '../hooks/use-title-fit'
+import { ROW_MARK } from '../lib/titleFit'
 import { AsciiJellyfish } from './abyss/AsciiJellyfish'
-import { EditIcon, HelpIcon, PlusIcon } from './ui/icons'
+import { RowMark } from './ui/row-mark'
+import { Tag } from './ui/tag'
 
 /* How a frame looks while an agent has to do with it is decided in this file:
-   the label after its name, the edge of a frame being drawn, and the sketch
-   that stands in for a design to come. */
+   the words on its title line, and the sketch that stands in for a design to
+   come. */
 
-/** The name of a frame with a label: on a small frame it leaves the label its place. */
-export const LABELLED_NAME = '@max-[112px]/title:hidden'
-
-/** The title row of a frame being drawn: the glow of its dot is not cut at the frame's edge. */
-export const DRAFTING_TITLE = 'overflow-clip [overflow-clip-margin:8px]'
-
-const GLYPH = { drafting: EditIcon, changed: EditIcon, created: PlusIcon, waiting: HelpIcon } as const
-
-const SHORT = {
-  drafting: 'editor.frameDrafting',
-  changed: 'editor.frameChanged',
-  created: 'editor.frameCreated',
-  waiting: 'editor.frameWaiting',
-} as const
-
-function wordsOf(t: Translate, note: FrameNote, canAnswer: boolean): string {
+/** What an agent does with a frame, in words: "Diazo, 3 of 5", "waits for your
+ *  answer", "new, by Diazo", "changed by Diazo". */
+export function noteWords(t: Translate, note: FrameNote, canAnswer: boolean): string {
   switch (note.kind) {
     case 'drafting':
-      return note.step ? t('editor.frameDraftingStep', note.step) : t('editor.frameDrafting')
+      return note.step ? t('editor.frameDrawingStep', { name: note.agent, ...note.step }) : note.agent
     case 'waiting':
       return canAnswer ? t('editor.frameWaitingAnswer') : t('editor.frameWaitingAnyAnswer')
     case 'created':
@@ -39,67 +29,30 @@ function wordsOf(t: Translate, note: FrameNote, canAnswer: boolean): string {
   }
 }
 
-/** The same for the eye, where a step takes as few characters as it can: "drafting · 3/5". */
-function shownOf(t: Translate, note: FrameNote, canAnswer: boolean): string {
-  if (note.kind !== 'drafting' || !note.step) return wordsOf(t, note, canAnswer)
-  return `${t('editor.frameDrafting')} · ${note.step.index}/${note.step.total}`
-}
-
-/**
- * What an agent is doing with a frame, after its name: "drafting · 3/5",
- * "changed by Diazo", "new, by Diazo", "waiting for your answer". The title
- * row is as wide as the frame on screen, so a zoomed-out canvas gets the first
- * word alone, then a glyph. Cyan is the agent at work, and nothing else.
- */
-export function RunLabel({ note }: { note: FrameNote }) {
+/** What an agent does with a frame, on its title line. The agent that draws it
+ *  is black words on cyan, what waits for an answer is on yellow, and the rest
+ *  is soft ink. `folded`, on a small frame: the square of who it is about, with
+ *  the words under the pointer. */
+export function RunLabel({ note, folded = false }: { note: FrameNote; folded?: boolean }) {
   const t = useT()
   const canAnswer = useStore(canEditOpenCanvas)
-  const words = wordsOf(t, note, canAnswer)
-  const Glyph = GLYPH[note.kind]
-  return (
-    <span
-      data-frame-note={note.kind}
-      title={note.kind === 'drafting' ? t('stage.isDesigning', { name: note.agent }) : words}
-      className={cn(
-        'flex max-w-[26ch] shrink-0 font-mono text-caption',
-        note.kind === 'drafting' ? 'text-life' : 'text-ink-3',
-      )}
-    >
-      <span className="sr-only">{words}</span>
-      <span aria-hidden className="truncate @max-[230px]/title:hidden">
-        {shownOf(t, note, canAnswer)}
+  const words = noteWords(t, note, canAnswer)
+  const title = note.kind === 'drafting' ? t('stage.isDesigning', { name: note.agent }) : words
+  const shared = { 'data-frame-note': note.kind, ...titlePart({ mark: ROW_MARK }) }
+  if (folded) {
+    const who = note.kind === 'waiting' ? 'you' : 'agent'
+    return <RowMark who={who} role="img" aria-label={words} title={words} {...shared} />
+  }
+  if (note.kind === 'created' || note.kind === 'changed')
+    return (
+      <span className="flex-none text-caption text-ink-3" {...shared}>
+        {words}
       </span>
-      <span aria-hidden className="hidden @max-[230px]/title:inline @max-[88px]/title:hidden">
-        {t(SHORT[note.kind])}
-      </span>
-      <Glyph className="hidden size-3 self-center @max-[88px]/title:block" />
-    </span>
-  )
-}
-
-export function FrameRunLabel({ frameId }: { frameId: string }) {
-  const note = useStore((s) => frameNote(s, frameId))
-  return note ? <RunLabel note={note} /> : null
-}
-
-/**
- * The edge of a frame being drawn: a ring of one screen pixel and a soft glow,
- * the same at every zoom, and a beam that travels round the ring (it holds
- * still under reduced motion). The `dark` island is for the light theme, whose
- * ring keeps the bright cyan.
- */
-export function DraftingEdge({ style }: { style?: CSSProperties }) {
+    )
   return (
-    <div
-      aria-hidden
-      data-drafting-edge=""
-      className={cn(
-        'dark pointer-events-none absolute inset-0 rounded-frame',
-        'shadow-[0_0_0_calc(1px/var(--zoom,1))_color-mix(in_srgb,var(--life)_35%,transparent),0_0_calc(40px/var(--zoom,1))_calc(-8px/var(--zoom,1))_color-mix(in_srgb,var(--life)_25%,transparent)]',
-        'agent-beam before:-inset-[calc(1px/var(--zoom,1))] before:p-[calc(1px/var(--zoom,1))]',
-      )}
-      style={style}
-    />
+    <Tag tone={note.kind === 'waiting' ? 'you' : 'agent'} title={title} className="flex-none" {...shared}>
+      {words}
+    </Tag>
   )
 }
 
@@ -143,7 +96,7 @@ export function DraftSketch({
     <div
       aria-hidden
       data-draft-sketch=""
-      className="pointer-events-none absolute inset-0 overflow-hidden rounded-frame bg-paper"
+      className="pointer-events-none absolute inset-0 overflow-hidden bg-paper"
       style={style}
     >
       <div
@@ -158,7 +111,7 @@ export function DraftSketch({
             <div className={BLOCK} />
             <div className={BLOCK}>
               <div
-                className="dark absolute inset-0 rounded-tag"
+                className="absolute inset-0 rounded-tag"
                 style={{
                   boxShadow: `inset 0 0 0 calc(1px / var(--zoom, 1) / ${box.scale}) color-mix(in srgb, var(--life) 40%, transparent)`,
                 }}
@@ -172,16 +125,11 @@ export function DraftSketch({
   )
 }
 
-/** What a frame wears over its artwork while an agent draws it: the edge, and
- *  the sketch until its first design arrives. */
+/** What a frame wears over its artwork until its first design arrives: the
+ *  sketch. Its line and the agent's squares are those of any held frame. */
 export function FrameDraft({ frame, style }: { frame: Frame; style?: CSSProperties }) {
   const drafting = useStore((s) => frameNote(s, frame.id)?.kind === 'drafting')
   const empty = !frame.html && !frame.htmlDeferred
   const toFill = useStore((s) => empty && awaitsDesign(s, frame.id))
-  return (
-    <>
-      {toFill && <DraftSketch width={frame.width} height={frame.height} moving={drafting} style={style} />}
-      {drafting && <DraftingEdge style={style} />}
-    </>
-  )
+  return toFill ? <DraftSketch width={frame.width} height={frame.height} moving={drafting} style={style} /> : null
 }

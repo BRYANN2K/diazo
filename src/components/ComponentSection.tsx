@@ -10,6 +10,7 @@ import {
   type ComponentContext,
 } from '../lib/components'
 import { useT } from '../lib/i18n'
+import { givesValueBack } from '../lib/keys'
 import { isLayerLocked } from '../lib/layerEdits'
 import { useStore } from '../lib/store'
 import { Button } from './ui/button'
@@ -31,8 +32,10 @@ export function ComponentSection({ frame, selector }: { frame: Frame; selector: 
       className="mb-3 flex flex-col gap-2.5 border-b border-line-soft px-3.5 pt-1 pb-3.5"
     >
       <header className="flex min-w-0 items-center gap-1.5 text-body font-medium text-ink">
-        <ComponentIcon size="rail" className="flex-none text-brand" />
-        <span className="truncate">{context.def.name}</span>
+        <ComponentIcon size="rail" className="flex-none text-ink" />
+        <span className="truncate" title={context.def.name}>
+          {context.def.name}
+        </span>
         <span className="ml-auto flex-none text-caption font-normal text-ink-faint">
           {context.kind === 'main' ? t('components.main') : t('components.instance')}
         </span>
@@ -107,7 +110,6 @@ function PropField({
       <label className="flex items-center justify-between gap-2">
         {label}
         <Switch
-          size="sm"
           disabled={disabled}
           checked={shown !== 'false'}
           onCheckedChange={(checked) => onChange(checked ? 'true' : 'false')}
@@ -149,6 +151,7 @@ function PropField({
         onBlur={commit}
         onKeyDown={(event) => {
           if (event.key === 'Enter') event.currentTarget.blur()
+          if (givesValueBack(event)) setDraft(shown)
         }}
       />
     </label>
@@ -190,11 +193,11 @@ function MainControls({ frame, context }: { frame: Frame; context: Extract<Compo
         rows={2}
         onChange={(event) => setDescription(event.target.value)}
         onBlur={save}
+        onKeyDown={(event) => givesValueBack(event) && setDescription(def.description)}
       />
       {def.props.length > 0 && (
         <p className="text-caption text-ink-soft">
-          {t('components.propsLabel')}{' '}
-          <span className="font-mono text-ink">{def.props.map((prop) => prop.name).join(', ')}</span>
+          {t('components.propsLabel')} <span className="text-ink">{def.props.map((prop) => prop.name).join(', ')}</span>
         </p>
       )}
       {!isRoot && (

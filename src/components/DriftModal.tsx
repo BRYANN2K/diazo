@@ -155,7 +155,7 @@ export function DriftModal({
                 />
               </div>
               <div
-                className="pointer-events-none absolute inset-y-0 w-px bg-white/80 shadow"
+                className="pointer-events-none absolute inset-y-0 w-px bg-white shadow-panel"
                 style={{ left: `${slider}%` }}
               />
             </div>

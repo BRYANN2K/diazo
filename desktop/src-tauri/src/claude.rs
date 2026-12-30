@@ -858,6 +858,38 @@ pub async fn claude_run(
     result.map_err(|e| e.to_string())?
 }
 
+/// The run's result, from the last event of Claude Code. `subtype` is how it says it ended, in its own
+/// word: "success", or "error_max_turns" at `--max-turns`, which comes without a text. The page reads it
+/// (src/lib/localAgent.ts), so a new one needs no new desktop app.
+fn run_result(event: &Value) -> Value {
+    // Token counts and cost only, never content: the usage meter prices the run.
+    let cli_usage = json!({"modelUsage":event["modelUsage"], "usage":event["usage"], "total_cost_usd":event["total_cost_usd"]});
+    json!({"success":event["is_error"] == false && event["subtype"] == "success", "text":event["result"].as_str().unwrap_or("Claude did not complete the task. Check your login and usage limits, then retry."), "subtype":event["subtype"], "cliUsage":cli_usage})
+}
+
+/// Follow a run to its end: its words as they stream, then its result.
+fn follow_run(child: Child, timeout: Duration, cancel: Arc<AtomicBool>, mut on_text: impl FnMut(&str)) -> Result<Value, String> {
+    let mut final_result = None;
+    let ok = collect(child, timeout, cancel, |line| {
+        let Ok(event) = serde_json::from_str::<Value>(line) else {
+            return;
+        };
+        if event["type"] == "result" {
+            final_result = Some(run_result(&event));
+        }
+        // Send only human-readable progress; MCP headers and tool payloads stay out of UI events.
+        if let Some(text) = event.pointer("/event/delta/text").and_then(Value::as_str) {
+            on_text(text);
+        }
+    })?;
+    let mut result = final_result
+        .ok_or("Claude exited without a result. Check your CLI login and version, then retry.")?;
+    if !ok {
+        result["success"] = json!(false);
+    }
+    Ok(result)
+}
+
 fn run_cli(app: &AppHandle, job: &Value, cancel: Arc<AtomicBool>) -> Result<Value, String> {
     let id = field(job, "id")?;
     let token = field(job, "token")?;
@@ -944,35 +976,13 @@ fn run_cli(app: &AppHandle, job: &Value, cancel: Arc<AtomicBool>) -> Result<Valu
                 return Err(error.to_string());
             }
         }
-        let mut final_result = None;
-        let ok = collect(child, Duration::from_secs(30 * 60), cancel, |line| {
-            let Ok(event) = serde_json::from_str::<Value>(line) else {
-                return;
-            };
-            if event["type"] == "result" {
-                // Token counts and cost only, never content: the usage meter prices the run.
-                let cli_usage = json!({"modelUsage":event["modelUsage"], "usage":event["usage"], "total_cost_usd":event["total_cost_usd"]});
-                final_result = Some(
-                    json!({"success":event["is_error"] == false && event["subtype"] == "success", "text":event["result"].as_str().unwrap_or("Claude did not complete the task. Check your login and usage limits, then retry."), "cliUsage":cli_usage}),
-                );
-            }
-            // Send only human-readable progress; MCP headers and tool payloads stay out of UI events.
-            let text = event.pointer("/event/delta/text").and_then(Value::as_str);
-            if let Some(text) = text {
-                let _ = app.emit_to(
-                    "main",
-                    "claude-progress",
-                    json!({"id":id,"text":text.chars().take(2000).collect::<String>()}),
-                );
-            }
-        })?;
-        let mut result = final_result.ok_or(
-            "Claude exited without a result. Check your CLI login and version, then retry.",
-        )?;
-        if !ok {
-            result["success"] = json!(false);
-        }
-        Ok(result)
+        follow_run(child, Duration::from_secs(30 * 60), cancel, |text| {
+            let _ = app.emit_to(
+                "main",
+                "claude-progress",
+                json!({"id":id,"text":text.chars().take(2000).collect::<String>()}),
+            );
+        })
     })();
     let _ = std::fs::remove_file(config);
     let _ = std::fs::remove_file(system_path);
@@ -1022,6 +1032,42 @@ mod tests {
         .unwrap();
         assert!(ok);
         assert_eq!(lines, vec!["first", "second"]);
+    }
+
+    // The last event of a real run stopped by `--max-turns` (Claude Code 2.1.354), cut to what matters.
+    // It has no `result`, and the CLI leaves with 1.
+    const OUT_OF_TURNS: &str = r#"{"type":"result","subtype":"error_max_turns","is_error":true,"num_turns":2,"stop_reason":"tool_use","terminal_reason":"max_turns","errors":["Reached maximum number of turns (1)"],"total_cost_usd":0.0007908,"usage":{"input_tokens":2,"output_tokens":122}}"#;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_run_says_how_claude_code_ended_it() {
+        let run = |script: String| {
+            let child = Command::new("/bin/sh").args(["-c", &script]).stdout(Stdio::piped()).spawn().unwrap();
+            let mut said = String::new();
+            let result = follow_run(child, Duration::from_secs(5), Arc::new(AtomicBool::new(false)), |text| said.push_str(text));
+            (result, said)
+        };
+        let words = r#"{"type":"stream_event","event":{"delta":{"text":"Drawing."}}}"#;
+
+        let (stopped, said) = run(format!("printf '%s\\n' '{words}' '{OUT_OF_TURNS}'; exit 1"));
+        let stopped = stopped.unwrap();
+        assert_eq!(said, "Drawing.");
+        assert_eq!(stopped["success"], false);
+        assert_eq!(stopped["subtype"], "error_max_turns");
+        assert_eq!(stopped["cliUsage"]["usage"]["output_tokens"], 122);
+        // What a server from before `subtype` reads is what it always was.
+        assert!(stopped["text"].as_str().unwrap().starts_with("Claude did not complete the task."));
+
+        let (done, _) = run(r#"echo '{"type":"result","subtype":"success","is_error":false,"result":"Done"}'"#.into());
+        let done = done.unwrap();
+        assert_eq!((&done["success"], &done["text"], &done["subtype"]), (&json!(true), &json!("Done"), &json!("success")));
+
+        // A reason of its own comes under "success", and stays the text.
+        let (refused, _) = run(r#"echo '{"type":"result","subtype":"success","is_error":true,"result":"Usage limit reached"}'; exit 1"#.into());
+        let refused = refused.unwrap();
+        assert_eq!((&refused["success"], &refused["text"]), (&json!(false), &json!("Usage limit reached")));
+
+        assert!(run("exit 1".into()).0.unwrap_err().starts_with("Claude exited without a result."));
     }
 
     // One line of a real answer (Claude Code 2.1.354), its account made up.

@@ -20,7 +20,8 @@ import {
   type WebhookEventType,
   type WebhookInfo,
 } from '../shared/webhooks.ts'
-import type { CanvasEvent } from './events.ts'
+import { isInternalEvent, type CanvasEvent, type InternalEvent } from './events.ts'
+import { asksInAnswer } from '../shared/comments.ts'
 import type { AgentTask, Canvas, ElementComment, Frame } from '../shared/types.ts'
 
 /**
@@ -356,7 +357,7 @@ function publicComment(c: ElementComment) {
     from: c.from,
     text: c.text,
     at: c.at,
-    forAgent: c.forAgent ?? false,
+    forAgent: c.forAgent ?? asksInAnswer(c),
     targetAgent: c.targetAgent ?? null,
     resolvedBy: c.resolvedBy ?? null,
     resolvedAt: c.resolvedAt ?? null,
@@ -410,6 +411,7 @@ export function payloadFor(event: CanvasEvent): Record<string, unknown> {
           pageId: event.review.pageId,
           sentAt: event.review.sentAt ?? null,
           marks: event.marks.length,
+          agent: event.agent,
         },
         marks: event.marks.map(publicComment),
       }
@@ -421,8 +423,11 @@ export function payloadFor(event: CanvasEvent): Record<string, unknown> {
         task: publicTask(event.task),
         reason: event.reason,
       }
-    /* internal bookkeeping (server/imageDescriptions.ts), not a hook event */
+    /* the server's own (server/events.ts, `isInternalEvent`), not hook events */
     case 'asset.stored':
+    case 'comment.mentioned':
+    case 'comment.deleted':
+    case 'comment.restored':
       return {}
   }
 }
@@ -550,13 +555,13 @@ async function send(
 /** The canvas event bus listener: fan an event out to every hook that
  *  subscribed to it and whose owner durably has access to the canvas. */
 export function onCanvasEvent(canvasId: string, event: CanvasEvent): void {
-  if (!hooks.size || event.type === 'asset.stored') return
+  if (!hooks.size || isInternalEvent(event)) return
   /* a burst of edits or a stream is one delivery, of the frame as it ends up */
   if (event.type === 'frame.updated') return settleFrameUpdate(canvasId, event)
   deliver(canvasId, event)
 }
 
-function deliver(canvasId: string, event: Exclude<CanvasEvent, { type: 'asset.stored' }>): void {
+function deliver(canvasId: string, event: Exclude<CanvasEvent, InternalEvent>): void {
   const canvas = store.getCanvas(canvasId)
   if (!canvas) return
   const targets = [...hooks.values()].filter(

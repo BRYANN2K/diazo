@@ -24,6 +24,7 @@ import {
 } from './componentActions.ts'
 import * as actions from './actions.ts'
 import { componentReuseNotes, frameReuseNotes } from './reuseNotes.ts'
+import { sliderNotes } from './sliderNotes.ts'
 import { store } from './store.ts'
 
 /**
@@ -556,11 +557,13 @@ export function runComponentTool(
 
 /** What an agent should hear after writing a frame: what could not be done, and components it redrew by hand.
  *  `review` is a whole-frame write (create, replace, a finished stream), which also hears what it should
- *  have reused: the canvas's component system, blocks repeated by hand and colours the canvas has as tokens. */
+ *  have reused: the canvas's component system, blocks repeated by hand and colours the canvas has as tokens,
+ *  and what is wrong with its sliders. */
 export function componentWriteNotes(frame: Frame, { review = false }: { review?: boolean } = {}): string[] {
   const notes = actions.takeComponentIssues(frame.id).map((issue) => `COMPONENT: ${issue.message}`)
   const canvas = review ? store.getCanvas(frame.canvasId) : undefined
-  if (canvas) notes.push(...frameReuseNotes(canvas, frame))
+  const isNew = actions.takeNewDrawing(frame.id)
+  if (canvas) notes.push(...frameReuseNotes(canvas, frame), ...sliderNotes(canvas, frame, { isNew }))
   for (const lookalike of lookalikesIn(frame)) {
     notes.push(
       `COMPONENT: ${lookalike.occurrences} element${lookalike.occurrences === 1 ? '' : 's'} in this frame match${lookalike.occurrences === 1 ? 'es' : ''} “${lookalike.component}” but ${lookalike.occurrences === 1 ? 'is' : 'are'} not linked to it, so ${lookalike.occurrences === 1 ? 'it' : 'they'} will not follow changes. Use ${lookalike.usage} instead.`,

@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LocalAgentRuns, type LocalHarnessRequest } from '../server/localAgentRuns.ts'
+import { DESKTOP_AWAY_REASON } from '../shared/localAgent.ts'
 
 function harness(
   execute: LocalHarnessRequest['execute'] = async (block) => ({
@@ -82,7 +83,7 @@ describe('local Claude run ownership', () => {
     const result = runs.start('alice', { model: 'default' }, harness())
     const job = runs.poll('alice', 'first')!
     expect(runs.online('alice')).toBe(true)
-    const later = Date.now() + 46_000
+    const later = Date.now() + 91_000
     expect(runs.poll('alice', 'second', later)).toBeNull()
     await runs.expire(later)
     expect((await result).success).toBe(false)
@@ -211,5 +212,122 @@ describe('the models each desktop lists', () => {
     two.poll('alice', 'studio', T0 + 1_000, 'devin')
     two.poll('alice', 'mac', T0 + 3_000, 'devin')
     expect(online(two, T0 + 3_000)).toBe(true)
+  })
+})
+
+describe('a desktop whose window is hidden', () => {
+  const SECOND = 1_000
+  const MINUTE = 60 * SECOND
+  let runs: LocalAgentRuns
+  let sweep: ReturnType<typeof setInterval>
+  beforeEach(() => {
+    vi.useFakeTimers()
+    runs = new LocalAgentRuns()
+    sweep = setInterval(() => void runs.expire(), 5 * SECOND)
+  })
+  afterEach(() => {
+    clearInterval(sweep)
+    vi.useRealTimers()
+  })
+  const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+  const start = (request = harness()) => {
+    const ended = vi.fn()
+    void runs.start('alice', { model: 'sonnet' }, request).then(ended)
+    return ended
+  }
+  const poll = (device = 'mac') => runs.poll('alice', device)
+  const done = { success: true, text: 'Done' }
+  const away = { success: false, text: DESKTOP_AWAY_REASON, reason: DESKTOP_AWAY_REASON }
+
+  it('finishes three cards in a row on one poll a minute', async () => {
+    poll()
+    const cards = [start(), start(), start()]
+    for (const card of cards) {
+      /* two minutes of work each, handed in with a poll */
+      await pass(MINUTE)
+      const job = poll()
+      expect(job).not.toBeNull()
+      await pass(MINUTE)
+      expect(poll()?.id).toBe(job!.id)
+      await pass(MINUTE)
+      expect(await runs.finish(job!.id, 'alice', 'mac', done)).toBe(true)
+      expect(card).toHaveBeenCalledWith(done)
+      poll()
+    }
+  })
+
+  it('outlives 75 seconds without a poll, waiting or claimed, and not two minutes', async () => {
+    poll()
+    const claimed = start()
+    poll()
+    const waiting = start()
+    await pass(75 * SECOND)
+    expect(claimed).not.toHaveBeenCalled()
+    expect(waiting).not.toHaveBeenCalled()
+    await pass(45 * SECOND)
+    expect(claimed).toHaveBeenCalledWith(away)
+    expect(waiting).toHaveBeenCalledWith(away)
+  })
+
+  it('is alive as long as its agent calls tools, for the run at work and the one behind it', async () => {
+    poll()
+    const working = start()
+    const job = poll()!
+    const waiting = start()
+    for (let i = 0; i < 5; i++) {
+      await pass(MINUTE)
+      await runs.execute(job.id, job.token, 'create_frame', {})
+    }
+    expect(working).not.toHaveBeenCalled()
+    expect(waiting).not.toHaveBeenCalled()
+    await pass(2 * MINUTE)
+    expect(working).toHaveBeenCalledWith(away)
+    expect(waiting).toHaveBeenCalledWith(away)
+  })
+
+  it('is alive during one call that takes minutes', async () => {
+    poll()
+    const drawn = { type: 'tool_result' as const, tool_use_id: 'x', content: 'ok' }
+    const working = start(harness(() => new Promise((resolve) => setTimeout(resolve, 4 * MINUTE, drawn))))
+    const job = poll()!
+    const call = runs.execute(job.id, job.token, 'create_frame', {})
+    await pass(4 * MINUTE + 75 * SECOND)
+    await call
+    expect(working).not.toHaveBeenCalled()
+  })
+
+  it('gives waiting work to a reloaded page after 30 seconds, and never the run of the page before', async () => {
+    poll('before')
+    const old = start()
+    const claimed = poll('before')!
+    const next = start()
+    await pass(27 * SECOND)
+    expect(poll('after')).toBeNull()
+    await pass(3 * SECOND)
+    const job = poll('after')!
+    expect(job.id).not.toBe(claimed.id)
+    expect(await runs.finish(job.id, 'alice', 'after', done)).toBe(true)
+    expect(next).toHaveBeenCalledWith(done)
+    expect(poll('after')).toBeNull()
+    await pass(MINUTE + 5 * SECOND)
+    expect(old).toHaveBeenCalledWith(away)
+  })
+
+  it('keeps its own run when a second computer takes the turn meanwhile', async () => {
+    poll('mac')
+    const first = start()
+    const job = poll('mac')!
+    const second = start()
+    await pass(40 * SECOND)
+    const other = poll('studio')!
+    expect(other.id).not.toBe(job.id)
+    await pass(20 * SECOND)
+    poll('studio')
+    expect(poll('mac')?.id).toBe(job.id)
+    expect(poll('studio')?.id).toBe(other.id)
+    await runs.finish(job.id, 'alice', 'mac', done)
+    await runs.finish(other.id, 'alice', 'studio', done)
+    expect(first).toHaveBeenCalledWith(done)
+    expect(second).toHaveBeenCalledWith(done)
   })
 })

@@ -12,6 +12,7 @@ import {
 import { colorAlpha, colorWithAlpha, rgbToHex } from '../lib/cssValues'
 import { BODY_SELECTOR, fillToken, paintsBackground, rootSelector } from '../lib/frameRoot'
 import { isLayerLocked } from '../lib/layerEdits'
+import { givesValueBack } from '../lib/keys'
 import { useStore } from '../lib/store'
 import { useT } from '../lib/i18n'
 import { cn } from '@/lib/utils'
@@ -228,18 +229,21 @@ function FrameFill({
         variant="bare"
         inputSize="auto"
         aria-label={t('inspector.fillColor')}
-        className="min-w-0 flex-1 font-mono text-micro uppercase placeholder:normal-case md:text-micro disabled:opacity-100"
+        className="min-w-0 flex-1 uppercase placeholder:normal-case md:text-body disabled:opacity-100"
         value={draft}
         placeholder={part?.info.image ? t('inspector.image') : t('inspector.colorNone')}
         disabled={disabled}
         spellCheck={false}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
-        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur()
+          if (givesValueBack(e)) setDraft(shown)
+        }}
       />
       {token && (
         <span
-          className="min-w-0 max-w-[60%] flex-none truncate font-mono text-micro text-ink-3"
+          className="min-w-0 max-w-[60%] flex-none truncate text-micro text-ink-3"
           title={t('inspector.tokenBound', { name: tokenLabel(token.name) })}
           data-fill-token={token.name}
         >

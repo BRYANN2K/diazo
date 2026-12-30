@@ -7,7 +7,9 @@ import { storable } from './storable.ts'
 import type { ServerMessage } from '../shared/types.ts'
 import { readCardRoute, sameRoute, type CardRoute } from '../shared/cardRoute.ts'
 import {
+  askedProgress,
   isOpen,
+  isOutsideAsk,
   isResumable,
   isRunEventType,
   isRunKind,
@@ -19,6 +21,7 @@ import {
   ROOM_REVIEWS_MAX,
   transition,
   type Run,
+  type RunAsked,
   type RunEffort,
   type RunEvent,
   type RunEventBody,
@@ -26,6 +29,7 @@ import {
   type RunOwner,
   type RunPage,
   type RunReviewDecisionPayload,
+  type RunSlidersPayload,
   type RunState,
   type RunStepsPayload,
   type RunUsagePayload,
@@ -84,6 +88,8 @@ interface Entry {
 const entries = new Map<string, Entry>()
 const byTask = new Map<string, string>()
 const byChat = new Map<string, string>()
+/** the newest run of each ask on comments */
+const byAsk = new Map<string, string>()
 /** ids of the runs whose work is over, oldest first, for eviction */
 const settledOrder: string[] = []
 
@@ -92,6 +98,19 @@ export { isResumable }
 /* ---- persistence (swapped out in tests) ---- */
 
 type RunRow = typeof runsTable.$inferInsert
+
+/** An ask keeps its comments beside the step it is on: that step is read from them again. */
+function savedProgress({ asked, progress }: Run): RunRow['progress'] {
+  if (!asked) return progress ?? null
+  return { index: 1, total: 0, label: '', ...askedProgress(asked), asked }
+}
+
+function readProgress({ progress, state }: typeof runsTable.$inferSelect): Pick<Run, 'progress' | 'asked'> {
+  const { asked, ...step } = progress ?? {}
+  if (!asked) return progress ? { progress } : {}
+  const now = state === 'queued' ? undefined : askedProgress(asked)
+  return { asked, ...(now ? { progress: { ...step, ...now } } : {}) }
+}
 
 function toRow(run: Run): RunRow {
   return {
@@ -119,7 +138,7 @@ function toRow(run: Run): RunRow {
     taskId: run.taskId ?? null,
     chatMessageId: run.chatMessageId ?? null,
     threadId: run.threadId ?? null,
-    progress: run.progress ?? null,
+    progress: savedProgress(run),
     agentRunId: run.agentRunId ?? null,
     route: run.route?.to ?? null,
     routeAgent: run.route?.agent ?? null,
@@ -154,7 +173,7 @@ export function fromRow(row: typeof runsTable.$inferSelect): Run {
     ...(row.taskId ? { taskId: row.taskId } : {}),
     ...(row.chatMessageId ? { chatMessageId: row.chatMessageId } : {}),
     ...(row.threadId ? { threadId: row.threadId } : {}),
-    ...(row.progress ? { progress: row.progress } : {}),
+    ...readProgress(row),
     ...(row.agentRunId ? { agentRunId: row.agentRunId } : {}),
     ...(route ? { route } : {}),
     ...(isRunOutcome(row.outcome) ? { outcome: row.outcome } : {}),
@@ -296,6 +315,7 @@ function publishRun(entry: Entry) {
 function indexRun(run: Run) {
   if (run.taskId) byTask.set(run.taskId, run.id)
   if (run.chatMessageId) byChat.set(run.chatMessageId, run.id)
+  if (run.asked) byAsk.set(run.asked.id, run.id)
 }
 
 function forget(id: string) {
@@ -304,6 +324,7 @@ function forget(id: string) {
   entries.delete(id)
   if (entry.run.taskId && byTask.get(entry.run.taskId) === id) byTask.delete(entry.run.taskId)
   if (entry.run.chatMessageId && byChat.get(entry.run.chatMessageId) === id) byChat.delete(entry.run.chatMessageId)
+  if (entry.run.asked && byAsk.get(entry.run.asked.id) === id) byAsk.delete(entry.run.asked.id)
   for (const listener of forgetListeners) listener(id)
 }
 
@@ -361,6 +382,9 @@ export interface OpenRunInput {
   taskId?: string
   chatMessageId?: string
   threadId?: string
+  /** who it is left for: said as it opens, so no worker ever finds it without */
+  route?: CardRoute
+  asked?: RunAsked
   /** a run opened by the agent picking work up starts running */
   running?: boolean
 }
@@ -390,6 +414,8 @@ export function openRun(input: OpenRunInput): Run {
     ...(input.taskId ? { taskId: input.taskId } : {}),
     ...(input.chatMessageId ? { chatMessageId: input.chatMessageId } : {}),
     ...(input.threadId ? { threadId: input.threadId } : {}),
+    ...(input.route ? { route: input.route } : {}),
+    ...(input.asked ? { asked: input.asked } : {}),
   }
   const entry: Entry = { run, events: [], seq: 0, writes: Promise.resolve() }
   entries.set(run.id, entry)
@@ -417,6 +443,12 @@ export function runForTask(taskId: string): Run | undefined {
 
 export function runForChat(messageId: string): Run | undefined {
   const id = byChat.get(messageId)
+  return id ? entries.get(id)?.run : undefined
+}
+
+/** The newest run of an ask on comments. */
+export function runOfAsk(askId: string): Run | undefined {
+  const id = byAsk.get(askId)
   return id ? entries.get(id)?.run : undefined
 }
 
@@ -525,6 +557,18 @@ export function setRunRoute(id: string, route: CardRoute | undefined) {
   publishRun(entry)
 }
 
+/** What the run of an ask says of its comments, with the title that counts them. */
+export function setAsked(id: string, asked: RunAsked, title?: string) {
+  const entry = entries.get(id)
+  if (!entry || isWorkOver(entry.run.state)) return
+  const { run } = entry
+  const isSame = JSON.stringify(run.asked) === JSON.stringify(asked) && (title ?? run.title) === run.title
+  if (isSame) return
+  const progress = run.state === 'running' ? askedProgress(asked) : undefined
+  entry.run = { ...run, asked, ...(title ? { title } : {}), ...(progress ? { progress } : {}) }
+  publishRun(entry)
+}
+
 /** The agent said its steps, or moved to another: a `steps` event, and where
  *  it is on the row, so a list shows it without reading events. */
 export function setSteps(id: string, payload: RunStepsPayload) {
@@ -577,6 +621,11 @@ export function touchFrame(id: string, frameId: string, details: { name?: string
   if (entry.run.frameIds.includes(frameId)) return
   entry.run = { ...entry.run, frameIds: [...entry.run.frameIds, frameId] }
   publishRun(entry)
+}
+
+/** An execution put sliders in a frame: the runs it works for say so. */
+export function slidersPut(agentRunId: string, payload: RunSlidersPayload) {
+  for (const { run } of entries.values()) if (run.agentRunId === agentRunId) emit(run.id, { type: 'sliders', payload })
 }
 
 /** What a model call consumed: a usage event while the run is open, and the
@@ -704,7 +753,8 @@ export const INTERRUPTED_REASON = 'Interrupted by a server restart. Retry when y
  * Reload the runs a person may still act on. A run left `running` that can be
  * resumed stays as it is: its lease runs out and the runner puts it back in
  * the queue as a new attempt (or an outside agent's claim, restored from the
- * row, carries on). One that cannot be resumed fails, after an error event.
+ * row, carries on). So does the ask of an outside agent. One that cannot be
+ * resumed fails, after an error event.
  */
 export async function hydrateRuns(): Promise<void> {
   const loaded = await runDeps.loadActionable(runDeps.now() - HYDRATE_WINDOW_MS)
@@ -715,7 +765,7 @@ export async function hydrateRuns(): Promise<void> {
     if (isWorkOver(run.state)) noteOver(run.id)
   }
   for (const { run } of loaded) {
-    if (run.state !== 'running' || isResumable(run)) continue
+    if (run.state !== 'running' || isResumable(run) || isOutsideAsk(run)) continue
     emit(run.id, { type: 'error', payload: { reason: INTERRUPTED_REASON, retryable: true } })
     moveRun(run.id, 'failed', { error: INTERRUPTED_REASON })
   }
@@ -807,6 +857,7 @@ export function _resetRuns() {
   entries.clear()
   byTask.clear()
   byChat.clear()
+  byAsk.clear()
   settledOrder.length = 0
 }
 

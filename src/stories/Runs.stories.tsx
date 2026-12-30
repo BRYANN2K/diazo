@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { AskRuns } from '@/components/ask/AskRuns'
 import { RunCardStack, RunCardView } from '@/components/editor/RunCardStack'
 import { RunRow } from '@/components/runs/RunRow'
+import { ControlScale } from '@/components/ui/control-scale'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { api } from '@/lib/api'
 import { closeRun, openRun } from '@/lib/runsView'
@@ -14,10 +15,18 @@ import type { Canvas } from '../../shared/types'
 /**
  * Every run of a canvas, in Ask's sheet (docs/runs.md, Runs in Ask): the list,
  * and one run in its place. The most pressing ones are on a card above the bar
- * while Ask is closed. Cyan is an agent at work and nothing else, amber a run
+ * while Ask is closed. Cyan is an agent at work and nothing else, yellow a run
  * that waits for an answer; a figure nobody gave is left out.
  */
-const meta = { title: 'Agent/Runs' } satisfies Meta
+const meta = {
+  title: 'Agent/Runs',
+  /* they live in the editor, so they have its sizes */
+  decorators: (Story) => (
+    <ControlScale scale="editor">
+      <Story />
+    </ControlScale>
+  ),
+} satisfies Meta
 export default meta
 
 type Story = StoryObj<typeof meta>
@@ -137,7 +146,7 @@ function seed(runs: ListedRun[] = RUNS) {
 const sheet = (
   <TooltipProvider>
     <div className="glass-strong flex h-[672px] w-[680px] max-w-full flex-col rounded-sheet">
-      <AskRuns canvasId={CANVAS} onClose={() => {}} onAsk={() => {}} />
+      <AskRuns canvasId={CANVAS} onAsk={() => {}} />
     </div>
   </TooltipProvider>
 )
@@ -217,16 +226,14 @@ export const Cards: Story = {
   ),
 }
 
-const stack = (folded: boolean) => (
-  <TooltipProvider>
-    <div className="flex w-[495px] max-w-full flex-col items-center">
-      <RunCardStack canvasId={CANVAS} folded={folded} onShowAll={nothing} onOpenThread={nothing} onOpenRun={nothing} />
-    </div>
-  </TooltipProvider>
-)
-
 /** Above the bar: the two most pressing, then how many more. */
-export const Stack: Story = { beforeEach: () => seed(), render: () => stack(false) }
-
-/** The same while the properties are open: the first run, and how many more. */
-export const Folded: Story = { beforeEach: () => seed(), render: () => stack(true) }
+export const Stack: Story = {
+  beforeEach: () => seed(),
+  render: () => (
+    <TooltipProvider>
+      <div className="flex w-[495px] max-w-full flex-col items-center">
+        <RunCardStack canvasId={CANVAS} onShowAll={nothing} onOpenThread={nothing} onOpenRun={nothing} />
+      </div>
+    </TooltipProvider>
+  ),
+}

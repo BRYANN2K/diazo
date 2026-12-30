@@ -97,8 +97,13 @@ export interface RunHooks {
   /** images generated so far in this run */
   imagesGenerated(): number
   imageGenerated(): void
-  /** the threads the run answered itself, and those it asked in and stopped */
-  readonly threads: { repliedThreads: Set<string>; awaitingThreads: Set<string> }
+  /** the threads the run answered itself */
+  readonly threads: { repliedThreads: Set<string> }
+  /** whether the run took this comment, by its first message, and does not have it any more */
+  hasLost(rootId: string): boolean
+  /** take the comments of the run's ask that a person has answered meanwhile, and what it reads
+   *  of them */
+  takeAnswered(): string | undefined
   /** whether the run may read another canvas (the requester can open it) */
   canRead(canvasId: string): boolean
 }

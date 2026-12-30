@@ -28,7 +28,7 @@ describe('locatePresence', () => {
 
   it('puts an agent at the frame it edits, streams into, or last touched', () => {
     expect(locatePresence({ ...agent, activeFrameId: 'f1' }, seed({}))).toEqual({ frameId: 'f1' })
-    expect(locatePresence(agent, seed({ streams: { f1: { name: 'Claude', color: '#000' } } }))).toEqual({
+    expect(locatePresence(agent, seed({ streams: { f1: { name: 'Claude' } } }))).toEqual({
       frameId: 'f1',
     })
     const task = { id: 't', agentName: 'Claude', color: '#000', status: 'x', startedAt: 0, frameIds: ['gone', 'f1'] }

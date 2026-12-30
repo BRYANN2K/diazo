@@ -1,75 +1,107 @@
-import type { CSSProperties } from 'react'
-import { canvasPages } from '../../shared/pages'
+import { useEffect, useMemo, useRef, type KeyboardEvent } from 'react'
+import { canvasPages, pageFrames } from '../../shared/pages'
 import { pageBackground } from '../../shared/pageBackground'
+import { dispatchActionKey } from '../lib/actions/registry'
+import { isUndoOrRedo, leavesUndoToCanvas } from '../lib/keys'
 import { useStore } from '../lib/store'
 import { setPageBackground } from '../lib/pageEdits'
-import { cn } from '../lib/utils'
-import { Panel, PanelClose, PanelHeader, type PanelSurface } from './ui/panel'
+import { SharedTune } from './tune/SharedTune'
+import { PanelBody, PanelHeader } from './ui/panel'
 import { ColorField } from './ui/property-field'
-import { PageIcon } from './ui/icons'
 import { useT } from '@/lib/i18n'
 
-/** The page's own settings, in the properties slot while nothing is
- *  selected, as Figma's Design panel shows "Page" then: today the canvas
- *  colour behind the page's frames. */
-export function PagePanel({
-  surface = 'floating',
-  className,
-  style,
-}: {
-  surface?: PanelSurface
-  className?: string
-  style?: CSSProperties
-}) {
+/** The open page: its name, how many frames it has, the colour behind the frames, and the
+ *  sliders they share. */
+export function PagePanel() {
   const t = useT()
   const canvas = useStore((s) => s.canvas)
   const activePageId = useStore((s) => s.activePageId)
-  const setOpen = useStore((s) => s.setPagePanelOpen)
-  if (!canvas) return null
-  const pages = canvasPages(canvas)
-  const page = pages.find((p) => p.id === activePageId) ?? pages[0]!
+  const gesture = usePaintGesture()
+  const page = useMemo(() => {
+    const pages = canvas ? canvasPages(canvas) : []
+    return pages.find((p) => p.id === activePageId) ?? pages[0]
+  }, [canvas, activePageId])
+  const pageId = page?.id
+  const frames = useMemo(() => (canvas && pageId ? pageFrames(canvas, pageId) : []), [canvas, pageId])
+  if (!canvas || !page) return null
+  const count = frames.length
 
   async function paint(color: string | null) {
-    if (!canvas) return
+    if (!canvas || !pageId) return
     try {
-      await setPageBackground(canvas, page.id, color)
+      await setPageBackground(canvas, pageId, color, gesture.now())
     } catch {
       if (useStore.getState().canvas?.id === canvas.id)
         useStore.getState().pushNotice(t('inspector.pageBackgroundFailed'))
     }
   }
 
+  /* the keys of the field stay out of the canvas's, but for the undo of a swatch; Esc
+     goes on to the column, which gives the canvas the keyboard */
+  function onKeyDown(e: KeyboardEvent) {
+    if (e.key !== 'Escape') e.stopPropagation()
+    if (isUndoOrRedo(e) && leavesUndoToCanvas(e.target)) dispatchActionKey(e.nativeEvent, false)
+  }
+
   return (
-    <Panel
-      surface={surface}
-      className={cn(
-        surface === 'floating' && 'top-2.5 bottom-3.5 w-[244px] transition-[right] duration-150',
-        surface === 'docked' && 'w-[244px] border-l',
-        className,
-      )}
-      style={style}
-    >
-      <PanelHeader className="pl-2.5">
-        <span className="flex min-w-0 flex-1 items-center gap-1.5 text-label text-ink">
-          <PageIcon size="rail" className="flex-none text-ink-faint" />
-          <span className="truncate">{page.name}</span>
+    <>
+      <PanelHeader className="px-4 [&>:first-child]:pl-0!">
+        <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
+          <span className="truncate" title={page.name}>
+            {page.name}
+          </span>
+          <span data-page-frames="" className="flex-none font-normal text-ink-2">
+            {count ? t('inspector.pageFrames', { count }) : t('inspector.pageNoFrames')}
+          </span>
         </span>
-        <PanelClose onClick={() => setOpen(false)} />
       </PanelHeader>
-      <section className="border-b border-line-soft px-3 py-2">
-        <h3 className="mb-1.5 flex h-5 items-center text-label font-normal text-ink-soft">
-          {t('inspector.pageBackground')}
-        </h3>
-        {/* the field's keys stay out of the canvas shortcuts */}
-        <div className="flex" onKeyDown={(e) => e.stopPropagation()}>
-          <ColorField
-            key={page.id}
-            label={t('inspector.pageBackground')}
-            value={pageBackground(page)}
-            onCommit={(color) => void paint(color)}
-          />
-        </div>
-      </section>
-    </Panel>
+      <PanelBody>
+        {/* the group after it has a line of its own */}
+        <section className="border-b border-line-soft px-3 py-2 [&+section]:border-t-0">
+          <h3 className="mb-1.5 flex h-5 items-center text-label font-normal text-ink-soft">
+            {t('inspector.pageBackground')}
+          </h3>
+          <div className="flex" data-canvas-undo="" onKeyDown={onKeyDown} onBlur={gesture.end}>
+            <ColorField
+              key={page.id}
+              label={t('inspector.pageBackground')}
+              value={pageBackground(page)}
+              onCommit={(color) => void paint(color)}
+            />
+          </div>
+        </section>
+        <SharedTune key={page.id} title={t('tune.wholeApp')} frames={frames} pageId={page.id} />
+      </PanelBody>
+    </>
   )
+}
+
+/* some browsers say `change` once, when the picker closes, and others at each
+   shade of a drag: one that goes on this soon after is the same gesture */
+const SAME_DRAG_MS = 500
+
+/** Which shades of a picker belong together: from the first one until the field
+ *  is left, or until the picker has said that it is done. */
+function usePaintGesture() {
+  const gesture = useRef<{ id: object; doneAt: number | null }>(null)
+  useEffect(() => {
+    /* on the document, so after the field itself has heard of the last shade */
+    const done = (e: Event) => {
+      if (gesture.current && leavesUndoToCanvas(e.target)) gesture.current.doneAt = performance.now()
+    }
+    document.addEventListener('change', done)
+    return () => document.removeEventListener('change', done)
+  }, [])
+  return {
+    now() {
+      const { id, doneAt } = gesture.current ?? {}
+      const over = doneAt != null && performance.now() - doneAt > SAME_DRAG_MS
+      if (!id || over) gesture.current = { id: {}, doneAt: null }
+      else gesture.current!.doneAt = null
+      return gesture.current!.id
+    },
+    end() {
+      gesture.current = null
+    },
+  }
 }

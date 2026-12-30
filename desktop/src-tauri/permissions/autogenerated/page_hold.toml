@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-page-hold"
+description = "Enables the page_hold command without any pre-configured scope."
+commands.allow = ["page_hold"]
+
+[[permission]]
+identifier = "deny-page-hold"
+description = "Denies the page_hold command without any pre-configured scope."
+commands.deny = ["page_hold"]

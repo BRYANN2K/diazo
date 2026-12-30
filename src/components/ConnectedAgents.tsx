@@ -76,8 +76,6 @@ export function ConnectedAgents() {
           action={
             <Button
               size="sm"
-              variant="ghost"
-              className="max-sm:-ml-[9px]"
               aria-label={t('agentKeys.disconnectAria', { name: connection.name })}
               onClick={() => setConfirming(connection)}
             >

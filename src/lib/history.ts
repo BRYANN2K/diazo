@@ -6,7 +6,8 @@ import { api } from './api'
 import { requestFrame, settleFrames } from './frameBridge'
 import { clearElementId, elementIdAt, elementName, setElementName } from './layers'
 import { elementIdSelector } from '../../shared/elementId'
-import { useStore } from './store'
+import { saveSliders, type SliderEnd, type SliderValue } from './sliderSaves'
+import { canEditOpenCanvas, useStore } from './store'
 import { posthog } from './posthog'
 
 /** Local undo/redo for this client's own frame edits. Undo re-issues the
@@ -20,6 +21,24 @@ type Snapshot = Pick<
   Frame,
   'canvasId' | 'pageId' | 'name' | 'html' | 'x' | 'y' | 'width' | 'height' | 'hidden' | 'locked' | 'z' | 'rotation'
 >
+
+/** One slider's value before and after a pull. Never a whole HTML: what anybody
+ *  wrote in the rest of the frame stays. */
+interface SliderMove {
+  frameId: string
+  variable: string
+  name: string
+  /** the account of this browser, who presses ⌘Z too */
+  by: string
+  before: SliderValue
+  after: SliderValue
+  /** the last value of this step that was saved */
+  saved?: SliderValue
+  /** "Keep mine": no value changed, only the question went */
+  isQuestionAlone?: boolean
+  /** the name of the frame, when several were pulled together */
+  frameName?: string
+}
 
 type Entry =
   | {
@@ -44,6 +63,9 @@ type Entry =
       before: string | null
       after: string | null
     }
+  /* `gesture` names the frames and the sliders that were pulled together: the
+     next pull of the same ones, soon after, is the same step */
+  | { type: 'slider'; moves: SliderMove[]; gesture: string; at: number }
   | { type: 'create'; frameId: string; snapshot: Snapshot }
   /* frames restacked together (the Layers panel renumbering a page): saved
      as one request, so undo and redo change the order whole or not at all */
@@ -51,7 +73,15 @@ type Entry =
   /* a ruler guide added (before null), moved, or removed (after null) */
   | { type: 'guide'; canvasId: string; before: CanvasGuide | null; after: CanvasGuide | null }
   /* a page's canvas colour set (after), changed or cleared (after null) */
-  | { type: 'page-background'; canvasId: string; pageId: string; before: string | null; after: string | null }
+  | {
+      type: 'page-background'
+      canvasId: string
+      pageId: string
+      before: string | null
+      after: string | null
+      /** the gesture that made it: the shades of one drag in a picker are one step */
+      gesture?: PaintGesture
+    }
   | { type: 'delete'; frameId: string; snapshot: Snapshot }
   /* Destination first, then source removal; reverse that order on undo so
      a failed request can never remove the only copy of a drawing. */
@@ -69,12 +99,22 @@ const COALESCE_MS = 1500
 
 let undoStack: Entry[] = []
 let redoStack: Entry[] = []
-let busy = false
+/* presses of undo and redo not done yet, the one on its way included */
+let presses = 0
+let lastPress: Promise<void> = Promise.resolve()
+/* bumped when a step fails: the presses behind it counted on it */
+let failures = 0
+/* what a press compares to know that something new was done after it: the
+   saves started (`trackSave`) and the steps recorded, counted apart because
+   a drawing starts its save long before it records its step */
+let started = 0
+let recorded = 0
 /* saves still in flight from a drag: undo/redo wait for them so the inverse
    write never lands before (and gets overwritten by) the original */
 let inflight: Promise<unknown> = Promise.resolve()
 
 export function trackSave(p: Promise<unknown>) {
+  started++
   inflight = inflight.then(() => p.catch(() => undefined))
 }
 
@@ -93,6 +133,7 @@ export function clearHistory() {
 }
 
 function push(entry: Entry) {
+  recorded++
   undoStack.push(entry)
   if (undoStack.length > MAX) undoStack.shift()
   redoStack = []
@@ -146,6 +187,7 @@ export function recordUpdate(frameId: string, before: Patch, after: Patch, discr
     keys.every((k) => k in top.after)
   ) {
     /* merge a burst of saves: keep the oldest before, the newest after */
+    recorded++
     top.after = { ...top.after, ...entry.after }
     top.at = Date.now()
     redoStack = []
@@ -205,6 +247,74 @@ export async function saveLayerName(frameId: string, selector: string, name: str
     }
     throw err
   }
+}
+
+type SliderEntry = Extract<Entry, { type: 'slider' }>
+
+/** Values kept by one gesture, on one frame or on several: one step, with the gesture
+ *  before it when that one pulled the same sliders of the same frames a moment ago.
+ *  Returns the step, and what it holds for each value. */
+export function recordSliders(
+  kept: readonly Omit<SliderMove, 'saved'>[],
+  gesture: string,
+): { entry: HistoryEntry; moves: SliderMove[] } {
+  const top = undoStack.at(-1)
+  const isSame = top?.type === 'slider' && top.gesture === gesture && Date.now() - top.at < COALESCE_MS
+  const entry: SliderEntry = isSame ? top : { type: 'slider', moves: [], gesture, at: 0 }
+  const moves = kept.map((move) => {
+    const known = entry.moves.find((one) => one.frameId === move.frameId && one.variable === move.variable)
+    if (known) known.after = move.after
+    else entry.moves.push({ ...move })
+    return known ?? entry.moves.at(-1)!
+  })
+  entry.at = Date.now()
+  if (isSame) redoStack = []
+  else push(entry)
+  return { entry, moves }
+}
+
+/** Another slider is pulled: the next value of the last one is a step of its own. */
+export function closeSliderStep(nextGesture: string) {
+  const top = undoStack.at(-1)
+  if (top?.type === 'slider' && top.gesture !== nextGesture) top.at = 0
+}
+
+/** The save of `value` is over. One that failed has no step: the step goes back to the
+ *  value saved before it in the same burst, and is gone when there is none. */
+export function sliderMoveEnded(entry: HistoryEntry, move: SliderMove, value: SliderValue, end: SliderEnd) {
+  if (entry.type !== 'slider' || end === 'replaced') return
+  if (!end) move.saved = value
+  else if (move.after === value) {
+    if (move.saved) move.after = move.saved
+    else dropSliderMove(entry, move)
+  }
+}
+
+function dropSliderMove(entry: SliderEntry, move: SliderMove) {
+  entry.moves = entry.moves.filter((one) => one !== move)
+  if (!entry.moves.length) dropEntry(entry)
+}
+
+/* Each value goes back to its own frame. One that cannot leaves the step, and a
+   notice has said why; one that waits for an agent to finish may still do so later. */
+async function applySliders(e: SliderEntry, direction: 'undo' | 'redo'): Promise<Entry | null> {
+  /* a step taken back or given back is closed: a later value is a step of its own */
+  e.at = 0
+  const moves = [...e.moves]
+  const { settled, ends } = saveSliders(
+    moves.map(({ frameId, variable, name, by, before, after, isQuestionAlone, frameName }) => ({
+      frameId,
+      variable,
+      name,
+      by,
+      ...(isQuestionAlone && { isQuestionAlone }),
+      ...(frameName !== undefined && { frameName }),
+      ...(direction === 'undo' ? { value: before, back: true } : { value: after }),
+    })),
+  )
+  ends.forEach((end, at) => void end.then((how) => how && how !== 'replaced' && dropSliderMove(e, moves[at]!)))
+  await settled
+  return e.moves.length ? e : null
 }
 
 /** Frames restacked together: one undo step, saved as one request. */
@@ -351,9 +461,33 @@ export function recordGuide(canvasId: string, before: CanvasGuide | null, after:
   push({ type: 'guide', canvasId, before, after })
 }
 
-export function recordPageBackground(canvasId: string, pageId: string, before: string | null, after: string | null) {
+/** One change of a colour, whatever the number of shades it went through. */
+export type PaintGesture = object
+
+export function recordPageBackground(
+  canvasId: string,
+  pageId: string,
+  before: string | null,
+  after: string | null,
+  gesture?: PaintGesture,
+) {
   if (before === after) return
-  push({ type: 'page-background', canvasId, pageId, before, after })
+  const top = undoStack.at(-1)
+  /* the next shade of the same gesture, with nobody else's colour in between */
+  if (
+    gesture &&
+    top?.type === 'page-background' &&
+    top.gesture === gesture &&
+    top.pageId === pageId &&
+    top.after === before
+  ) {
+    top.after = after
+    redoStack = []
+    /* back to where it started: there is nothing to take back */
+    if (top.before === after) undoStack.pop()
+    return
+  }
+  push({ type: 'page-background', canvasId, pageId, before, after, ...(gesture && { gesture }) })
 }
 
 export type HistoryEntry = Entry
@@ -463,10 +597,13 @@ export function replaceFramesTracked(replacements: { target: Frame; created: Fra
   }
   push(entry)
   for (const f of removed) {
-    api.deleteFrame(f.id, f.updatedAt).catch((err: unknown) => {
-      console.error(err)
-      entry.entries = entry.entries.filter((e) => e.type !== 'delete' || e.frameId !== f.id)
-    })
+    /* an undo waits for it: the frame comes back once the server let its id go */
+    trackSave(
+      api.deleteFrame(f.id, f.updatedAt).catch((err: unknown) => {
+        console.error(err)
+        entry.entries = entry.entries.filter((e) => e.type !== 'delete' || e.frameId !== f.id)
+      }),
+    )
   }
 }
 
@@ -498,20 +635,39 @@ export function deleteFramesTracked(frames: Frame[]) {
   const [first, ...rest] = entries
   if (!first) return
   push(rest.length ? { type: 'group', entries } : first)
-  for (const f of frames) api.deleteFrame(f.id).catch(console.error)
+  /* an undo waits for them: a frame comes back once the server let its id go */
+  for (const f of frames) trackSave(api.deleteFrame(f.id).catch(console.error))
 }
 
-/* undoing a delete recreates the frame under a fresh server id — every
-   other entry that pointed at the old id must follow it */
+/* the entry an undo or a redo is applying: off both stacks, and its members
+   may name a frame that comes back under another id */
+let applying: Entry | undefined
+
+/* a frame comes back under the id it had, unless another frame took it
+   meanwhile. Then it has a new one, and every entry that pointed at the old id
+   must follow it */
 function remapId(oldId: string, newId: string) {
   const visit = (e: Entry) => {
     if (e.type === 'group' || e.type === 'transfer') e.entries.forEach(visit)
     else if (e.type === 'stack') {
       for (const w of [...e.before, ...e.after]) if (w.id === oldId) w.id = newId
+    } else if (e.type === 'slider') {
+      for (const move of e.moves) if (move.frameId === oldId) move.frameId = newId
     } else if (e.type !== 'pages' && e.type !== 'guide' && e.type !== 'page-background' && e.frameId === oldId)
       e.frameId = newId
   }
-  for (const e of [...undoStack, ...redoStack]) visit(e)
+  for (const e of [...undoStack, ...redoStack, ...(applying ? [applying] : [])]) visit(e)
+}
+
+/* The frame about to be deleted, as it comes back later: with what others drew
+   in it since the step was recorded, and the ids that comments on its elements
+   go by. The page has only a part of the HTML while an agent's design is still
+   playing in it, and none before the page of the frame was opened: the server
+   has it all. */
+async function frameAsStored(frameId: string): Promise<Frame | undefined> {
+  const { canvas, streams } = useStore.getState()
+  const held = canvas?.frames.find((f) => f.id === frameId)
+  return held && (held.htmlDeferred || streams[frameId]) ? api.frame(frameId) : held
 }
 
 async function recreate(e: { frameId: string; snapshot: Snapshot }) {
@@ -520,8 +676,9 @@ async function recreate(e: { frameId: string; snapshot: Snapshot }) {
   if (!canvas || canvas.id !== canvasId) throw new Error('Canvas changed')
   const pages = canvasPages(canvas)
   if (!rest.pageId || !pages.some((p) => p.id === rest.pageId)) rest.pageId = pages[0]!.id
-  const f = await api.createFrame(canvasId, rest)
+  const f = await api.createFrame(canvasId, { ...rest, id: e.frameId })
   useStore.getState().upsertFrame(f)
+  if (f.id === e.frameId) return
   remapId(e.frameId, f.id)
   e.frameId = f.id
 }
@@ -530,7 +687,7 @@ async function recreate(e: { frameId: string; snapshot: Snapshot }) {
    so undo/redo displays the page where the affected designs now live. */
 function selectionIds(e: Entry, direction: 'undo' | 'redo'): string[] {
   if (e.type === 'group' || e.type === 'transfer') return e.entries.flatMap((child) => selectionIds(child, direction))
-  if (e.type === 'pages' || e.type === 'guide' || e.type === 'page-background' || e.type === 'stack') return []
+  if (['pages', 'guide', 'page-background', 'stack', 'slider'].includes(e.type)) return []
   if (e.type === 'update' && 'pageId' in (direction === 'redo' ? e.after : e.before)) return [e.frameId]
   const recreated = e.type === (direction === 'redo' ? 'create' : 'delete')
   return recreated ? [e.frameId] : []
@@ -627,6 +784,7 @@ async function apply(e: Entry, direction: 'undo' | 'redo'): Promise<Entry | null
     if (e.ordered) return applyOrdered(e.entries, direction)
     return groupOf(await settle(e.entries, direction), false)
   }
+  if (e.type === 'slider') return applySliders(e, direction)
   const forward = direction === 'redo'
   if (e.type === 'pages') {
     const state = useStore.getState()
@@ -656,6 +814,8 @@ async function apply(e: Entry, direction: 'undo' | 'redo'): Promise<Entry | null
   } else if (e.type === 'guide') {
     await applyGuide(e, forward ? e.after : e.before)
   } else if (e.type === 'page-background') {
+    /* a step taken back or given back is closed: a later shade is a step of its own */
+    delete e.gesture
     await applyPageBackground(e, forward ? e.after : e.before)
   } else if (e.type === 'stack') {
     if (useStore.getState().canvas?.id !== e.canvasId) throw new Error('Canvas changed')
@@ -697,6 +857,8 @@ async function apply(e: Entry, direction: 'undo' | 'redo'): Promise<Entry | null
   } else if ((e.type === 'create') === forward) {
     await recreate(e)
   } else {
+    const leaving = await frameAsStored(e.frameId)
+    if (leaving) e.snapshot = snapshot(leaving)
     await api.deleteFrame(e.frameId)
     useStore.getState().removeFrame(e.frameId)
   }
@@ -745,16 +907,54 @@ async function applyPageBackground(e: Extract<Entry, { type: 'page-background' }
   }
 }
 
-async function step(direction: 'undo' | 'redo') {
-  if (busy) return
-  busy = true
+/* What a press of undo or redo counts on, read when it is made. Edits typed
+   and saves sent before it are part of it: their steps may be recorded a
+   little later, so it knows its history once they have landed. */
+async function expectation() {
+  const made = { epoch, failures }
+  await settleFrames()
+  const startedBefore = started
+  await inflight
+  return { ...made, started: startedBefore, recorded }
+}
+
+/* Whether the history is still the one the press was made for. If not, the
+   press goes away: the top of the stack is now another step than the person
+   meant, and the one they meant lies under newer work it would overwrite. */
+function stillMeant(expected: Awaited<ReturnType<typeof expectation>>) {
+  return (
+    expected.epoch === epoch &&
+    expected.failures === failures &&
+    expected.started === started &&
+    expected.recorded === recorded &&
+    canEditOpenCanvas(useStore.getState())
+  )
+}
+
+/* Presses are done one after another, in the order they were made. The
+   repeats of a held key (`held`) never wait: one that comes while a press is
+   on its way is dropped, so undo stops when the finger leaves the key. */
+function step(direction: 'undo' | 'redo', held: boolean): Promise<void> {
+  if (held && presses > 0) return Promise.resolve()
+  const waits = presses > 0
+  presses++
+  const expected = expectation()
+  lastPress = lastPress.then(() => takeStep(direction, expected, waits)).finally(() => presses--)
+  return lastPress
+}
+
+async function takeStep(direction: 'undo' | 'redo', press: ReturnType<typeof expectation>, waited: boolean) {
   let entry: Entry | undefined
   try {
-    await settleFrames()
+    const expected = await press
+    /* an edit made in a frame while the press waited may not be saved yet */
+    if (waited) await settleFrames()
     await inflight
+    if (!stillMeant(expected)) return
     const from = direction === 'undo' ? undoStack : redoStack
     entry = from.pop()
     if (!entry) return
+    applying = entry
     const applied = await apply(entry, direction)
     if (applied) {
       const to = direction === 'undo' ? redoStack : undoStack
@@ -762,8 +962,9 @@ async function step(direction: 'undo' | 'redo') {
       const ids = selectionIds(applied, direction)
       if (ids.length) useStore.getState().selectMany(ids)
       posthog.capture(direction === 'undo' ? 'canvas_undo' : 'canvas_redo')
-    }
+    } else failures++
   } catch (err) {
+    failures++
     /* a page change that did not land stays on its stack for another try */
     const retry =
       err instanceof PrerequisiteFailed
@@ -780,14 +981,15 @@ async function step(direction: 'undo' | 'redo') {
     /* the frame is gone or the canvas moved on — drop the entry */
     console.error(`${direction} failed`, err)
   } finally {
-    busy = false
+    applying = undefined
   }
 }
 
-export function undo() {
-  return step('undo')
+/** `held`: the press is a repeat of a key held down. */
+export function undo(held = false) {
+  return step('undo', held)
 }
 
-export function redo() {
-  return step('redo')
+export function redo(held = false) {
+  return step('redo', held)
 }

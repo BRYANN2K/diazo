@@ -10,7 +10,7 @@ import { Field } from './ui/field'
 import { Note } from './ui/note'
 import { Modal, ModalActions, ModalLede, ModalTitle } from './ui/modal'
 import { CardDescription, CardHeader, CardRow, CardTitle, SettingsCard } from './ui/card'
-import { purgeComposerDrafts } from '../lib/composerDrafts'
+import { emptyBrowserOf } from '../lib/logOut'
 
 /** Whether this account can prove itself with a password: one that only ever
  *  signed in through Google / Microsoft / Apple / SSO has none, and better-auth
@@ -24,9 +24,8 @@ async function accountHasPassword(): Promise<boolean> {
 
 /** After the account is gone the session is too: leave for the signed-out
  *  page the way logging out does (the desktop shell opens on /auth). */
-function leaveDeletedAccount() {
-  posthog.reset()
-  purgeComposerDrafts()
+function leaveDeletedAccount(account: string | undefined) {
+  if (account) emptyBrowserOf(account)
   location.assign(isDesktopShell() ? '/auth' : '/')
 }
 
@@ -76,6 +75,7 @@ export function DeleteAccountCard() {
 
 function DeleteAccountDialog({ askPassword, onClose }: { askPassword: boolean; onClose: () => void }) {
   const t = useT()
+  const { data: session } = authClient.useSession()
   const [password, setPassword] = useState('')
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -97,7 +97,7 @@ function DeleteAccountDialog({ askPassword, onClose }: { askPassword: boolean; o
       return setError(failed.message || t('account.deleteFailed'))
     }
     posthog.capture('account_deleted')
-    leaveDeletedAccount()
+    leaveDeletedAccount(session?.user.id)
   }
 
   return (
@@ -111,12 +111,7 @@ function DeleteAccountDialog({ askPassword, onClose }: { askPassword: boolean; o
         }}
       >
         {askPassword && (
-          <Field
-            className="mt-5"
-            label={t('account.deletePasswordLabel')}
-            labelVariant="form"
-            htmlFor="delete-password"
-          >
+          <Field className="mt-5" label={t('account.deletePasswordLabel')} htmlFor="delete-password">
             <Input
               id="delete-password"
               variant="well"
@@ -133,10 +128,10 @@ function DeleteAccountDialog({ askPassword, onClose }: { askPassword: boolean; o
         )}
         {error && <FailureLine className="mt-3">{error}</FailureLine>}
         <ModalActions>
-          <Button type="button" variant="ghost" disabled={deleting} onClick={onClose}>
+          <Button type="button" disabled={deleting} onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button type="submit" variant="primary" disabled={deleting || (askPassword && !password)}>
+          <Button type="submit" variant="danger" disabled={deleting || (askPassword && !password)}>
             {deleting ? t('account.deleting') : t('account.deleteConfirm')}
           </Button>
         </ModalActions>

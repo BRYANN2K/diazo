@@ -11,6 +11,7 @@ import { DEFAULT_RUN_EFFORT, resolveEffort } from '../../shared/effort'
 import { favoriteKey } from '../../shared/modelPreferences'
 import { RUN_EFFORTS, toRunEffort, type RunEffort } from '../../shared/runs'
 import { api, errorMessage } from '../lib/api'
+import { keepEscape } from '../lib/keys'
 import { useStore } from '../lib/store'
 import { effortLabel, effortSteps } from '../lib/effortLabels'
 import { useAgentRunners, useRunnerPick } from '../lib/runnerPick'
@@ -151,7 +152,7 @@ function DuelSlot({
         }
       }}
       className={cn(
-        'h-auto min-h-15 w-full min-w-0 max-w-none items-start gap-2 rounded-card bg-fill px-3 py-2.5 text-left [&>svg:last-child]:mt-0.5',
+        'h-auto min-h-15 w-full min-w-0 max-w-none items-start gap-2 rounded-control bg-fill px-3 py-2.5 text-left [&>svg:last-child]:mt-0.5',
         open && 'bg-fill-2',
         repeated && 'shadow-[0_0_0_1px_var(--danger)]',
       )}
@@ -249,6 +250,7 @@ export function DuelDialog({
       size="lg"
       onClose={onClose}
       onEscapeKeyDown={(event) => {
+        keepEscape(event)
         /* one level at a time: a connection's models, the list, the dialog */
         if (picking === undefined) return
         event.preventDefault()

@@ -1,292 +1,260 @@
-import { useMemo, useRef, useState } from 'react'
-import type { ElementComment } from '../../shared/types'
-import { markNumbers } from '../../shared/reviewInk'
-import { MARK_FILL } from '../lib/inkColors'
-import { canCommentOpenCanvas, useStore } from '../lib/store'
-import { api } from '../lib/api'
-import { posthog } from '../lib/posthog'
-import { timeAgo } from '../lib/time'
-import { isComposingEnter } from '../lib/keys'
-import { isCanvasComment } from '../../shared/comments'
-import { authorColor, pageThreads, threadState, type CommentThreadGroup, type ThreadState } from '../lib/comments'
-import { cn } from '@/lib/utils'
-import { Avatar } from './ui/avatar'
-import { Button } from './ui/button'
-import { Input } from './ui/input'
-import { PanelBody } from './ui/panel'
-import { CheckIcon, LinkIcon } from './ui/icons'
-import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
-import { ContextMenuRow } from './ContextMenuRow'
-import { MentionText, useMentionPicker } from './MentionPicker'
-import { copyCommentLink } from '../lib/commentLink'
-import { Disclosure } from './ui/collapsible'
-import { reportLimit } from '../lib/agentUi'
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, type FocusEvent, type ReactNode } from 'react'
+import { recall, remember, useKept } from '../hooks/use-kept'
+import { useIsMobile } from '../hooks/use-mobile'
+import { useUnsentHere } from '../hooks/use-open-threads'
+import { authClient } from '../lib/auth'
+import { useShownRow } from '../lib/commentRow'
+import { pageThreads, threadState, type CommentThreadGroup, type ThreadState } from '../lib/comments'
+import { goToPlace } from '../lib/goToComment'
 import { useT } from '../lib/i18n'
+import {
+  commentOf,
+  forgetUnread,
+  keptView,
+  placeOfKept,
+  useKept as useKeptComments,
+  type Kept,
+  type Unread,
+} from '../lib/keptComments'
+import { openWindow } from '../lib/markWindow'
+import { pointing } from '../lib/pointedComment'
+import { useSolvedHere } from '../lib/solveComment'
+import { canCommentOpenCanvas, useStore } from '../lib/store'
+import { useDrafts } from '../lib/threadDrafts'
+import { commentFrameId } from '../../shared/reviewInk'
+import { LINE, LineWords, OpenRow, Row, RowWords, SolvedRow, ThingAndFrame } from './CommentRow'
+import { UnsentLine } from './UnsentLine'
+import { Button } from './ui/button'
+import { Pressable } from './ui/pressable'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs'
 
-const emptyNote = 'px-4 py-6 text-center text-label leading-[1.45] text-ink-faint'
+const TABS = [
+  { state: 'open', label: 'stage.filterOpen' },
+  { state: 'resolved', label: 'stage.filterSolved' },
+] as const
 
-/** Every comment thread on the current page — pinned to a frame or to the
- *  canvas itself — open ones first. Clicking a thread flies to its pin and
- *  opens it; replying and resolving work from here too, so a review pass
- *  never has to hunt pins across the canvas. */
-export function CommentsPanel() {
+/** Every comment of the page in view: the open ones, and the solved ones in a tab of their own.
+ *  A click on an open line goes to the comment and opens its thread; a solved one unfolds. */
+export function CommentsPanel({
+  filter,
+  onFilter: setFilter,
+}: {
+  filter: ThreadState
+  onFilter: (next: ThreadState) => void
+}) {
+  const t = useT()
+  const canvas = useStore((s) => s.canvas)
+  const threads = useThreadsByTab()
+  const unsent = useUnsentHere()
+  const unread = useKeptComments((s) => s.unread).filter((one) => one.canvasId === canvas?.id)
+  const [unfolded, setUnfolded] = useKept<readonly string[]>('comments unfolded', [])
+  const counts = { open: threads.open.length + unsent.length, resolved: threads.resolved.length }
+
+  /* a line that somebody asked for is in one of the two tabs */
+  const row = useShownRow((s) => s.row)
+  const tab = TABS.find(({ state }) => threads[state].some(({ root }) => root.id === row?.id))?.state
+  const showTab = useEffectEvent(setFilter)
+  useEffect(() => {
+    if (row && tab) showTab(tab)
+  }, [row, tab])
+
+  const list = useListPlace(filter)
+  const fold = (id: string) => setUnfolded((now) => (now.includes(id) ? now.filter((one) => one !== id) : [...now, id]))
+
+  const isEmpty = filter === 'open' ? counts.open + unread.length === 0 : counts.resolved === 0
+  return (
+    <Tabs
+      value={filter}
+      onValueChange={(next) => setFilter(next as ThreadState)}
+      className="min-h-0 flex-1 flex-col gap-0"
+    >
+      <TabsList variant="line" aria-label={t('stage.commentFilter')} className="mx-4 flex-none">
+        {TABS.map(({ state, label }) => (
+          <TabsTrigger key={state} value={state} data-comments-tab={state} className="tabular-nums">
+            {`${t(label)} ${counts[state]}`}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      {TABS.map(({ state }) => (
+        <TabsContent
+          key={state}
+          value={state}
+          tabIndex={-1}
+          className="min-h-0 overflow-y-auto overscroll-contain pt-2 pb-2"
+          {...(state === filter ? list : {})}
+        >
+          {isEmpty && <Nothing filter={filter} solved={counts.resolved} />}
+          {state === 'open' ? (
+            <>
+              {unread.map((one) => (
+                <UnreadRow key={one.key} one={one} />
+              ))}
+              {unsent.map(({ kept }) => (
+                <UnsentRow key={kept.key} kept={kept} />
+              ))}
+              {threads.open.map((thread) => (
+                <OpenRow key={thread.root.id} thread={thread} />
+              ))}
+            </>
+          ) : (
+            threads.resolved.map((thread) => (
+              <SolvedRow
+                key={thread.root.id}
+                thread={thread}
+                isUnfolded={unfolded.includes(thread.root.id)}
+                onFold={() => fold(thread.root.id)}
+              />
+            ))
+          )}
+        </TabsContent>
+      ))}
+    </Tabs>
+  )
+}
+
+/** The threads of the page in view, in the tab each one is in. One that somebody else solves
+ *  while there are words in its field stays with the open ones, until they are gone. */
+function useThreadsByTab(): Record<ThreadState, CommentThreadGroup[]> {
   const comments = useStore((s) => s.comments)
-  const reviews = useStore((s) => s.reviews)
   const canvas = useStore((s) => s.canvas)
   const activePageId = useStore((s) => s.activePageId)
-  const [filter, setFilter] = useState<ThreadState>('open')
-  const t = useT()
-
-  const threads = useMemo(
-    () => pageThreads(comments, canvas, activePageId, reviews),
-    [comments, canvas, activePageId, reviews],
-  )
-  const counts = { open: 0, resolved: 0 }
-  for (const thread of threads) counts[threadState(thread)] += 1
-  const shown = threads.filter((thread) => threadState(thread) === filter)
-
-  if (threads.length === 0) {
-    return (
-      <PanelBody className="py-2">
-        <div className={emptyNote}>{t('stage.noComments')}</div>
-      </PanelBody>
-    )
-  }
-
-  return (
-    <PanelBody className="pb-2">
-      {/* the same quiet segmented switch as the panel's own tabs */}
-      <div role="group" aria-label={t('stage.commentFilter')} className="flex gap-0.5 px-3 pt-2 pb-1">
-        <FilterTab active={filter === 'open'} count={counts.open} onClick={() => setFilter('open')}>
-          {t('stage.filterOpen')}
-        </FilterTab>
-        <FilterTab active={filter === 'resolved'} count={counts.resolved} onClick={() => setFilter('resolved')}>
-          {t('stage.filterResolved')}
-        </FilterTab>
-      </div>
-      {shown.length === 0 ? (
-        <div className={emptyNote}>{t(filter === 'open' ? 'stage.noOpenThreads' : 'stage.noResolvedThreads')}</div>
-      ) : (
-        shown.map((thread) => <ThreadRow key={thread.root.id} thread={thread} />)
-      )}
-    </PanelBody>
-  )
-}
-
-function FilterTab({
-  active,
-  count,
-  children,
-  onClick,
-}: {
-  active: boolean
-  count: number
-  children: string
-  onClick: () => void
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={cn(
-        'flex h-[26px] items-center gap-1.5 rounded-row px-2 text-label transition-colors',
-        active ? 'bg-paper-deep font-medium text-ink' : 'text-ink-soft hover:bg-sub hover:text-ink',
-      )}
-    >
-      {children}
-      <span className={cn('text-caption tabular-nums', active ? 'text-ink-soft' : 'text-ink-faint')}>{count}</span>
-    </button>
-  )
-}
-
-/** One thread, in the same shape as a task row: who and when on the first
- *  line, the comment under it, then where it is pinned and how many replies.
- *  Open threads carry a reply field and a Resolve action. */
-function ThreadRow({ thread }: { thread: CommentThreadGroup }) {
-  const { root, frame } = thread
-  const resolved = threadState(thread) === 'resolved'
-  /* a view link reads threads; it neither replies nor resolves */
   const canComment = useStore(canCommentOpenCanvas)
+  const solvedHere = useSolvedHere((s) => s.ids)
+  const threads = useMemo(() => pageThreads(comments, canvas, activePageId), [comments, canvas, activePageId])
+  /* who has words, and not the words: a letter in one field draws no other line again */
+  const withWords = useDrafts((s) =>
+    Object.keys(s.of)
+      .filter((id) => s.of[id]?.text.trim())
+      .join(' '),
+  )
+  return useMemo(() => {
+    const drafts = new Set(withWords.split(' '))
+    /* its field is there once somebody answered */
+    const stays = ({ root, replies }: CommentThreadGroup) =>
+      canComment && replies.length > 0 && drafts.has(root.id) && !solvedHere.has(root.id)
+    const tabOf = (thread: CommentThreadGroup) => (stays(thread) ? 'open' : threadState(thread))
+    return {
+      open: threads.filter((thread) => tabOf(thread) === 'open'),
+      resolved: threads.filter((thread) => tabOf(thread) === 'resolved'),
+    }
+  }, [threads, withWords, canComment, solvedHere])
+}
+
+/** The list gives its place each time one picks something. It comes back where it was: as far
+ *  down, and with the keyboard on the same line when a key opened it. */
+function useListPlace(filter: ThreadState) {
+  const box = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (box.current) box.current.scrollTop = recall<number>(`comments scroll ${filter}`) ?? 0
+  }, [filter])
+  useEffect(() => {
+    const section = box.current?.closest<HTMLElement>('[data-right-panel]')
+    const was = recall<string>('comments focus')
+    if (!section || !was) return
+    const onFocus = (e: globalThis.FocusEvent) => {
+      if (e.target !== section || !section.matches(':focus-visible') || useShownRow.getState().row) return
+      section.querySelector<HTMLElement>(was)?.focus({ preventScroll: true })
+    }
+    section.addEventListener('focus', onFocus)
+    return () => section.removeEventListener('focus', onFocus)
+  }, [])
+  return {
+    ref: box,
+    onScroll: () => box.current && remember(`comments scroll ${filter}`, box.current.scrollTop),
+    onFocus: (e: FocusEvent<HTMLElement>) => {
+      const { commentRow, rowReply } = (e.target as HTMLElement).dataset
+      if (commentRow) remember('comments focus', `[data-comment-row="${CSS.escape(commentRow)}"]`)
+      if (rowReply) remember('comments focus', `[data-row-reply="${CSS.escape(rowReply)}"]`)
+    },
+  }
+}
+
+/** A tab with nothing in it says why, and what one can do. */
+function Nothing({ filter, solved }: { filter: ThreadState; solved: number }) {
   const t = useT()
-  const [draft, setDraft] = useState('')
-  const [sending, setSending] = useState(false)
-  const [failed, setFailed] = useState(false)
-  const fieldRef = useRef<HTMLInputElement>(null)
-  const mentions = useMentionPicker({ value: draft, onChange: setDraft, fieldRef })
+  const isPhone = useIsMobile()
+  const canComment = useStore(canCommentOpenCanvas)
+  if (filter === 'resolved')
+    return <EmptyTab title={t('stage.nothingSolved')}>{canComment && t('stage.nothingSolvedHow')}</EmptyTab>
+  if (solved > 0) return <EmptyTab title={t('stage.nothingOpen')}>{t('stage.allSolved', { count: solved })}</EmptyTab>
 
-  /* fly to the pin (its frame, or its point on the canvas) and pop it — the
-     pin shows the whole conversation, this row is the index entry */
-  const goToThread = () => {
-    const s = useStore.getState()
-    if (frame) {
-      s.select(frame.id)
-      s.requestFlyTo(frame.id)
-    } else if (isCanvasComment(root)) {
-      s.select(null)
-      s.setActivePage(root.pageId)
-      s.requestFlyToPoint(root.x, root.y)
-    }
-    if (!resolved) s.requestOpenThread(root.id)
+  function takeMark() {
+    const { setTool, setAskSheetOpen } = useStore.getState()
+    /* the sheet of a phone is over the page */
+    setAskSheetOpen(false)
+    /* its keys are the canvas's now */
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    setTool('mark')
   }
-
-  async function reply() {
-    const text = draft.trim()
-    if (!text || sending) return
-    setSending(true)
-    setFailed(false)
-    try {
-      await api.replyComment(root.id, text, mentions.picked(text))
-      posthog.capture('element_comment_replied')
-      setDraft((current) => (current === draft ? '' : current))
-    } catch (err) {
-      setFailed(true)
-      reportLimit(err)
-    } finally {
-      setSending(false)
-    }
-  }
-
-  function resolve() {
-    api
-      .resolveComment(root.id)
-      .then(() => posthog.capture('element_comment_resolved'))
-      .catch(reportLimit)
-  }
-
   return (
-    <div className="mx-1.5 py-1">
-      <ContextMenu>
-        {/* a resolved thread has no pin for a link to open */}
-        <ContextMenuTrigger asChild disabled={resolved}>
-          <div
-            role="button"
-            tabIndex={0}
-            title={frame ? t('stage.goToFrame', { name: frame.name }) : t('stage.goToPin')}
-            onClick={goToThread}
-            onKeyDown={(e) => {
-              if (e.target !== e.currentTarget) return
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault()
-                goToThread()
-              }
-            }}
-            className="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-[2px] rounded-control px-1.5 py-2 text-label leading-[18px] hover:bg-sub focus-visible:bg-sub focus-visible:outline-none"
-          >
-            <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
-              <Avatar aria-hidden name={root.from} color={authorColor(root)} size={18} className="shadow-none" />
-              <b className="truncate font-medium text-ink">{root.from}</b>
-            </span>
-            <span className="text-caption text-ink-faint tabular-nums">{timeAgo(root.at)}</span>
-            {/* open threads clamp (the pin shows the whole conversation); a
-            resolved one has no pin to open, so it reads in full here */}
-            <span className={cn('col-span-2 min-w-0 break-words pl-[22px] text-ink-soft', !resolved && 'line-clamp-3')}>
-              {root.ink ? <MarkTitle root={root} /> : <MentionText text={root.text} />}
-            </span>
-            {(frame || resolved) && (
-              <span className="col-span-2 flex min-w-0 items-center gap-[7px] pl-[22px] text-caption text-ink-faint">
-                {resolved && (
-                  <span className="grid size-3 flex-none place-items-center rounded-full bg-ink text-paper">
-                    <CheckIcon className="size-[8px]" strokeWidth={2.4} />
-                  </span>
-                )}
-                {frame && (
-                  <span className="min-w-0 truncate" title={frame.name}>
-                    {frame.name}
-                  </span>
-                )}
-                {resolved && root.resolvedBy && (
-                  <span className="min-w-0 truncate">
-                    {frame ? '· ' : ''}
-                    {t('stage.resolvedBy', { name: root.resolvedBy })}
-                  </span>
-                )}
-              </span>
-            )}
-          </div>
-        </ContextMenuTrigger>
-        <ContextMenuContent>
-          <ContextMenuRow
-            icon={<LinkIcon />}
-            label={t('stage.copyCommentLink')}
-            onSelect={() => void copyCommentLink(root)}
-          />
-        </ContextMenuContent>
-      </ContextMenu>
-      {resolved && thread.replies.length > 0 && (
-        <Disclosure
-          label={t('stage.replies', { count: thread.replies.length })}
-          className="py-1 pr-1.5 pl-[28px] text-label text-ink-soft"
-        >
-          <ol className="space-y-3" aria-label={t('stage.resolvedReplies')}>
-            {thread.replies.map((reply) => (
-              <li key={reply.id}>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="truncate font-medium text-ink">{reply.from}</span>
-                  <span className="shrink-0 text-caption text-ink-faint">{timeAgo(reply.at)}</span>
-                </div>
-                <p className="whitespace-pre-wrap break-words">
-                  <MentionText text={reply.text} />
-                </p>
-              </li>
-            ))}
-          </ol>
-        </Disclosure>
-      )}
-      {!resolved && canComment && (
-        <div className="flex items-center gap-1.5 py-1 pr-1.5 pl-[28px]">
-          <div className="relative min-w-0 flex-1">
-            <Input
-              ref={fieldRef}
-              variant="bare"
-              inputSize="auto"
-              className="h-7 w-full min-w-0 rounded-row bg-fill px-2.5 shadow-field focus:shadow-field-focus md:text-label"
-              placeholder={t('stage.replyPanelPlaceholder')}
-              aria-label={t('stage.replyTo', { name: root.from })}
-              value={draft}
-              disabled={sending}
-              onChange={(e) => {
-                setDraft(e.target.value)
-                mentions.onCaret(e)
-              }}
-              {...mentions.fieldProps}
-              onKeyDown={(e) => {
-                if (mentions.onKeyDown(e)) return
-                if (e.key === 'Enter' && !isComposingEnter(e)) void reply()
-              }}
-            />
-            {mentions.list}
-          </div>
-          <Button
-            variant="bare"
-            className="h-7 flex-none gap-1 rounded-row px-2 text-label font-normal"
-            title={t('stage.markResolved')}
-            onClick={resolve}
-          >
-            <CheckIcon className="size-3.5" />
-            {t('stage.resolve')}
+    <EmptyTab
+      title={t('stage.noComments')}
+      action={
+        canComment && (
+          <Button size="sm" data-add-comment="" onClick={takeMark}>
+            {t('stage.addComment')}
           </Button>
-        </div>
-      )}
-      {failed && <div className="pl-[28px] text-caption text-accent-ink">{t('stage.replyFailed')}</div>}
+        )
+      }
+    >
+      {canComment && t(isPhone ? 'stage.noCommentsTap' : 'stage.noCommentsHow')}
+    </EmptyTab>
+  )
+}
+
+function EmptyTab({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+  return (
+    <div data-comments-empty="" className="flex flex-col items-start gap-0.5 px-4 py-2 text-label">
+      <span className="font-medium text-ink">{title}</span>
+      {children && <span className="text-ink-2">{children}</span>}
+      {action && <span className="mt-2">{action}</span>}
     </div>
   )
 }
 
-/** A mark's line in the list: its number and colour, then its note. */
-function MarkTitle({ root }: { root: ElementComment }) {
-  const t = useT()
-  const comments = useStore((s) => s.comments)
-  const n = markNumbers(comments).get(root.id) ?? 0
+/** A comment that is in this browser and not on the server: who, when and the words, as for
+ *  the others, then where it is. A click goes to its pin and opens its window. */
+function UnsentRow({ kept }: { kept: Kept }) {
+  const { data: session } = authClient.useSession()
+  const root = commentOf(kept, session?.user.name ?? '')
+  const frame = useStore((s) => s.canvas?.frames.find((f) => f.id === commentFrameId(root)))
+  function open() {
+    const place = placeOfKept(kept)
+    /* a phone's sheet is over the page: its window is in the foot */
+    useStore.getState().setAskSheetOpen(false)
+    if (place) goToPlace(place)
+    openWindow(kept)
+  }
   return (
-    <>
-      <span
-        className="mr-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-pill px-1 text-micro font-semibold text-white"
-        style={{ backgroundColor: root.ink ? MARK_FILL[root.ink.color] : undefined }}
-      >
-        {n}
+    <Row>
+      <Pressable layout="inline" data-unsent-row={kept.key} onClick={open} {...pointing(root.id)} className={LINE}>
+        <LineWords from={root.from} who="you" at={root.at}>
+          <RowWords root={root} mine={{ picked: keptView(kept).picked }} className="line-clamp-3 text-ink" />
+          <ThingAndFrame root={root} frame={frame} />
+          <UnsentLine kept={kept} />
+        </LineWords>
+      </Pressable>
+    </Row>
+  )
+}
+
+/** Words that another version of the app kept, and that this one cannot send. */
+function UnreadRow({ one }: { one: Unread }) {
+  const t = useT()
+  return (
+    <Row data-unread-comment="" className="flex flex-col gap-1.5 py-3">
+      <span className="text-danger">{t('ink.unreadTitle')}</span>
+      {one.words && <span className="break-words whitespace-pre-wrap text-ink">{one.words}</span>}
+      <span className="flex gap-2">
+        {one.words && (
+          <Button size="sm" onClick={() => void navigator.clipboard.writeText(one.words).catch(console.error)}>
+            {t('common.copy')}
+          </Button>
+        )}
+        <Button size="sm" variant="danger" onClick={() => forgetUnread(one)}>
+          {t('common.delete')}
+        </Button>
       </span>
-      {root.text ? <MentionText text={root.text} /> : t('ink.markLabel', { n })}
-    </>
+    </Row>
   )
 }

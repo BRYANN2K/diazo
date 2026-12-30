@@ -1,10 +1,9 @@
 /**
  * What the model menus share. A connection's models are what its provider lists
  * (server/modelCatalog.ts) or what a CLI lists on the person's desktop
- * (shared/localAgent.ts, shared/acpAgent.ts); the lists still written here are
- * the ones of OpenRouter, DeepSeek and Kimi, whose `vision` flag is what gates
- * a run without screenshots.
+ * (shared/localAgent.ts, shared/acpAgent.ts): no list of models is written here.
  */
+import type { EffortLevel } from './effort.ts'
 
 export interface ModelOption {
   id: string
@@ -12,139 +11,20 @@ export interface ModelOption {
   blurb: string
   /** false = the model cannot see images: runs skip visual review entirely */
   vision: boolean
+  /** the effort levels its provider says it takes, none for a model without the
+   *  control; absent where the provider does not say (shared/effort.ts) */
+  efforts?: EffortLevel[]
+  /** what the provider itself puts first: a long menu opens on these */
+  recommended?: boolean
 }
 
-/**
- * The OpenRouter roster. Ids and image-input capability verified against
- * GET https://openrouter.ai/api/v1/models (input_modalities) — re-check both
- * when editing. Ordered best-first; text-only entries say so in the blurb
- * because the picker renders the same words the flag enforces.
- */
-export const OPENROUTER_MODELS: ModelOption[] = [
-  {
-    id: 'moonshotai/kimi-k3',
-    name: 'Kimi K3',
-    blurb: 'Moonshot’s flagship — strong agentic design work.',
-    vision: true,
-  },
-  {
-    id: 'moonshotai/kimi-k2.6',
-    name: 'Kimi K2.6',
-    blurb: 'Open-weight all-rounder with solid tool use. A good default.',
-    vision: true,
-  },
-  {
-    id: 'moonshotai/kimi-k2.7-code',
-    name: 'Kimi K2.7 Code',
-    blurb: 'Coding specialist — precise HTML/CSS edits.',
-    vision: true,
-  },
-  {
-    id: 'qwen/qwen3.8-max-0902',
-    name: 'Qwen3.8 Max',
-    blurb: 'Alibaba’s flagship for demanding, multi-step tasks.',
-    vision: true,
-  },
-  { id: 'qwen/qwen3.7-plus', name: 'Qwen3.7 Plus', blurb: 'Multimodal workhorse — fast and dependable.', vision: true },
-  {
-    id: 'google/gemini-3.7-flash',
-    name: 'Gemini 3.7 Flash',
-    blurb: 'Google’s coding and agent workhorse.',
-    vision: true,
-  },
-  { id: 'z-ai/glm-5.3-flash', name: 'GLM-5.3 Flash', blurb: 'Zhipu’s fast tier, with vision.', vision: true },
-  {
-    id: 'z-ai/glm-5.3',
-    name: 'GLM-5.3',
-    blurb: 'Zhipu’s flagship. Text-only: no visual review of frames.',
-    vision: false,
-  },
-  {
-    id: 'deepseek/deepseek-v4.1-flash',
-    name: 'DeepSeek V4.1 Flash',
-    blurb: 'Cheap and capable, with vision.',
-    vision: true,
-  },
-  {
-    id: 'deepseek/deepseek-v4-pro',
-    name: 'DeepSeek V4 Pro',
-    blurb: 'DeepSeek’s strongest. Text-only: no visual review of frames.',
-    vision: false,
-  },
-  { id: 'minimax/minimax-m3', name: 'MiniMax M3', blurb: 'Multimodal agent model from MiniMax.', vision: true },
-  { id: 'xiaomi/mimo-v2.6-pro', name: 'MiMo V2.6 Pro', blurb: 'Xiaomi’s multimodal pro tier.', vision: true },
-]
-
+/* The model each connection runs on until its person picks one, or until its
+   provider has said which is the newest of that line (`startOnListed` in
+   server/modelAccounts.ts) */
 export const DEFAULT_OPENROUTER_MODEL = 'moonshotai/kimi-k2.6'
-
-/* Gemini, Claude: the model a connection runs on until its person picks one, or
-   until its provider has said which is the newest of that line (`startOnListed`
-   in server/modelAccounts.ts) */
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.7-flash'
-
-/**
- * DeepSeek direct (a platform.deepseek.com key). A curated roster like
- * OpenRouter's, since the vision flag differs within it and DeepSeek's
- * catalog does not say which model sees images. Checked against
- * api-docs.deepseek.com; Pro stays text-only until its image input is
- * confirmed, a degraded run being safer than a 400 on the first screenshot.
- */
-export const DEEPSEEK_MODELS: ModelOption[] = [
-  {
-    id: 'deepseek-flash',
-    name: 'DeepSeek V4.1 Flash',
-    blurb: 'Cheap and capable, with vision. A good default.',
-    vision: true,
-  },
-  {
-    id: 'deepseek-v4-pro',
-    name: 'DeepSeek V4 Pro',
-    blurb: 'DeepSeek’s strongest. Text-only: no visual review of frames.',
-    vision: false,
-  },
-]
-
 export const DEFAULT_DEEPSEEK_MODEL = 'deepseek-flash'
-
-/** Kimi direct (a platform.moonshot.ai key). Checked against
- *  platform.kimi.ai/docs/models; every K3 tier sees images. */
-export const KIMI_MODELS: ModelOption[] = [
-  {
-    id: 'kimi-k3.1-pro',
-    name: 'Kimi K3.1 Pro',
-    blurb: 'Moonshot’s flagship — strong agentic design work.',
-    vision: true,
-  },
-  {
-    id: 'kimi-k3.1-pro-highspeed',
-    name: 'Kimi K3.1 Pro Highspeed',
-    blurb: 'The flagship, faster and pricier per token.',
-    vision: true,
-  },
-  { id: 'kimi-k3', name: 'Kimi K3', blurb: 'The previous flagship, still dependable.', vision: true },
-]
-
 export const DEFAULT_KIMI_MODEL = 'kimi-k3.1-pro'
-
-/** Kimi Code (a key from a Kimi membership's Kimi Code console, billed to the
- *  membership). Its own endpoint and ids, per kimi.com/code/docs; the K3
- *  tiers are the platform's, which see images. */
-export const KIMI_CODE_MODELS: ModelOption[] = [
-  {
-    id: 'k3.1-pro',
-    name: 'Kimi K3.1 Pro',
-    blurb: 'Moonshot’s flagship, on your membership.',
-    vision: true,
-  },
-  {
-    id: 'k3.1-pro-highspeed',
-    name: 'Kimi K3.1 Pro Highspeed',
-    blurb: 'The flagship, faster; uses the plan’s quota quicker.',
-    vision: true,
-  },
-  { id: 'k3', name: 'Kimi K3', blurb: 'The previous flagship, still dependable.', vision: true },
-]
-
 export const DEFAULT_KIMI_CODE_MODEL = 'k3.1-pro'
 
 /**
@@ -248,6 +128,31 @@ export function openaiModelName(id: string, displayName?: string): string {
     .filter(Boolean)
     .map((word) => (/^[a-z]/.test(word) ? word.charAt(0).toUpperCase() + word.slice(1) : word))
   return [head, ...words].join(' ')
+}
+
+/* how a maker writes a word that a plain capital would get wrong */
+const SPELLINGS: Readonly<Record<string, string>> = {
+  deepseek: 'DeepSeek',
+  glm: 'GLM',
+  gpt: 'GPT',
+  mimo: 'MiMo',
+  minimax: 'MiniMax',
+}
+
+/** A model's name read off an id made of words: `kimi-k3.1-pro` is "Kimi K3.1
+ *  Pro", and `z-ai/glm-5.3` is "GLM 5.3" whoever sells it. */
+export function wordedModelName(id: string): string {
+  return id
+    .slice(id.lastIndexOf('/') + 1)
+    .split(/[-_ ]+/)
+    .filter(Boolean)
+    .map((word) => SPELLINGS[word.toLowerCase()] ?? word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ')
+}
+
+/** Kimi Code leaves the family out of its ids (`k3.1-pro`). */
+export function kimiModelName(id: string): string {
+  return wordedModelName(/^k\d/.test(id) ? `kimi-${id}` : id)
 }
 
 /** One place for "what do we call this account kind" — Settings, meter lines. */

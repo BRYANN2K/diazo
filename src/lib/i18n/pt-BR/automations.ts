@@ -21,6 +21,7 @@ export const automations: Catalog['automations'] = {
   scheduleWeekly5: 'Toda sexta-feira',
   scheduleWeekly6: 'Todo sábado',
   scheduleWhenTime: '{when}, {time}',
+  scheduleInZone: '{when} ({zone})',
 
   incompleteApprovalCanvas: 'Escolha um canvas para acompanhar as aprovações',
   incompleteAddStep: 'Adicione uma etapa',
@@ -100,6 +101,10 @@ export const automations: Catalog['automations'] = {
   runNow: 'Executar agora',
   saving: 'Salvando…',
   renameFailed: 'Não foi possível renomear',
+  leaveTitle: 'Salvar as alterações antes?',
+  leaveNote: 'A próxima execução ainda usa a versão antiga.',
+  saveAndLeave: 'Salvar e sair',
+  leaveWithout: 'Sair sem salvar',
   runFailed: 'Não foi possível executar',
   missing: 'Essa automação não existe mais.',
   backToAutomations: 'Voltar às automações',

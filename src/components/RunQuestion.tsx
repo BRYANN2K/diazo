@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import type { RunQuestionPayload } from '../../shared/runs'
 import { isComposingEnter } from '../lib/keys'
 import { useT } from '../lib/i18n'
 import type { RunAnswer } from '../lib/runAnswer'
+import { AskHostContext } from './ask/AskParts'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 
@@ -23,6 +24,7 @@ export function RunQuestion({
   onAnswer?: (answer: RunAnswer) => Promise<void>
 }) {
   const t = useT()
+  const inColumn = useContext(AskHostContext).in === 'column'
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const words = draft.trim()
@@ -51,10 +53,12 @@ export function RunQuestion({
               data-run-option={option}
               disabled={!onAnswer || sending}
               title={option}
-              className="max-w-full min-w-0"
+              className="max-w-full min-w-0 in-data-right-column:h-auto in-data-right-column:min-h-7 in-data-right-column:flex-wrap in-data-right-column:justify-start in-data-right-column:gap-y-0 in-data-right-column:py-1 in-data-right-column:text-left"
               onClick={() => void send({ option })}
             >
-              <span className="min-w-0 truncate">{option}</span>
+              <span className="min-w-0 truncate in-data-right-column:break-words in-data-right-column:whitespace-normal">
+                {option}
+              </span>
               {option === question.suggested && (
                 <span className="font-normal text-ink-2">{t('panels.runSuggested')}</span>
               )}
@@ -63,14 +67,13 @@ export function RunQuestion({
         </div>
       )}
       {onAnswer && !hideField && (
-        <div className="flex min-w-0 items-center gap-1.5">
+        <div className="flex min-w-0 items-center gap-1.5 in-data-right-column:flex-wrap in-data-right-column:justify-end">
           <Input
-            variant="bare"
-            inputSize="auto"
+            inputSize="sm"
             data-run-answer=""
-            className="h-7 min-w-0 flex-1 rounded-row bg-fill px-2.5 shadow-field focus:shadow-field-focus"
+            className="h-7 min-w-0 flex-1 in-data-right-column:basis-full"
             aria-label={t('panels.runAnswerLabel')}
-            placeholder={t('panels.runAnswerPlaceholder')}
+            placeholder={t(inColumn ? 'panels.runAnswerLabel' : 'panels.runAnswerPlaceholder')}
             value={draft}
             disabled={sending}
             onChange={(e) => setDraft(e.target.value)}

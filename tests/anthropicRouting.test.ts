@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({ account: vi.fn(), stream: vi.fn(), key: vi.fn(
 vi.mock('../server/db/index.ts', () => ({ db: { select: () => ({ from: () => ({ where: async () => [] }) }) } }))
 vi.mock('../server/localAgentPreferences.ts', () => ({ getLocalAgentPreference: async () => ({ enabled: false }) }))
 vi.mock('../server/modelAccounts.ts', () => ({
+  withKnownModels: async (account: unknown) => account,
   getAccount: mocks.account,
   /* the routing reads every account; a test connects one (or none) */
   getAccounts: async (userId: string) => {

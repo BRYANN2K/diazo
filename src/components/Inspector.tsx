@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Frame } from '../../shared/types'
 import { canEditOpenCanvas, useStore } from '../lib/store'
 import { api, errorMessage } from '../lib/api'
 import { beginFrameSave } from '../lib/frameSaves'
 import { copyFramePng, downloadFrameHtml } from '../lib/frameExport'
+import { withoutSliderMarks } from '../../shared/sliders'
 import { useExportSettings } from '../lib/exportSettings'
 import { fitExportScale, formatExportScale } from '../../shared/exportScale'
 import { deleteFrameTracked, recordUpdate, trackSave } from '../lib/history'
@@ -16,8 +17,9 @@ import { FrameExportModal } from './FrameExportModal'
 import { FrameQuality } from './FrameQuality'
 import { FrameRootStyle } from './FrameRootStyle'
 import { InspectorGroup, InspectorNumber } from './InspectorGroup'
+import { TuneGroup } from './tune/TuneGroup'
 import { cn } from '@/lib/utils'
-import { Panel, PanelBody, PanelClose, PanelHeader, type PanelSurface } from './ui/panel'
+import { PanelBody, PanelClose, PanelHeader } from './ui/panel'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -51,6 +53,7 @@ import { Tooltip } from './ui/tooltip'
 import { normalizeRotation } from '../../shared/frameRotation'
 import { MIN_FRAME_SIZE } from '../lib/frameResize'
 import { getLocale, t as translate, useT, type PlainMessageKey } from '../lib/i18n'
+import { givesValueBack } from '../lib/keys'
 import { timeShort } from '../lib/time'
 
 const HTML_OPEN_KEY = 'doop:inspector-html'
@@ -70,18 +73,9 @@ function boxOf(frame: Frame): FrameBox {
   return { x: frame.x, y: frame.y, width: frame.width, height: frame.height, rotation: frame.rotation ?? 0 }
 }
 
-export function Inspector({
-  frame,
-  surface = 'floating',
-  className,
-  style,
-}: {
-  frame: Frame
-  /* 'inline' when the inspector is filling a mobile Sheet */
-  surface?: PanelSurface
-  className?: string
-  style?: CSSProperties
-}) {
+/** The settings of a frame: in the column at the right, or on a phone in a sheet,
+ *  which has a cross. */
+export function Inspector({ frame, inSheet = false }: { frame: Frame; inSheet?: boolean }) {
   const t = useT()
   const select = useStore((s) => s.select)
   const canEdit = useStore(canEditOpenCanvas)
@@ -223,19 +217,8 @@ export function Inspector({
   const rotated = !!frame.rotation || rotationFor === frame.id
 
   return (
-    <Panel
-      surface={surface}
-      className={cn(
-        /* as tall as its content; the page sets how far down it may go */
-        surface === 'floating' &&
-          'top-2.5 max-h-[calc(100%-24px)] w-[288px] rounded-[18px] transition-[right] duration-150',
-        surface === 'docked' && 'w-[288px] border-l',
-        'max-md:overflow-y-auto max-md:overscroll-contain',
-        className,
-      )}
-      style={style}
-    >
-      <PanelHeader className="h-auto border-b-0 pt-3.5 pr-4 pb-0 pl-2">
+    <>
+      <PanelHeader className={cn('border-b-0 pr-4 pl-2', inSheet && 'h-auto pt-3.5 pb-0')}>
         <span className="flex min-w-0 flex-1 items-center gap-1">
           <FrameIcon className="mr-0.5 size-[15px] flex-none text-ink-3" />
           <NameInput key={frame.id} value={frame.name} onCommit={(v) => v.trim() && commitMeta({ name: v.trim() })} />
@@ -247,7 +230,7 @@ export function Inspector({
                 <Button
                   variant="bare"
                   size="icon-sm"
-                  className="rounded-pill max-md:size-10"
+                  className="max-md:size-10"
                   aria-label={t('inspector.moreActions')}
                 >
                   <MoreHorizontalIcon className="size-3.5" />
@@ -310,7 +293,9 @@ export function Inspector({
                 <span className="flex-1">{t('inspector.editHtml')}</span>
               </DropdownMenuCheckboxItem>
               <DropdownMenuItem
-                onSelect={() => void copyText(draft, t('inspector.htmlCopied'), t('inspector.copyHtmlFailed'))}
+                onSelect={() =>
+                  void copyText(withoutSliderMarks(draft), t('inspector.htmlCopied'), t('inspector.copyHtmlFailed'))
+                }
               >
                 <CopyIcon />
                 {t('inspector.copyHtml')}
@@ -352,13 +337,13 @@ export function Inspector({
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          <PanelClose className="size-[26px] rounded-pill max-md:size-10" onClick={() => select(null)} />
+          {inSheet && <PanelClose className="size-[26px] max-md:size-10" onClick={() => select(null)} />}
         </span>
       </PanelHeader>
       <div className="flex flex-none items-center justify-between gap-1.5 px-4 pt-3 pb-3">
         <FrameApprovalControl key={frame.id} frame={frame} hasUnsavedChanges={saveState === 'dirty'} />
         <span
-          className="flex min-w-0 flex-1 justify-end whitespace-pre font-mono text-micro text-ink-3"
+          className="flex min-w-0 flex-1 justify-end whitespace-pre text-micro text-ink-3"
           title={t('inspector.lastEditBy', {
             name: `${frame.updatedBy} · ${new Date(frame.updatedAt).toLocaleString(getLocale())}`,
           })}
@@ -389,6 +374,7 @@ export function Inspector({
         </div>
       )}
       <PanelBody>
+        {!inSheet && <TuneGroup key={frame.id} frame={frame} />}
         <PropertyScrubContext.Provider value={boxScrub}>
           <InspectorGroup title={t('inspector.sectionFrame')}>
             <div className="grid grid-cols-2 gap-2">
@@ -444,7 +430,7 @@ export function Inspector({
                   key={width}
                   value={String(width)}
                   size="sm"
-                  className="h-6 px-[9px] py-0 font-normal max-md:h-10"
+                  className="h-6 px-[9px] py-0 font-normal max-md:h-10 max-md:rounded-control"
                   title={`${width}`}
                 >
                   {t(label)}
@@ -459,7 +445,7 @@ export function Inspector({
             key={mainOf ? `component:${mainOf.id}` : `frame:${frame.id}`}
             canvasId={frame.canvasId}
             canEdit={canEdit}
-            inSheet={surface === 'inline'}
+            inSheet={inSheet}
             target={mainOf ? { kind: 'component', id: mainOf.id, name: mainOf.name } : { kind: 'frame', id: frame.id }}
           />
         </InspectorGroup>
@@ -471,7 +457,7 @@ export function Inspector({
               <Button
                 variant="bare"
                 size="icon-sm"
-                className="-mr-1.5 rounded-pill"
+                className="-mr-1.5"
                 aria-label={t('inspector.hideHtmlEditor')}
                 title={t('inspector.hideHtmlEditor')}
                 onClick={() => toggleHtml(false)}
@@ -483,7 +469,7 @@ export function Inspector({
             <Textarea
               ref={textareaRef}
               variant="code"
-              className="h-[320px] rounded-control max-md:h-[240px]"
+              className="h-[320px] max-md:h-[240px]"
               value={draft}
               spellCheck={false}
               placeholder="<!doctype html>…"
@@ -495,7 +481,7 @@ export function Inspector({
       {codeOpen && <FrameCodeModal frameId={frame.id} onClose={() => setCodeOpen(false)} />}
       {exportOpen && <FrameExportModal frame={frame} onClose={() => setExportOpen(false)} />}
       {historyOpen && <FrameHistoryModal frame={frame} onClose={() => setHistoryOpen(false)} />}
-    </Panel>
+    </>
   )
 }
 
@@ -520,11 +506,15 @@ function NameInput({ value, onCommit }: { value: string; onCommit: (v: string) =
       variant="bare"
       inputSize="auto"
       aria-label={t('inspector.frameName')}
+      title={value}
       className="h-[26px] min-w-0 flex-1 truncate rounded-tag px-1 text-lead font-medium hover:bg-fill focus:bg-fill focus:shadow-field-focus md:text-lead max-md:min-h-10"
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => draft !== value && onCommit(draft)}
-      onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+        if (givesValueBack(e)) setDraft(value)
+      }}
     />
   )
 }

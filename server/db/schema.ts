@@ -15,7 +15,7 @@ import {
 } from 'drizzle-orm/pg-core'
 import { open, seal } from '../secretBox.ts'
 import type { AskContext, AskDesign } from '../../shared/askContext.ts'
-import type { RunProgress } from '../../shared/runs.ts'
+import type { RunAsked, RunProgress } from '../../shared/runs.ts'
 import type { CanvasGuide, CanvasPageInfo, ChatPlan, FrameApproval } from '../../shared/types.ts'
 import type { FrameLint } from '../../shared/slopRules.ts'
 import type { FrameChecks } from '../../shared/frameChecks.ts'
@@ -485,6 +485,8 @@ export const comments = pgTable(
        its strokes, colour and bounds (world and frame px), what it is about
        and the review it belongs to */
     ink: jsonb('ink').$type<MarkInk>(),
+    /* the intent of an old review's mark, or what is kept of a comment whose words
+       may change: who was told (server/commentLife.ts, `toNote`) */
     intent: text('intent'),
     targets: jsonb('targets').$type<MarkTarget[]>(),
     refs: jsonb('refs').$type<MarkRef[]>(),
@@ -830,7 +832,9 @@ export const modelAccounts = pgTable(
     /** OpenAI reasoning effort this user picked; null = the server default */
     reasoningEffort: text('reasoning_effort'),
     /** a custom provider (kind `custom:<id>`): its name, API type, base URL,
-     *  models and options (shared/customProvider.ts); null on every other kind */
+     *  models and options (shared/customProvider.ts). On OpenRouter, DeepSeek
+     *  and Kimi: what the provider last said of its models
+     *  (shared/knownModels.ts). Null on every other kind */
     custom: jsonb('custom'),
     /** a custom provider's extra request headers, as JSON; they can carry a
      *  credential, so they are sealed like the key */
@@ -1315,8 +1319,8 @@ export const runs = pgTable(
     chatMessageId: text('chat_message_id'),
     /** the chat thread it belongs to (chat_messages.id of its first line) */
     threadId: text('thread_id'),
-    /** the step it is on, for a run that said its steps */
-    progress: jsonb('progress').$type<RunProgress>(),
+    /** the step it is on, for a run that said its steps; with the comments of an ask */
+    progress: jsonb('progress').$type<RunProgress & { asked?: RunAsked }>(),
     /** the usage ledger row of its latest execution (agent_runs.id) */
     agentRunId: text('agent_run_id'),
     /** the queue (server/runQueue.ts): until when the holder's lease runs; 0 when free */
@@ -1371,7 +1375,7 @@ export const runEvents = pgTable(
     runId: text('run_id').notNull(),
     seq: integer('seq').notNull(),
     at: bigint('at', { mode: 'number' }).notNull(),
-    /** 'state' | 'text' | 'step_start' | 'step_end' | 'frame_touched' | 'steps' | 'plan' | 'question' | 'answer' | 'review_decision' | 'usage' | 'error' */
+    /** 'state' | 'text' | 'step_start' | 'step_end' | 'frame_touched' | 'sliders' | 'steps' | 'plan' | 'question' | 'answer' | 'review_decision' | 'usage' | 'error' */
     type: text('type').notNull(),
     payload: jsonb('payload').notNull(),
   },

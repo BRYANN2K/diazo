@@ -104,7 +104,7 @@ export function AgentKeys() {
       <CardRow
         label={t('agentKeys.newKeyRow')}
         action={
-          <Button size="sm" disabled={minting || keys === null} onClick={mint}>
+          <Button variant="primary" disabled={minting || keys === null} onClick={mint}>
             {minting ? t('agentKeys.creating') : t('agentKeys.createKey')}
           </Button>
         }
@@ -154,8 +154,6 @@ export function AgentKeys() {
           action={
             <Button
               size="sm"
-              variant="ghost"
-              className="max-sm:-ml-[9px]"
               aria-label={t('agentKeys.revokeAria', { name: key.name })}
               onClick={() => setConfirmRevoke(key)}
             >
@@ -163,7 +161,7 @@ export function AgentKeys() {
             </Button>
           }
         >
-          <span className="font-mono text-label text-ink-2">{key.start}…</span>
+          <span className="font-label text-label text-ink-2">{key.start}…</span>
           <Note>
             {key.lastUsedAt
               ? t('agentKeys.createdLastUsed', { created: timeAgo(key.createdAt), used: timeAgo(key.lastUsedAt) })

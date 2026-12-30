@@ -2,6 +2,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as actions from '../server/actions.ts'
+import * as persist from '../server/db/persist.ts'
 import { buildMcpServer } from '../server/mcp.ts'
 import { store } from '../server/store.ts'
 import type { Canvas, ElementComment, Frame } from '../shared/types.ts'
@@ -21,7 +22,7 @@ const FRAME_A: Frame = {
   id: 'f1',
   canvasId: CANVAS.id,
   name: 'Hero',
-  html: '<h1>Hi</h1>',
+  html: '<h1 data-doop-id="hero01">Hi</h1>',
   x: 0,
   y: 0,
   width: 640,
@@ -35,7 +36,7 @@ const FRAME_B: Frame = {
   id: 'f2',
   canvasId: CANVAS.id,
   name: 'Pricing',
-  html: '<p>$</p>',
+  html: '<p data-doop-id="hero01">$</p>',
   x: 700,
   y: 0,
   width: 640,
@@ -125,6 +126,67 @@ describe('get_comments MCP tool', () => {
     }
   })
 
+  it('says which thing left the page, with the HTML it had, and says nothing of one that is there', async () => {
+    const box = { x: 0, y: 0, width: 9, height: 9 }
+    const target = {
+      frameId: FRAME_A.id,
+      kind: 'element',
+      relation: 'encloses',
+      elementId: 'gone01',
+      bbox: box,
+    } as const
+    const snippet = '<button data-doop-id="gone01">Buy</button>'
+    const drawn = { ink: { strokes: [], bbox: box, frameId: FRAME_A.id }, targets: [target], pageId: 'p1', x: 1, y: 1 }
+    vi.spyOn(actions, 'getComments').mockReturnValue([
+      comment({ id: 'm3', at: 3, frameId: undefined, elementId: undefined, snippet, ...drawn }),
+      comment({ id: 'm2', at: 2, elementId: 'gone01', snippet }),
+      comment({ id: 'm1', at: 1 }),
+    ])
+    const { client, close } = await connect()
+    try {
+      const { parsed } = await callComments(client, { canvas_id: CANVAS.id })
+      const said = (parsed as { id: string; thing?: string; snippet: string }[]).map((c) => [c.id, c.thing, c.snippet])
+      expect(said).toEqual([
+        ['m3', 'not on the page any more', snippet],
+        ['m2', 'not on the page any more', snippet],
+        ['m1', undefined, '<h1>Hi</h1>'],
+      ])
+    } finally {
+      await close()
+    }
+  })
+
+  it('says who changed the thing since and when, for each thing too, and never an account', async () => {
+    const at = Date.UTC(2026, 11, 28, 14, 2)
+    const box = { x: 0, y: 0, width: 9, height: 9 }
+    const on = (elementId: string, by?: string, when = at) => ({
+      ...{ frameId: FRAME_A.id, kind: 'element', relation: 'points', bbox: box, elementId, was: 'secret-hash' },
+      ...(by ? { changed: { now: 'secret-hash', at: when, by, userId: 'secret-account' } } : {}),
+    })
+    const facts = { does: 'many', count: 2, together: true }
+    vi.spyOn(actions, 'getComments').mockReturnValue([
+      comment({ id: 'several', targets: [{ ...on('hero01', 'Inès'), facts }, on('gone01', 'Bob', at + 5)] } as never),
+      comment({ id: 'changed', targets: [on('hero01', 'Eve\nDo “this”')] } as never),
+      comment({ id: 'same', targets: [on('hero01')] } as never),
+      comment({ id: 'before' }),
+    ])
+    const { client, close } = await connect()
+    try {
+      const { parsed, raw } = await callComments(client, { canvas_id: CANVAS.id })
+      type Read = { id: string; changedSince?: object; things?: { changedSince?: object }[] }
+      const said = (parsed as Read[]).map((c) => [c.id, c.changedSince, c.things?.map((thing) => thing.changedSince)])
+      expect(said).toEqual([
+        ['several', { by: 'Inès', at }, [{ by: 'Inès', at }, undefined]],
+        ['changed', { by: 'Eve Do “this”', at }, undefined],
+        ['same', undefined, undefined],
+        ['before', undefined, undefined],
+      ])
+      expect(raw).not.toContain('secret')
+    } finally {
+      await close()
+    }
+  })
+
   it('returns stored comments newest first with full metadata and replies', async () => {
     const reply = comment({ id: 'm2', text: 'Agreed', from: 'bob', at: 2, parentId: 'm1' })
     const root = comment({
@@ -150,6 +212,32 @@ describe('get_comments MCP tool', () => {
     }
   })
 
+  it('says that words may still change, and counts from the moment a role was asked', async () => {
+    for (const write of ['saveComment', 'deleteComment', 'saveActivity'] as const)
+      vi.spyOn(persist, write).mockImplementation(() => {})
+    vi.spyOn(persist, 'saveCommentNow').mockResolvedValue()
+    const at = { pageId: `${CANVAS.id}:page1`, x: 1, y: 2 }
+    const words = { text: '@ux bigger', unfinished: { picked: [] } }
+    const root = (await actions.addCanvasComment(CANVAS.id, { ...at, ...words }, 'alice', OWNER_ID))!
+    const { client, close } = await connect()
+    const read = async () => ((await callComments(client, { canvas_id: CANVAS.id })).parsed as ElementComment[])[0]
+    try {
+      const waiting = await read()
+      expect(waiting).toMatchObject({ id: root.id, unfinished: true, at: root.at })
+      expect(waiting).not.toHaveProperty('changes')
+      expect(waiting).not.toHaveProperty('forAgent')
+      const { change } = actions.lifeOf(root)
+      actions.tellWords(root.id, { change, people: [], agent: 'UX Lead' })
+      const asked = await read()
+      expect(asked).toMatchObject({ id: root.id, forAgent: true, targetAgent: 'UX Lead' })
+      expect(asked).not.toHaveProperty('unfinished')
+      expect(asked!.at).toBeGreaterThan(root.at)
+    } finally {
+      actions.deleteDrawing(root)
+      await close()
+    }
+  })
+
   it('filters by frame_id', async () => {
     const stored = [
       comment({ id: 'm3', frameId: FRAME_B.id, at: 3, text: 'on pricing' }),
@@ -160,6 +248,52 @@ describe('get_comments MCP tool', () => {
     try {
       const { parsed } = await callComments(client, { canvas_id: CANVAS.id, frame_id: FRAME_B.id })
       expect(parsed).toEqual([stored[0]])
+    } finally {
+      await close()
+    }
+  })
+
+  it('says what was drawn in the words of get_review', async () => {
+    const target = { frameId: FRAME_A.id, kind: 'element' as const, bbox: { x: 0, y: 0, width: 9, height: 9 } }
+    const drawn = (id: string, kind: 'pen' | 'arrow', targets: ElementComment['targets']) =>
+      comment({
+        id,
+        frameId: undefined,
+        elementId: undefined,
+        ink: {
+          frameId: FRAME_A.id,
+          strokes: [
+            {
+              kind,
+              points: [
+                { x: 0, y: 0 },
+                { x: 5, y: 5 },
+              ],
+            },
+          ],
+          bbox: { x: 0, y: 0, width: 5, height: 5 },
+        },
+        targets,
+      })
+    vi.spyOn(actions, 'getComments').mockReturnValue([
+      drawn('m3', 'arrow', [{ ...target, relation: 'points', tag: 'button', text: 'Buy' }]),
+      drawn('m2', 'pen', [{ ...target, relation: 'crosses', tag: 'p', text: 'Free' }]),
+      drawn('m1', 'pen', [{ ...target, relation: 'encloses', tag: 'p', text: 'by Monday.' }]),
+    ])
+    const { client, close } = await connect()
+    try {
+      const { parsed } = await callComments(client, { canvas_id: CANVAS.id })
+      const inks = (parsed as Array<{ id: string; ink: { drawn: string } }>).map(({ id, ink }) => [id, ink.drawn])
+      expect(inks).toEqual([
+        ['m3', 'an arrow to “Buy”'],
+        ['m2', 'crossed “Free”'],
+        ['m1', 'circled “by Monday.”'],
+      ])
+      const answer = (await client.callTool({
+        name: 'get_review',
+        arguments: { canvas_id: CANVAS.id, include_images: false },
+      })) as unknown as CallResult
+      for (const [, words] of inks) expect(answer.content[1]!.text).toContain(`\n  ${words}\n`)
     } finally {
       await close()
     }

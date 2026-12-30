@@ -5,9 +5,12 @@ import type { FavoriteModel, LastPick, ModelPreferences } from '../../shared/mod
 import { useStore } from './store'
 import type { InstanceSettings, InstanceSettingsPatch } from '../../shared/instanceSettings'
 import { beginFrameSave } from './frameSaves'
+import { savePage } from './pageSaves'
 import type { StackWrite } from '../../shared/frameStack'
 import type { UsageReport } from '../../shared/agentRuns'
 import type { RollbackResult, RunTimeline } from '../../shared/runReplay'
+import type { PutBackFacts } from '../../shared/putBack'
+import type { IdeaName } from '../../shared/questions'
 import type { DuelView, ModelDuel } from '../../shared/duel'
 import type { ClaudeCatalogModel, LocalAgentPreference, LocalAgentJob, LocalAgentResult } from '../../shared/localAgent'
 import type { AcpAgent, AcpAgentPreference, AcpCatalogModel } from '../../shared/acpAgent'
@@ -22,6 +25,8 @@ import type { FrameCodeInput, FrameCodePreview } from '../../shared/frameCode'
 import type { ImageDescriptionMode, ImageDescriptionPreference } from '../../shared/imageDescriptions'
 import type { CardRouteChoice } from '../../shared/cardRoute'
 import type { RunListPage, RunListQuery } from '../../shared/runList'
+import type { AskAnswer } from '../../shared/asks'
+import type { AgentRun } from '../../shared/outsideAgents'
 import type { AgentRunners, LocalRunnerProvider, RunnerPick, RunnerProvider } from '../../shared/agentRunner'
 import type { CanvasFindResult } from '../../shared/canvasFind'
 import type {
@@ -39,7 +44,9 @@ import type {
   RuleFinding,
   ItemSuggestion,
 } from '../../shared/library'
-import type { InkStroke, MarkColor, MarkIntent, MarkRef, MarkTarget, Review } from '../../shared/reviewInk'
+import type { TurnedRect } from '../../shared/frameRotation'
+import type { InkStroke, MarkRef, MarkTarget } from '../../shared/reviewInk'
+import type { Sketch } from '../../shared/sketch'
 import type { RulePresetName } from '../../shared/libraryRules'
 import type { DuplicateMatch } from '../../shared/libraryProvenance'
 import type { CurationEdit, CurationJobView, CurationPlanView, CurationSample } from '../../shared/libraryCuration'
@@ -71,6 +78,7 @@ import type {
 import type { Automation, AutomationRun, AutomationTrigger, Schedule, Step } from '../../shared/automations'
 import type { BillingInterval, Plan } from '../../shared/billing'
 import type { LinkAccess } from '../../shared/canvasRole'
+import { ACCOUNT_HEADER } from '../../shared/accountHeader'
 import type { CommentAnchorInput } from '../../shared/comments'
 import type { ComponentCode, ComponentDef, ComponentProp, PartOverride } from '../../shared/components'
 
@@ -175,7 +183,8 @@ export interface CanvasPerson {
 export interface CanvasMember {
   userId: string
   name: string
-  email: string
+  /** missing for somebody who only has the share link */
+  email?: string
   /** the profile photo's URL when the person uploaded one */
   image?: string
   owner: boolean
@@ -328,6 +337,8 @@ export interface AgentModelOption {
   blurb: string
   /** false = the model cannot see screenshots; runs skip visual review */
   vision?: boolean
+  /** one of the few a long list opens on */
+  recommended?: boolean
 }
 
 /** What a desktop's poll is answered. */
@@ -381,8 +392,7 @@ export interface ModelAccounts {
   default?: RunnerProvider
   /** false when the server has switched the ChatGPT flow off */
   chatgptEnabled: boolean
-  /** the lists that need no provider: the rosters of OpenRouter, DeepSeek and
-   *  Kimi, and each connected custom provider's own */
+  /** the lists that need no provider: each connected custom provider's own */
   menus: Partial<Record<ModelAccountKind, AgentModelOption[]>>
   /** false when the server has switched custom providers off */
   customProviders?: boolean
@@ -471,16 +481,24 @@ export function errorMessage(err: unknown, fallback: string): string {
   return fallback
 }
 
-/** A mark as the Mark tool posts it: world strokes, the frame under it, and what the hit-test found. */
-export interface MarkPost {
+/** A drawing as the Mark tool posts it: world strokes, the frame under it as the pen saw it, and what the hit-test found. */
+export interface DrawingPost {
+  /** chosen by the browser: the same one again is the same comment */
+  id: string
   pageId: string
-  color: MarkColor
   strokes: InkStroke[]
   frameId?: string
-  intent?: MarkIntent
-  targets?: MarkTarget[]
-  refs?: MarkRef[]
+  frame?: TurnedRect & { updatedAt: number }
+  targets: MarkTarget[]
+  refs: MarkRef[]
+  /** the excerpt of the first thing under the ink */
+  snippet?: string
+  /** what it looks like and where it goes, when it is a sketch */
+  sketch?: Sketch
+  /** its words may still change; the ones it has go with it */
+  done?: false
   note?: string
+  mentions?: readonly string[]
 }
 
 export async function req<T>(url: string, init?: RequestInit): Promise<T> {
@@ -491,6 +509,11 @@ export async function req<T>(url: string, init?: RequestInit): Promise<T> {
   if (!res.ok) throw new ApiError(res.status, await res.text())
   return res.json()
 }
+
+const ofAccount = (account: string | null) => ({
+  'Content-Type': 'application/json',
+  ...(account ? { [ACCOUNT_HEADER]: account } : {}),
+})
 
 export const api = {
   listWebhooks: () => req<WebhookInfo[]>('/api/webhooks'),
@@ -844,21 +867,41 @@ export const api = {
         actor: actor(),
       }),
     }),
-  updateFrame: async (frameId: string, patch: Partial<Frame>, expectedUpdatedAt?: number) => {
+  /** `keepalive`: the request outlives the page that closes */
+  updateFrame: async (
+    frameId: string,
+    patch: Partial<Frame>,
+    expectedUpdatedAt?: number,
+    {
+      givenBack,
+      ...init
+    }: Pick<RequestInit, 'keepalive'> & {
+      /** the variables of the sliders that ⌘Z puts back with what was asked about them */
+      givenBack?: string[]
+    } = {},
+  ) => {
     const finish = ['html', 'width', 'height'].some((key) => key in patch) ? beginFrameSave(frameId) : () => {}
     try {
-      return await req<Frame>('/api/frames/' + frameId, {
-        method: 'PATCH',
-        body: JSON.stringify({ ...patch, expectedUpdatedAt, actor: actor() }),
-      })
+      const send = () =>
+        req<Frame>('/api/frames/' + frameId, {
+          ...init,
+          method: 'PATCH',
+          body: JSON.stringify({ ...patch, expectedUpdatedAt, givenBack, actor: actor() }),
+        })
+      /* a page that closes cannot wait for the save before this one */
+      return await ('html' in patch && !init.keepalive ? savePage(frameId, send) : send())
     } finally {
       finish()
     }
   },
-  runFrameChecks: (frameId: string, force = false) =>
+  /** Answers what an agent asks about a slider. `asked` names the question (`SliderAsk.at`). */
+  answerSlider: (frameId: string, body: { variable: string; asked: number; answer: 'move' | 'keep' }) =>
+    req<Frame>(`/api/frames/${frameId}/sliders/answer`, { method: 'POST', body: JSON.stringify(body) }),
+  /** `sliders` asks for the trial of its sliders too: it comes after, in a `frame:checks` */
+  runFrameChecks: (frameId: string, ask: { force: boolean; sliders: boolean }) =>
     req<{ ok: boolean; checks: NonNullable<Frame['checks']>; reused: boolean }>(`/api/frames/${frameId}/checks`, {
       method: 'POST',
-      body: JSON.stringify({ force }),
+      body: JSON.stringify(ask),
     }),
   setFrameLint: (frameId: string, lint: Frame['lint']) =>
     req<{ ok: boolean }>(`/api/frames/${frameId}/lint`, {
@@ -947,6 +990,16 @@ export const api = {
   /* design history: the states earlier edits replaced, newest first (no HTML) */
   frame: (frameId: string) => req<Frame>(`/api/frames/${frameId}`),
   frameVersions: (frameId: string) => req<FrameVersionInfo[]>(`/api/frames/${frameId}/versions`),
+  /* "Look at before" and "Put it back" (server/putBack.ts) */
+  putBackFacts: (canvasId: string, commentIds: readonly string[]) =>
+    req<{ facts: PutBackFacts | null }>(
+      `/api/canvases/${canvasId}/put-back?${new URLSearchParams(commentIds.map((id) => ['comment', id]))}`,
+    ),
+  putBack: (canvasId: string, commentIds: readonly string[], told: string) =>
+    req<RollbackResult>(`/api/canvases/${canvasId}/put-back`, {
+      method: 'POST',
+      body: JSON.stringify({ commentIds, told, actor: actor() }),
+    }),
   frameVersion: (frameId: string, versionId: string) =>
     req<FrameVersion>(`/api/frames/${frameId}/versions/${versionId}`),
   /* `replaced` is the complete state the server swapped out — the undo copy */
@@ -1074,52 +1127,102 @@ export const api = {
     req(`/api/canvases/${canvasId}/cards/${cardId}/retry`, { method: 'POST' }),
   stopCard: (canvasId: string, cardId: string) =>
     req(`/api/canvases/${canvasId}/cards/${cardId}/stop`, { method: 'POST' }),
-  /** x/y: where the comment was left, in frame design px */
-  /** a comment on an element (its positional selector, which the server turns into a stamped
-   *  data-doop-id, or the id it already carries) or, with neither, on the frame at the point */
-  addComment: (
-    frameId: string,
-    input: {
-      selector?: string
-      elementId?: string
-      snippet: string
-      text: string
-      x: number
-      y: number
-      elementOrigin?: { x: number; y: number }
-      /** the people picked from the @ list, for names several share */
-      mentions?: string[]
-    },
-  ) => req<ElementComment>(`/api/frames/${frameId}/comments`, { method: 'POST', body: JSON.stringify(input) }),
+  /* The comments one writes (src/lib/keptComments.ts). Each request says whose it is: the
+     server does not take it for whoever else is signed in by then. With `outlive` it goes
+     on when its page is closed. */
+  /** a comment drawn, or left on a thing, a frame or a point of the page. The same id again
+   *  is the same comment */
+  makeComment: (path: string, body: string, account: string | null, outlive: boolean) =>
+    req<ElementComment>(path, { method: 'POST', body, keepalive: outlive, headers: ofAccount(account) }),
   /** the stable id of the element a positional selector names, stamped into the frame if needed */
   ensureElementId: (frameId: string, selector: string, snippet?: string) =>
     req<{ elementId: string }>(`/api/frames/${frameId}/element-id`, {
       method: 'POST',
       body: JSON.stringify({ selector, ...(snippet ? { snippet } : {}) }),
     }),
-  /** a comment pinned to a point on the canvas (world coordinates on a page) rather than to an element */
-  addCanvasComment: (
-    canvasId: string,
-    input: { pageId: string; x: number; y: number; text: string; mentions?: string[] },
-  ) => req(`/api/canvases/${canvasId}/comments`, { method: 'POST', body: JSON.stringify(input) }),
   /** `mentions`: the people picked from the @ list, for names several share */
   replyComment: (commentId: string, text: string, mentions: string[] = []) =>
     req(`/api/comments/${commentId}/replies`, { method: 'POST', body: JSON.stringify({ text, mentions }) }),
+  /** press one of the answers under a question: `question` is the answer that asked */
+  answerQuestion: (commentId: string, choice: string, question: string) =>
+    req(`/api/comments/${commentId}/replies`, { method: 'POST', body: JSON.stringify({ text: choice, question }) }),
+  /** the two ideas under a question: put one on the page, or ask the same agent for two others */
+  takeIdea: (commentId: string, question: string, take: IdeaName, isSure: boolean) =>
+    req<ElementComment>(`/api/comments/${commentId}/ideas`, {
+      method: 'POST',
+      body: JSON.stringify({ question, take, isSure }),
+    }),
+  askTwoOthers: (commentId: string, question: string) =>
+    req<ElementComment>(`/api/comments/${commentId}/ideas`, { method: 'POST', body: JSON.stringify({ question }) }),
   resolveComment: (commentId: string) => req(`/api/comments/${commentId}/resolve`, { method: 'POST' }),
+  /** a solved comment, with the answers that closed with it (src/lib/openAgain.ts) */
+  openCommentAgain: (commentId: string) =>
+    req<ElementComment>(`/api/comments/${commentId}/open-again`, { method: 'POST' }),
+  /** what an agent solved opens again, and that agent is asked with these words, or to do it
+   *  another way: all of it or nothing */
+  askOnceMore: (commentId: string, text?: string, mentions?: string[]) =>
+    req<ElementComment>(`/api/comments/${commentId}/once-more`, {
+      method: 'POST',
+      body: JSON.stringify({ text, mentions }),
+    }),
   /** who a comment on this canvas may @mention: owner, members, workspace members */
   canvasPeople: (canvasId: string) => req<CanvasPerson[]>(`/api/canvases/${canvasId}/people`),
   /** re-pin a thread (its root or any reply names it) where its pin was dropped */
   moveComment: (commentId: string, anchor: CommentAnchorInput) =>
     req<ElementComment>(`/api/comments/${commentId}/anchor`, { method: 'PATCH', body: JSON.stringify(anchor) }),
   retryComment: (commentId: string) => req(`/api/comments/${commentId}/retry`, { method: 'POST' }),
-  /* Review Ink (shared/reviewInk.ts): a draft mark, its edits, and sending the review */
-  addMark: (canvasId: string, input: MarkPost) =>
-    req<ElementComment>(`/api/canvases/${canvasId}/marks`, { method: 'POST', body: JSON.stringify(input) }),
-  updateMark: (markId: string, patch: { note?: string; intent?: MarkIntent }) =>
-    req<ElementComment>(`/api/comments/${markId}/mark`, { method: 'PATCH', body: JSON.stringify(patch) }),
-  deleteMark: (markId: string) => req<{ ok: boolean }>(`/api/comments/${markId}/mark`, { method: 'DELETE' }),
-  sendReview: (canvasId: string, reviewId: string) =>
-    req<Review>(`/api/canvases/${canvasId}/reviews/${reviewId}/send`, { method: 'POST' }),
+  /** ask one agent, by its name, to do these comments; the answer says which it has. `insteadOf` is
+   *  the outside agent that they may wait for until now */
+  askAgent: (canvasId: string, agent: string, commentIds: readonly string[], insteadOf?: string) =>
+    req<AskAnswer>(`/api/canvases/${canvasId}/asks`, {
+      method: 'POST',
+      body: JSON.stringify({ agent, commentIds, insteadOf }),
+    }),
+  /** the runs that say which outside agents have worked here; an editor's */
+  outsideAgents: (canvasId: string) => req<{ runs: AgentRun[] }>(`/api/canvases/${canvasId}/outside-agents`),
+  /** what a drawing is on, from a frame that answered after the drawing was saved */
+  nameDrawing: (
+    id: string,
+    { targets, snippet, sketch, refs }: Pick<DrawingPost, 'targets' | 'snippet' | 'sketch' | 'refs'>,
+    account: string | null,
+  ) =>
+    req<ElementComment>(`/api/comments/${id}/mark`, {
+      method: 'PATCH',
+      body: JSON.stringify({ targets, snippet, sketch, refs, read: true, done: false }),
+      headers: ofAccount(account),
+    }),
+  /** new words for one's own comment, drawn or clicked, all the things it is on now, and whether its words are
+   *  finished; that alone without `note` and `targets`. `ink` is all the strokes of a sketch */
+  rewordComment: (
+    id: string,
+    words: {
+      note?: string
+      done: boolean
+      mentions?: readonly string[]
+      targets?: readonly MarkTarget[]
+      ink?: Readonly<Record<string, unknown>>
+    },
+    account: string | null,
+    outlive = false,
+  ) =>
+    req<ElementComment>(`/api/comments/${id}/mark`, {
+      method: 'PATCH',
+      body: JSON.stringify(words),
+      keepalive: outlive,
+      headers: ofAccount(account),
+    }),
+  deleteComment: (id: string, account: string | null, outlive = false) =>
+    req<{ ok: boolean }>(`/api/comments/${id}/mark`, {
+      method: 'DELETE',
+      keepalive: outlive,
+      headers: ofAccount(account),
+    }),
+  /** a mark of one's own that was never sent, made an open comment for everybody */
+  shareComment: (id: string, account: string | null) =>
+    req<ElementComment>(`/api/comments/${id}/share`, { method: 'POST', headers: ofAccount(account) }),
+  /** undo of that, within a few minutes */
+  restoreComment: (id: string, account: string | null) =>
+    req<ElementComment>(`/api/comments/${id}/restore`, { method: 'POST', headers: ofAccount(account) }),
   retryTaskFeedback: (feedbackId: string) => req(`/api/feedback/${feedbackId}/retry`, { method: 'POST' }),
   /* the canvas chat: humans and the resident agent talk the next design over here */
   listChat: (canvasId: string) => req<ChatMessage[]>(`/api/canvases/${canvasId}/chat`),
@@ -1269,10 +1372,11 @@ export const api = {
     req<CanvasFindResult>(`/api/canvases/${canvasId}/find?q=${encodeURIComponent(q)}${matchCase ? '&case=1' : ''}`),
   sendChat: (
     canvasId: string,
-    input: { text: string; threadId?: string; runner?: RunnerPick; context?: AskContextInput },
+    /** `id`: the line's own, for a request that may be sent twice */
+    input: { id?: string; text: string; threadId?: string; runner?: RunnerPick; context?: AskContextInput },
   ) => req<ChatMessage>(`/api/canvases/${canvasId}/chat`, { method: 'POST', body: JSON.stringify(input) }),
   editChatPlan: (messageId: string, plan: Pick<ChatPlan, 'summary' | 'screens' | 'openQuestions'>) =>
-    req<ChatMessage>(`/api/chat/${messageId}/plan`, { method: 'PATCH', body: JSON.stringify(plan) }),
+    req<ChatMessage>(`/api/chat/${messageId}/plan`, { method: 'PATCH', body: JSON.stringify({ plan }) }),
   launchChatPlan: (messageId: string) => req<ChatMessage>(`/api/chat/${messageId}/launch`, { method: 'POST' }),
   cancelChatPlan: (messageId: string) => req<ChatMessage>(`/api/chat/${messageId}/cancel`, { method: 'POST' }),
   removeChatPlanReference: (messageId: string, screen: number, libraryId: string) =>

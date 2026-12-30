@@ -5,3 +5,5 @@
    upstream doop service, whose app and site are not Diazo's. */
 export const DOWNLOAD_URL = 'https://github.com/BRYANN2K/diazo#desktop-app-mac'
 export const WEBSITE_URL = 'https://github.com/BRYANN2K/diazo'
+/** Help & docs, until Diazo has a help page of its own. */
+export const HELP_URL = 'https://github.com/BRYANN2K/diazo#readme'

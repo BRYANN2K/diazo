@@ -69,6 +69,10 @@ function median(values: number[]): number {
 function cpuMs(fn: () => unknown): number {
   const before = process.cpuUsage()
   fn()
+  return cpuSince(before)
+}
+
+function cpuSince(before: NodeJS.CpuUsage): number {
   const { user, system } = process.cpuUsage(before)
   return (user + system) / 1000
 }
@@ -94,19 +98,21 @@ export interface TimingRuns {
  *  milliseconds. A slow runner makes fewer runs (never under `minRuns`)
  *  rather than outlasting the test's timeout: under load the first version,
  *  a fixed seven, took 2.7s and once 8.8s of a 5s test. */
-export function referenceTiming(
+export async function referenceTiming(
   work: () => unknown,
   { minRuns = 3, maxRuns = 9, withinMs = 2000 }: Partial<TimingRuns> = {},
-): ReferenceTiming {
+): Promise<ReferenceTiming> {
   calibrationWork()
-  work()
+  await work()
   const runsMs: number[] = []
   const factors: number[] = []
   const scaled: number[] = []
   const start = performance.now()
   let calibration = cpuMs(calibrationWork)
   for (let run = 0; run < maxRuns && (run < minRuns || performance.now() - start < withinMs); run++) {
-    const ms = cpuMs(work)
+    const before = process.cpuUsage()
+    await work()
+    const ms = cpuSince(before)
     /* the calibrations either side of the run: a thread moved to a slower
        core part way through is seen by both */
     const after = cpuMs(calibrationWork)
@@ -118,6 +124,10 @@ export function referenceTiming(
   }
   return { ms: median(scaled), runsMs, factors }
 }
+
+/** What a failure says of a timing: where the time went, on this machine and on the reference. */
+export const timingWords = ({ ms, runsMs, factors }: ReferenceTiming): string =>
+  `${Math.round(ms)} ms on the reference machine: runs ${runsMs.map(Math.round).join(', ')} ms of CPU here, ${factors.map((f) => f.toFixed(1)).join(', ')}x slower`
 
 /* `npx tsx tests/timeBudget.ts`: the calibration's median here, to set
    CALIBRATION_REFERENCE_MS on the reference machine */

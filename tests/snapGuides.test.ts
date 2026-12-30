@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { guideDelta, snapFrame, snapPointToGuides } from '../src/lib/snap'
+import { alignedDistances, guideDelta, snapFrame, snapPointToGuides } from '../src/lib/snap'
 import { parseGuide, sameGuide } from '../shared/guides'
 import type { CanvasGuide, Frame } from '../shared/types'
 
@@ -93,5 +93,27 @@ describe('parseGuide', () => {
     expect(sameGuide(guide('v', 1), { ...guide('v', 1), at: 2 })).toBe(false)
     expect(sameGuide(null, undefined)).toBe(true)
     expect(sameGuide(null, guide('v', 1))).toBe(false)
+  })
+})
+
+describe('how far a moved frame is from what it lines up with', () => {
+  const at = (x: number, y: number, width = 100, height = 100) => ({ x, y, width, height })
+
+  it('is to the nearest one on each side, through the middle of what they share', () => {
+    const others = [at(0, 0, 200), at(0, 150, 200, 30), at(0, 500), at(0, 700)]
+    expect(alignedDistances(at(0, 300), others, ['v'])).toEqual([
+      { axis: 'y', from: 180, to: 300, at: 50 },
+      { axis: 'y', from: 400, to: 500, at: 50 },
+    ])
+  })
+
+  it('leaves out what is not in line, what touches it, and the other direction', () => {
+    expect(alignedDistances(at(0, 0), [at(30, 300), at(0, 100)], ['v'])).toEqual([])
+    expect(alignedDistances(at(0, 0), [at(0, 300)], ['h'])).toEqual([])
+    expect(alignedDistances(at(0, 0), [at(0, 300)], [])).toEqual([])
+  })
+
+  it('is on the line itself when an edge meets the other edge', () => {
+    expect(alignedDistances(at(0, 0), [at(250, 100)], ['h'])).toEqual([{ axis: 'x', from: 100, to: 250, at: 100 }])
   })
 })

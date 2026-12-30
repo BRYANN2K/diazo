@@ -2,7 +2,8 @@ import fs from 'node:fs'
 import { isResumable } from '../../shared/runs.ts'
 import path from 'node:path'
 import { nanoid } from 'nanoid'
-import { and, desc, eq, inArray, isNotNull, sql, type QueryPromise } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, isNotNull, lte, ne, sql, type QueryPromise } from 'drizzle-orm'
+import { unionAll } from 'drizzle-orm/pg-core'
 import { refusal } from './failure.ts'
 import { db } from './index.ts'
 import * as t from './schema.ts'
@@ -27,8 +28,12 @@ import { parseRunnerPick } from '../../shared/agentRunner.ts'
 import { readCardRoute } from '../../shared/cardRoute.ts'
 import type { CurationJob } from '../../shared/libraryCuration.ts'
 import { cleanPlanReferences } from '../../shared/chat.ts'
+import { COMMENT_WINDOW, UNTAKEN_REASON, countedComments, keptComments } from '../../shared/comments.ts'
 import { byStack } from '../../shared/frameStack.ts'
+import { isCommentQuestion, markQuestions } from '../../shared/questions.ts'
 import { isMarkIntent, isReviewStatus, type Review } from '../../shared/reviewInk.ts'
+import { fromNote, lives, toNote, type CommentLife } from '../commentLife.ts'
+import { storable } from '../storable.ts'
 import { unloadHtml } from '../frameHtml.ts'
 import type {
   ActivityItem,
@@ -698,7 +703,19 @@ export function saveDecision(canvasId: string, d: DesignDecision) {
     db
       .insert(t.decisions)
       .values(row)
-      .onConflictDoUpdate({ target: t.decisions.id, set: { summary: row.summary, distilledAt: row.distilledAt } }),
+      .onConflictDoUpdate({
+        target: t.decisions.id,
+        /* a comment that is solved again, with more words, keeps its one decision */
+        set: {
+          text: row.text,
+          agentName: row.agentName,
+          at: row.at,
+          summary: row.summary,
+          distilledAt: row.distilledAt,
+        },
+        /* its id is the one of a comment, which a browser can choose */
+        setWhere: eq(t.decisions.canvasId, canvasId),
+      }),
   )
 }
 
@@ -787,8 +804,75 @@ const dirtyFrames = new Map<string, number>()
 /** writes of a frame on their way to the database, counted */
 const writesInFlight = new Map<string, number>()
 
+/* one count for all frames: a frame that was deleted and came back under its id
+   must not find the number of a write made before */
+let generations = 0
+
 function markDirty(frameId: string) {
-  dirtyFrames.set(frameId, (dirtyFrames.get(frameId) ?? 0) + 1)
+  dirtyFrames.set(frameId, ++generations)
+}
+
+/* A deleted frame may come back under its id within a second: the writes of one
+   frame go one after the other, its deletion among them, so the last one asked
+   for is the last one made. */
+const frameWrites = new Map<string, Promise<unknown>>()
+
+function inFrameTurn(frameId: string, write: () => Promise<unknown>): Promise<void> {
+  return takeTurn(frameWrites, frameId, write)
+}
+
+/** Once every write of a frame that is out or waits its turn is over. */
+async function pendingFrameWrites(): Promise<void> {
+  while (frameWrites.size) await Promise.allSettled([...frameWrites.values()])
+}
+
+/** Whether a frame that is not in memory may not have this id on this canvas: a
+ *  frame has it, or another canvas keeps something under it. Whoever has the id
+ *  could read what is read by the frame id alone (its versions, its comparisons,
+ *  what a run did to it), and the activity remembers every frame there was. A table
+ *  that keeps a frame with its canvas belongs here. */
+export async function frameIdIsTaken(frameId: string, canvasId: string): Promise<boolean> {
+  await pendingVersionWrites((id) => id === frameId)
+  const elsewhere = (
+    table:
+      | typeof t.frameVersions
+      | typeof t.driftComparisons
+      | typeof t.runFrames
+      | typeof t.activity
+      | typeof t.decisions
+      | typeof t.memoryReferences,
+  ) =>
+    db
+      .select({ id: sql<string>`${table.frameId}` })
+      .from(table)
+      .where(and(eq(table.frameId, frameId), ne(table.canvasId, canvasId)))
+      .limit(1)
+  /* a row whose deletion is on its way is gone: whoever writes it again comes after */
+  const row = frameWrites.has(frameId) ? sql`false` : eq(t.frames.id, frameId)
+  const found = await unionAll(
+    db
+      .select({ id: sql<string>`${t.frames.id}` })
+      .from(t.frames)
+      .where(row)
+      .limit(1),
+    elsewhere(t.frameVersions),
+    elsewhere(t.driftComparisons),
+    elsewhere(t.runFrames),
+    elsewhere(t.activity),
+    elsewhere(t.decisions),
+    elsewhere(t.memoryReferences),
+    db
+      .select({ id: sql<string>`${t.frameDevTasks.id}` })
+      .from(t.frameDevTasks)
+      .where(
+        and(
+          sql`${t.frameDevTasks.frameIds} @> ${JSON.stringify([frameId])}::jsonb`,
+          ne(t.frameDevTasks.canvasId, canvasId),
+        ),
+      )
+      .limit(1),
+  )
+  return found.length > 0
 }
 
 export async function saveFrameNow(f: Frame): Promise<void> {
@@ -821,7 +905,7 @@ export function saveFrame(f: Frame, immediate = false) {
 async function writeFrame(f: Frame) {
   writesInFlight.set(f.id, (writesInFlight.get(f.id) ?? 0) + 1)
   try {
-    await writeFrameRow(f)
+    await inFrameTurn(f.id, () => writeFrameRow(f))
   } finally {
     const left = (writesInFlight.get(f.id) ?? 1) - 1
     if (left > 0) writesInFlight.set(f.id, left)
@@ -926,7 +1010,7 @@ const MAX_FRAME_VERSIONS = 50
    One queue per frame; deleteCanvas waits for every frame of the canvas. */
 const versionWrites = new Map<string, { canvasId: string; queued: Promise<unknown> }>()
 
-function queueVersionWrite(frameId: string, canvasId: string, work: () => Promise<unknown>) {
+function queueVersionWrite(frameId: string, canvasId: string, work: () => Promise<unknown>): Promise<unknown> {
   const previous = versionWrites.get(frameId)?.queued ?? Promise.resolve()
   const queued = previous.then(work, work)
   versionWrites.set(frameId, { canvasId, queued })
@@ -934,12 +1018,169 @@ function queueVersionWrite(frameId: string, canvasId: string, work: () => Promis
     queued.finally(() => versionWrites.get(frameId)?.queued === queued && versionWrites.delete(frameId)),
     work,
   )
+  return queued
 }
 
-/** `always` files it even when the newest version holds the same state: its id
- *  is written elsewhere (a run's "before", server/runFrames.ts). */
-export function saveFrameVersion(version: FrameVersion, { always = false }: { always?: boolean } = {}) {
-  queueVersionWrite(version.frameId, version.canvasId, () => appendFrameVersion(version, always))
+interface VersionWrite {
+  /** file it even when the newest version holds the same state: its id is written
+   *  elsewhere (a run's "before", server/runFrames.ts) */
+  always?: boolean
+  /** it is the page before a comment, by this row: the two are written together, or none */
+  before?: BeforeRow
+}
+
+/** Settles once the database has it, for a caller that must know. */
+export function saveFrameVersion(
+  version: FrameVersion,
+  { always = false, before }: VersionWrite = {},
+): Promise<unknown> {
+  return queueVersionWrite(version.frameId, version.canvasId, () => appendFrameVersion(version, always, before))
+}
+
+/* ---- the page before a comment (server/runFrames.ts): rows of run_frames
+   that go by the id of a comment ---- */
+
+export type BeforeRow = typeof t.runFrames.$inferInsert
+
+/** A frame has one "before" for a comment, and the first one stays, also when a process
+ *  that does not know of it writes another. Once the comment was put back, the next one
+ *  takes its place. */
+const writeBefore = (rows: BeforeRow[], on: Pick<typeof db, 'insert'> = db) =>
+  on
+    .insert(t.runFrames)
+    .values(rows)
+    .onConflictDoUpdate({
+      target: [t.runFrames.runId, t.runFrames.frameId],
+      set: {
+        name: sql`excluded.name`,
+        created: sql`excluded.created`,
+        beforeVersionId: sql`excluded.before_version_id`,
+        afterVersionId: null,
+        executions: sql`excluded.executions`,
+        decision: sql`excluded.decision`,
+        decidedBy: null,
+        decidedByName: null,
+        decidedAt: null,
+        removed: null,
+        touchedAt: sql`excluded.touched_at`,
+      },
+      /* the same write made again finds its own row, put back or not */
+      setWhere: sql`${t.runFrames.decision} = 'reverted' and ${t.runFrames.touchedAt} < excluded.touched_at`,
+    })
+
+/** Write the row of a "before" whose version is filed already, or that needs none. */
+export function saveBefore(row: BeforeRow): Promise<unknown> {
+  return queueVersionWrite(row.frameId, row.canvasId, () => writeBefore([row]))
+}
+
+/** A comment solved with nothing written takes the "before" of the one solved just before
+ *  it: all its frames, or none when one of them is not in `untouched`. */
+export async function shareBefore(from: string, to: string, untouched: ReadonlySet<string>, at: number): Promise<void> {
+  await pendingVersionWrites(() => true)
+  const rows = await db
+    .select()
+    .from(t.runFrames)
+    .where(inArray(t.runFrames.runId, [from, to]))
+  const isKept = (row: (typeof rows)[number]) => row.decision === 'kept'
+  const taken = rows.filter((row) => row.runId === from)
+  if (!taken.length || rows.some((row) => row.runId === to && isKept(row))) return
+  if (taken.every((row) => isKept(row) && untouched.has(row.frameId)))
+    await writeBefore(taken.map((row) => ({ ...row, runId: to, touchedAt: at })))
+}
+
+/** One frame that an agent wrote for a comment. */
+export interface PageBefore {
+  frameId: string
+  canvasId: string
+  name: string
+  /** the agent made the frame for this comment: before it, there was none */
+  created: boolean
+  /** the comment was put back since */
+  isPutBack: boolean
+  /** the version that holds the frame as it was. Neither this nor `created`: it is lost,
+   *  with the frame, or as one of more than fifty */
+  versionId?: string
+}
+
+/** The page as it was before an agent did this comment, frame by frame, the first one
+ *  written first. Empty when no agent wrote for it, and when a person solved it. */
+export async function pageBefore(commentId: string): Promise<PageBefore[]> {
+  await pendingVersionWrites(() => true)
+  await commentWrites.get(commentId)?.catch(() => {})
+  const bySameAgent = sql`lower(trim(${t.comments.resolvedBy})) = lower(trim(${t.comments.claimedBy}))`
+  const rows = await db
+    .select({ row: t.runFrames, versionId: t.frameVersions.id })
+    .from(t.runFrames)
+    .innerJoin(t.comments, eq(t.comments.id, t.runFrames.runId))
+    .leftJoin(
+      t.frameVersions,
+      and(eq(t.frameVersions.id, t.runFrames.beforeVersionId), eq(t.frameVersions.frameId, t.runFrames.frameId)),
+    )
+    .where(and(eq(t.runFrames.runId, commentId), sql`(${t.comments.resolvedAt} is null or ${bySameAgent})`))
+    .orderBy(t.runFrames.touchedAt, t.runFrames.frameId)
+  return rows.map(({ row, versionId }) => ({
+    frameId: row.frameId,
+    canvasId: row.canvasId,
+    name: row.name,
+    created: row.created,
+    isPutBack: row.decision === 'reverted',
+    ...(versionId ? { versionId } : {}),
+  }))
+}
+
+/** A "before" as "Put it back" reads it, with when the state it holds was written. */
+export interface CommentBefore extends PageBefore {
+  commentId: string
+  savedAt?: number
+}
+
+/** Every "before" that the comments of a canvas have. */
+export async function commentBefores(canvasId: string): Promise<CommentBefore[]> {
+  await pendingVersionWrites((_, canvas) => canvas === canvasId)
+  const rows = await db
+    .select({ row: t.runFrames, versionId: t.frameVersions.id, savedAt: t.frameVersions.savedAt })
+    .from(t.runFrames)
+    .innerJoin(t.comments, eq(t.comments.id, t.runFrames.runId))
+    .leftJoin(
+      t.frameVersions,
+      and(eq(t.frameVersions.id, t.runFrames.beforeVersionId), eq(t.frameVersions.frameId, t.runFrames.frameId)),
+    )
+    .where(eq(t.runFrames.canvasId, canvasId))
+    .orderBy(t.runFrames.touchedAt, t.runFrames.frameId)
+  return rows.map(({ row, versionId, savedAt }) => ({
+    commentId: row.runId,
+    frameId: row.frameId,
+    canvasId: row.canvasId,
+    name: row.name,
+    created: row.created,
+    isPutBack: row.decision === 'reverted',
+    ...(versionId && savedAt !== null ? { versionId, savedAt } : {}),
+  }))
+}
+
+/** These comments were put back: their "befores" are spent, and the next write for one of them
+ *  takes their place (`writeBefore`). */
+export function markPutBack(
+  rows: readonly { commentId: string; frameId: string; canvasId: string; afterVersionId?: string }[],
+  by: { userId: string; name: string },
+  at: number,
+): Promise<unknown> {
+  return Promise.all(
+    rows.map((row) =>
+      queueVersionWrite(row.frameId, row.canvasId, () =>
+        db
+          .update(t.runFrames)
+          .set({
+            decision: 'reverted',
+            decidedBy: by.userId,
+            decidedByName: by.name,
+            decidedAt: at,
+            afterVersionId: row.afterVersionId ?? null,
+          })
+          .where(and(eq(t.runFrames.runId, row.commentId), eq(t.runFrames.frameId, row.frameId))),
+      ),
+    ),
+  )
 }
 
 /** Settles once every queued version write the filter picks has landed. */
@@ -948,7 +1189,7 @@ function pendingVersionWrites(pick: (frameId: string, canvasId: string) => boole
   return Promise.allSettled(queued)
 }
 
-async function appendFrameVersion(version: FrameVersion, always: boolean) {
+async function appendFrameVersion(version: FrameVersion, always: boolean, before?: BeforeRow) {
   /* a burst that ended where it began (an edit typed and reverted) would
      snapshot the same state twice — the newest row already holds it. Size
      counts: the same document at another frame size is a state of its own */
@@ -973,21 +1214,28 @@ async function appendFrameVersion(version: FrameVersion, always: boolean) {
     (latest.runId ?? undefined) === version.runId
   )
     return
-  await db
-    .insert(t.frameVersions)
-    .values({
-      id: version.id,
-      frameId: version.frameId,
-      canvasId: version.canvasId,
-      html: version.html,
-      width: version.width,
-      height: version.height,
-      savedAt: version.savedAt,
-      savedBy: version.savedBy,
-      savedByKind: version.savedByKind ?? null,
-      runId: version.runId ?? null,
+  const insert = (on: Pick<typeof db, 'insert'>) =>
+    on
+      .insert(t.frameVersions)
+      .values({
+        id: version.id,
+        frameId: version.frameId,
+        canvasId: version.canvasId,
+        html: version.html,
+        width: version.width,
+        height: version.height,
+        savedAt: version.savedAt,
+        savedBy: version.savedBy,
+        savedByKind: version.savedByKind ?? null,
+        runId: version.runId ?? null,
+      })
+      .onConflictDoNothing()
+  if (before)
+    await db.transaction(async (tx) => {
+      await insert(tx)
+      await writeBefore([before], tx)
     })
-    .onConflictDoNothing()
+  else await insert(db)
   const excess = await db
     .select({ id: t.frameVersions.id })
     .from(t.frameVersions)
@@ -1052,6 +1300,32 @@ export async function listRunFrameIds(runId: string): Promise<{ frameId: string;
     .selectDistinct({ frameId: t.frameVersions.frameId, canvasId: t.frameVersions.canvasId })
     .from(t.frameVersions)
     .where(eq(t.frameVersions.runId, runId))
+}
+
+/* the date of a filed state is read just after the frame got its version */
+const FILED_WITHIN_MS = 500
+
+/** What a frame held around one of its versions: the last state filed before it, and the first after.
+ *  A state inside a burst is not filed, so neither may be the one of that version. */
+export async function designsAround(frameId: string, version: number): Promise<string[]> {
+  const at = version + FILED_WITHIN_MS
+  await pendingVersionWrites((id) => id === frameId)
+  const { frameVersions: v } = t
+  const [before, after] = await Promise.all([
+    db
+      .select({ html: v.html })
+      .from(v)
+      .where(and(eq(v.frameId, frameId), lte(v.savedAt, at)))
+      .orderBy(desc(v.savedAt))
+      .limit(1),
+    db
+      .select({ html: v.html })
+      .from(v)
+      .where(and(eq(v.frameId, frameId), gt(v.savedAt, at)))
+      .orderBy(asc(v.savedAt))
+      .limit(1),
+  ])
+  return [...before, ...after].map(({ html }) => html)
 }
 
 /** A run's activity lines, oldest first, with the canvas each was on. */
@@ -1126,14 +1400,22 @@ async function syncAssetRefs(frameId: string, html: string) {
 
 export function deleteCanvas(canvasId: string) {
   /* refs must go before the frames rows the subquery reads */
-  save(canvasId, async () => {
-    const frames = db.select({ id: t.frames.id }).from(t.frames).where(eq(t.frames.canvasId, canvasId))
-    await db.delete(t.assetRefs).where(inArray(t.assetRefs.frameId, frames))
-    await db.delete(t.frames).where(eq(t.frames.canvasId, canvasId))
-  })
+  const removeFrames = async () => {
+    await pendingFrameWrites()
+    await inOrder(canvasId, async () => {
+      const frames = db.select({ id: t.frames.id }).from(t.frames).where(eq(t.frames.canvasId, canvasId))
+      await db.delete(t.assetRefs).where(inArray(t.assetRefs.frameId, frames))
+      await db.delete(t.frames).where(eq(t.frames.canvasId, canvasId))
+    })
+  }
+  swallow(removeFrames(), removeFrames)
   save(canvasId, db.delete(t.tasks).where(eq(t.tasks.canvasId, canvasId)))
   save(canvasId, db.delete(t.feedback).where(eq(t.feedback.canvasId, canvasId)))
-  save(canvasId, db.delete(t.comments).where(eq(t.comments.canvasId, canvasId)))
+  const removeComments = async () => {
+    await pendingCommentWrites()
+    await inOrder(canvasId, () => db.delete(t.comments).where(eq(t.comments.canvasId, canvasId)))
+  }
+  swallow(removeComments(), removeComments)
   save(canvasId, db.delete(t.reviews).where(eq(t.reviews.canvasId, canvasId)))
   save(canvasId, db.delete(t.activity).where(eq(t.activity.canvasId, canvasId)))
   save(canvasId, db.delete(t.guidelines).where(eq(t.guidelines.canvasId, canvasId)))
@@ -1158,7 +1440,10 @@ export function deleteCanvas(canvasId: string) {
     await db.delete(t.runEvents).where(inArray(t.runEvents.runId, runs))
     await db.delete(t.runs).where(eq(t.runs.canvasId, canvasId))
   })
-  save(canvasId, db.delete(t.runFrames).where(eq(t.runFrames.canvasId, canvasId)))
+  save(canvasId, async () => {
+    await pendingVersionWrites((_, c) => c === canvasId)
+    await db.delete(t.runFrames).where(eq(t.runFrames.canvasId, canvasId))
+  })
   save(canvasId, db.delete(t.modelDuels).where(eq(t.modelDuels.canvasId, canvasId)))
   save(canvasId, db.delete(t.canvasMembers).where(eq(t.canvasMembers.canvasId, canvasId)))
   /* dev tasks and their stored handoff packs go with the canvas */
@@ -1177,10 +1462,19 @@ export function deleteFrame(
     clearTimeout(timer)
     frameTimers.delete(frameId)
   }
-  save(canvasId, db.delete(t.frames).where(eq(t.frames.id, frameId)))
-  save(canvasId, db.delete(t.assetRefs).where(eq(t.assetRefs.frameId, frameId)))
+  const remove = () => inFrameTurn(frameId, () => deleteFrameRow(canvasId, frameId))
+  swallow(remove(), remove)
   if (keepHistory) return
-  queueVersionWrite(frameId, canvasId, () => db.delete(t.frameVersions).where(eq(t.frameVersions.frameId, frameId)))
+  void queueVersionWrite(frameId, canvasId, () =>
+    db.delete(t.frameVersions).where(eq(t.frameVersions.frameId, frameId)),
+  )
+}
+
+async function deleteFrameRow(canvasId: string, frameId: string) {
+  await inOrder(canvasId, async () => {
+    await db.delete(t.frames).where(eq(t.frames.id, frameId))
+    await db.delete(t.assetRefs).where(eq(t.assetRefs.frameId, frameId))
+  })
 }
 
 /** The frame/element a prompt card was scoped to, or nothing when the row
@@ -1322,16 +1616,65 @@ export function saveFeedback(fb: TaskFeedback) {
 }
 
 export function saveComment(c: ElementComment) {
-  swallow(writeComment(c), () => writeComment(c))
+  const row = commentRow(c)
+  const write = () => inTurn(c.id, () => writeComment(row))
+  swallow(write(), write)
 }
 
-/** The comment's write, for a caller that must know it landed. */
-export function saveCommentNow(c: ElementComment): Promise<void> {
-  return writeComment(c)
+/** The comment's write, for a caller that must know it landed. `life` is what the
+ *  row keeps of who was told, when it is not what memory says yet. */
+export function saveCommentNow(c: ElementComment, life?: CommentLife): Promise<void> {
+  const row = commentRow(c, life)
+  return inTurn(c.id, () => writeComment(row))
 }
 
-async function writeComment(c: ElementComment): Promise<void> {
-  const row = {
+/** The row says what memory says: every write of the comment is over, and one that
+ *  the database refused is made again. Throws while it refuses. */
+export async function commentStored(c: ElementComment): Promise<void> {
+  await commentWrites.get(c.id)?.catch(() => {})
+  if (refusedComments.has(c.id)) await saveCommentNow(c)
+}
+
+/* A drawing may be saved, reworded and deleted within a second: the writes of
+   one comment go one after the other, so the last one asked for is the last one
+   made, and none brings a deleted comment back. */
+const commentWrites = new Map<string, Promise<unknown>>()
+
+/* the comments whose last write the database refused */
+const refusedComments = new Set<string>()
+
+function inTurn(id: string, write: () => Promise<unknown>): Promise<void> {
+  return takeTurn(commentWrites, id, async () => {
+    refusedComments.add(id)
+    await write()
+    refusedComments.delete(id)
+  })
+}
+
+/** Make a write once the one before it, of the same thing, is over. */
+function takeTurn(turns: Map<string, Promise<unknown>>, id: string, write: () => Promise<unknown>): Promise<void> {
+  const before = turns.get(id)
+  const mine = before ? before.then(write, write) : write()
+  turns.set(id, mine)
+  const over = () => {
+    if (turns.get(id) === mine) turns.delete(id)
+  }
+  mine.then(over, over)
+  return mine.then(() => {})
+}
+
+/** Once every write of a comment that is out or waits its turn is over. */
+async function pendingCommentWrites(): Promise<void> {
+  while (commentWrites.size) await Promise.allSettled([...commentWrites.values()])
+}
+
+type CommentRow = typeof t.comments.$inferInsert
+
+function commentRow(c: ElementComment, life: CommentLife | null | undefined = lives.get(c.id)): CommentRow {
+  /* hydrate says this one in memory only: whatever else changes on the
+     comment, its row stays a request nobody took */
+  const untaken = c.failureReason === UNTAKEN_REASON
+  return storable({
     id: c.id,
     canvasId: c.canvasId,
     frameId: c.frameId ?? null,
@@ -1351,26 +1694,76 @@ async function writeComment(c: ElementComment): Promise<void> {
     targetAgent: c.targetAgent ?? null,
     claimedBy: c.claimedBy ?? null,
     claimedAt: c.claimedAt ?? null,
-    failedAt: c.failedAt ?? null,
-    failureReason: c.failureReason ?? null,
+    failedAt: untaken ? null : (c.failedAt ?? null),
+    failureReason: untaken ? null : (c.failureReason ?? null),
     resolvedBy: c.resolvedBy ?? null,
     timeStart: c.timeStart ?? null,
     timeEnd: c.timeEnd ?? null,
     resolvedAt: c.resolvedAt ?? null,
     parentId: c.parentId ?? null,
     ink: c.ink ?? null,
-    intent: c.intent ?? null,
+    /* a comment without an intent keeps there who was told (server/commentLife.ts) */
+    intent: c.intent ?? (life ? toNote(life) : null),
     targets: c.targets ?? null,
-    refs: c.refs ?? null,
+    /* an answer that asks keeps its question where a drawing keeps its frames: nothing reads
+       them on an answer (shared/questions.ts) */
+    refs: c.question ? ([c.question] as unknown as CommentRow['refs']) : (c.refs ?? null),
     reviewId: c.reviewId ?? null,
+  })
+}
+
+function commentOf(row: typeof t.comments.$inferSelect): ElementComment {
+  const [kept] = (row.parentId != null ? (row.refs ?? []) : []) as unknown[]
+  const question = isCommentQuestion(kept) ? kept : undefined
+  return {
+    id: row.id,
+    canvasId: row.canvasId,
+    ...(row.frameId != null ? { frameId: row.frameId } : {}),
+    ...(row.elementId != null ? { elementId: row.elementId } : {}),
+    ...(row.elementOrigin != null ? { elementOrigin: row.elementOrigin } : {}),
+    snippet: row.snippet,
+    ...(row.pageId != null ? { pageId: row.pageId } : {}),
+    ...(row.x != null ? { x: row.x } : {}),
+    ...(row.y != null ? { y: row.y } : {}),
+    from: row.fromName,
+    ...(row.fromUserId != null ? { fromUserId: row.fromUserId } : {}),
+    text: row.text,
+    at: row.at,
+    ...(row.forAgent ? { forAgent: true } : {}),
+    ...(row.targetAgent != null ? { targetAgent: canonicalAgentName(row.targetAgent) } : {}),
+    ...(row.claimedBy != null ? { claimedBy: canonicalAgentName(row.claimedBy) } : {}),
+    ...(row.claimedAt != null ? { claimedAt: row.claimedAt } : {}),
+    ...(row.failedAt != null ? { failedAt: row.failedAt } : {}),
+    ...(row.failureReason != null ? { failureReason: row.failureReason } : {}),
+    ...(row.resolvedBy != null ? { resolvedBy: row.resolvedBy } : {}),
+    ...(row.resolvedAt != null ? { resolvedAt: row.resolvedAt } : {}),
+    ...(row.parentId != null ? { parentId: row.parentId } : {}),
+    ...(row.timeStart != null ? { timeStart: row.timeStart } : {}),
+    ...(row.timeEnd != null ? { timeEnd: row.timeEnd } : {}),
+    ...(row.ink != null ? { ink: row.ink } : {}),
+    ...(isMarkIntent(row.intent) ? { intent: row.intent } : {}),
+    ...(row.ink == null && !row.parentId && fromNote(row.intent) ? { changes: true } : {}),
+    ...(row.targets != null ? { targets: row.targets } : {}),
+    ...(question ? { question } : row.refs != null ? { refs: row.refs } : {}),
+    ...(row.reviewId != null ? { reviewId: row.reviewId } : {}),
   }
-  await inOrder(c.canvasId, () =>
-    db
+}
+
+type Writer = Pick<typeof db, 'insert' | 'update' | 'delete'>
+
+async function writeComment(row: CommentRow, to: Writer = db): Promise<void> {
+  const write = () =>
+    to
       .insert(t.comments)
       .values(row)
       .onConflictDoUpdate({
         target: t.comments.id,
         set: {
+          /* a comment that comes back takes its place from what was kept of it (`emptied`) */
+          parentId: row.parentId,
+          fromName: row.fromName,
+          /* the moment it is told can be after the one it was written with */
+          at: row.at,
           /* a moved thread keeps its id and takes a new anchor */
           frameId: row.frameId,
           elementId: row.elementId,
@@ -1382,6 +1775,8 @@ async function writeComment(c: ElementComment): Promise<void> {
           y: row.y,
           /* a request handed back to the person is no longer the agent's */
           forAgent: row.forAgent,
+          /* and a role may be named after the drawing was saved */
+          targetAgent: row.targetAgent,
           claimedBy: row.claimedBy,
           claimedAt: row.claimedAt,
           failedAt: row.failedAt,
@@ -1390,7 +1785,7 @@ async function writeComment(c: ElementComment): Promise<void> {
           resolvedAt: row.resolvedAt,
           timeStart: row.timeStart,
           timeEnd: row.timeEnd,
-          /* a draft mark's note, intent and ink are edited in place */
+          /* the words of a drawing are changed in place */
           text: row.text,
           ink: row.ink,
           intent: row.intent,
@@ -1398,27 +1793,89 @@ async function writeComment(c: ElementComment): Promise<void> {
           refs: row.refs,
           reviewId: row.reviewId,
         },
-      }),
-  )
+        /* an id may come from a browser: a row is only ever changed for the person
+           who wrote it, on the canvas it is on */
+        setWhere: and(
+          eq(t.comments.canvasId, row.canvasId),
+          sql`${t.comments.fromUserId} is not distinct from ${row.fromUserId ?? null}`,
+        ),
+      })
+      .returning({ id: t.comments.id })
+  const written = to === db ? await inOrder(row.canvasId, write) : await write()
+  if (!written.length) console.error(`[comments] ${row.id} is somebody else's row: not written`)
 }
 
-/** Only a draft mark is ever deleted: drafts are their author's scratch. */
-export function deleteComment(canvasId: string, id: string) {
-  save(canvasId, db.delete(t.comments).where(eq(t.comments.id, id)))
+/** The comment an id was given to, on any canvas, whether or not it is in memory. One
+ *  that was deleted is empty (`isDeletedComment`). */
+export async function readComment(id: string): Promise<ElementComment | undefined> {
+  await commentWrites.get(id)?.catch(() => {})
+  const [row] = await db.select().from(t.comments).where(eq(t.comments.id, id))
+  return row && commentOf(row)
 }
+
+/** What its row keeps of who was told, for a comment whose words may change. */
+export async function readCommentLife(id: string): Promise<CommentLife | undefined> {
+  const [row] = await db.select({ note: t.comments.intent }).from(t.comments).where(eq(t.comments.id, id))
+  return row && fromNote(row.note)
+}
+
+/* What is left of a deleted comment: its id, its canvas and its author, so that a late
+   request does not bring it back after a restart. It is an answer to itself, which no
+   list has ever kept (`countedComments`), so an older server does not show it either. */
+const emptied = ({ id, canvasId, fromUserId, at }: ElementComment): CommentRow =>
+  commentRow(
+    { id, canvasId, ...(fromUserId ? { fromUserId } : {}), from: '', text: '', snippet: '', at, parentId: id },
+    null,
+  )
+
+export const isDeletedComment = (c: ElementComment): boolean => c.parentId === c.id
+
+/** Only a comment whose words may change is ever deleted, by its author (shared/comments.ts, `drawingLock`).
+ *  Undone within a few minutes, it is written again whole (server/actions.ts, `restoreComment`). */
+export function deleteComment(c: ElementComment) {
+  const remove = () => deleteCommentNow(c)
+  swallow(remove(), remove)
+}
+
+/** The same, for a caller that must know it landed. */
+export function deleteCommentNow(c: ElementComment): Promise<void> {
+  return inTurn(c.id, () => writeComment(emptied(c)))
+}
+
+/** Take out the row of a comment that nobody was told of: its id is free again. */
+export function forgetComment(id: string) {
+  const forget = () => inTurn(id, () => db.delete(t.comments).where(eq(t.comments.id, id)))
+  swallow(forget(), forget)
+}
+
+/** The drawings that follow a frame to a new version of the same design. */
+export function moveDrawnVersion(canvasId: string, ids: readonly string[], version: number) {
+  const move = async () => {
+    await Promise.allSettled(ids.map((id) => commentWrites.get(id)))
+    await inOrder(canvasId, () =>
+      db
+        .update(t.comments)
+        .set({ ink: sql`jsonb_set(${t.comments.ink}, '{frameVersion}', to_jsonb(${version}::bigint))` })
+        .where(and(inArray(t.comments.id, [...ids]), isNotNull(t.comments.ink))),
+    )
+  }
+  swallow(move(), move)
+}
+
+const reviewRow = (r: Review): typeof t.reviews.$inferInsert => ({
+  id: r.id,
+  canvasId: r.canvasId,
+  pageId: r.pageId,
+  status: r.status,
+  authorName: r.authorName,
+  authorUserId: r.authorUserId ?? null,
+  createdAt: r.createdAt,
+  sentAt: r.sentAt ?? null,
+  doneAt: r.doneAt ?? null,
+})
 
 export function saveReview(r: Review) {
-  const row = {
-    id: r.id,
-    canvasId: r.canvasId,
-    pageId: r.pageId,
-    status: r.status,
-    authorName: r.authorName,
-    authorUserId: r.authorUserId ?? null,
-    createdAt: r.createdAt,
-    sentAt: r.sentAt ?? null,
-    doneAt: r.doneAt ?? null,
-  }
+  const row = reviewRow(r)
   save(
     r.canvasId,
     db
@@ -1433,6 +1890,88 @@ export function saveReview(r: Review) {
 
 export function deleteReview(canvasId: string, id: string) {
   save(canvasId, db.delete(t.reviews).where(eq(t.reviews.id, id)))
+}
+
+/**
+ * Save an ask on these comments: all of it, or nothing. It takes the turn of each comment,
+ * after its writes that are out and before those that come, and changes only what an ask
+ * says, since the words may be changing meanwhile. When the database fails nobody can tell
+ * what it kept, so the ask is taken out again. Answers with the comments that have another
+ * write waiting, asked for before this one: it knows nothing of the ask. `opens` for a solved
+ * comment that opens again with it.
+ */
+export async function saveAsk(
+  ask: Review,
+  agent: string,
+  now: () => readonly ElementComment[],
+  { opens = false }: { opens?: boolean } = {},
+): Promise<string[]> {
+  const comments = now()
+  const ids = comments.map((c) => c.id)
+  const asked = {
+    reviewId: ask.id,
+    forAgent: true,
+    targetAgent: agent,
+    claimedBy: null,
+    claimedAt: null,
+    failedAt: null,
+    failureReason: null,
+    ...(opens ? { resolvedAt: null, resolvedBy: null } : {}),
+  }
+  try {
+    return await inTurnOfAll(ids, () =>
+      inOrder(ask.canvasId, () =>
+        db.transaction(async (tx) => {
+          await tx.insert(t.reviews).values(reviewRow(ask))
+          const kept = ids.filter((id) => !refusedComments.has(id))
+          const written = await tx
+            .update(t.comments)
+            .set(asked)
+            .where(and(inArray(t.comments.id, kept), eq(t.comments.canvasId, ask.canvasId)))
+            .returning({ id: t.comments.id })
+          /* the last write of these was refused: their row is not there, or is an old one */
+          const there = new Set(written.map(({ id }) => id))
+          for (const comment of comments)
+            if (!there.has(comment.id)) await writeComment({ ...commentRow(comment), ...asked }, tx)
+        }),
+      ),
+    )
+  } catch (err) {
+    forgetAsk(ask.id, now)
+    throw err
+  }
+}
+
+/** Take an ask out of the database: what it wrote on its comments goes, and they are again
+ *  what memory says of them. */
+export function forgetAsk(id: string, now: () => readonly ElementComment[]) {
+  const write = () =>
+    db.transaction(async (tx) => {
+      await tx.delete(t.reviews).where(eq(t.reviews.id, id))
+      const rows = await tx.select({ id: t.comments.id }).from(t.comments).where(eq(t.comments.reviewId, id))
+      const left = new Set(rows.map((row) => row.id))
+      for (const comment of now()) if (left.has(comment.id)) await writeComment(commentRow(comment), tx)
+    })
+  const forget = () => {
+    const canvasId = now()[0]?.canvasId
+    return inTurnOfAll(
+      now().map((c) => c.id),
+      () => (canvasId ? inOrder(canvasId, write) : write()),
+    )
+  }
+  swallow(forget(), forget)
+}
+
+/** Make one write of several comments, once every write of theirs that is out is over.
+ *  Answers with those that have another one waiting after it. */
+async function inTurnOfAll(ids: readonly string[], write: () => Promise<unknown>): Promise<string[]> {
+  const mine = Promise.allSettled(ids.map((id) => commentWrites.get(id))).then(write)
+  const turns = ids.map((id) => {
+    takeTurn(commentWrites, id, () => mine).catch(() => {})
+    return { id, turn: commentWrites.get(id) }
+  })
+  await mine
+  return turns.flatMap(({ id, turn }) => (commentWrites.has(id) && commentWrites.get(id) !== turn ? [id] : []))
 }
 
 export function saveChatMessage(m: ChatMessage) {
@@ -1497,8 +2036,8 @@ export function saveActivity(canvasId: string, item: ActivityItem) {
   )
 }
 
-/** Flush pending debounced frame writes and queued version writes (called
- *  on shutdown): a design must not survive a restart without its history. */
+/** Flush pending debounced frame writes, frames being deleted, queued version writes
+ *  and comments (called on shutdown): a design must not survive a restart without its history. */
 export async function flush(getFrame: (id: string) => Frame | undefined): Promise<void> {
   /* every dirty frame, a failed write included, not only the debounced ones */
   const ids = [...dirtyFrames.keys()]
@@ -1510,7 +2049,7 @@ export async function flush(getFrame: (id: string) => Frame | undefined): Promis
       return f ? writeFrame(f) : Promise.resolve()
     }),
   )
-  await pendingVersionWrites(() => true)
+  await Promise.all([pendingFrameWrites(), pendingVersionWrites(() => true), pendingCommentWrites()])
   await ordered()
 }
 
@@ -1547,6 +2086,8 @@ export interface Hydrated {
   /** comment id -> the positional CSS path an element comment was anchored
    *  by before element ids; `backfillElementIds` turns each into a stamp */
   legacyCommentSelectors: Map<string, string>
+  /** what the rows keep of the comments whose words may change (server/commentLife.ts) */
+  commentLives: Map<string, CommentLife>
   activity: Map<string, ActivityItem[]>
   decisions: Map<string, DesignDecision[]>
   proposals: Map<string, MemoryProposal[]>
@@ -1584,7 +2125,11 @@ export async function hydrate(): Promise<Hydrated> {
     db.select(frameMetaColumns).from(t.frames),
     db.select().from(t.tasks).orderBy(desc(t.tasks.startedAt)),
     db.select().from(t.feedback).orderBy(desc(t.feedback.at)),
-    db.select().from(t.comments).orderBy(desc(t.comments.at)),
+    db
+      .select()
+      .from(t.comments)
+      .where(sql`${t.comments.parentId} is distinct from ${t.comments.id}`)
+      .orderBy(desc(t.comments.at)),
     db.select().from(t.chatMessages).orderBy(desc(t.chatMessages.at)),
     db.select().from(t.activity).orderBy(desc(t.activity.at)),
     db.select().from(t.guidelines).orderBy(t.guidelines.name),
@@ -1604,6 +2149,8 @@ export async function hydrate(): Promise<Hydrated> {
         state: t.runs.state,
         taskId: t.runs.taskId,
         chatMessageId: t.runs.chatMessageId,
+        route: t.runs.route,
+        progress: t.runs.progress,
       })
       .from(t.runs)
       .where(inArray(t.runs.state, ['queued', 'running', 'needs_input'])),
@@ -1616,6 +2163,11 @@ export async function hydrate(): Promise<Hydrated> {
     [...resuming, ...openRunRows.filter((row) => row.state === 'needs_input')].flatMap((row) => row.taskId ?? []),
   )
   const resumingAsks = new Set(resuming.flatMap((row) => (row.chatMessageId ? [row.chatMessageId] : [])))
+
+  /* the asks an outside agent is on: it still has their comments (server/externalRuns.ts) */
+  const heldAsks = new Set(
+    openRunRows.flatMap((row) => (row.state === 'running' && row.route && row.progress?.asked?.id) || []),
+  )
 
   const canvases: Canvas[] = canvasRows.map((c) => ({
     id: c.id,
@@ -1832,8 +2384,6 @@ export async function hydrate(): Promise<Hydrated> {
     })
     reviews.set(row.canvasId, list)
   }
-  /* the comment window keeps the newest LOG_CAP, plus every comment of a
-     review still in progress, so an open review never loses a mark */
   const liveReviews = new Set(
     [...reviews.values()]
       .flat()
@@ -1841,52 +2391,49 @@ export async function hydrate(): Promise<Hydrated> {
       .map((r) => r.id),
   )
 
+  const inLiveReview = (row: { reviewId: string | null }) => row.reviewId != null && liveReviews.has(row.reviewId)
+  const rowsByCanvas = new Map<string, typeof commentRows>()
+  for (const row of commentRows) {
+    const rows = rowsByCanvas.get(row.canvasId)
+    if (rows) rows.push(row)
+    else rowsByCanvas.set(row.canvasId, [row])
+  }
+  /* every row past the newest that no live review holds: a thread that is
+     still open brings them back, and starts nobody */
+  const pastWindow = new Set(
+    [...rowsByCanvas.values()].flatMap((rows) =>
+      countedComments(rows)
+        .slice(COMMENT_WINDOW)
+        .flatMap((row) => (inLiveReview(row) ? [] : [row.id])),
+    ),
+  )
+
   const comments = new Map<string, ElementComment[]>()
   const legacyCommentSelectors = new Map<string, string>()
-  for (const row of commentRows) {
+  const commentLives = new Map<string, CommentLife>()
+  for (const row of [...rowsByCanvas.values()].flatMap((rows) => keptComments(rows, inLiveReview))) {
     const list = comments.get(row.canvasId) ?? []
-    if (list.length >= LOG_CAP && !(row.reviewId != null && liveReviews.has(row.reviewId))) continue
     if (row.elementId == null && row.frameId != null && row.selector && row.selector !== 'body') {
       legacyCommentSelectors.set(row.id, row.selector)
     }
-    const interrupted = row.claimedBy != null && row.resolvedAt == null && row.failedAt == null
-    const failedAt = row.failedAt ?? (interrupted ? now : undefined)
-    const failureReason = row.failureReason ?? (interrupted ? interruptedReason : undefined)
+    const unfinished = row.resolvedAt == null && row.failedAt == null
+    const isHeld = row.reviewId != null && heldAsks.has(row.reviewId)
+    const interrupted = unfinished && row.claimedBy != null && !isHeld
+    const untaken = unfinished && row.forAgent && row.claimedBy == null && pastWindow.has(row.id)
+    const failedAt = row.failedAt ?? (interrupted || untaken ? now : undefined)
+    const failureReason = row.failureReason ?? (interrupted ? interruptedReason : untaken ? UNTAKEN_REASON : undefined)
     if (interrupted)
       save(row.canvasId, db.update(t.comments).set({ failedAt, failureReason }).where(eq(t.comments.id, row.id)))
+    const life = fromNote(row.intent)
+    if (life) commentLives.set(row.id, life)
     list.push({
-      id: row.id,
-      canvasId: row.canvasId,
-      ...(row.frameId != null ? { frameId: row.frameId } : {}),
-      ...(row.elementId != null ? { elementId: row.elementId } : {}),
-      ...(row.elementOrigin != null ? { elementOrigin: row.elementOrigin } : {}),
-      snippet: row.snippet,
-      ...(row.pageId != null ? { pageId: row.pageId } : {}),
-      ...(row.x != null ? { x: row.x } : {}),
-      ...(row.y != null ? { y: row.y } : {}),
-      from: row.fromName,
-      ...(row.fromUserId != null ? { fromUserId: row.fromUserId } : {}),
-      text: row.text,
-      at: row.at,
-      ...(row.forAgent ? { forAgent: true } : {}),
-      ...(row.targetAgent != null ? { targetAgent: canonicalAgentName(row.targetAgent) } : {}),
-      ...(row.claimedBy != null ? { claimedBy: canonicalAgentName(row.claimedBy) } : {}),
-      ...(row.claimedAt != null ? { claimedAt: row.claimedAt } : {}),
+      ...commentOf(row),
       ...(failedAt !== undefined ? { failedAt } : {}),
       ...(failureReason !== undefined ? { failureReason } : {}),
-      ...(row.resolvedBy != null ? { resolvedBy: row.resolvedBy } : {}),
-      ...(row.resolvedAt != null ? { resolvedAt: row.resolvedAt } : {}),
-      ...(row.parentId != null ? { parentId: row.parentId } : {}),
-      ...(row.timeStart != null ? { timeStart: row.timeStart } : {}),
-      ...(row.timeEnd != null ? { timeEnd: row.timeEnd } : {}),
-      ...(row.ink != null ? { ink: row.ink } : {}),
-      ...(isMarkIntent(row.intent) ? { intent: row.intent } : {}),
-      ...(row.targets != null ? { targets: row.targets } : {}),
-      ...(row.refs != null ? { refs: row.refs } : {}),
-      ...(row.reviewId != null ? { reviewId: row.reviewId } : {}),
     })
     comments.set(row.canvasId, list)
   }
+  for (const list of comments.values()) markQuestions(list)
 
   /* the window keeps the newest LOG_CAP lines, plus every ask still open and
      the line that starts its thread: a question waits as long as it takes */
@@ -2035,6 +2582,7 @@ export async function hydrate(): Promise<Hydrated> {
     comments,
     chat,
     legacyCommentSelectors,
+    commentLives,
     activity,
     decisions,
     proposals,

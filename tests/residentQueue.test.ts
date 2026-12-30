@@ -56,7 +56,10 @@ function comment(id: string, userId: string, at: number): ElementComment {
   return {
     id,
     canvasId: CANVAS,
-    frameId: 'f1',
+    /* on the page: one of a frame that is not there is given to nobody */
+    pageId: 'p1',
+    x: 1,
+    y: 1,
     elementId: 'xx0001',
     snippet: '<p/>',
     from: userId,

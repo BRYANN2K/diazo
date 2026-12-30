@@ -55,8 +55,8 @@ export function ServerUpdateCardView({ status, onDismiss, className }: ServerUpd
       )}
     >
       <header className="flex items-center justify-between">
-        <h2 id="server-update-title" className="flex items-center gap-2 text-body font-semibold text-ink">
-          <UpdateIcon size="rail" className="text-signal" aria-hidden />
+        <h2 id="server-update-title" className="flex items-center gap-2 text-body font-medium text-ink">
+          <UpdateIcon size="rail" className="text-ink" aria-hidden />
           {t('updates.cardTitle')}
         </h2>
         <IconButton size="sm" className="-mr-1" aria-label={t('updates.cardDismiss')} onClick={onDismiss}>
@@ -77,7 +77,7 @@ export function ServerUpdateCardView({ status, onDismiss, className }: ServerUpd
           </ul>
         )}
         {status.compareUrl && (
-          <Button variant="link" size="inline" className="self-start text-brand" asChild>
+          <Button variant="link" size="inline" className="self-start" asChild>
             <a href={status.compareUrl} target="_blank" rel="noreferrer">
               {more > 0 ? `${t('updates.cardMore', { count: more })} · ` : ''}
               {t('updates.seeChanges')}

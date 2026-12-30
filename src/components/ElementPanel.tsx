@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Frame } from '../../shared/types'
 import { useStore } from '../lib/store'
 import {
@@ -26,20 +26,11 @@ import {
 } from '../lib/cssValues'
 import { flexSizeAxis } from '../lib/flexLayout'
 import { cn } from '@/lib/utils'
+import { ColumnAnchor } from './ColumnAnchor'
 import { LayerKindIcon } from './LayerKindIcon'
 import { FlexLayoutControls, PaddingControls } from './FlexLayoutControls'
 import { FailureLine } from './FailureLine'
-import {
-  Panel,
-  PanelBody,
-  PanelClose,
-  PanelHeader,
-  PanelTab,
-  PanelTabPanel,
-  PanelTabs,
-  PanelTabsRoot,
-  type PanelSurface,
-} from './ui/panel'
+import { PanelBody, PanelHeader, PanelTab, PanelTabPanel, PanelTabs, PanelTabsRoot } from './ui/panel'
 import { Button } from './ui/button'
 import { Textarea } from './ui/textarea'
 import { ImageFill } from './ImageFill'
@@ -128,23 +119,9 @@ function readTab(): Tab {
   }
 }
 
-/** The element properties rail — the second panel at the right, opened from
- *  a Layers row. Reads the element's computed styles out of the live frame
- *  and writes edits back as inline styles; the HTML tab edits its markup. */
-export function ElementPanel({
-  frame,
-  selector,
-  surface = 'floating',
-  className,
-  style,
-}: {
-  frame: Frame
-  selector: string
-  surface?: Exclude<PanelSurface, 'inline'>
-  className?: string
-  /** carries `right`, so it opens beside the Agents panel at the edge */
-  style?: CSSProperties
-}) {
+/** The settings of a picked element. Reads its computed styles out of the live
+ *  frame and writes edits back as inline styles; the HTML tab edits its markup. */
+export function ElementPanel({ frame, selector }: { frame: Frame; selector: string }) {
   /* the tab sticks across elements and visits: walking the tree in HTML
      view must not snap back to Design on every row */
   const t = useT()
@@ -237,101 +214,87 @@ export function ElementPanel({
     }
   }
 
-  /* closing the panel is only that: the element stays picked, its outline
-     and grips in place, and a second click on it opens the panel again */
-  function close() {
-    useStore.getState().setElementPanelOpen(false)
-  }
-
   const name = node ? layerName(node) : selector.split(' > ').at(-1)
   const parentLabel = parentNode ? `${parentNode.tag}${parentNode.detail}` : 'body'
 
   return (
-    <Panel
-      surface={surface}
-      className={cn(
-        'w-[244px]',
-        surface === 'floating' ? 'top-2.5 max-h-[calc(100%-24px)] transition-[right] duration-150' : 'border-l',
-        className,
-      )}
-      style={style}
-    >
-      <PanelTabsRoot
-        value={prototypeMode ? 'prototype' : tab}
-        onValueChange={(v) => {
-          /* the Prototype tab is Prototype mode: picking it (or the tool
+    <PanelTabsRoot
+      value={prototypeMode ? 'prototype' : tab}
+      onValueChange={(v) => {
+        /* the Prototype tab is Prototype mode: picking it (or the tool
              rail's mode switch) turns the canvas connectors on as well */
-          useStore.getState().setPrototypeMode(v === 'prototype')
-          if (v !== 'prototype') selectTab(v === 'html' ? 'html' : 'design')
-        }}
-      >
-        <PanelHeader className="pl-2">
-          <PanelTabs>
-            <PanelTab value="design">{t('inspector.tabDesign')}</PanelTab>
-            <PanelTab value="html">{t('inspector.tabHtml')}</PanelTab>
-            <PanelTab value="prototype">{t('inspector.tabPrototype')}</PanelTab>
-          </PanelTabs>
-          <PanelClose onClick={close} />
-        </PanelHeader>
-        <div className="flex flex-none items-center gap-[7px] border-b border-line-soft px-3 py-2.5">
-          <span className="grid size-5 flex-none place-items-center text-ink-faint">
-            <LayerKindIcon kind={node?.kind ?? 'box'} />
-          </span>
-          <span className="min-w-0 flex-1 truncate text-body font-medium text-ink">
-            {name}
-            <small className="ml-[5px] text-caption font-normal text-ink-faint">
-              {t('inspector.inParent', { parent: parentLabel })}
-            </small>
-          </span>
-          {parentNode && (
-            <Tooltip label={t('inspector.selectParent')} side="bottom" align="end">
-              <Button
-                variant="bare"
-                size="sm"
-                className="h-[22px] px-1.5 text-caption text-ink-3 hover:bg-paper-deep hover:text-ink"
-                aria-label={t('inspector.selectParent')}
-                onClick={() =>
-                  useStore.getState().setSelectedElement({ frameId: frame.id, selector: parentNode.selector })
-                }
-              >
-                {t('inspector.parent')}
-              </Button>
-            </Tooltip>
+        useStore.getState().setPrototypeMode(v === 'prototype')
+        if (v !== 'prototype') selectTab(v === 'html' ? 'html' : 'design')
+      }}
+    >
+      <PanelHeader className="pl-2">
+        <PanelTabs>
+          <PanelTab value="design">{t('inspector.tabDesign')}</PanelTab>
+          <PanelTab value="html">{t('inspector.tabHtml')}</PanelTab>
+          <PanelTab value="prototype">{t('inspector.tabPrototype')}</PanelTab>
+        </PanelTabs>
+      </PanelHeader>
+      <div className="flex flex-none items-center gap-[7px] border-b border-line-soft px-3 py-2.5">
+        <span className="grid size-5 flex-none place-items-center text-ink-faint">
+          <LayerKindIcon kind={node?.kind ?? 'box'} />
+        </span>
+        <span
+          className="flex min-w-0 flex-1 items-baseline gap-[5px] text-body font-medium text-ink"
+          title={`${name} ${t('inspector.inParent', { parent: parentLabel })}`}
+        >
+          <span className="min-w-0 truncate">{name}</span>
+          <small className="max-w-1/2 flex-none truncate text-caption font-normal text-ink-faint">
+            {t('inspector.inParent', { parent: parentLabel })}
+          </small>
+        </span>
+        {parentNode && (
+          <Tooltip label={t('inspector.selectParent')} side="bottom" align="end">
+            <Button
+              variant="bare"
+              size="sm"
+              className="h-[22px] px-1.5 text-caption md:h-7 text-ink-3 hover:bg-paper-deep hover:text-ink"
+              aria-label={t('inspector.selectParent')}
+              onClick={() =>
+                useStore.getState().setSelectedElement({ frameId: frame.id, selector: parentNode.selector })
+              }
+            >
+              {t('inspector.parent')}
+            </Button>
+          </Tooltip>
+        )}
+      </div>
+      <PanelTabPanel value="design">
+        <PanelBody>
+          <LibrarySourceSection frame={frame} selector={selector} />
+          <ComponentSection frame={frame} selector={selector} />
+          {info ? (
+            <PropertyScrubContext.Provider
+              value={{ onStart: () => scrub('begin'), onEnd: (cancel) => scrub(cancel ? 'cancel' : 'commit') }}
+            >
+              <DesignTab
+                key={`${frame.id}:${selector}`}
+                frame={frame}
+                selector={selector}
+                info={info}
+                apply={apply}
+                editGeometry={editGeometry}
+              />
+            </PropertyScrubContext.Provider>
+          ) : (
+            <Waiting hasText={hasText} />
           )}
-        </div>
-        <PanelTabPanel value="design">
-          <PanelBody>
-            <LibrarySourceSection frame={frame} selector={selector} />
-            <ComponentSection frame={frame} selector={selector} />
-            {info ? (
-              <PropertyScrubContext.Provider
-                value={{ onStart: () => scrub('begin'), onEnd: (cancel) => scrub(cancel ? 'cancel' : 'commit') }}
-              >
-                <DesignTab
-                  key={`${frame.id}:${selector}`}
-                  frame={frame}
-                  selector={selector}
-                  info={info}
-                  apply={apply}
-                  editGeometry={editGeometry}
-                />
-              </PropertyScrubContext.Provider>
-            ) : (
-              <Waiting hasText={hasText} />
-            )}
-            <LayerExportSection frame={frame} target={{ selector, name: name ?? 'element' }} />
-          </PanelBody>
-        </PanelTabPanel>
-        <PanelTabPanel value="html">
-          <HtmlTab key={selector} frame={frame} selector={selector} />
-        </PanelTabPanel>
-        <PanelTabPanel value="prototype">
-          <PanelBody>
-            <InteractionsPanel frame={frame} selector={selector} />
-          </PanelBody>
-        </PanelTabPanel>
-      </PanelTabsRoot>
-    </Panel>
+          <LayerExportSection frame={frame} target={{ selector, name: name ?? 'element' }} />
+        </PanelBody>
+      </PanelTabPanel>
+      <PanelTabPanel value="html">
+        <HtmlTab key={selector} frame={frame} selector={selector} />
+      </PanelTabPanel>
+      <PanelTabPanel value="prototype">
+        <PanelBody>
+          <InteractionsPanel frame={frame} selector={selector} />
+        </PanelBody>
+      </PanelTabPanel>
+    </PanelTabsRoot>
   )
 }
 
@@ -519,6 +482,7 @@ function TokenMenu({
   const t = useT()
   const [open, setOpen] = useState(false)
   const [creating, setCreating] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
   const [name, setName] = useState('')
   const [value, setValue] = useState('')
   const [busy, setBusy] = useState(false)
@@ -572,21 +536,29 @@ function TokenMenu({
         if (!next) setCreating(false)
       }}
     >
+      <ColumnAnchor from={trigger} open={open} />
       <PopoverTrigger asChild>
         <button
+          ref={trigger}
           type="button"
           aria-label={t('inspector.tokenPick')}
           title={t('inspector.tokenPick')}
           className={
             placement === 'beside'
-              ? 'grid size-[26px] flex-none place-items-center rounded-row bg-sub text-ink-faint hover:bg-paper-deep hover:text-ink data-[state=open]:bg-paper-deep data-[state=open]:text-ink'
-              : 'grid size-5 flex-none place-items-center rounded-[5px] text-ink-faint opacity-0 transition-opacity hover:bg-paper-deep hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:bg-paper-deep data-[state=open]:text-ink data-[state=open]:opacity-100'
+              ? 'grid size-[26px] flex-none place-items-center rounded-row bg-sub text-ink hover:bg-paper-deep data-[state=open]:bg-paper-deep'
+              : 'grid size-5 flex-none place-items-center rounded-[5px] text-ink opacity-0 transition-opacity hover:bg-paper-deep focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:bg-paper-deep data-[state=open]:opacity-100'
           }
         >
           <BracesIcon size={placement === 'beside' ? 12 : 11} />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-[220px] p-1.5">
+      <PopoverContent
+        side="left"
+        align="start"
+        className="w-[220px] p-1.5"
+        /* Esc closes the list, and lets go of nothing on the canvas */
+        onEscapeKeyDown={(e) => e.stopPropagation()}
+      >
         <div className="flex h-6 items-center justify-between pr-0.5 pl-2">
           <span className="text-caption text-ink-faint">{t('inspector.tokenHeading')}</span>
           {literal !== null && (
@@ -596,14 +568,20 @@ function TokenMenu({
                   type="button"
                   aria-label={t('inspector.tokenCreate')}
                   title={t('inspector.tokenCreate')}
-                  className="grid size-5 place-items-center rounded-[5px] text-ink-faint hover:bg-paper-deep hover:text-ink data-[state=open]:bg-paper-deep data-[state=open]:text-ink"
+                  className="grid size-5 place-items-center rounded-[5px] text-ink hover:bg-paper-deep data-[state=open]:bg-paper-deep"
                 >
                   <PlusIcon size={12} />
                 </button>
               </PopoverTrigger>
               {/* beside the list, Figma's "create variable" sheet; a nested
                   popover so it stays inside the viewport like the list does */}
-              <PopoverContent side="left" align="start" sideOffset={14} className="w-[220px] p-2.5">
+              <PopoverContent
+                side="left"
+                align="start"
+                sideOffset={14}
+                className="w-[220px] p-2.5"
+                onEscapeKeyDown={(e) => e.stopPropagation()}
+              >
                 <form
                   className="flex flex-col gap-2"
                   onSubmit={(e) => {
@@ -619,7 +597,7 @@ function TokenMenu({
                     <input
                       aria-label={t('inspector.tokenNewName')}
                       autoFocus
-                      className="w-full min-w-0 bg-transparent font-mono text-caption text-ink outline-none"
+                      className="w-full min-w-0 bg-transparent text-base text-ink outline-none md:text-body"
                       value={name}
                       disabled={busy}
                       onChange={(e) => setName(e.target.value)}
@@ -635,7 +613,7 @@ function TokenMenu({
                     )}
                     <input
                       aria-label={t('inspector.tokenValue')}
-                      className="w-full min-w-0 bg-transparent font-mono text-caption text-ink outline-none"
+                      className="w-full min-w-0 bg-transparent text-base text-ink outline-none md:text-body"
                       value={value}
                       disabled={busy}
                       onChange={(e) => setValue(e.target.value)}
@@ -677,10 +655,10 @@ function TokenMenu({
                 }}
               >
                 <TokenSwatch token={token} tokens={tokens} size={12} theme={theme} />
-                <span className="min-w-0 flex-1 truncate font-mono text-caption text-ink">
+                <span className="min-w-0 flex-1 truncate text-caption text-ink" title={token.name}>
                   {tokenLabel(token.name)}
                 </span>
-                <span className="max-w-[40%] flex-none truncate font-mono text-micro text-ink-faint">
+                <span className="max-w-[40%] flex-none truncate text-micro text-ink-faint">
                   {effectiveValue(token, theme)}
                 </span>
               </button>
@@ -833,7 +811,7 @@ function DesignTab({
               key={`${axis}-${edge}`}
               variant="bare"
               size="icon-sm"
-              className="h-[26px] min-w-0 flex-1 rounded-row bg-sub text-ink-soft hover:bg-paper-deep"
+              className="h-[26px] min-w-0 flex-1 bg-sub hover:bg-paper-deep"
               aria-label={t(label)}
               title={t('inspector.withinParent', { label: t(label) })}
               disabled={!info.geometry.canAlign}
@@ -889,10 +867,7 @@ function DesignTab({
                   title={label}
                   aria-pressed={pressed}
                   disabled={!info.geometry.enabled}
-                  className={cn(
-                    'h-[26px] w-full rounded-row bg-sub text-ink-soft hover:bg-paper-deep',
-                    pressed && 'bg-paper-deep text-ink',
-                  )}
+                  className={cn('h-[26px] w-full bg-sub md:w-full', pressed && 'bg-paper-deep')}
                   onClick={() => editGeometry({ kind: 'flip', axis })}
                 >
                   <Icon size="rail" />
@@ -935,10 +910,7 @@ function DesignTab({
               <Button
                 variant="bare"
                 size="icon-sm"
-                className={cn(
-                  'size-5 rounded-tag',
-                  ratio !== null ? 'bg-fill-3 text-ink hover:bg-fill-3' : 'text-ink-faint',
-                )}
+                className={cn('size-5', ratio !== null && 'bg-fill-3 hover:bg-fill-3')}
                 aria-label={t('inspector.linkSize')}
                 aria-pressed={ratio !== null}
                 disabled={ratio === null && !canLink}
@@ -1016,7 +988,6 @@ function DesignTab({
           <Button
             variant="bare"
             size="icon-sm"
-            className="size-5 rounded-tag text-ink-faint"
             aria-label={visible ? t('inspector.hideElement') : t('inspector.showElement')}
             title={visible ? t('inspector.hideElement') : t('inspector.showElement')}
             aria-pressed={!visible}
@@ -1050,7 +1021,6 @@ function DesignTab({
         <label className="mt-2 flex h-5 cursor-pointer items-center justify-between text-caption text-ink-soft">
           {t('inspector.clipContent')}
           <Switch
-            size="sm"
             aria-label={t('inspector.clipContent')}
             checked={info.clipsContent}
             onCheckedChange={(on) => apply({ overflow: on ? 'hidden' : 'visible' })}
@@ -1067,7 +1037,7 @@ function DesignTab({
             apply={apply}
           />
         )}
-        <div className="grid grid-cols-[minmax(0,1fr)_64px] gap-1.5">
+        <div className="grid grid-cols-[minmax(0,1fr)_76px] gap-1.5">
           <ColorField
             label={t('inspector.fillColor')}
             value={fillAlpha === 0 && fill === '#000000' ? null : fill}
@@ -1093,7 +1063,7 @@ function DesignTab({
         </div>
       </PropertySection>
       <PropertySection title={t('inspector.sectionStroke')}>
-        <div className="grid grid-cols-[minmax(0,1fr)_64px] gap-1.5">
+        <div className="grid grid-cols-[minmax(0,1fr)_76px] gap-1.5">
           <ColorField
             label={t('inspector.borderColor')}
             value={borderColor}
@@ -1206,7 +1176,7 @@ function DesignTab({
           <PropertyRow label={t('inspector.rowAlign')}>
             <Segmented
               aria-label={t('inspector.textAlignment')}
-              className="w-full gap-1 rounded-none bg-transparent p-0"
+              className="w-full"
               value={textAlign}
               onValueChange={(v) => apply({ 'text-align': v })}
             >
@@ -1216,7 +1186,7 @@ function DesignTab({
                   value={value}
                   aria-label={t(label)}
                   title={t(label)}
-                  className="grid h-[26px] min-h-0 flex-1 place-items-center rounded-row bg-sub p-0 hover:bg-paper-deep sm:flex-1"
+                  className="grid h-[26px] min-h-0 flex-1 place-items-center p-0 sm:flex-1"
                 >
                   <Icon size="rail" />
                 </SegmentedItem>

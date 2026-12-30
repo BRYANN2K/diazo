@@ -5,7 +5,7 @@ import script from '../chrome-extension/capture.js?raw'
 vi.mock('../src/lib/api', () => ({ api: {} }))
 vi.mock('../src/lib/store', () => ({ useStore: {} }))
 vi.mock('../src/lib/history', () => ({ recordCreate: vi.fn() }))
-vi.mock('../src/lib/framePlacement', () => ({ frameCenterPosition: vi.fn(), stageViewportSize: vi.fn() }))
+vi.mock('../src/lib/framePlacement', () => ({ frameCenterPosition: vi.fn() }))
 import { CAPTURE_PREFIX, parseWebCapture } from '../src/lib/webCapture'
 
 afterEach(() => {

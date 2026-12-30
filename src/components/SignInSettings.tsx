@@ -193,7 +193,7 @@ function Setting({
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-2.5">
-        <Switch id={id} size="sm" checked={checked} disabled={disabled} onCheckedChange={onChange} />
+        <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onChange} />
         <label htmlFor={id} className="text-body text-ink">
           {label}
         </label>
@@ -201,7 +201,7 @@ function Setting({
       <span className="max-w-[62em] text-caption text-ink-2">
         {hint}
         {blocker && (
-          <span className="mt-1 flex items-start gap-1.5 text-caution-ink">
+          <span className="mt-1 flex items-start gap-1.5 text-ink">
             <InfoIcon size="rail" className="mt-px flex-none" />
             <span className="min-w-0">{blocker}</span>
           </span>

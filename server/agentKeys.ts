@@ -94,7 +94,7 @@ const touched = new Map<string, number>()
 const TOUCH_INTERVAL_MS = 60_000
 
 /** The MCP gate: a valid secret resolves to the account it acts as. */
-export async function verifyAgentKey(secret: string): Promise<{ userId: string } | null> {
+export async function verifyAgentKey(secret: string): Promise<{ id: string; userId: string } | null> {
   if (!/^dpk_[\w-]{20,}$/.test(secret)) return null
   const [key] = await db
     .select({ id: agentKeys.id, userId: agentKeys.userId })
@@ -109,5 +109,5 @@ export async function verifyAgentKey(secret: string): Promise<{ userId: string }
       .where(eq(agentKeys.id, key.id))
       .catch((err: unknown) => console.error('[agent-keys] lastUsedAt write failed', err))
   }
-  return { userId: key.userId }
+  return key
 }

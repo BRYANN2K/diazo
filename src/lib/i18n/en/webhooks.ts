@@ -11,10 +11,10 @@ export const webhooks = {
 
   eventCommentCreated: 'A comment is left on an element',
   eventCommentReplied: 'A reply lands in a comment thread',
-  eventCommentResolved: 'A comment thread is resolved',
+  eventCommentResolved: 'A comment is solved',
   eventFrameCreated: 'A frame is created',
   eventFrameUpdated: 'A frame’s design, name or size changes',
-  eventReviewSent: 'A Review Ink review is sent to the agents',
+  eventReviewSent: 'A person asks an agent to do open comments',
   eventTaskCompleted: 'An agent finishes a board card',
   eventTaskFailed: 'An agent fails a board card',
 

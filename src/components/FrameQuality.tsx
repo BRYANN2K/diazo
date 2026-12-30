@@ -37,10 +37,10 @@ export function FrameQuality({ frame, canRun }: { frame: Frame; canRun: boolean 
         if (open) requestAnimationFrame(() => bringListIntoView(section.current))
       }}
     >
-      <CollapsibleTrigger className="relative w-full px-4 py-3 text-body text-ink-2 hover:bg-fill focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-signal max-md:min-h-11 [&>svg]:absolute [&>svg]:right-1 [&>svg]:opacity-0 data-[state=open]:[&>svg]:opacity-100 hover:[&>svg]:opacity-100 focus-visible:[&>svg]:opacity-100">
+      <CollapsibleTrigger className="relative w-full px-4 py-3 text-body text-ink-2 hover:bg-fill focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink max-md:min-h-11 [&>svg]:absolute [&>svg]:right-1 [&>svg]:opacity-0 data-[state=open]:[&>svg]:opacity-100 hover:[&>svg]:opacity-100 focus-visible:[&>svg]:opacity-100">
         <span className="flex min-w-0 flex-1 items-baseline gap-2">
           <span>{t('lint.groupQuality')}</span>
-          <span className="min-w-0 truncate font-mono text-micro text-ink-3" data-quality-summary>
+          <span className="min-w-0 truncate text-micro text-ink-3" data-quality-summary>
             {!known ? t('lint.summaryNone') : count === 0 ? t('lint.summaryClean') : t('lint.summary', { count })}
           </span>
         </span>
@@ -75,7 +75,7 @@ function IssueRow({
       <span
         className={cn(
           'mt-0.5 shrink-0 rounded-tag px-1 py-px text-micro font-medium',
-          issue.severity === 'error' ? 'bg-warning/[0.12] text-warning-ink' : 'bg-sub text-ink-faint',
+          issue.severity === 'error' ? 'bg-danger-wash text-danger' : 'bg-sub text-ink-faint',
         )}
       >
         {issue.severity === 'error' ? t('lint.issueSeverityError') : t('lint.issueSeverityWarning')}
@@ -96,7 +96,7 @@ function FrameLintIssues({ frame }: { frame: Frame }) {
     return <p className="m-0 text-label text-ink-faint">{t('lint.notLinted')}</p>
   }
   if (lint.issues.length === 0) {
-    return <p className="m-0 text-label text-success-ink">{t('lint.noIssues')}</p>
+    return <p className="m-0 text-label text-ink">{t('lint.noIssues')}</p>
   }
   return (
     <ul className="m-0 flex list-none flex-col gap-1 p-0">
@@ -136,7 +136,7 @@ function FrameChecksSummary({ frame, canRun }: { frame: Frame; canRun: boolean }
           </Button>
         )}
       </div>
-      {failed && <p className="m-0 text-label text-warning-ink">{t('checks.runFailed')}</p>}
+      {failed && <p className="m-0 text-label text-danger">{t('checks.runFailed')}</p>}
       {!checks ? (
         <p className="m-0 text-label text-ink-faint">{t('checks.notChecked')}</p>
       ) : (
@@ -163,7 +163,7 @@ function FrameChecksSummary({ frame, canRun }: { frame: Frame; canRun: boolean }
             </li>
           </ul>
           {checks.issues.length === 0 ? (
-            <p className="m-0 text-label text-success-ink">{t('checks.noIssues')}</p>
+            <p className="m-0 text-label text-ink">{t('checks.noIssues')}</p>
           ) : (
             <ul className="m-0 flex list-none flex-col gap-1 p-0">
               {checks.issues.map((issue, i) => (

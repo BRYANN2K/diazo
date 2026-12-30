@@ -20,13 +20,13 @@ const ACTIVE_PANEL_TAB = '[data-slot=panel-tab][data-state=active], [data-slot=p
 const panelVariants = cva('group/panel flex min-w-0 flex-col overflow-hidden text-body text-ink', {
   variants: {
     surface: {
-      /* Abyss: an island is the panels' dense glass over the board (abyss.md, Glass) */
+      /* opaque over the board, a line and no shadow (interface.md, depth) */
       floating: 'glass-panel pointer-events-auto absolute z-[35] rounded-panel',
       /* a column flush with the window's edge and the bar above it, the
          canvas beside it (Settings → Appearance → Canvas panels); the
          caller says which side takes the hairline */
       docked: 'pointer-events-auto absolute inset-y-0 z-[35] rounded-none border-line bg-paper shadow-none',
-      /* filling a Sheet: no surface of its own, the sheet's glass and corners show */
+      /* filling a Sheet: no surface of its own, the sheet's paper and corners show */
       inline: 'h-full w-full rounded-none border-0 bg-transparent shadow-none',
     },
   },
@@ -102,7 +102,7 @@ function Panel({
           aria-valuemax={resizing.max}
           aria-valuenow={resizing.width}
           className={cn(
-            'absolute inset-y-2 z-10 w-1.5 touch-none cursor-col-resize rounded-full focus-visible:bg-ink/20 focus-visible:outline-none',
+            'absolute inset-y-2 z-10 w-1.5 touch-none cursor-col-resize focus-visible:bg-ink/20 focus-visible:outline-none',
             resizing.edge === 'right' ? 'right-0' : 'left-0',
           )}
           onPointerDown={(e) => {
@@ -154,7 +154,7 @@ const PanelHeader = React.forwardRef<HTMLElement, React.ComponentProps<'header'>
       ref={ref}
       data-slot="panel-header"
       className={cn(
-        'sticky top-0 z-[2] flex h-[42px] shrink-0 items-center justify-between gap-2 border-b border-line bg-paper pr-1.5 pl-1.5 text-body font-semibold group-data-[surface=floating]/panel:border-line-soft group-data-[surface=floating]/panel:bg-transparent group-data-[surface=inline]/panel:border-line-soft group-data-[surface=inline]/panel:bg-transparent text-ink [&>:first-child:not([data-slot=panel-tabs])]:pl-2',
+        'sticky top-0 z-[2] flex h-[42px] shrink-0 items-center justify-between gap-2 border-b border-line bg-paper pr-1.5 pl-1.5 text-body font-medium group-data-[surface=floating]/panel:border-line-soft group-data-[surface=floating]/panel:bg-transparent group-data-[surface=inline]/panel:border-line-soft group-data-[surface=inline]/panel:bg-transparent text-ink [&>:first-child:not([data-slot=panel-tabs])]:pl-2',
         className,
       )}
       {...props}
@@ -217,7 +217,7 @@ const PanelTab = React.forwardRef<
       ref={ref}
       data-slot="panel-tab"
       className={cn(
-        'relative z-[1] inline-flex h-[26px] items-center gap-1.25 whitespace-nowrap rounded-[7px] px-2.25 text-label text-ink-2 transition-colors duration-fast hover:text-ink hover:duration-instant focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-signal data-[state=active]:font-medium data-[state=active]:text-ink',
+        'relative z-[1] inline-flex h-[26px] items-center gap-1.25 whitespace-nowrap rounded-[7px] px-2.25 text-label text-ink-2 transition-colors duration-fast hover:text-ink hover:duration-instant focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink data-[state=active]:font-medium data-[state=active]:text-ink',
         className,
       )}
       {...props}
@@ -248,7 +248,7 @@ const PanelIconTab = React.forwardRef<
         data-slot="panel-icon-tab"
         data-compact={compact ? '' : undefined}
         className={cn(
-          'group relative z-[1] inline-flex h-[26px] shrink-0 items-center rounded-[7px] px-2.25 font-sans text-label font-normal normal-case text-ink-2 transition-colors duration-fast hover:text-ink hover:duration-instant focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-signal data-[state=active]:font-medium data-[state=active]:text-ink',
+          'group relative z-[1] inline-flex h-[26px] shrink-0 items-center rounded-[7px] px-2.25 font-sans text-label font-normal normal-case text-ink-2 transition-colors duration-fast hover:text-ink hover:duration-instant focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink data-[state=active]:font-medium data-[state=active]:text-ink',
           className,
         )}
         {...props}
@@ -308,13 +308,7 @@ function PanelClose({
   const text = label ?? t('common.close')
   return (
     <Tooltip label={text} side="bottom" align="end">
-      <Button
-        variant="bare"
-        size="icon-sm"
-        aria-label={text}
-        className={cn('size-7 shrink-0 text-ink-2 hover:bg-fill-2 hover:text-ink', className)}
-        {...props}
-      >
+      <Button variant="bare" size="icon-sm" aria-label={text} className={cn('size-7 shrink-0', className)} {...props}>
         <XIcon className="size-3.5" />
       </Button>
     </Tooltip>

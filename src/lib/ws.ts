@@ -1,13 +1,20 @@
 import { framePageId } from '../../shared/pages'
 import { MAX_LOAD_FRAME_IDS } from '../../shared/frameHtml'
-import type { ClientMessage, ServerMessage } from '../../shared/types'
+import type { CommentStanding } from '../../shared/comments'
+import type { Actor, ClientMessage, Frame, ServerMessage } from '../../shared/types'
 import { isPeerViewport } from '../../shared/viewport'
 import { roleAllows } from '../../shared/canvasRole'
 import { getIdentity } from './identity'
-import { presenceColor } from './presence'
+import type { Somebody } from './presence'
+import { setConnection } from './connection'
 import { useStore } from './store'
 import { useMotionStore } from './motion/store'
+import { withShownBackgrounds } from './pageEdits'
+import { agentBegan, agentEnded, agentWrote, agentsDrawing } from './agentMoves'
+import { forgetHands, receiveHand } from './otherHands'
+import { isBeforeOurSave } from './pageSaves'
 import { receiveRunEvent, receiveRuns } from './runSync'
+import { sliderAsksMet } from './sliderAsks'
 
 let socket: WebSocket | null = null
 let currentCanvasId: string | null = null
@@ -40,6 +47,8 @@ export function disconnect() {
   stopLoading?.()
   stopLoading = null
   requested.clear()
+  forgetHands()
+  setConnection({ room: true })
   socket?.close()
   socket = null
 }
@@ -49,6 +58,32 @@ export function sendWs(msg: ClientMessage): boolean {
   if (socket?.readyState !== WebSocket.OPEN) return false
   socket.send(JSON.stringify(msg))
   return true
+}
+
+/** Whether this tab looks at the canvas without an account. */
+export const isGuestHere = () => joinedAsGuest
+
+/* the comments whose standing was asked for, and who waits for the word */
+const standings = new Map<string, (is?: CommentStanding) => void>()
+const STANDING_WAIT_MS = 5000
+
+/** Ask the room where a comment stands, for a guest, who is sent none. Undefined when no
+ *  answer comes: the network is gone, or the server is older than this page. */
+export function askCommentStanding(id: string): Promise<CommentStanding | undefined> {
+  return new Promise((resolve) => {
+    if (!sendWs({ type: 'comment:standing', id })) return resolve(undefined)
+    const timer = setTimeout(() => standings.get(id)?.(), STANDING_WAIT_MS)
+    standings.set(id, (is) => {
+      clearTimeout(timer)
+      standings.delete(id)
+      resolve(is)
+    })
+  })
+}
+
+/** An actor names a tab; the roster knows the account behind it. */
+function inRoom(actor: Actor): Somebody {
+  return (actor.clientId && useStore.getState().presences[actor.clientId]) || actor
 }
 
 /** Ask the room for the HTML of frames that arrived deferred (`htmlDeferred`);
@@ -111,6 +146,7 @@ function open() {
        and the server drops anything sent before the socket has a canvas */
     sendWs(joinMessage(canvasId, clientId, name))
     useStore.getState().setConnected(true)
+    setConnection({ room: true })
   }
 
   s.onmessage = (ev) => {
@@ -128,6 +164,7 @@ function open() {
     /* a superseded socket must not trigger reconnects */
     if (socket !== s) return
     useStore.getState().setConnected(false)
+    forgetHands()
     if (joinedAsGuest && (ev.code === 4401 || ev.code === 4403)) {
       /* a guest may not look (any more): App swaps in the sign-in form at
          this same URL, rather than reloading into the same refusal */
@@ -158,9 +195,19 @@ function open() {
       return
     }
     if (currentCanvasId) {
+      setConnection({ room: false })
       retryTimer = window.setTimeout(open, 1200)
     }
   }
+}
+
+/** The frame as the room has it after a save of ours, but for a page older than
+ *  the one we are saving, or have saved: that one stays on the screen. */
+function withOurPage(frame: Frame): Frame {
+  const held = useStore.getState().canvas?.frames.find((f) => f.id === frame.id)
+  const { html, updatedAt } = frame
+  const show = () => useStore.getState().patchFrameLocal(frame.id, { html, updatedAt })
+  return held && isBeforeOurSave(frame, show) ? { ...frame, html: held.html, updatedAt: held.updatedAt } : frame
 }
 
 function handle(msg: ServerMessage) {
@@ -193,10 +240,13 @@ function handle(msg: ServerMessage) {
       s.setTasks(msg.tasks)
       s.setFeedback(msg.feedback)
       s.setComments(msg.comments)
+      s.setUnfinishedComments(msg.unfinishedComments ?? [])
       s.setReviews(msg.reviews ?? [])
       s.setChat(msg.chat)
       receiveRuns(msg.canvas.id, msg.runs ?? [])
+      sliderAsksMet(msg.canvas.id, msg.runs ?? [])
       s.setFrameWork({ pendingFrames: msg.pendingFrames ?? {}, streams: msg.streams ?? {} })
+      agentsDrawing(msg.streams ?? {})
       s.setDecisions(msg.decisions)
       s.setProposals(msg.proposals)
       break
@@ -236,6 +286,12 @@ function handle(msg: ServerMessage) {
     case 'comment:deleted':
       s.removeComment(msg.id)
       break
+    case 'comment:standing':
+      standings.get(msg.id)?.(msg.is)
+      break
+    case 'comments:unfinished':
+      s.setUnfinishedComments(msg.ids)
+      break
     case 'review':
       s.upsertReview(msg.review)
       break
@@ -262,15 +318,19 @@ function handle(msg: ServerMessage) {
       break
     case 'frame:created':
       s.upsertFrame(msg.frame)
-      if (msg.actor.clientId !== me) s.flash(msg.frame.id, presenceColor(msg.actor))
+      if (msg.actor.clientId !== me) s.flash(msg.frame.id, inRoom(msg.actor))
       break
     case 'frame:updated':
-      s.upsertFrame(msg.frame)
+      if (msg.actor.kind === 'agent') agentWrote(msg.frame, msg.actor.name)
+      s.upsertFrame(msg.actor.clientId === me ? withOurPage(msg.frame) : msg.frame)
       /* during a live stream the marching border replaces per-chunk flashes */
-      if (msg.actor.clientId !== me && !s.streams[msg.frame.id]) s.flash(msg.frame.id, presenceColor(msg.actor))
+      if (!msg.annotation && msg.actor.clientId !== me && !s.streams[msg.frame.id])
+        s.flash(msg.frame.id, inRoom(msg.actor))
       break
     case 'frame:streaming':
-      s.setStream(msg.frameId, msg.active ? { name: msg.actor.name, color: msg.actor.color } : null)
+      if (msg.active) agentBegan(msg.frameId, msg.actor.name)
+      s.setStream(msg.frameId, msg.active ? { name: msg.actor.name } : null)
+      if (!msg.active) agentEnded(msg.frameId)
       break
     case 'frame:lint':
       s.patchFrameLocal(msg.frameId, { lint: msg.lint })
@@ -282,7 +342,7 @@ function handle(msg: ServerMessage) {
       s.removeFrame(msg.frameId)
       break
     case 'canvas:pages':
-      s.setPages(msg.pages)
+      if (s.canvas) s.setPages(withShownBackgrounds(s.canvas.id, msg.pages))
       break
     case 'guide':
       s.setGuideLocal(msg.id, msg.guide)
@@ -294,6 +354,9 @@ function handle(msg: ServerMessage) {
       break
     case 'composition:playhead':
       if (msg.clientId !== me) useMotionStore.getState().setPlayhead(msg)
+      break
+    case 'slider:pull':
+      receiveHand(msg)
       break
     case 'canvas:renamed':
       s.renameCanvasLocal(msg.name)

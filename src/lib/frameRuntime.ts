@@ -1,7 +1,13 @@
+import { FRAME_ABOUT_RUNTIME } from './frameAboutRuntime'
+import { FRAME_CANVAS_RUNTIME } from './frameCanvasRuntime'
 import { FRAME_REPLAY_RUNTIME } from './frameReplayRuntime'
 import { FRAME_DROP_RUNTIME } from './frameDropRuntime'
 import { FRAME_PROTO_RUNTIME } from './frameProtoRuntime'
+import { FRAME_TUNE_RUNTIME } from './frameTuneRuntime'
+import { FRAME_GRIP_RUNTIME } from './frameGripRuntime'
+import { FRAME_GROUP_RUNTIME } from './frameGroupRuntime'
 import { FRAME_TEXT_RUNTIME } from './frameTextRuntime'
+import { FRAME_THINGS_RUNTIME } from './frameThingsRuntime'
 import { CANVAS_MOD_CHORDS } from './keys'
 import { SLOP_COLLECTOR_SOURCE } from '../../shared/slopCollect'
 
@@ -37,9 +43,15 @@ export function frameBootstrap(appOrigin: string): string {
 const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
 <html><head><meta http-equiv="Content-Security-Policy" content="__FRAME_CSP__" data-v-boot></head><body><script data-v-boot>
 (function () {
+  ${FRAME_CANVAS_RUNTIME}
   ${FRAME_REPLAY_RUNTIME}
   ${FRAME_DROP_RUNTIME}
   ${FRAME_PROTO_RUNTIME}
+  ${FRAME_TUNE_RUNTIME}
+  ${FRAME_GRIP_RUNTIME}
+  ${FRAME_THINGS_RUNTIME}
+  ${FRAME_ABOUT_RUNTIME}
+  ${FRAME_GROUP_RUNTIME}
   ${SLOP_COLLECTOR_SOURCE}
   /* horizontal overscroll inside a frame must not chain to the parent page,
      where the browser turns it into a history back/forward swipe. Adopted
@@ -63,7 +75,9 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     var rest = document.adoptedStyleSheets.filter(function (s) { return s !== vOutlineSheet })
     document.adoptedStyleSheets = on ? rest.concat(vOutlineSheet) : rest
   }
+
   function syncAttrs(from, to) {
+    if (from.nodeName === 'CANVAS') to = keepCanvasSize(from, to)
     for (var i = from.attributes.length - 1; i >= 0; i--) {
       var name = from.attributes[i].name
       if (name === 'data-v-ran') continue
@@ -81,58 +95,86 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     return n === 'STYLE' || n === 'TEXTAREA' || n === 'IFRAME' || el.namespaceURI !== 'http://www.w3.org/1999/xhtml'
   }
 
+  /* a node of the new HTML, for the live document. A box that holds a canvas
+     is filled child by child: one of them may be on screen already */
+  function adopt(t) {
+    if (t.nodeName === 'CANVAS') return newCanvas(t)
+    if (t.nodeType !== 1 || isOpaque(t) || !t.querySelector('canvas')) return document.importNode(t, true)
+    var box = document.importNode(t, false)
+    morphChildren(box, t)
+    return box
+  }
+
   function morphChildren(from, to) {
+    if (ownNodes) lineUpChildren(from, to)
     var tc = to.childNodes
+    var at = from.firstChild // the live node whose turn it is
     for (var i = 0; i < tc.length; i++) {
       var t = tc[i]
-      var f = from.childNodes[i]
-      if (!f) {
-        from.appendChild(document.importNode(t, true))
+      var f = ownNodes && ownNodes.get(t)
+      if (f && f.parentNode !== from) from.insertBefore(f, at)
+      else if (f) {
+        while (at !== f) {
+          var surplus = at
+          at = at.nextSibling
+          from.removeChild(surplus)
+        }
+        at = f.nextSibling
+      } else if (!at || (ownedNodes && ownedNodes.has(at))) {
+        from.insertBefore(adopt(t), at)
         continue
-      }
-      if (f.nodeType !== t.nodeType || (f.nodeType === 1 && f.nodeName !== t.nodeName)) {
-        from.replaceChild(document.importNode(t, true), f)
-        continue
+      } else {
+        f = at
+        at = at.nextSibling
+        /* a canvas is never matched by its place: it would show another's drawing */
+        if (f.nodeType !== t.nodeType || (f.nodeType === 1 && (f.nodeName !== t.nodeName || t.nodeName === 'CANVAS'))) {
+          from.replaceChild(adopt(t), f)
+          continue
+        }
       }
       if (t.nodeType === 3 || t.nodeType === 8) {
         if (f.nodeValue !== t.nodeValue) f.nodeValue = t.nodeValue
         continue
       }
       if (t.nodeType === 1) {
+        /* a changed script is a new one: words put in a live script that was
+           empty would run at once, and again in activateScripts */
+        if (f.nodeName === 'SCRIPT' && f.textContent !== t.textContent) {
+          from.replaceChild(adopt(t), f)
+          continue
+        }
         syncAttrs(f, t)
-        if (f.nodeName === 'SCRIPT') {
-          if (f.textContent !== t.textContent) {
-            f.textContent = t.textContent
-            f.removeAttribute('data-v-ran') // changed script: re-execute
-          }
-        } else if (isOpaque(f)) {
+        if (f.nodeName === 'SCRIPT') continue
+        if (isOpaque(f)) {
           if (f.innerHTML !== t.innerHTML) f.innerHTML = t.innerHTML
         } else {
           morphChildren(f, t)
         }
       }
     }
-    while (from.childNodes.length > tc.length) from.removeChild(from.lastChild)
+    while (at) {
+      var rest = at
+      at = at.nextSibling
+      from.removeChild(rest)
+    }
   }
 
   /* cloned/imported script nodes never execute — swap in fresh ones */
   function activateScripts() {
     var scripts = document.querySelectorAll('script:not([data-v-ran]):not([data-v-boot])')
     for (var i = 0; i < scripts.length; i++) {
-      var old = scripts[i]
-      if (old === replayScript) continue
-      var s = document.createElement('script')
-      for (var j = 0; j < old.attributes.length; j++) s.setAttribute(old.attributes[j].name, old.attributes[j].value)
-      s.textContent = old.textContent
-      s.setAttribute('data-v-ran', '1')
-      old.parentNode.replaceChild(s, old)
+      if (scripts[i] !== replayScript) runScript(scripts[i])
     }
+    putBackValues()
+    lineUpCallbacks()
+    bindHandlers()
   }
 
   function render(html) {
     var doc
     try {
       doc = new DOMParser().parseFromString(html, 'text/html')
+      matchCanvases(doc)
       syncAttrs(document.documentElement, doc.documentElement)
       /* the body's own attributes carry whole design systems (<body class="glaze">
          with every rule scoped under .glaze) — morphing only its children left
@@ -140,6 +182,8 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       syncAttrs(document.body, doc.body)
       morphChildren(document.head, doc.head)
       morphChildren(document.body, doc.body)
+      ownNodes = ownedNodes = null
+      renewCanvases()
       activateScripts()
       syncPathVisibility()
     } catch (e) {
@@ -151,9 +195,16 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       if (target) {
         styleEdit.original = target.style.cssText
         styleEdit.touched = {}
+        styleEdit.held = heldBy(target)
         previewStyle(target, styleEdit.styles)
+        if (styleEdit.held) followGesture(target)
       }
     }
+    // So do the settings whose save has not left yet.
+    unsavedStyles.forEach(function (edit) {
+      var edited = styleTarget(edit.selector)
+      if (edited) patchStyle(edited, edit.styles)
+    })
   }
 
   /* ---- inline text editing ----
@@ -165,6 +216,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
   var editing = false
   var activeEl = null
   var editTimer = null
+  var sentWhileEditing = false
   ${FRAME_TEXT_RUNTIME}
 
   /* the edited element's outline is the parent's (its selection hairline,
@@ -175,7 +227,11 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     '[data-v-active]{cursor:text}' +
     '[data-v-active]:focus{outline:none!important}'
 
+  /* what these hold is written like a text, and nobody sees it on the page */
+  var NOT_TEXT = /^(style|script|template|noscript|title)$/i
+
   function hasOwnText(el) {
+    if (NOT_TEXT.test(el.tagName)) return false
     for (var n = el.firstChild; n; n = n.nextSibling) {
       if (n.nodeType === 3 && n.nodeValue.replace(/[\\s\\u00a0]+/g, '')) return true
     }
@@ -212,6 +268,21 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     return null
   }
 
+  /* the text an element holds: its own, else the first one inside it */
+  function textToEdit(selector) {
+    var el = null
+    try { el = document.querySelector(selector) } catch (e) { /* bad selector */ }
+    if (!el) return null
+    var own = candidate(el)
+    if (own) return own
+    var inside = el.querySelectorAll('*')
+    for (var i = 0; i < inside.length; i++) {
+      var text = hasOwnText(inside[i]) && candidate(inside[i])
+      if (text) return text
+    }
+    return null
+  }
+
   function clearHover() {
     var h = document.querySelector('[data-v-hover]')
     if (h) h.removeAttribute('data-v-hover')
@@ -238,7 +309,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
   /* tell the parent which element is selected for editing, so it can anchor
      the element toolbar (comment etc.) to it */
   function activeInfo() {
-    return activeEl ? hitInfo(activeEl) : null
+    return activeEl ? pickInfo(activeEl) : null
   }
 
   function postActive() {
@@ -323,7 +394,9 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
   }
 
   function serialize() {
-    return '<!doctype html>\\n' + cleanClone(document.documentElement.cloneNode(true)).outerHTML
+    var root = document.documentElement.cloneNode(true)
+    dropScriptCanvasSizes(root)
+    return '<!doctype html>\\n' + cleanClone(root).outerHTML
   }
 
   function rulesText(sheet) {
@@ -423,7 +496,11 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
   }
 
   function postEdited(discrete) {
-    parent.postMessage({ type: 'doop:edited', html: serialize(), discrete: discrete === true }, '*')
+    unsavedStyles = []
+    if (editing) sentWhileEditing = true
+    var html = serialize()
+    noteEditedHtml(html)
+    parent.postMessage({ type: 'doop:edited', html: html, discrete: discrete === true }, '*')
     /* typing can move/grow the element — keep the parent's toolbar anchored */
     if (editing && activeEl) postActive()
   }
@@ -432,17 +509,26 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     if (on === editing) return
     editing = on
     if (on) {
+      sentWhileEditing = false
       var st = document.createElement('style')
       st.setAttribute('data-v-edit', '')
       st.textContent = EDIT_CSS
       document.head.appendChild(st)
     } else {
-      if (editTimer) { clearTimeout(editTimer); editTimer = null }
       deactivate()
       clearHover()
       var st2 = document.querySelector('style[data-v-edit]')
       if (st2 && st2.parentNode) st2.parentNode.removeChild(st2)
-      postEdited() // flush the final state before renders resume
+      /* flush the final state before renders resume, also when it was sent
+         already: the app may have put that one aside while a slider was being
+         saved. With nothing typed nothing is sent: the document reads back a
+         little different from the stored one, and would pass for a change */
+      if (editTimer || styleTimer || sentWhileEditing) {
+        clearTimeout(editTimer)
+        clearTimeout(styleTimer)
+        editTimer = styleTimer = null
+        postEdited()
+      }
     }
   }
 
@@ -469,7 +555,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     activeEl.setAttribute('data-doop-text', '')
     postTextState()
     if (editTimer) clearTimeout(editTimer)
-    editTimer = setTimeout(postEdited, 400)
+    editTimer = setTimeout(function () { editTimer = null; postEdited() }, 400)
   })
 
   document.addEventListener('contextmenu', function (ev) {
@@ -689,6 +775,57 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     return { x: w > 0 && rect.width > 0 ? rect.width / w : 1, y: h > 0 && rect.height > 0 ? rect.height / h : 1 }
   }
 
+  /* '#rrggbb' for an opaque colour, null for a see-through one. The canvas
+     reads what the pattern does not: oklch(), color(), color-mix(). */
+  var opaqueColours = {}
+  var colourProbe = null
+  function opaqueColour(value) {
+    if (value in opaqueColours) return opaqueColours[value]
+    var m = /^rgb\\((\\d+), (\\d+), (\\d+)\\)$/.exec(value)
+    var rgba = m ? [+m[1], +m[2], +m[3], 255] : null
+    if (!rgba && !/^rgba\\(/.test(value)) {
+      colourProbe = colourProbe || document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+      if (colourProbe) {
+        colourProbe.clearRect(0, 0, 1, 1)
+        colourProbe.fillStyle = 'transparent'
+        colourProbe.fillStyle = value
+        colourProbe.fillRect(0, 0, 1, 1)
+        rgba = colourProbe.getImageData(0, 0, 1, 1).data
+      }
+    }
+    var hex = rgba && rgba[3] === 255
+      ? '#' + [rgba[0], rgba[1], rgba[2]].map(function (c) { return (c < 16 ? '0' : '') + c.toString(16) }).join('')
+      : null
+    opaqueColours[value] = hex
+    return hex
+  }
+
+  /* the first opaque background from node up, for what the stage draws over it
+     (src/lib/backdrop.ts): 'open' when nothing is painted down to the
+     document's own canvas, null when a picture or a filter hides the answer */
+  function backdropFrom(node) {
+    for (; node && node.nodeType === 1; node = node.parentElement) {
+      var paint = paintOf(node)
+      if (paint !== undefined) return paint
+    }
+    return 'open'
+  }
+
+  /* what one element paints behind what it holds; undefined when it lets it through */
+  function paintOf(node) {
+    var cs = getComputedStyle(node)
+    if (cs.backgroundImage !== 'none' || cs.filter !== 'none' || (cs.backdropFilter || 'none') !== 'none') return null
+    return opaqueColour(cs.backgroundColor) || undefined
+  }
+
+  /* what the pen lies on at a point; a picture has no colour one can know */
+  function groundAt(x, y) {
+    var el = document.elementFromPoint(x, y)
+    /* the colour of the body goes on under it, down to the end of the frame */
+    if (!el || el === document.documentElement) el = document.body
+    return el instanceof SVGElement || /^(IMG|VIDEO|CANVAS|IFRAME|OBJECT|EMBED)$/.test(el.tagName) ? null : backdropFrom(el)
+  }
+
   /* the element's rendered box before its own turn: what the selection
      furniture is drawn around, turned by ownRotation about the centre of
      rect (its rendered bounds) */
@@ -700,9 +837,12 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     return { width: w * s.x, height: h * s.y }
   }
 
-  function hitInfo(el) {
+  function excerpt(el) {
     var snippet = el.outerHTML || ''
-    if (snippet.length > 400) snippet = snippet.slice(0, 397) + '...'
+    return snippet.length > 400 ? snippet.slice(0, 397) + '...' : snippet
+  }
+
+  function hitInfo(el) {
     var canSize = sizable(el)
     return {
       selector: cssPath(el),
@@ -710,7 +850,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       elementId: el.getAttribute('data-doop-id') || undefined,
       tag: el.tagName.toLowerCase(),
       text: (el.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 80),
-      snippet: snippet,
+      snippet: excerpt(el),
       rect: designRect(el),
       /* the stage's resize grips: shown only where a drag can change the box */
       sizable: canSize,
@@ -718,6 +858,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       rotation: canSize ? ownRotation(el) || 0 : 0,
       box: renderedBox(el, designRect(el)),
       locked: isLocked(el),
+      backdrop: backdropFrom(el.parentElement),
     }
   }
 
@@ -782,7 +923,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       else el.setAttribute('style', originalStyle)
     }
     return {
-      selector: cssPath(el), rect: rect, snapRects: snapRects(el),
+      selector: cssPath(el), rect: rect, snapRects: snapRects(el), backdrop: backdropFrom(el.parentElement),
       geometry: { width: width, height: height, offsetX: rect.x - untransformed.x,
         offsetY: rect.y - untransformed.y, styles: styles },
     }
@@ -871,51 +1012,10 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     return null
   }
 
-  /* Review Ink: the elements a mark's ink may be about, measured in design
-     px. Every visible element whose box meets the ink's area, in document
-     order, each with the index of its nearest listed ancestor; the parent
-     hit-tests them (shared/reviewInk.ts). Reads only: ink never writes the
-     document. */
-  function inkElements(box) {
-    var out = []
-    var index = new Map()
-    var skip = { SCRIPT: 1, STYLE: 1, HEAD: 1, META: 1, LINK: 1, TITLE: 1, BR: 1, NOSCRIPT: 1, TEMPLATE: 1 }
-    var all = document.body ? document.body.querySelectorAll('*') : []
-    var bx = box && typeof box.x === 'number' ? box : null
-    var sx = window.scrollX || 0
-    var sy = window.scrollY || 0
-    for (var i = 0; i < all.length && out.length < 1500; i++) {
-      var el = all[i]
-      if (skip[el.tagName]) continue
-      var r = el.getBoundingClientRect()
-      if (!(r.width > 0) || !(r.height > 0)) continue
-      var x = r.left + sx
-      var y = r.top + sy
-      if (bx && (x + r.width < bx.x || x > bx.x + bx.width || y + r.height < bx.y || y > bx.y + bx.height)) continue
-      var cs = getComputedStyle(el)
-      if (cs.visibility === 'hidden' || cs.display === 'none' || cs.opacity === '0') continue
-      var parentIndex = -1
-      for (var p = el.parentElement; p; p = p.parentElement) {
-        if (index.has(p)) { parentIndex = index.get(p); break }
-      }
-      index.set(el, out.length)
-      var words = typeof el.innerText === 'string' ? el.innerText : el.textContent
-      out.push({
-        parent: parentIndex,
-        elementId: el.getAttribute('data-doop-id') || undefined,
-        selector: cssPath(el),
-        tag: el.tagName.toLowerCase(),
-        text: (words || el.getAttribute('alt') || el.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().slice(0, 80),
-        box: { x: x, y: y, width: r.width, height: r.height }
-      })
-    }
-    return out
-  }
-
   function probe(x, y) {
     var el = elementAt(x, y)
     if (el) el = el.closest('[data-doop-drawing]') || el
-    return el ? hitInfo(el) : null
+    return el ? pickInfo(el, x, y) : null
   }
 
   /* Right-click can reach a lock so the menu can unlock it. SVGs are one
@@ -924,7 +1024,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     var el = document.elementFromPoint(x, y)
     if (!el || el === document.body || el === document.documentElement) return null
     el = el.closest('[data-doop-locked]') || el.closest('[data-doop-drawing]') || el.closest('svg') || el
-    return hitInfo(el)
+    return pickInfo(el, x, y)
   }
 
   function moveHit(x, y, selected) {
@@ -934,7 +1034,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     if (picked) el = picked
     while (el && el !== document.body && el !== document.documentElement) {
       if (elementGeometry(el).enabled) {
-        var info = hitInfo(el)
+        var info = pickInfo(el, x, y)
         info.snapRects = snapRects(el)
         return info
       }
@@ -949,17 +1049,24 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     var el = null
     try { el = selector ? document.querySelector(selector) : null } catch (e) { /* bad selector */ }
     if (!el || el === document.documentElement || el === document.body) return null
-    return hitInfo(el)
+    return pickInfo(el)
+  }
+
+  function hoverInfo(el) {
+    return {
+      tag: el.tagName.toLowerCase(), selector: cssPath(el), rect: designRect(el),
+      backdrop: backdropFrom(el.parentElement),
+    }
   }
 
   /* hover inspection: like probe but fired on every (throttled) pointer move,
-     so it skips the outerHTML/selector work and returns just tag + rect */
+     so it skips the outerHTML work */
   /* outlines what a click there would pick: a drawing is hovered as a
      whole, the way probe() picks it, so the hover and the pick agree */
   function hoverProbe(x, y) {
     var el = elementAt(x, y)
     if (el) el = el.closest('[data-doop-drawing]') || el
-    return el ? { tag: el.tagName.toLowerCase(), selector: cssPath(el), rect: designRect(el) } : null
+    return el ? hoverInfo(el) : null
   }
 
   /* the Text tool's hover: the text layer under the point (the one a text
@@ -967,7 +1074,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
   function textHoverProbe(x, y) {
     var el = candidate(document.elementFromPoint(x, y))
     if (!el || el === document.body || el === document.documentElement) return null
-    return { tag: el.tagName.toLowerCase(), selector: cssPath(el), rect: designRect(el) }
+    return hoverInfo(el)
   }
 
   /* ⌥ measuring: where the picked elements are, the box around the primary
@@ -984,7 +1091,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     var over = elementAt(x, y)
     if (over) over = over.closest('[data-doop-drawing]') || over
     return {
-      rects: picked.map(designRect), parent: parentBounds(el),
+      rects: picked.map(designRect), parent: parentBounds(el), backdrop: backdropFrom(el.parentElement),
       over: over && picked.indexOf(over) === -1 ? designRect(over) : null,
     }
   }
@@ -1013,7 +1120,43 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
      edited document then goes to the parent through the usual save path. */
   function notifyFrameUpdated() {
     parent.postMessage({ type: 'doop:frame-updated' }, '*')
+    thingsMoved()
   }
+
+  /* ---- the things that have a comment ----
+     The page names them once and hears where they are; then again each time one
+     has moved, whatever moved it: an edit, a font, a picture, the size of the
+     frame, a script. What the open comment is about is told in the same way
+     (frameAboutRuntime.ts). A timer and not a frame of animation, which a browser
+     stops in a frame that is out of sight. */
+  var things = {}, thingsSaid = '', thingsTimer = null
+  function tellThings() {
+    var at = {}
+    Object.keys(things).forEach(function (id) {
+      var thing = null
+      try { thing = document.querySelector(things[id]) } catch (e) { /* bad selector -> null */ }
+      var box = thing && designRect(thing)
+      at[id] = box ? { x: box.x, y: box.y } : null
+    })
+    var said = JSON.stringify(at)
+    if (said === thingsSaid) return
+    thingsSaid = said
+    parent.postMessage({ type: 'doop:things-at', at: at }, '*')
+  }
+  function thingsMoved() {
+    if (thingsTimer !== null || (!about && !Object.keys(things).length)) return
+    thingsTimer = setTimeout(function () {
+      thingsTimer = null
+      tellThings()
+      tellAbout()
+    }, 40)
+  }
+  new MutationObserver(thingsMoved).observe(document, { subtree: true, childList: true, attributes: true, characterData: true })
+  new ResizeObserver(thingsMoved).observe(document.documentElement)
+  window.addEventListener('resize', thingsMoved)
+  document.addEventListener('scroll', thingsMoved, true)
+  document.addEventListener('transitionend', thingsMoved, true)
+  document.addEventListener('animationend', thingsMoved, true)
   document.fonts.addEventListener('loadingdone', notifyFrameUpdated)
   /* A linked sheet can declare unused faces without loading any font files.
      Capture its non-bubbling load event, including links added by later renders. */
@@ -1263,6 +1406,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       geometry: elementGeometry(el),
       scale: renderScale(el, designRect(el)),
       box: renderedBox(el, designRect(el)),
+      ground: /^(IMG|VIDEO|CANVAS|IFRAME|OBJECT|EMBED)$/.test(el.tagName) ? null : backdropFrom(el),
       position: cs.position,
       display: cs.display,
       flexDirection: cs.flexDirection,
@@ -1310,10 +1454,12 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       fontFamilies: fontFamilies,
       textAlign: cs.textAlign,
       direction: cs.direction,
+      snippet: excerpt(el),
     }
   }
 
   var styleTimer = null
+  var unsavedStyles = []
   var styleEdit = null
   function styleTarget(selector) {
     var el = null
@@ -1378,7 +1524,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
      cross-origin sheet cannot be read and is passed over. */
   function isRuntimeSheet(sheet) {
     var owner = sheet.ownerNode
-    return sheet === vSheet || sheet === vOutlineSheet || sheet === protoSheet ||
+    return sheet === vSheet || sheet === vOutlineSheet || sheet === vTuneSheet || sheet === protoSheet ||
       !!(owner && owner.hasAttribute && owner.hasAttribute('data-v-edit'))
   }
   function sheetOutranksInline(el, name, value) {
@@ -1398,6 +1544,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
      apply, when el itself is detached (a run in a copied fragment). */
   function patchStyle(el, styles, original, context) {
     var style = el.style
+    var canvas = canvasSizes.has(el) ? noteCanvasSize(el) : null
     for (var k in styles) {
       if (!Object.prototype.hasOwnProperty.call(styles, k)) continue
       if (styles[k] === null || styles[k] === '') style.removeProperty(k)
@@ -1408,6 +1555,11 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
         if (!priority && sheetOutranksInline(context || el, k, value)) priority = 'important'
         style.setProperty(k, value, priority)
       }
+    }
+    if (canvas) {
+      var size = readCanvasSize(el)
+      if ('width' in styles) canvas.edited.cssWidth = size.cssWidth
+      if ('height' in styles) canvas.edited.cssHeight = size.cssHeight
     }
   }
   function previewStyle(el, styles) {
@@ -1471,7 +1623,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       postEdited()
     }
     styleEdit = { selector: selector, original: el.style.cssText, styles: {}, touched: {}, runs: [], created: [], renamed: [],
-      followers: gestureFollowers(el, followers) }
+      followers: gestureFollowers(el, followers), held: heldBy(el) }
     return true
   }
   function endStyleEdit(selector, cancel) {
@@ -1487,6 +1639,7 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
         else follower.el.setAttribute('style', follower.original)
         settleGeometry(follower.el)
       })
+      if (edit.held) restoreHeld(edit.held)
       var original = document.createElement('div').style
       original.cssText = edit.original
       for (var name in edit.touched) {
@@ -1507,6 +1660,20 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       postTextState()
     } else if (Object.keys(edit.touched).length || edit.runs.length || edit.created.length || edit.renamed.length) postEdited(true)
     return true
+  }
+  /* A group of freely placed elements takes what it holds along with its size. A side one does
+     not pull is the one from before: the last move can have made it larger, for a text. */
+  function followGesture(el) {
+    var original = document.createElement('div').style
+    original.cssText = styleEdit.original
+    ;['width', 'height'].forEach(function (axis) {
+      if (axis in styleEdit.styles) return
+      var value = original.getPropertyValue(axis)
+      if (value) el.style.setProperty(axis, value, original.getPropertyPriority(axis))
+      else el.style.removeProperty(axis)
+      styleEdit.touched[axis] = true
+    })
+    followSize(styleEdit.held)
   }
   function applyStyle(selector, styles, uniformText) {
     var el = styleTarget(selector)
@@ -1551,11 +1718,15 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     if (styleEdit && styleEdit.selector === selector) {
       Object.assign(styleEdit.styles, styles)
       previewStyle(el, styles)
+      if (styleEdit.held && ('width' in styleEdit.styles || 'height' in styleEdit.styles)) followGesture(el)
       if (!el.getAttribute('style')) el.removeAttribute('style')
       return true
     }
+    var held = 'width' in styles || 'height' in styles ? heldBy(el) : null
     patchStyle(el, styles)
+    if (held) followSize(held)
     if (!el.getAttribute('style')) el.removeAttribute('style')
+    unsavedStyles.push({ selector: selector, styles: styles })
     /* a slider fires many of these a second — one save once it settles */
     if (styleTimer) clearTimeout(styleTimer)
     styleTimer = setTimeout(function () { styleTimer = null; postEdited() }, 250)
@@ -1591,6 +1762,21 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       } else {
         document.documentElement.style.removeProperty('--t')
       }
+    }
+    if (d.type === 'doop:tune' && d.values && typeof d.values === 'object') showTunes(d.values)
+    /* the squares of what the sliders move: looked at while the page shows them */
+    if (d.type === 'doop:grips' && Array.isArray(d.names)) {
+      parent.postMessage({ type: 'doop:grips-result', reqId: d.reqId, grips: setGripWatch(d.names) }, '*')
+    }
+    if (d.type === 'doop:grip-path' && Array.isArray(d.values)) {
+      parent.postMessage({ type: 'doop:grip-path-result', reqId: d.reqId, path: tryGrip(d.name, d.values, d.left) }, '*')
+    }
+    /* the kept values of the sliders, without the rest of the document: also
+       while a text is edited, so that its next save has them */
+    if (d.type === 'doop:sliders' && Array.isArray(d.sliders)) {
+      var allThere = writeTunes(d.sliders, d.heard)
+      notifyFrameUpdated()
+      parent.postMessage({ type: 'doop:sliders-result', reqId: d.reqId, ok: allThere }, '*')
     }
     if (d.type === 'doop:computed' && Array.isArray(d.properties)) {
       var computedEl = styleTarget(d.selector)
@@ -1630,6 +1816,12 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       }).map(function (p) { return editGeometry(p.selector, { kind: 'nudge', dx: d.dx, dy: d.dy }) })
       parent.postMessage({ type: 'doop:nudge-result', reqId: d.reqId, ok: moved.indexOf(true) !== -1 }, '*')
     }
+    if (d.type === 'doop:group-plan' && Array.isArray(d.selectors)) {
+      parent.postMessage({ type: 'doop:group-plan-result', reqId: d.reqId, plan: planGroup(d.selectors, d.layout) }, '*')
+    }
+    if (d.type === 'doop:ungroup-plan' && Array.isArray(d.selectors)) {
+      parent.postMessage({ type: 'doop:ungroup-plan-result', reqId: d.reqId, styles: planUngroup(d.selectors) }, '*')
+    }
     if (d.type === 'doop:geometry') {
       var changed = editGeometry(d.selector, d.edit)
       parent.postMessage({ type: 'doop:geometry-result', reqId: d.reqId, ok: changed, info: changed ? inspect(d.selector) : null }, '*')
@@ -1640,7 +1832,9 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       parent.postMessage({ type: 'doop:style-gesture-result', reqId: d.reqId, info: changed ? inspect(d.selector) : null }, '*')
     }
     if (d.type === 'doop:html' && typeof d.html === 'string' && !editing) {
+      var tuneBefore = tuneTexts()
       render(d.html)
+      tellTunes(tuneBefore, true)
       notifyFrameUpdated()
       protoHtmlChanged()
       if (d.reqId) parent.postMessage({ type: 'doop:html-result', reqId: d.reqId }, '*')
@@ -1650,8 +1844,9 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     } else if (d.type === 'doop:text-format') formatText(d.command)
     if (d.type === 'doop:edit') {
       setEdit(!!d.on)
-      if (d.on && typeof d.x === 'number' && typeof d.y === 'number') {
-        var dblEl = candidate(document.elementFromPoint(d.x, d.y))
+      var atPoint = typeof d.x === 'number' && typeof d.y === 'number'
+      if (d.on && (atPoint || typeof d.selector === 'string')) {
+        var dblEl = atPoint ? candidate(document.elementFromPoint(d.x, d.y)) : textToEdit(d.selector)
         if (dblEl) {
           activate(dblEl, d.x, d.y, true)
           /* the Text tool's click puts the caret where it landed; a double-click selects the whole text */
@@ -1716,7 +1911,10 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
       parent.postMessage({ type: 'doop:lock-result', reqId: d.reqId, ok: !!lockEl }, '*')
     }
     if (d.type === 'doop:ink-elements') {
-      parent.postMessage({ type: 'doop:ink-elements-result', reqId: d.reqId, elements: inkElements(d.box) }, '*')
+      parent.postMessage({ type: 'doop:ink-elements-result', reqId: d.reqId, elements: inkElements(d.box, d.ends, d.bare), ground: backdropFrom(document.body) }, '*')
+    }
+    if (d.type === 'doop:ink-ground') {
+      parent.postMessage({ type: 'doop:ink-ground-result', reqId: d.reqId, ground: groundAt(d.x, d.y) }, '*')
     }
     if (d.type === 'doop:probe') {
       parent.postMessage({ type: 'doop:probe-result', reqId: d.reqId, hit: probe(d.x, d.y) }, '*')
@@ -1752,6 +1950,10 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
     if (d.type === 'doop:hover') {
       parent.postMessage({ type: 'doop:hover-result', reqId: d.reqId, hit: d.text ? textHoverProbe(d.x, d.y) : hoverProbe(d.x, d.y) }, '*')
     }
+    /* what a new layer of the frame's body would stand on */
+    if (d.type === 'doop:behind') {
+      parent.postMessage({ type: 'doop:behind-result', reqId: d.reqId, backdrop: backdropFrom(document.body) }, '*')
+    }
     if (d.type === 'doop:measure') {
       parent.postMessage({ type: 'doop:measure-result', reqId: d.reqId, measure: measure(d.selector, d.x, d.y, d.selected) }, '*')
     }
@@ -1775,11 +1977,17 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
         parent.postMessage({ type: 'doop:snapshot-result', reqId: d.reqId, html: html }, '*')
       }
       try {
-        exportSnapshot().then(answer, function () { answer(null) })
+        asSaved(exportSnapshot).then(answer, function () { answer(null) })
       } catch (e) {
         answer(null)
       }
     }
+    if (d.type === 'doop:things' && d.things && typeof d.things === 'object') {
+      things = d.things
+      thingsSaid = ''
+      tellThings()
+    }
+    if (d.type === 'doop:about') askAbout(d.about, d.key)
     if (d.type === 'doop:locate') {
       var found = null
       try {
@@ -1792,6 +2000,8 @@ const FRAME_BOOTSTRAP_TEMPLATE = `<!doctype html>
         sizable: canSize,
         rotation: canSize ? ownRotation(target) || 0 : 0,
         box: target && found ? renderedBox(target, found) : null,
+        backdrop: target ? backdropFrom(target.parentElement) : null,
+        about: target && d.about ? thingsAround(target) : undefined,
       }, '*')
     }
   })

@@ -200,13 +200,26 @@ export interface LocalAgentResult {
   text: string
   /** what the run consumed, per model, for the usage meter */
   usage?: TokenUsage[]
+  /** it did not finish because it reached its `maxTurns` */
+  outOfTurns?: boolean
+  /** why it failed, in one sentence for the card. The server alone writes it. */
+  reason?: string
 }
 
-/** What the desktop shell's `claude_run` returns: the result, plus the CLI's
- *  raw usage figures from its final event (absent from older shells). */
+/** The desktop app gave no sign of life for too long. The browser says it in the
+ *  reader's language (src/lib/failureWords.ts). */
+export const DESKTOP_AWAY_REASON = 'The desktop app stopped responding. Open it, then retry.'
+
+/** What the desktop shell's `claude_run` returns: the result, plus two things
+ *  of the CLI's final event as it wrote them, absent from older shells: its
+ *  usage figures, and the `subtype` that says how the run ended. */
 export interface ClaudeRunOutput extends LocalAgentResult {
   cliUsage?: unknown
+  subtype?: unknown
 }
+
+/** The `subtype` of a run that Claude Code stopped at its `--max-turns`. */
+export const CLAUDE_OUT_OF_TURNS = 'error_max_turns'
 
 /** What the desktop shell's `acp_run` returns: the result, plus the
  *  prompt's ACP `usage` and the last `usage_update` cost, when the agent

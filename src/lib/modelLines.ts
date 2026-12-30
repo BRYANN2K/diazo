@@ -11,6 +11,9 @@ import { modelLine, newestOfLines } from '../../shared/modelLines'
 /** The most a list opens on: the first lines of a connection that has dozens. */
 const FRONT_MAX = 8
 
+/** A list longer than this gets a search field. */
+export const SEARCH_FROM = 12
+
 /** What a model is for, in two words, the way its blurb puts it: never "best",
  *  since a connection may list several makers' models side by side. */
 export type ModelRole = 'hardest' | 'complex' | 'detail' | 'everyday' | 'quick'
@@ -68,7 +71,7 @@ export function splitModels(
 
 /** The models a query names, every word of it in the name or the id, whatever
  *  joins them: "gpt 6.3" finds GPT-6.3 Astra. */
-export function searchModels(models: readonly RunnerOption[], query: string): RunnerOption[] {
+export function searchModels<T extends Pick<RunnerOption, 'id' | 'name'>>(models: readonly T[], query: string): T[] {
   const words = query
     .toLowerCase()
     .split(/[\s-]+/)

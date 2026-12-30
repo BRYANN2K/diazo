@@ -21,6 +21,7 @@ import {
 } from '../../shared/automations'
 import { api, ApiError, type IntegrationsStatus } from '../lib/api'
 import { navigate } from '../App'
+import { holdPage } from '../lib/navigate'
 import { posthog } from '../lib/posthog'
 import { FrameThumb } from '../components/FramePreview'
 import { TopBarTitle } from '../components/TopBar'
@@ -37,13 +38,16 @@ import {
   exampleBlurb,
   exampleName,
   formatRunTime,
+  otherZone,
   clockText,
   incompleteText,
   weekdayShort,
 } from '../components/AutomateShell'
 import { RoleMark } from '../components/RoleMark'
+import { useStripHeight } from '../components/ui/app-inset'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
+import { Modal, ModalActions, ModalLede, ModalTitle } from '../components/ui/modal'
 import { Textarea } from '../components/ui/textarea'
 import {
   Panel,
@@ -82,6 +86,27 @@ function draftOf(a: Automation): Draft {
 
 function sameDraft(a: Draft, b: Draft): boolean {
   return JSON.stringify(a) === JSON.stringify(b)
+}
+
+/** What the server answered to a save, but for what was changed since it was sent. */
+function keepChanges<T extends object>(answer: T, sent: T, now: T): T {
+  const changed = (Object.keys(now) as (keyof T)[]).filter((k) => JSON.stringify(now[k]) !== JSON.stringify(sent[k]))
+  return Object.assign({ ...answer }, ...changed.map((k) => ({ [k]: now[k] }))) as T
+}
+
+/** The same for a whole draft, step by step: a step added, moved or taken out
+ *  meanwhile stays so. */
+function keepDraft(answer: Draft, sent: Draft, now: Draft): Draft {
+  const steps = now.steps.map((step) => {
+    const before = sent.steps.find((s) => s.id === step.id)
+    const after = answer.steps.find((s) => s.id === step.id)
+    return before?.type === step.type && after?.type === step.type ? keepChanges(after, before, step) : step
+  })
+  return {
+    ...keepChanges(answer, sent, now),
+    schedule: keepChanges(answer.schedule, sent.schedule, now.schedule),
+    steps,
+  }
 }
 
 function newStepId(steps: Step[]): string {
@@ -253,13 +278,58 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
 
   const dirty = !!automation && !!draft && !sameDraft(draftOf(automation), draft)
 
+  /* what one would lose by leaving: the name is on its way by itself */
+  const unsaved = !!automation && !!draft && !sameDraft(draftOf(automation), { ...draft, name: automation.name })
+  const [asking, setAsking] = useState(false)
+  /* where the open question leads, and where the keyboard was before it */
+  const leaving = useRef<(() => void) | null>(null)
+  const focused = useRef<Element | null>(null)
+  useEffect(() => {
+    if (!unsaved) return
+    return holdPage((go) => {
+      /* one question at a time */
+      if (leaving.current) return
+      leaving.current = go
+      focused.current = document.activeElement
+      setAsking(true)
+    })
+  }, [unsaved])
+
+  function stay() {
+    leaving.current = null
+    setAsking(false)
+  }
+
+  function leave() {
+    const go = leaving.current
+    stay()
+    go?.()
+  }
+
+  async function saveAndLeave() {
+    const go = leaving.current
+    const saved = unsaved ? await save() : automation
+    /* Esc while it saved: one stays */
+    if (leaving.current !== go) return
+    if (saved) leave()
+    else stay()
+  }
+
   async function save(): Promise<Automation | undefined> {
     if (!draft || !automation || saving) return automation ?? undefined
     setSaving(true)
     try {
       const saved = await api.updateAutomation(automation.id, draft)
-      setAutomation(saved)
-      setDraft(draftOf(saved))
+      /* the name and the switch save by themselves: this answer may be older than theirs */
+      setAutomation(
+        (cur) =>
+          cur && {
+            ...saved,
+            name: cur.name === automation.name ? saved.name : cur.name,
+            enabled: cur.enabled === automation.enabled ? saved.enabled : cur.enabled,
+          },
+      )
+      setDraft((cur) => cur && keepDraft(draftOf(saved), draft, cur))
       posthog.capture('automation_saved', { steps: saved.steps.length })
       return saved
     } catch (err) {
@@ -302,23 +372,25 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
     if (!automation) return
     setAutomation({ ...automation, enabled })
     try {
-      setAutomation(await api.updateAutomation(automation.id, { enabled }))
+      const saved = await api.updateAutomation(automation.id, { enabled })
+      /* what is saved of the rest, a save on its way at the same time says */
+      setAutomation((cur) => cur && { ...saved, ...draftOf(cur) })
     } catch (err) {
       console.error(err)
-      setAutomation(automation)
+      setAutomation((cur) => cur && { ...cur, enabled: automation.enabled })
       showToast(t('automations.saveFailed'))
     }
   }
 
   async function runNow() {
-    if (!automation || runningNow) return
+    if (!automation || runningNow || saving) return
     const saved = dirty ? await save() : automation
     if (!saved) return
     setRunningNow(true)
     try {
       const run = await api.runAutomation(saved.id)
       posthog.capture('automation_run_now', { status: run.status })
-      setAutomation({ ...saved, lastRun: run })
+      setAutomation((cur) => cur && { ...cur, lastRun: run })
     } catch (err) {
       showToast(
         err instanceof ApiError && typeof err.body.error === 'string' ? err.body.error : t('automations.runFailed'),
@@ -380,9 +452,9 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
   const incomplete = incompleteRaw && incompleteText(t, incompleteRaw)
 
   return (
-    /* the ground is the canvas's deep water with its dot grid; the top line
+    /* the ground is the canvas's own; the top line
        floats on it, as the canvas editor's does */
-    <div className="fixed inset-x-0 bottom-0 top-[var(--app-inset,0px)] flex flex-col [background:radial-gradient(circle,var(--dot)_1.2px,transparent_1.2px)_0_0/26px_26px,var(--ground)]">
+    <div className="fixed inset-x-0 bottom-0 top-[var(--app-inset,0px)] flex flex-col bg-ground">
       <header
         data-slot="top-bar"
         className="relative z-40 flex h-[72px] flex-none items-center gap-3 px-5 max-md:h-14 max-md:gap-2 max-md:px-3 max-xs:h-auto max-xs:flex-wrap max-xs:gap-y-1.5 max-xs:py-2"
@@ -391,11 +463,11 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
           <Tooltip label={t('rail.automations')} side="bottom" align="start">
             <Button
               variant="bare"
-              className="press size-9 flex-none p-0 hover:bg-well"
+              className="press size-9 flex-none p-0"
               onClick={() => navigate('/automations')}
               aria-label={t('rail.automations')}
             >
-              <DiazoMark size={24} tone="color" className="block" />
+              <DiazoMark size={24} className="block text-ink" />
             </Button>
           </Tooltip>
           <Pressable
@@ -417,6 +489,7 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
               loading={!draft}
               value={draft?.name ?? ''}
               placeholder={t('automations.untitledAutomation')}
+              maxLength={MAX_NAME}
               onCommit={(name) => void rename(name)}
             />
           )}
@@ -435,20 +508,15 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
             </span>
             <Button
               variant="ghost"
-              className="press h-8 gap-1.5 rounded-pill px-3 text-body text-ink-2 hover:bg-well hover:text-ink"
-              disabled={runningNow || !!incomplete || !automation.enabled}
+              className="press"
+              disabled={runningNow || saving || !!incomplete || !automation.enabled}
               onClick={runNow}
               title={incomplete ? t('automations.reasonFirst', { reason: incomplete }) : t('automations.runNowTitle')}
             >
               <PlayIcon size={14} />
               {runningNow ? t('automations.runningEllipsis') : t('automations.runNow')}
             </Button>
-            <Button
-              variant="action"
-              className="press h-8 rounded-pill px-3.5 text-body"
-              disabled={!dirty || saving}
-              onClick={() => void save()}
-            >
+            <Button variant="action" className="press" disabled={!dirty || saving} onClick={() => void save()}>
               {saving ? t('automations.saving') : t('common.save')}
             </Button>
           </div>
@@ -531,7 +599,7 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
                   <Button
                     variant="bare"
                     disabled={draft.steps.length >= MAX_STEPS}
-                    className="mx-auto mt-5 h-8 justify-center rounded-pill px-3 text-body font-medium text-ink-2 hover:bg-well hover:text-ink"
+                    className="mx-auto mt-5"
                     onClick={() => setAdding(true)}
                   >
                     {t('automations.addStep')}
@@ -576,6 +644,7 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
                     automation={automation}
                     canvases={canvases}
                     dirty={dirty}
+                    busy={runningNow || saving}
                     onRunNow={runNow}
                     onClose={() => toggleRuns(false)}
                   />
@@ -603,6 +672,26 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
           </>
         )}
       </div>
+      {asking && (
+        <Modal
+          size="confirm"
+          onClose={stay}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            if (focused.current instanceof HTMLElement) focused.current.focus()
+          }}
+        >
+          <ModalTitle>{t('automations.leaveTitle')}</ModalTitle>
+          <ModalLede>{t('automations.leaveNote')}</ModalLede>
+          <ModalActions>
+            <Button onClick={stay}>{t('common.cancel')}</Button>
+            <Button onClick={leave}>{t('automations.leaveWithout')}</Button>
+            <Button variant="action" disabled={saving} onClick={() => void saveAndLeave()}>
+              {saving ? t('automations.saving') : t('automations.saveAndLeave')}
+            </Button>
+          </ModalActions>
+        </Modal>
+      )}
       {toast && <Toast>{toast}</Toast>}
     </div>
   )
@@ -676,6 +765,7 @@ function WhenNode({
   for (let h = 0; h < 24; h++) for (const m of [0, 30]) times.push(`${pad(h)}:${pad(m)}`)
   if (!times.includes(time)) times.push(time)
   times.sort()
+  const zone = otherZone(schedule.tz)
   return (
     <div data-pan-node className={cn(nodeCls, 'ring-1 ring-ink-3/50')}>
       <Port side="out" />
@@ -749,6 +839,7 @@ function WhenNode({
           </Select>
         </div>
       )}
+      {trigger.type === 'schedule' && zone && <p className="mt-2 text-caption text-ink-3">{zone}</p>}
     </div>
   )
 }
@@ -767,6 +858,7 @@ function CanvasPicker({
   onChange: (id: string) => void
 }) {
   const t = useT()
+  const hasStrip = useStripHeight() > 0
   const current = canvases.find((c) => c.id === value)
   return (
     <div className="mt-2.5 flex items-center gap-2 text-body text-ink-2">
@@ -785,7 +877,14 @@ function CanvasPicker({
             <ChevronDownIcon width={12} height={12} className="flex-none text-ink-3" />
           </Pressable>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" width="lg" className="max-h-[320px] overflow-y-auto">
+        <DropdownMenuContent
+          align="start"
+          width="lg"
+          className={cn(
+            'max-h-[320px] overflow-y-auto',
+            hasStrip && 'max-h-[min(320px,var(--radix-dropdown-menu-content-available-height))]',
+          )}
+        >
           {canvases.length === 0 && (
             <DropdownMenuLabel className="text-label font-normal text-ink-3">
               {t('automations.noCanvases')}
@@ -851,7 +950,7 @@ function DeliveryNode({
         <RemoveStep onRemove={onRemove} />
       </div>
       {integrations && !connected && (
-        <Button className="mt-2" variant="solid" size="sm" onClick={() => navigate('/integrations')}>
+        <Button className="mt-2" size="sm" onClick={() => navigate('/integrations')}>
           {t('automations.connectProvider', { name: integration?.name ?? step.type })}
         </Button>
       )}
@@ -928,7 +1027,7 @@ function RemoveStep({ onRemove }: { onRemove: () => void }) {
       <Button
         variant="bare"
         size="icon-sm"
-        className="ml-auto size-6 text-ink-3 hover:text-danger"
+        className="ml-auto size-6 hover:text-danger"
         aria-label={t('automations.removeStep')}
         onClick={onRemove}
       >
@@ -976,7 +1075,7 @@ function PullNode({
       ) : !meta.connected ? (
         <div className="mt-2.5 flex items-center gap-3">
           <span className="text-body text-ink-2">{t('automations.notConnectedYet')}</span>
-          <Button variant="solid" size="sm" className="ml-auto h-8" onClick={() => navigate('/integrations')}>
+          <Button size="sm" className="ml-auto" onClick={() => navigate('/integrations')}>
             {t('automations.connectMeta')}
           </Button>
         </div>
@@ -1045,14 +1144,14 @@ function AgentNode({
             variant="bare"
             inputSize="auto"
             placeholder={t('automations.untitledTask')}
-            className="w-full text-body font-medium text-ink md:text-body"
+            className="w-full font-medium text-ink"
             onChange={(e) => onChange({ title: e.target.value })}
           />
         </div>
         <RemoveStep onRemove={onRemove} />
       </div>
       <Textarea
-        className="mt-2.5 min-h-[74px] w-full rounded-control px-[11px] py-2.5 text-copy md:text-copy"
+        className="mt-2.5 min-h-[74px] w-full text-copy md:text-copy"
         value={step.prompt}
         maxLength={MAX_PROMPT}
         placeholder={t('automations.agentPromptPlaceholder')}
@@ -1068,10 +1167,7 @@ function AgentNode({
               size="sm"
               role="radio"
               aria-checked={on}
-              className={cn(
-                'h-[26px] gap-1 rounded-pill px-2 text-caption text-ink-2 hover:bg-well hover:text-ink',
-                on && 'bg-signal-wash text-ink shadow-[inset_0_0_0_1px_var(--signal)] hover:bg-signal-wash',
-              )}
+              className={cn('h-[26px] gap-1 px-2 text-caption md:h-7', on && 'bg-fill-2 text-ink')}
               title={roleBlurb(t, role.id, role.blurb)}
               onClick={() => onChange({ roles: [role.id] })}
             >
@@ -1101,7 +1197,7 @@ function StepPicker({ onPick, onCancel }: { onPick: (kind: string) => void; onCa
   return (
     <div
       data-pan-node
-      className="relative rounded-card border border-dashed border-line bg-surface/60 p-3.5"
+      className="relative rounded-card border border-dashed border-line bg-surface p-3.5"
       onKeyDown={(e) => e.key === 'Escape' && onCancel?.()}
     >
       <Port side="in" dashed />
@@ -1111,7 +1207,7 @@ function StepPicker({ onPick, onCancel }: { onPick: (kind: string) => void; onCa
           <Button
             variant="bare"
             size="icon-sm"
-            className="absolute right-2 top-2 size-6 text-ink-3 hover:text-ink"
+            className="absolute right-2 top-2 size-6"
             aria-label={t('common.cancel')}
             onClick={onCancel}
           >
@@ -1164,12 +1260,15 @@ function RunsPanel({
   automation,
   canvases,
   dirty,
+  busy,
   onRunNow,
   onClose,
 }: {
   automation: Automation
   canvases: CanvasMeta[]
   dirty: boolean
+  /** a run cannot start now: the automation is on its way to the server */
+  busy: boolean
   onRunNow: () => void
   onClose: () => void
 }) {
@@ -1212,6 +1311,7 @@ function RunsPanel({
   const canvasName = (id: string | null) => (id ? canvases.find((c) => c.id === id)?.name : undefined)
   const savedIncompleteRaw = incompleteReason(automation.steps, automation.trigger)
   const savedIncomplete = savedIncompleteRaw && incompleteText(t, savedIncompleteRaw)
+  const zone = otherZone(automation.schedule.tz)
 
   return (
     <Panel className="inset-y-3 right-3 w-[300px] max-lg:hidden">
@@ -1226,7 +1326,7 @@ function RunsPanel({
             <Button
               variant="bare"
               size="icon-sm"
-              className="shrink-0 text-ink-3 hover:bg-well hover:text-ink"
+              className="shrink-0"
               aria-label={t('automations.collapsePanel')}
               onClick={onClose}
             >
@@ -1251,9 +1351,12 @@ function RunsPanel({
                       : t('automations.pausedTitle')}
                 </ListTitle>
                 <ListMeta className="ml-auto">
-                  {automation.nextRunAt && !dirty ? formatRunTime(automation.nextRunAt) : ''}
+                  {automation.nextRunAt && !dirty ? formatRunTime(automation.nextRunAt, automation.schedule.tz) : ''}
                 </ListMeta>
               </span>
+              {automation.nextRunAt && !dirty && zone && (
+                <ListSummary className="whitespace-normal">{zone}</ListSummary>
+              )}
               {!automation.nextRunAt && automation.enabled && (
                 <ListSummary className="whitespace-normal">
                   {dirty
@@ -1278,7 +1381,7 @@ function RunsPanel({
                     ? t('automations.noRunsScheduled')
                     : t('automations.noRunsFinish')}
                 {!savedIncompleteRaw && (
-                  <Button variant="ghost" size="sm" className="mt-2.5 block" onClick={onRunNow}>
+                  <Button variant="ghost" size="sm" className="mt-2.5 block" disabled={busy} onClick={onRunNow}>
                     {t('automations.runNow')}
                   </Button>
                 )}

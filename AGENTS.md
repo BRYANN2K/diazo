@@ -1,7 +1,7 @@
 # AGENTS.md: Diazo
 
 Entry point for coding agents working in this repository. Bryan reads it too.
-Status: current, updated 2026-12-22
+Status: current, updated 2026-12-25
 
 Diazo is a free, self-hosted multiplayer design canvas for humans and AI agents, forked from doop (`kgoedecke/doop`, AGPL-3.0). A canvas (`/c/<id>`) holds frames that render real HTML in sandboxed iframes. People edit in the browser or the desktop app, agents through the built-in MCP server, and everyone sees one WebSocket room per canvas.
 
@@ -41,8 +41,8 @@ Before a commit: `bun run typecheck && bun run lint` and the tests you touched, 
 
 ## Branches and pull requests
 
-- Work on `feat/*`, `fix/*`, `docs/*` or `chore/*`, with the issue number in the name (`fix/dia-12-short-topic`). Open a pull request into `dev`; `dev` goes to `staging` (deployed to the VPS for testing), then to `main` (public: the curl installers and the `:main` / `:latest` image). See [ADR 0006](docs/adr/0006-merge-through-dev-staging-and-main.md).
-- One pull request per issue. Its description says `Fixes DIA-n`; then check that the issue shows the pull request.
+- Name the branch by [CONTRIBUTING.md, Branches](CONTRIBUTING.md#branches): a hook refuses a wrong name. Open a pull request into `dev`; `dev` goes to `staging` (deployed to the VPS for testing), then to `main` (public: the curl installers and the `:main` / `:latest` image). See [ADR 0006](docs/adr/0006-merge-through-dev-staging-and-main.md).
+- One pull request per issue. Fill in the parts of the template, by [CONTRIBUTING.md, Pull requests](CONTRIBUTING.md#pull-requests): a GitHub check reads them. Then check that the issue shows the pull request.
 - Never push to `dev`, `staging` or `main` directly. An agent that works for Bryan writes each pull request as a local draft for him to read first. For anyone else, a draft pull request is enough.
 - `origin` is `BRYANN2K/diazo`. Never push to `upstream` (`kgoedecke/doop`); take its work with [docs/runbooks/upstream-resync.md](docs/runbooks/upstream-resync.md).
 - Commits and pull request titles: Conventional Commits with a lowercase subject, one idea per commit (`feat(canvas): add snap guides`). Commitlint enforces it.
@@ -59,7 +59,7 @@ Before a commit: `bun run typecheck && bun run lint` and the tests you touched, 
 
 ## Brand and internal identifiers
 
-- The product is **Diazo**, its built-in agent the **Diazo Agent** (`@diazo`). doop's name and Disc-D logo are its owner's trademarks: never put them back in anything a user sees. Marks come from `src/components/Logo.tsx` (rules in `docs/DESIGN.md`, Marks).
+- The product is **Diazo**, its built-in agent the **Diazo Agent** (`@diazo`). doop's name and Disc-D logo are its owner's trademarks: never put them back in anything a user sees. Marks come from `src/components/Logo.tsx`, their numbers from `src/lib/diazoMark.ts` (rules in `docs/DESIGN.md`, Marks).
 - Internal identifiers keep the old name on purpose, so data and integrations do not break: `data-doop-*` attributes, `doop:` storage keys, `DOOP_*` env vars, `doop-secrets` and the `doop` namespace, DB tables, MCP tool names, the `doop://` scheme, the `doop-desktop` executable, crate and package names, the `Doop Keys` font, `.doop.json`. Do not rename them in a branding pass ([ADR 0002](docs/adr/0002-rename-the-fork-to-diazo.md)).
 
 ## Boundaries

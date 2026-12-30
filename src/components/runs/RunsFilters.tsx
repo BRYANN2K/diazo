@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { RUN_FILTERS, type ListedRun, type RunFilter } from '../../../shared/runList'
 import { useT, type PlainMessageKey } from '../../lib/i18n'
+import { keepEscape } from '../../lib/keys'
 import type { RunCounts, RunsShown } from '../../lib/runList'
 import { cn } from '@/lib/utils'
 import { isDiazoAgent } from '../AgentIcon'
@@ -62,13 +63,13 @@ export function RunsFilters({
   const { filter, agent } = shown
 
   return (
-    <div className="flex h-11 flex-none items-center gap-1 px-2.5 pt-1">
+    <div className="flex h-11 flex-none items-center gap-1 px-2.5 pt-1 in-data-right-column:h-auto in-data-right-column:items-start in-data-right-column:pb-1.5">
       {held || failed ? (
         <ToggleChipGroup
           aria-label={t('runs.filters')}
           value={filter ?? 'all'}
           onValueChange={(next) => onShow({ agent, filter: next === 'all' ? undefined : (next as RunFilter) })}
-          className="min-w-0 flex-nowrap gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="min-w-0 flex-nowrap gap-0.5 overflow-x-auto [scrollbar-width:none] in-data-right-column:flex-wrap [&::-webkit-scrollbar]:hidden"
         >
           {FILTERS.map(({ id, label }) => (
             <ToggleChipItem
@@ -103,7 +104,7 @@ export function RunsFilters({
             size="sm"
             data-run-agent=""
             aria-label={t('runs.agentFilter', { agent: agent ?? t('runs.agentAll') })}
-            className="ml-auto h-6.5 min-w-0 flex-none gap-1 rounded-row font-normal"
+            className="ml-auto h-6.5 min-w-0 flex-none gap-1 md:h-7 font-normal"
           >
             {/* a narrow panel keeps the room for the counts */}
             <span className="hidden max-w-40 truncate @min-[460px]:block">{agent ?? t('runs.agentAll')}</span>
@@ -111,7 +112,7 @@ export function RunsFilters({
             <ChevronDownIcon className="size-3 flex-none text-ink-3" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent width="md" align="end">
+        <DropdownMenuContent width="md" align="end" onEscapeKeyDown={keepEscape}>
           <DropdownMenuRadioGroup
             value={agent ?? ''}
             onValueChange={(next) => onShow({ filter, agent: next || undefined })}

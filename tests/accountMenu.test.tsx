@@ -42,6 +42,13 @@ it('links the desktop download and the website from the account menu', async () 
   expect(links.get('Diazo website')).toBe('https://github.com/BRYANN2K/diazo')
 })
 
+it('opens the README of the public repository for help, in a new tab', async () => {
+  const links = await openMenu()
+  expect(links.get('Help & docs')).toBe('https://github.com/BRYANN2K/diazo#readme')
+  const help = [...document.querySelectorAll('a')].find((a) => a.textContent?.trim() === 'Help & docs')
+  expect(help?.target).toBe('_blank')
+})
+
 it('offers no download inside the desktop app', async () => {
   shell.desktop = true
   const links = await openMenu()

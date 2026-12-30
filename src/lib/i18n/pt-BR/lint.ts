@@ -1,12 +1,7 @@
-/** O lint anti-slop: o selo no nome do frame e a seção Qualidade do
- *  Inspector. */
+/** O lint anti-slop: a seção Qualidade do Inspector. */
 export const lint = {
-  badgeTitle: 'Lint anti-slop',
-  clean: 'Sem problemas de lint',
-  issueCount: { one: '{count} problema de lint', other: '{count} problemas de lint' },
-  scoreLabel: 'nota {score}/100',
   groupQuality: 'Qualidade',
-  summary: { one: '{count} problema · visível na revisão', other: '{count} problemas · visíveis na revisão' },
+  summary: { one: '{count} problema · na revisão', other: '{count} problemas · na revisão' },
   summaryClean: 'sem problemas',
   summaryNone: 'ainda não verificado',
   noIssues: 'Sem problemas de lint — o design passa em todas as verificações.',

@@ -1,11 +1,12 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import type { Page } from 'puppeteer-core'
+import type { HTTPRequest, Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot.ts'
 import { CHAT_LOG_CAP } from '../shared/chat.ts'
 import type { ChatMessage } from '../shared/types.ts'
-import { EditorRig, type EditorPerson } from './editorRig.ts'
+import { openAgentTab } from './doors.ts'
+import { EditorRig, openAgent, type EditorPerson } from './editorRig.ts'
 import { createFrame, editFrame, isChatTurn, RunBoard, startDesign } from './runRig.ts'
-import { StubRefusal } from './stubModel.ts'
+import { hang, StubRefusal } from './stubModel.ts'
 
 /* Ask in the real editor, over the real server and a stub model: one person
    with the keyboard alone, then two people who watch the same work and settle
@@ -81,7 +82,7 @@ describe.skipIf(!findBrowserPath())('Ask, in the editor', { timeout: 60_000 }, (
     const page = await ann.open(board.canvasId)
     const { keyboard } = page
 
-    await keyboard.press('/')
+    await openAgent(page)
     await onField(page)
     await keyboard.type('Make @che')
     await page.waitForSelector('[data-ask-menu="point"] [role="option"][aria-selected="true"]')
@@ -111,8 +112,10 @@ describe.skipIf(!findBrowserPath())('Ask, in the editor', { timeout: 60_000 }, (
     await onField(page)
     await shot(page, 'keyboard-4-kept')
 
+    /* and Esc gives the canvas the keyboard, the conversation still in view */
     await keyboard.press('Escape')
-    await page.waitForSelector('[data-ask-sheet]', { hidden: true })
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true)
+    expect(await page.$eval('[data-ask-thread]', (el) => el.checkVisibility())).toBe(true)
     expect((await board.frame(checkout.id))?.html).toContain('Warm checkout')
   })
 
@@ -127,7 +130,7 @@ describe.skipIf(!findBrowserPath())('Ask, in the editor', { timeout: 60_000 }, (
       return { text: 'The hero is fine.' }
     })
     const page = await ann.open(board.canvasId)
-    await page.keyboard.press('/')
+    await openAgent(page)
     await onField(page)
     await page.keyboard.type('Is the hero fine?')
     await page.keyboard.press('Enter')
@@ -182,7 +185,7 @@ describe.skipIf(!findBrowserPath())('Ask, in the editor', { timeout: 60_000 }, (
       return { calls: [createFrame('Pricing'), editFrame(hero.id, '<h1>Hero</h1>', '<h1>Pay yearly</h1>')] }
     })
     const [annPage, benPage] = await Promise.all([ann.open(board.canvasId), ben.open(board.canvasId)])
-    await Promise.all([annPage.locator('[data-ask]').click(), benPage.locator('[data-ask]').click()])
+    await Promise.all([openAgent(annPage), openAgent(benPage)])
     await Promise.all([onField(annPage), onField(benPage)])
     await annPage.keyboard.type('Design the pricing')
     await annPage.keyboard.press('Enter')
@@ -213,16 +216,21 @@ describe.skipIf(!findBrowserPath())('Ask, in the editor', { timeout: 60_000 }, (
   })
 
   it.each([
-    { on: 'a computer', width: 1400, height: 900 },
-    { on: 'a phone', width: 390, height: 844 },
-  ])('asks a guest to sign up just above the bar, on $on', async ({ on, ...viewport }) => {
+    { on: 'a computer', width: 1400, height: 900, note: '[data-access-note="bar"]', buttons: ['Sign up', 'Sign in'] },
+    { on: 'a phone', width: 390, height: 844, note: '[role="status"]', buttons: ['Sign in', 'Sign up'] },
+  ])('asks a guest to sign up just above the bar, on $on', async ({ on, note, buttons, ...viewport }) => {
     await ann.client.patch(`/api/canvases/${board.canvasId}`, { linkAccess: 'view' })
     const guest = await rig.guest()
     const page = await guest.open(board.canvasId, viewport)
-    await page.waitForSelector('[data-bar-dock] [role="status"] button')
+    /* it is at the foot of the left column while that is open */
+    if (on === 'a computer') {
+      await page.waitForSelector('[data-access-note="column"] button')
+      await page.keyboard.press('l')
+    }
+    await page.waitForSelector(`[data-bar-dock] ${note} button`)
     await shot(page, `guest-${on.split(' ')[1]}`)
-    const seen = await page.evaluate(() => {
-      const note = document.querySelector('[data-bar-dock] [role="status"]')!
+    const seen = await page.evaluate((selector) => {
+      const note = document.querySelector(`[data-bar-dock] ${selector}`)!
       const { left, right, bottom } = note.getBoundingClientRect()
       const inReach = [...note.querySelectorAll('button')].filter((button) => {
         const { x, y, width, height } = button.getBoundingClientRect()
@@ -232,12 +240,16 @@ describe.skipIf(!findBrowserPath())('Ask, in the editor', { timeout: 60_000 }, (
         inReach: inReach.map((button) => button.textContent),
         inWindow: left >= 0 && right <= innerWidth,
         aboveBar: bottom <= document.querySelector('[data-editor-bar]')!.getBoundingClientRect().top,
-        emptyIslands: [...document.querySelectorAll('[data-top-island]')].filter(
-          (island) => island.checkVisibility() && ![...island.children].some((child) => child.checkVisibility()),
-        ).length,
+        emptyIslands: [
+          ...document.querySelectorAll('[data-top-island], [data-canvas-head], [data-people-head]'),
+        ].filter((island) => island.checkVisibility() && ![...island.children].some((child) => child.checkVisibility()))
+          .length,
       }
-    })
-    expect(seen).toEqual({ inReach: ['Sign in', 'Sign up'], inWindow: true, aboveBar: true, emptyIslands: 0 })
+    }, note)
+    expect(seen).toEqual({ inReach: buttons, inWindow: true, aboveBar: true, emptyIslands: 0 })
+    /* the button asks for an account */
+    await page.click(`[data-bar-dock] ${note} button::-p-text(Sign up)`)
+    await page.waitForSelector('input[type="email"]')
   })
 
   it('shows two people an ask that waits, stops, starts again and fails', async () => {
@@ -251,7 +263,7 @@ describe.skipIf(!findBrowserPath())('Ask, in the editor', { timeout: 60_000 }, (
       throw new StubRefusal(400)
     })
     const [annPage, benPage] = await Promise.all([ann.open(board.canvasId), ben.open(board.canvasId)])
-    await Promise.all([annPage.locator('[data-ask]').click(), benPage.locator('[data-ask]').click()])
+    await Promise.all([openAgent(annPage), openAgent(benPage)])
     await onField(annPage)
     await annPage.keyboard.type('Is the hero fine?')
     await annPage.keyboard.press('Enter')
@@ -288,6 +300,118 @@ describe.skipIf(!findBrowserPath())('Ask, in the editor', { timeout: 60_000 }, (
     expect(reasons[1]).toEqual(reasons[0])
   })
 
+  /* 336px leaves Ask the 320 of a column */
+  it.each([
+    {
+      locale: 'en' as const,
+      viewport: { width: 1400, height: 900 },
+      unsent: 'That did not go through. Check your connection and try again.',
+    },
+    {
+      locale: 'en' as const,
+      viewport: { width: 336, height: 800 },
+      unsent: 'That did not go through. Check your connection and try again.',
+    },
+    {
+      locale: 'pt-BR' as const,
+      viewport: { width: 336, height: 800 },
+      unsent: 'Não foi enviado. Verifique sua conexão e tente de novo.',
+    },
+  ])(
+    'says that an edit, a Go design and a Stop did not go through, $locale at $viewport.width px',
+    async ({ locale, viewport, unsent }) => {
+      rig.stub.says((turn) => {
+        if (!isChatTurn(turn)) return hang()
+        const screens = [{ name: 'Pricing', width: 1280, height: 800, outline: 'Three tiers and a short FAQ.' }]
+        return { calls: [{ name: 'propose_plan', args: { summary: 'A pricing page.', screens } }] }
+      })
+      await board.ask('Plan the pricing')
+      const page = await ann.visit(`/c/${board.canvasId}`, viewport, locale)
+      await page.waitForSelector('[data-editor-bar]')
+      /* the network, cut for what a press sends */
+      let cut = true
+      await page.setRequestInterception(true)
+      page.on('request', (request: HTTPRequest) => {
+        const pressed = /\/(plan|launch|stop)$/.test(request.url())
+        void (cut && pressed ? request.abort('internetdisconnected') : request.continue())
+      })
+      /* a phone has the sheet of the conversation, a computer its tab */
+      const openConversation = () => (viewport.width > 900 ? openAgentTab(page) : page.locator('[data-ask]').click())
+      await openConversation()
+
+      /** The line, once it is there and still: its words, whether they are
+       *  whole and in sight, and how far it is from the button. */
+      const line = (button: string) =>
+        page.waitForSelector('[data-ask-thread] [role="alert"]').then(() =>
+          page.evaluate(async (wanted) => {
+            await Promise.all(document.getAnimations().map((one) => one.finished.catch(() => {})))
+            const alert = document.querySelector<HTMLElement>('[data-ask-thread] [role="alert"]')!
+            const pressed = [...document.querySelectorAll('[data-ask-thread] button')].filter((el) =>
+              el.matches(wanted),
+            )
+            const box = alert.getBoundingClientRect()
+            const near = pressed.at(-1)!.getBoundingClientRect()
+            const view = alert.closest('[data-ask-thread]')!.parentElement!.getBoundingClientRect()
+            return {
+              words: alert.innerText.trim(),
+              whole: [alert, ...alert.querySelectorAll<HTMLElement>('span')].every(
+                (el) => el.scrollWidth <= el.clientWidth || el.clientWidth === 0,
+              ),
+              inSight:
+                box.left >= view.left && box.right <= view.right && box.top >= view.top && box.bottom <= view.bottom,
+              beside: Math.max(box.top - near.bottom, near.top - box.bottom) < 16,
+            }
+          }, button),
+        )
+      const said = { words: unsent, whole: true, inSight: true, beside: true }
+      const gone = () => page.waitForSelector('[data-ask-thread] [role="alert"]', { hidden: true })
+
+      const save = '[data-ask-plan] textarea ~ div:last-child > button:first-child'
+      await page.locator('[data-ask-plan] > div:last-child > button:nth-of-type(2)').click()
+      await page.waitForSelector('[data-ask-plan] textarea')
+      await page.keyboard.type('Yearly first. ')
+      await page.locator(save).click()
+      expect(await line(save)).toEqual(said)
+      cut = false
+      await page.locator(save).click()
+      await page.waitForSelector('[data-ask-plan="approved"]')
+      await gone()
+      expect((await board.chat()).find((said) => said.plan)?.plan?.summary).toContain('Yearly first.')
+
+      cut = true
+      const go = '[data-ask-plan] > div:last-child span > button:last-child'
+      await page.locator(go).click()
+      expect(await line(go)).toEqual(said)
+      expect(await board.runs()).toHaveLength(1)
+      cut = false
+      await page.locator(go).click()
+      await page.waitForSelector('[data-ask-plan="launched"]')
+      await gone()
+
+      const stop = '[data-ask-plan] li button:last-child'
+      const card = await board.runWhere((run) => run.kind === 'task' && run.state === 'running', 'the card to run')
+      await page.waitForSelector('[data-ask-plan] [data-ask-state="running"]')
+      cut = true
+      await page.locator(stop).click()
+      expect(await line(stop)).toEqual(said)
+      await shot(page, `unsent-${locale}-${viewport.width}`)
+      expect((await board.run(card.id)).run.state).toBe('running')
+      cut = false
+      await page.locator(stop).click()
+      await page.waitForSelector('[data-ask-plan] [data-ask-state="stopped"]')
+      await gone()
+      expect((await board.run(card.id)).run.state).toBe('stopped')
+
+      /* what was saved in the edit is still on the plan after a reload */
+      await page.reload()
+      await page.waitForSelector('[data-editor-bar]')
+      await openConversation()
+      await page.waitForFunction(() =>
+        document.querySelector<HTMLElement>('[data-ask-plan]')?.innerText.includes('Yearly first.'),
+      )
+    },
+  )
+
   /* a canvas keeps the last lines said on it: past that many, each new one
      takes the oldest away, above whoever reads */
   it('follows a conversation longer than the log, and holds still for whoever reads back', async () => {
@@ -304,7 +428,7 @@ describe.skipIf(!findBrowserPath())('Ask, in the editor', { timeout: 60_000 }, (
     while (said < CHAT_LOG_CAP + 2) await say()
 
     const page = await ann.open(board.canvasId)
-    await page.locator('[data-ask]').click()
+    await openAgent(page)
     /** Once the newest line is in and the scroll at rest: how far the end is
      *  under the reader, and where a line they read stands. */
     const rest = (read = '') =>
@@ -336,7 +460,7 @@ describe.skipIf(!findBrowserPath())('Ask, in the editor', { timeout: 60_000 }, (
     expect(await page.$('[data-ask-latest]')).toBeNull()
 
     /* a small step up is enough to be left where they are */
-    await page.mouse.move(700, 500)
+    await page.mouse.move(1250, 500)
     await page.mouse.wheel({ deltaY: -20 })
     expect((await rest()).under).toBe(20)
     await say()

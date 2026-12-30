@@ -1,12 +1,20 @@
 /**
- * Review Ink: marks a person draws over the canvas to tell an agent what to
- * change. A mark is the root comment of a thread with ink attached (its
- * strokes, colour, the elements under it); marks are drafts in a review until
- * the review is sent, then agents read them with `get_review`.
+ * Ink: what a person draws over the canvas. The strokes drawn together are
+ * one open comment, saved at once: the root of a thread with its ink, the
+ * elements under it, and words if somebody writes some. Everybody sees it.
+ *
+ * Until December 2026 a drawing belonged to a review, with a colour and an
+ * intent. Those marks are kept as they are, and the agents that were sent one
+ * still read it with `get_review`; nothing makes a new one.
  *
  * Everything here is pure: the browser (drawing, grouping, hit-test) and the
  * server (brief, images, summaries) share it, and the tests run it as is.
  */
+import { frameDesignPoint, type TurnedRect } from './frameRotation.ts'
+import { isAskId } from './asks.ts'
+import type { MovePlace } from './commentFacts.ts'
+import type { Sketch } from './sketch.ts'
+import type { StrokeFacts } from './strokeWords.ts'
 import type { ElementComment } from './types.ts'
 
 /* ---- colours and intents ---- */
@@ -15,13 +23,13 @@ export type MarkColor = 'red' | 'green' | 'blue'
 export type MarkIntent = 'fix' | 'keep' | 'idea'
 
 export const MARK_COLORS: readonly MarkColor[] = ['red', 'green', 'blue']
-export const MARK_INTENTS: readonly MarkIntent[] = ['fix', 'keep', 'idea']
+const MARK_INTENTS: readonly MarkIntent[] = ['fix', 'keep', 'idea']
 
 /** A colour is an intent shortcut: red fix, green keep, blue idea or question. */
 export const INTENT_OF_COLOR: Readonly<Record<MarkColor, MarkIntent>> = { red: 'fix', green: 'keep', blue: 'idea' }
 export const COLOR_OF_INTENT: Readonly<Record<MarkIntent, MarkColor>> = { fix: 'red', keep: 'green', idea: 'blue' }
 
-/** The pen's ink in `get_review`'s images. On the canvas it wears the theme's `--fix`, `--keep` and `--idea`. */
+/** The ink of a review's marks in `get_review`'s images. */
 export const INK_HEX: Readonly<Record<MarkColor, string>> = { red: '#e5322d', green: '#15924a', blue: '#2563eb' }
 
 export function isMarkColor(value: unknown): value is MarkColor {
@@ -49,35 +57,63 @@ export interface InkBox {
 /** A pen stroke is freehand; an arrow is a straight line from its first point (the tail) to its last (the head). */
 export type InkStrokeKind = 'pen' | 'arrow'
 
+/** What a stroke lies on: something light or dark in a frame, or the page of the
+ *  canvas, which is light or dark for each person who looks. */
+export type InkGround = 'light' | 'dark' | 'page'
+
+/** The ground of a stroke that lies on several: dark or unknown wins, so that no
+ *  part of it is lost, then the page. */
+export function groundOfAll(grounds: readonly (InkGround | undefined)[]): InkGround | undefined {
+  if (grounds.includes('dark')) return 'dark'
+  if (!grounds.length || grounds.includes(undefined)) return undefined
+  return grounds.includes('page') ? 'page' : 'light'
+}
+
+export function isInkGround(value: unknown): value is InkGround {
+  return value === 'light' || value === 'dark' || value === 'page'
+}
+
 export interface InkStroke {
   kind: InkStrokeKind
   /** world coordinates, simplified */
   points: InkPoint[]
+  /** read when it was drawn; absent when nobody could tell */
+  ground?: InkGround
 }
 
 /** The ink of one mark. World coordinates always; when the mark was drawn
  *  over a frame, the same strokes in that frame's design px too, with the
  *  frame revision they were drawn on. */
 export interface MarkInk {
-  color: MarkColor
+  /** only on the mark of a review */
+  color?: MarkColor
   strokes: InkStroke[]
   /** every stroke's world bounds */
   bbox: InkBox
   /** the frame under the mark's first stroke */
   frameId?: string
-  /** that frame's `updatedAt` when the mark was drawn */
+  /** the `updatedAt` of the frame as it was drawn on; the id given to the
+   *  element under the ink is not a change, and moves it along */
   frameVersion?: number
-  /** the strokes in that frame's px, from its top-left (an arrow may run past its edge) */
+  /** the strokes in that frame's px, from its top-left and in its own axes when it
+   *  is turned (an arrow may run past its edge). The ink follows its frame through
+   *  them (shared/commentPlace.ts) */
   local?: InkPoint[][]
   /** `local`'s bounds */
   localBbox?: InkBox
+  /** how far the frame was turned when `local` was worked out, 0 included. Absent on
+   *  a drawing from before December 2026, whose `local` left the turn out */
+  turn?: number
+  /** it is a sketch of something that is not on the page yet (shared/sketch.ts) */
+  sketch?: Sketch
 }
 
 export type TargetRelation = 'encloses' | 'crosses' | 'points'
 
 /** What a mark is about: an element of an HTML frame, or a region of a
- *  pasted image. Boxes are frame px. A target never stamps an id into the
- *  frame: an element without `data-doop-id` is named by its positional path. */
+ *  pasted image. Boxes are frame px. The first element under the ink is given a
+ *  `data-doop-id` when it has none, so the comment keeps it; the others keep
+ *  the id they carry, or their positional path. */
 export interface MarkTarget {
   frameId: string
   kind: 'element' | 'image-region'
@@ -89,7 +125,45 @@ export interface MarkTarget {
   tag?: string
   /** the element's text, collapsed, at most 80 characters */
   text?: string
+  /** whether the element had its id for itself: the last one that has a shared id may be
+   *  another. The server notes it when the frame changes, and the tab of a drawing that comes
+   *  late when it saw several. Nothing for a frame that changed before this was noted */
+  idWas?: 'own' | 'shared'
+  /** on its way to the server only: how many elements with its id looked like it in the tab.
+   *  More than the HTML has, and a script of the page made some */
+  alike?: number
   bbox: InkBox
+  /** on the first target: what the ink or the click says (shared/commentFacts.ts) */
+  facts?: StrokeFacts
+  /** beside the facts of a move: where it goes */
+  goes?: MovePlace
+  /** in a comment on several things: what was said of this one (shared/commentThings.ts) */
+  alone?: StrokeFacts
+  /** where this one was clicked, in the px of its frame */
+  click?: ThingClick
+  /** a short hash of its HTML when somebody commented on it (server/changedThings.ts) */
+  was?: string
+  /** set while its HTML is not what it was then */
+  changed?: ThingChange
+}
+
+/** The last change of a thing. */
+export interface ThingChange {
+  /** the hash of its HTML since */
+  now: string
+  at: number
+  /** who made it; missing when nobody knows, and then nothing is said */
+  by?: string
+  /** their account, for a person */
+  userId?: string
+}
+
+/** A click on a thing: its point, where the thing was then, and the start of its HTML. */
+export interface ThingClick {
+  x: number
+  y: number
+  origin?: InkPoint
+  snippet?: string
 }
 
 /** Another frame a stroke ended on: a reference to match, or where something goes. */
@@ -107,8 +181,9 @@ export function isReviewStatus(value: unknown): value is ReviewStatus {
   return value === 'draft' || value === 'sent' || value === 'done'
 }
 
-/** A batch of marks one person drew on one page. Drafts are theirs alone
- *  to edit and invisible to agents; sending hands every mark to agents. */
+/** An ask (shared/asks.ts), or a batch of marks one person drew on one page, from before a drawing was a
+ *  comment. A `draft` was never sent: its marks are open comments like any
+ *  other. The marks of a `sent` one are with the agents until they are done. */
 export interface Review {
   id: string
   canvasId: string
@@ -121,11 +196,32 @@ export interface Review {
   doneAt?: number
 }
 
-/** A root comment carrying ink. */
-export type MarkComment = ElementComment & { ink: MarkInk; intent: MarkIntent; reviewId: string }
+/** A drawn comment: a root comment carrying ink, of a review or not. */
+export type MarkComment = ElementComment & { ink: MarkInk }
 
 export function isMark(comment: ElementComment): comment is MarkComment {
-  return comment.ink !== undefined && comment.reviewId !== undefined && !comment.parentId
+  return comment.ink !== undefined && !comment.parentId
+}
+
+/** Whether a drawing was put on another thing since ("Point at it again"): it stands there as
+ *  a click does, by its `frameId`, which no other drawing has. Its ink is kept, and shows no more. */
+export const isPointedAgain = (comment: Pick<ElementComment, 'ink' | 'frameId'>): boolean =>
+  comment.ink !== undefined && comment.frameId !== undefined
+
+/** A drawn comment that is still where its ink is. */
+export const isOnItsInk = (comment: ElementComment): comment is MarkComment =>
+  isMark(comment) && !isPointedAgain(comment)
+
+/** A mark of a review, from before a drawing was a comment. */
+export type ReviewMark = MarkComment & { intent: MarkIntent; reviewId: string }
+
+export function isReviewMark(comment: ElementComment): comment is ReviewMark {
+  return isMark(comment) && comment.reviewId !== undefined && !isAskId(comment.reviewId) && comment.intent !== undefined
+}
+
+/** The frame a thread is about: the one it was clicked on, or drawn over. */
+export function commentFrameId(comment: Pick<ElementComment, 'frameId' | 'ink'>): string | undefined {
+  return comment.frameId ?? comment.ink?.frameId
 }
 
 export function boxOf(points: readonly InkPoint[]): InkBox {
@@ -260,7 +356,12 @@ export function arrowHeadPathData(stroke: InkStroke, size: number): string {
   return `M${fmt(a.x)} ${fmt(a.y)}L${fmt(head.x)} ${fmt(head.y)}L${fmt(b.x)} ${fmt(b.y)}`
 }
 
-/* ---- grouping: strokes drawn close in time and space are one mark ---- */
+/* ---- grouping: strokes drawn close in time and space are one comment ---- */
+
+/** The most strokes one comment holds; the next one starts another comment. */
+export const MAX_STROKES = 40
+/** The most points one stroke is sent with. */
+export const MAX_POINTS = 2_000
 
 /** A stroke joins the mark being drawn when it starts within this long of the last one ending… */
 export const GROUP_WINDOW_MS = 1400
@@ -268,7 +369,8 @@ export const GROUP_WINDOW_MS = 1400
 export const GROUP_GAP_PX = 90
 
 export interface OpenMark {
-  color: MarkColor
+  /** how many strokes it holds */
+  strokes: number
   /** world bounds of its strokes so far */
   bbox: InkBox
   /** when its last stroke ended (ms) */
@@ -276,23 +378,19 @@ export interface OpenMark {
 }
 
 /** Whether a new stroke belongs to the mark still open, or starts the next one. */
-export function joinsMark(
-  open: OpenMark | null,
-  next: { color: MarkColor; bbox: InkBox; startedAt: number },
-  zoom: number,
-): boolean {
-  if (!open || open.color !== next.color) return false
+export function joinsMark(open: OpenMark | null, next: { bbox: InkBox; startedAt: number }, zoom: number): boolean {
+  if (!open || open.strokes >= MAX_STROKES) return false
   if (next.startedAt - open.endedAt > GROUP_WINDOW_MS) return false
   return boxGap(open.bbox, next.bbox) * zoom <= GROUP_GAP_PX
 }
 
 /* ---- numbering ---- */
 
-/** Each mark's number in its review: 1, 2, 3… in the order they were drawn. */
+/** Each review mark's number in its review: 1, 2, 3… in the order they were drawn. */
 export function markNumbers(comments: readonly ElementComment[]): Map<string, number> {
   const byReview = new Map<string, ElementComment[]>()
   for (const c of comments) {
-    if (!isMark(c)) continue
+    if (!isReviewMark(c)) continue
     const list = byReview.get(c.reviewId) ?? []
     list.push(c)
     byReview.set(c.reviewId, list)
@@ -312,6 +410,10 @@ export interface InkElement {
   /** index of the nearest listed ancestor, -1 at the top */
   parent: number
   elementId?: string
+  /** other elements of the document have the same id */
+  sharesId?: boolean
+  /** then, how many of them look like it, itself too */
+  alike?: number
   selector: string
   tag: string
   text: string
@@ -363,7 +465,7 @@ function outermost(chosen: ReadonlySet<number>, elements: readonly InkElement[])
 }
 
 /** Points along a stroke, every `step` px, so a long straight segment counts for its length. */
-function densify(points: readonly InkPoint[], step: number): InkPoint[] {
+export function densify(points: readonly InkPoint[], step: number): InkPoint[] {
   const out: InkPoint[] = []
   for (let i = 0; i < points.length; i++) {
     const a = points[i]!
@@ -385,6 +487,12 @@ function deepestAt(p: InkPoint, elements: readonly InkElement[], slack = 0): num
     if (best < 0 || area(el.box) < area(elements[best]!.box)) best = i
   }
   return best
+}
+
+/** How much of a stroke lies in a box, 0 to 1. */
+export function inkInside(points: readonly InkPoint[], box: InkBox): number {
+  const ink = densify(points, 4)
+  return ink.length ? ink.filter((p) => inBox(p, box)).length / ink.length : 0
 }
 
 export interface StrokeHit {
@@ -506,28 +614,33 @@ export function refRegion(end: InkPoint, size: { width: number; height: number }
 
 /* ---- frames under the ink ---- */
 
-export interface InkFrame {
+export interface InkFrame extends TurnedRect {
   id: string
-  x: number
-  y: number
-  width: number
-  height: number
   hidden?: boolean
   /** a pasted image (a standalone image element) rather than an HTML design */
   image?: boolean
+}
+
+/** Whether a world point is on a frame, as it is drawn: a turned one is hit in its own axes. */
+function isOnFrame(p: InkPoint, frame: TurnedRect): boolean {
+  return inBox(frameDesignPoint(p, frame), { x: 0, y: 0, width: frame.width, height: frame.height })
 }
 
 /** The top-most visible frame under a world point; `frames` are back to front. */
 export function frameAt<F extends InkFrame>(p: InkPoint, frames: readonly F[]): F | undefined {
   for (let i = frames.length - 1; i >= 0; i--) {
     const f = frames[i]!
-    if (!f.hidden && inBox(p, f)) return f
+    if (!f.hidden && isOnFrame(p, f)) return f
   }
   return undefined
 }
 
-export function toLocal(points: readonly InkPoint[], frame: { x: number; y: number }): InkPoint[] {
-  return points.map((p) => ({ x: round2(p.x - frame.x), y: round2(p.y - frame.y) }))
+/** World points in a frame's own px, its turn taken out. */
+export function toLocal(points: readonly InkPoint[], frame: TurnedRect): InkPoint[] {
+  return points.map((p) => {
+    const { x, y } = frameDesignPoint(p, frame)
+    return { x: round2(x), y: round2(y) }
+  })
 }
 
 /** The refs of a mark: each stroke that starts on one frame and ends on another names the second. */
@@ -542,7 +655,7 @@ export function strokeRefs(strokes: readonly InkStroke[], frames: readonly InkFr
     if (!from || !to || from.id === to.id || refs.some((r) => r.frameId === to.id)) continue
     refs.push({
       frameId: to.id,
-      region: refRegion({ x: end.x - to.x, y: end.y - to.y }, to),
+      region: refRegion(frameDesignPoint(end, to), to),
       ...(to.image ? { image: true } : {}),
     })
   }
@@ -603,122 +716,154 @@ export function markStatus(c: ElementComment): MarkStatus {
   return 'open'
 }
 
+/** What a comment is about, for an agent: what was drawn on it, or a click. */
+export type BriefTarget = (MarkTarget | (Omit<MarkTarget, 'relation' | 'bbox'> & { relation: 'clicked' })) & {
+  /** in a comment on several things: what is said of this one */
+  shows?: string
+}
+
+/** One line of the thread under a comment. */
+export interface BriefAnswer {
+  commentId: string
+  author: string
+  text: string
+  at: string
+  /** what could be pressed under it, when it asked something */
+  choices?: string[]
+  /** the code of the two ideas that it gave, A then B, while one can still be taken */
+  ideas?: string[]
+}
+
 export interface BriefEntry {
   n: number
-  intent: MarkIntent
-  color: MarkColor
-  /** the frame the mark was drawn over; null off every frame */
+  /** only an old mark has the two */
+  intent?: MarkIntent
+  color?: MarkColor
+  /** the frame the comment is about; null off every frame */
   frame: string | null
   frameName?: string
   frameVersion?: number
   /** the frame changed since the mark was drawn */
   frameChanged?: boolean
-  targets: MarkTarget[]
+  targets: BriefTarget[]
   refs: MarkRef[]
   note: string
+  author: string
   status: MarkStatus
+  /** the agent that has it, or had it when it stopped */
+  claimedBy?: string
   commentId: string
-  /** the mark's bounds in its frame's px (world px off every frame) */
-  bbox: InkBox
+  /** the ink's bounds, or the point of a click, where they are now: in the px of the
+   *  frame, its turn undone (world px off every frame); null when it has no place */
+  bbox: InkBox | null
   strokes: Array<{ kind: InkStrokeKind; points: number }>
   replies: number
+  answers: BriefAnswer[]
 }
 
-export interface ReviewBrief {
-  review: {
-    id: string
-    canvasId: string
-    pageId: string
-    status: ReviewStatus
-    author: string
-    sentAt?: string
+export interface ReviewHead {
+  id: string
+  canvasId: string
+  pageId: string
+  status: ReviewStatus
+  author: string
+  sentAt?: string
+  /** the agent that was asked, on an ask */
+  agent?: string
+}
+
+export function reviewHead(review: Review, agent?: string): ReviewHead {
+  return {
+    id: review.id,
+    canvasId: review.canvasId,
+    pageId: review.pageId,
+    status: review.status,
+    author: review.authorName,
+    ...(review.sentAt ? { sentAt: new Date(review.sentAt).toISOString() } : {}),
+    ...(agent ? { agent } : {}),
   }
-  marks: BriefEntry[]
 }
 
-/** The review as an agent reads it: one entry per mark, numbered as on the canvas and in the images. */
-/** What the brief needs of a frame: its name, its revision and, to keep a
- *  mark's box inside it, its size. */
+/** What the brief needs of a frame: its name and its revision. */
 export interface BriefFrame {
   name: string
   updatedAt: number
-  width?: number
-  height?: number
 }
 
-/** A mark's box in frame px, cut to the frame when its ink runs past it
- *  (an arrow to another frame). */
-function briefBox(mark: MarkComment, frame: BriefFrame | undefined): InkBox {
-  const box = mark.ink.localBbox ?? mark.ink.bbox
-  if (!mark.ink.localBbox || !frame?.width || !frame.height) return roundBox(box)
-  return roundBox(clipBox(box, { x: 0, y: 0, width: frame.width, height: frame.height }) ?? box)
-}
-
-export function compileBrief(
-  review: Review,
-  comments: readonly ElementComment[],
-  frames: ReadonlyMap<string, BriefFrame>,
-): ReviewBrief {
-  const numbers = markNumbers(comments)
-  const marks = comments.filter((c): c is MarkComment => isMark(c) && c.reviewId === review.id)
-  const replies = (id: string) => comments.filter((c) => c.parentId === id).length
-  const entries = marks
-    .map((m): BriefEntry => {
-      const frame = m.ink.frameId ? frames.get(m.ink.frameId) : undefined
-      const changed = frame && m.ink.frameVersion !== undefined && frame.updatedAt !== m.ink.frameVersion
-      return {
-        n: numbers.get(m.id) ?? 0,
-        intent: m.intent,
-        color: m.ink.color,
-        frame: m.ink.frameId ?? null,
-        ...(frame ? { frameName: frame.name } : {}),
-        ...(m.ink.frameVersion !== undefined ? { frameVersion: m.ink.frameVersion } : {}),
-        ...(changed ? { frameChanged: true } : {}),
-        targets: m.targets ?? [],
-        refs: m.refs ?? [],
-        note: m.text,
-        status: markStatus(m),
-        commentId: m.id,
-        bbox: briefBox(m, frame),
-        strokes: m.ink.strokes.map((s) => ({ kind: s.kind, points: s.points.length })),
-        replies: replies(m.id),
-      }
-    })
-    .sort((a, b) => a.n - b.n)
+/** A comment as an agent reads it, drawn or left by a click. `n` is its number in the
+ *  answer, in the words and on the pictures; `box` is where it is now (`commentBox`,
+ *  shared/commentPlace.ts); `answers` is its thread, oldest first. */
+export function briefEntry(
+  comment: ElementComment,
+  n: number,
+  {
+    box,
+    frame,
+    targets = comment.targets ?? [],
+    answers = [],
+  }: { box: InkBox | null; frame?: BriefFrame; targets?: BriefTarget[]; answers?: readonly ElementComment[] },
+): BriefEntry {
+  const mark = isOnItsInk(comment) ? comment : undefined
+  const version = mark?.ink.frameVersion
+  const color = comment.ink?.color ?? (comment.intent && COLOR_OF_INTENT[comment.intent])
   return {
-    review: {
-      id: review.id,
-      canvasId: review.canvasId,
-      pageId: review.pageId,
-      status: review.status,
-      author: review.authorName,
-      ...(review.sentAt ? { sentAt: new Date(review.sentAt).toISOString() } : {}),
-    },
-    marks: entries,
+    n,
+    ...(comment.intent ? { intent: comment.intent } : {}),
+    ...(color ? { color } : {}),
+    frame: commentFrameId(comment) ?? null,
+    ...(frame ? { frameName: frame.name } : {}),
+    ...(version !== undefined ? { frameVersion: version } : {}),
+    ...(frame && version !== undefined && frame.updatedAt !== version ? { frameChanged: true } : {}),
+    targets,
+    refs: comment.refs ?? [],
+    note: comment.text,
+    author: comment.from,
+    status: markStatus(comment),
+    ...(comment.claimedBy ? { claimedBy: comment.claimedBy } : {}),
+    commentId: comment.id,
+    bbox: box,
+    strokes: mark?.ink.strokes.map((s) => ({ kind: s.kind, points: s.points.length })) ?? [],
+    replies: answers.length,
+    answers: answers.map((a) => ({
+      commentId: a.id,
+      author: a.from,
+      text: a.text,
+      at: new Date(a.at).toISOString(),
+      ...(a.question?.choices.length ? { choices: a.question.choices } : {}),
+      ...(a.question?.kind === 'ideas' && !a.question.ended ? { ideas: a.question.ideas.map(({ html }) => html) } : {}),
+    })),
   }
 }
 
-/** A short line naming what a target is, for lists and summaries. */
-export function targetLabel(target: MarkTarget): string {
-  if (target.kind === 'image-region') return 'image region'
+/** A short line naming what a target is, for lists and summaries. `region` is
+ *  what the reader's language calls a part of an image. */
+export function targetLabel(target: MarkTarget, region = 'image region'): string {
+  if (target.kind === 'image-region') return region
   const text = target.text ? ` “${target.text.length > 40 ? target.text.slice(0, 39) + '…' : target.text}”` : ''
   return `${target.tag ?? 'element'}${text}`
 }
 
-/** The `ink` field `get_comments` adds to a mark: enough to know what it is
- *  without the stroke points (`get_review` has the rest). */
-export function inkSummary(mark: MarkComment, n: number | undefined, frame?: BriefFrame) {
+/** The `ink` field `get_comments` adds to a drawn comment: enough to know what
+ *  it is without the stroke points. The mark of a review has its number, its
+ *  colour and its intent too (`get_review` has the rest). `bbox` is where it is now, and
+ *  `frame` its frame now, which may have another design. */
+export function inkSummary(mark: MarkComment, n: number | undefined, bbox: InkBox | null, frame?: BriefFrame) {
+  const { frameVersion } = mark.ink
+  const changed = frame !== undefined && frameVersion !== undefined && frame.updatedAt !== frameVersion
   return {
     ...(n !== undefined ? { n } : {}),
-    color: mark.ink.color,
-    intent: mark.intent,
+    ...(mark.ink.color ? { color: mark.ink.color } : {}),
+    ...(mark.intent ? { intent: mark.intent } : {}),
     frame: mark.ink.frameId ?? null,
-    ...(mark.ink.frameVersion !== undefined ? { frameVersion: mark.ink.frameVersion } : {}),
+    ...(frameVersion !== undefined ? { frameVersion } : {}),
+    ...(changed ? { frameChanged: true } : {}),
     strokes: mark.ink.strokes.map((s) => s.kind),
-    bbox: briefBox(mark, frame),
+    bbox,
     targets: (mark.targets ?? []).map((t) => ({
       kind: t.kind,
       relation: t.relation,
+      /* an image alone on the canvas, under ink that is on no frame */
+      ...(t.frameId !== mark.ink.frameId ? { frameId: t.frameId } : {}),
       ...(t.elementId ? { elementId: t.elementId } : {}),
       ...(t.selector ? { selector: t.selector } : {}),
       ...(t.tag ? { tag: t.tag } : {}),

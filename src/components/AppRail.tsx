@@ -7,13 +7,13 @@ import { useRailDrawer } from '../lib/railDrawer'
 import { timeAgo } from '../lib/time'
 import { openCanvasTab } from '../lib/desktop'
 import { useT } from '../lib/i18n'
-import { AgentIcon } from './AgentIcon'
+import { MOD_KEY } from '../lib/keys'
 import { Logo } from './Logo'
 import { AccountMenu } from './DashShell'
 import { CanvasSearchModal } from './CanvasSearchModal'
 import { ConnectModal } from './ConnectModal'
+import { Avatar } from './ui/avatar'
 import { DashNavItem, DashSectionLabel, DashSidebar, DashSidebarBrand } from './ui/dash'
-import { Dot } from './ui/dot'
 import { IconButton } from './ui/icon-button'
 import { Sheet, SheetContent, SheetTitle } from './ui/sheet'
 import { Tooltip } from './ui/tooltip'
@@ -33,6 +33,7 @@ import {
   UsersIcon,
   ZapIcon,
 } from './ui/icons'
+import { RowMark } from './ui/row-mark'
 
 /**
  * The signed-in shell's rail, as Abyss draws it (03 · Home): a 64px column of
@@ -242,7 +243,7 @@ export function AppRail({
     { key: 'home', label: t('rail.home'), icon: <HomeIcon size={19} />, on: home, run: () => scope('all') },
     {
       key: 'search',
-      label: t('rail.searchCanvasesShortcut'),
+      label: t('rail.searchCanvasesShortcut', { mod: MOD_KEY }),
       icon: <SearchIcon size={19} />,
       on: false,
       run: openSearch,
@@ -292,11 +293,11 @@ export function AppRail({
           density="rail"
           className="h-[30px] px-2.5"
           title={t('rail.agentCanvases', { count: a.canvases })}
-          icon={<AgentIcon name={a.name} size={14} />}
+          icon={<Avatar name={a.name} who="agent" size={18} className="shadow-none" />}
           trailing={
             a.lastAt > 0 && now - a.lastAt < LIVE_WINDOW ? (
               <span title={t('rail.workingNow')} className="flex items-center">
-                <Dot size="sm" className="bg-life" />
+                <RowMark who="agent" />
                 <span className="sr-only">{t('rail.workingNow')}</span>
               </span>
             ) : (
@@ -336,7 +337,7 @@ export function AppRail({
           <IconButton
             aria-label={t('ui.doopHome')}
             title=""
-            className="mb-3 size-10 rounded-field hover:bg-transparent"
+            className="mb-3 size-10 rounded-control md:size-10 hover:bg-transparent"
             onClick={() => go('/')}
           >
             <Logo size={24} />
@@ -487,7 +488,7 @@ function RailButton({
         title=""
         on={on}
         aria-current={on ? 'page' : undefined}
-        className="size-10 rounded-field data-[on]:shadow-none"
+        className="size-10 rounded-control md:size-10 data-[on]:shadow-none"
         onClick={onClick}
       >
         {children}

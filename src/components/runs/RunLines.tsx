@@ -1,12 +1,13 @@
-import { memo, useState, type ComponentType } from 'react'
+import { memo, useContext, useState, type ComponentType } from 'react'
 import { isRunState } from '../../../shared/runs'
 import { openAskThread } from '../../lib/askField'
+import { lastWords } from '../../lib/askText'
 import { goToFrame } from '../../lib/goTo'
 import { useT } from '../../lib/i18n'
 import type { RunLine, RunLineIcon } from '../../lib/runLines'
 import { fullDate, secondWords, type FrameNames } from '../../lib/runWords'
 import { cn } from '@/lib/utils'
-import { AskChip } from '../ask/AskParts'
+import { AskChip, AskHostContext } from '../ask/AskParts'
 import { AskProse } from '../ask/AskProse'
 import { Button } from '../ui/button'
 import { Pressable } from '../ui/pressable'
@@ -56,13 +57,7 @@ function LineIcon({ line }: { line: RunLine }) {
   if (isRunState(line.icon) && line.mark) return <RunStateMark state={line.icon} />
   const Icon = line.failed ? AlertIcon : (ICONS[line.icon] ?? AlertIcon)
   return (
-    <Icon
-      className={cn(
-        'size-3.5 text-ink-3',
-        line.icon === 'question' && 'text-caution-ink',
-        line.failed && 'text-danger',
-      )}
-    />
+    <Icon className={cn('size-3.5 text-ink-3', line.icon === 'question' && 'text-ink', line.failed && 'text-danger')} />
   )
 }
 
@@ -115,13 +110,15 @@ function LineText({ line, ends }: { line: RunLine; ends: { id: string; name: str
 /** The agent's own words: folded when long, its newest ones while it writes. */
 function Words({ text, writing }: { text: string; writing: boolean }) {
   const t = useT()
+  const inColumn = useContext(AskHostContext).in === 'column'
   const [whole, setWhole] = useState(false)
+  const newest = () => (inColumn ? lastWords(text, FOLD_AT) : `…${text.slice(-FOLD_AT)}`)
   const long = text.length > FOLD_AT
   const folded = long && !whole
   return (
     <>
       <div data-run-words="" className={cn('min-w-0', folded && !writing && 'line-clamp-4')}>
-        <AskProse text={folded && writing ? `…${text.slice(-FOLD_AT)}` : text.trimEnd()} streaming={writing} />
+        <AskProse text={folded && writing ? newest() : text.trimEnd()} streaming={writing} />
       </div>
       {long && !writing && (
         <Button
@@ -154,7 +151,7 @@ const Line = memo(
       <li
         data-run-line={line.icon}
         className={cn(
-          'relative flex min-h-8 flex-none items-start gap-2.5 py-1.5 text-body/5 [contain-intrinsic-size:auto_32px] [content-visibility:auto]',
+          'relative flex min-h-8 flex-none items-start gap-2.5 py-1.75 text-body [contain-intrinsic-size:auto_32px] [content-visibility:auto]',
           /* the thread between the marks */
           'before:absolute before:top-0 before:left-[calc(3.5rem+0.625rem+7.5px)] before:h-1 before:w-px before:bg-line first:before:hidden',
           'after:absolute after:top-7 after:bottom-0 after:left-[calc(3.5rem+0.625rem+7.5px)] after:w-px after:bg-line last:after:hidden',
@@ -163,11 +160,11 @@ const Line = memo(
         <time
           dateTime={new Date(line.at).toISOString()}
           title={fullDate(line.at)}
-          className="w-14 flex-none font-mono text-caption/5 text-ink-3 tabular-nums"
+          className="w-14 flex-none text-caption text-ink-3 tabular-nums"
         >
           {secondWords(line.at)}
         </time>
-        <span aria-hidden className="grid h-5 w-4 flex-none place-items-center">
+        <span aria-hidden className="grid h-4.5 w-4 flex-none place-items-center">
           <LineIcon line={line} />
         </span>
         {/* the figure and the frame go under the words where the panel is too narrow for both */}
@@ -182,14 +179,17 @@ const Line = memo(
               </span>
             )}
             {line.detail && (
-              <span title={line.detail} className="line-clamp-3 min-w-0 text-meta break-words text-ink-3">
+              <span
+                title={line.detail}
+                className="line-clamp-3 min-w-0 text-meta break-words text-ink-3 in-data-right-column:line-clamp-none"
+              >
                 {line.detail}
               </span>
             )}
           </span>
           {(line.note || chip || thread) && (
             <span className="flex max-w-full min-w-0 items-start gap-3">
-              {line.note && <span className="flex-none text-meta/5 text-ink-3 tabular-nums">{line.note}</span>}
+              {line.note && <span className="flex-none text-meta text-ink-3 tabular-nums">{line.note}</span>}
               {chip && <FrameChip {...chip} />}
               {thread && (
                 <AskChip

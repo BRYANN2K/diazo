@@ -1,6 +1,8 @@
 import type { CanvasGuide } from '../../shared/types'
 import type { ResizeHandle } from './elementResize'
 import { MIN_FRAME_SIZE, movingEdges } from './frameResize'
+import { EPSILON, overlapCentre, overlaps, spanOf, type MeasureLine } from './measure'
+import type { ResolvedTheme } from './theme'
 
 /**
  * Alignment snapping: while a frame moves or resizes, its edges and centers
@@ -20,6 +22,8 @@ export interface SnapGuide {
   at: number
   from: number
   to: number
+  /** what it is drawn on, when that is not the page */
+  backdrop?: ResolvedTheme
 }
 
 export interface Rect {
@@ -124,6 +128,38 @@ export function snapFrame(
       to: Math.max(x + width, gy.target.to),
     })
   return { x, y, width, height, guides: shown }
+}
+
+/** How far a moved rect is from the nearest one in line with it, on each side
+ *  where one is. Lined up along `v` (an x they share), a neighbour is over or
+ *  under it; along `h`, it is beside it. */
+export function alignedDistances(
+  rect: Rect,
+  others: readonly Rect[],
+  aligned: readonly SnapGuide['axis'][],
+): MeasureLine[] {
+  return [...new Set(aligned)].flatMap((guide) => {
+    const [axis, cross] = guide === 'v' ? (['y', 'x'] as const) : (['x', 'y'] as const)
+    const own = spanOf(rect, axis)
+    const ownCross = spanOf(rect, cross)
+    const ownLines = lines(ownCross.start, ownCross.end - ownCross.start)
+    let before: MeasureLine | null = null
+    let after: MeasureLine | null = null
+    for (const other of others) {
+      const span = spanOf(other, axis)
+      const spanCross = spanOf(other, cross)
+      const shared = lines(spanCross.start, spanCross.end - spanCross.start).find((at) =>
+        ownLines.some((line) => Math.abs(line - at) < EPSILON),
+      )
+      if (shared === undefined) continue
+      const at = overlaps(ownCross, spanCross) ? overlapCentre(ownCross, spanCross) : shared
+      if (own.start - span.end > EPSILON && (!before || span.end > before.from))
+        before = { axis, from: span.end, to: own.start, at }
+      if (span.start - own.end > EPSILON && (!after || span.start < after.to))
+        after = { axis, from: own.end, to: span.start, at }
+    }
+    return [before, after].filter((line) => line !== null)
+  })
 }
 
 /** How far `value` has to travel to land on the nearest guide of `axis`

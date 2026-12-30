@@ -2,7 +2,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Canvas } from '../shared/types'
+import type { Canvas, Frame } from '../shared/types'
 import { aCanvas, aFrame, aRun, asked, told } from './askRows'
 
 /**
@@ -20,6 +20,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../src/lib/api', () => ({
   api: {
     sendChat: mocks.sendChat,
+    listDuels: () => Promise.resolve({ duels: [] }),
+    listRuns: () => Promise.resolve({ runs: [] }),
     agentAllowance: mocks.agentAllowance,
     /* the field's model picker lists the connections an ask can run on */
     agentRunners: () => Promise.resolve({ runners: [] }),
@@ -50,8 +52,9 @@ const { ApiError } = await import('../src/lib/api')
 const { useAskField } = await import('../src/lib/askField')
 const { useRunnerPick } = await import('../src/lib/runnerPick')
 const { useStore } = await import('../src/lib/store')
-const { flushComposerDrafts, setComposerDraftOwner } = await import('../src/lib/composerDrafts')
+const { flushWords, setWordsOwner } = await import('../src/lib/parkedWords')
 const { AskPanel } = await import('../src/components/ask/AskPanel')
+const { AskDictation } = await import('../src/components/ask/AskDictation')
 const { TooltipProvider } = await import('../src/components/ui/tooltip')
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -68,7 +71,7 @@ async function render(canvasId = 'c1') {
   await act(async () =>
     created.render(
       <TooltipProvider>
-        <AskPanel canvasId={canvasId} onClose={() => {}} onConnect={onConnect} />
+        <AskPanel canvasId={canvasId} host={{ in: 'sheet', onClose: () => {} }} onConnect={onConnect} />
       </TooltipProvider>,
     ),
   )
@@ -122,17 +125,21 @@ beforeEach(() => {
   mocks.sendChat.mockImplementation((canvasId: string, { text }: { text: string }) =>
     Promise.resolve(asked('sent', text, Date.now(), { canvasId, fromUserId: 'alice' })),
   )
-  mocks.uploadImageFrames.mockImplementation((canvasId: string, files: File[]) =>
-    Promise.resolve(files.map((file) => aFrame(`ref-${file.name}`, { canvasId, name: file.name }))),
+  mocks.uploadImageFrames.mockImplementation(
+    (canvasId: string, files: File[], { onFrame }: { onFrame?: (frame: Frame, index: number) => void }) => {
+      const frames = files.map((file) => aFrame(`ref-${file.name}`, { canvasId, name: file.name }))
+      frames.forEach((frame, index) => onFrame?.(frame, index))
+      return Promise.resolve(frames)
+    },
   )
   let previews = 0
   URL.createObjectURL = vi.fn(() => `blob:${++previews}`)
   URL.revokeObjectURL = vi.fn()
   /* a write still inside its debounce window from the last test lands now,
      then the wipe takes it with the parked drafts */
-  flushComposerDrafts()
+  flushWords()
   localStorage.clear()
-  setComposerDraftOwner('alice')
+  setWordsOwner('alice')
   useAskField.setState({
     canvasId: null,
     threadId: undefined,
@@ -321,7 +328,7 @@ describe('the draft', () => {
   it('is parked and restored after a reload', async () => {
     await render()
     await type('half a thought')
-    flushComposerDrafts()
+    flushWords()
     expect(localStorage.getItem('doop:composer-draft:alice:c1')).toContain('half a thought')
 
     /* a reload forgets memory but keeps storage; the next mount restores */
@@ -334,7 +341,7 @@ describe('the draft', () => {
   it('is no longer parked once the line is sent', async () => {
     await render()
     await type('a hero')
-    flushComposerDrafts()
+    flushWords()
     await press('Enter')
     expect(field().value).toBe('')
     expect(localStorage.getItem('doop:composer-draft:alice:c1')).toBeNull()
@@ -343,7 +350,7 @@ describe('the draft', () => {
   it('is each canvas’s own across reloads', async () => {
     await render('c1')
     await type('first canvas')
-    flushComposerDrafts()
+    flushWords()
     await unmount()
 
     /* canvas two after a reload: fresh memory, its own empty field */
@@ -351,7 +358,7 @@ describe('the draft', () => {
     await render('c2')
     expect(field().value).toBe('')
     await type('second canvas')
-    flushComposerDrafts()
+    flushWords()
     await unmount()
 
     /* back on canvas one after another reload: its draft is still there */
@@ -371,11 +378,11 @@ describe('the draft', () => {
   it('is never shown to another account', async () => {
     await render()
     await type('alice was writing this')
-    flushComposerDrafts()
+    flushWords()
     await unmount()
 
     /* bob signs in on the same browser: fresh memory, alice's text gone */
-    setComposerDraftOwner('bob')
+    setWordsOwner('bob')
     useStore.setState({ composerDrafts: {} })
     await render()
     expect(field().value).toBe('')
@@ -441,9 +448,22 @@ describe('the selection', () => {
 
     await select('f2')
     expect(chips()).toEqual(['Pricing'])
-    /* Escape does it from the keyboard */
+    /* Escape leaves it: in the column it gives the canvas the keyboard */
     await press('Escape')
-    expect(chips()).toEqual([])
+    expect(chips()).toEqual(['Pricing'])
+  })
+
+  it('is taken off by Escape on a phone', async () => {
+    const wide = window.matchMedia
+    window.matchMedia = () => Object.assign(new EventTarget(), { matches: true }) as MediaQueryList
+    try {
+      await render()
+      await select('f2')
+      await press('Escape')
+      expect(chips()).toEqual([])
+    } finally {
+      window.matchMedia = wide
+    }
   })
 
   it('says how many it takes when there are more than one ask carries', async () => {
@@ -722,5 +742,135 @@ describe('without a free task left', () => {
     await press('Enter')
     expect(walled()).toBe(false)
     expect(mocks.sendChat).toHaveBeenCalledWith('c1', { text: 'Looks right to me' })
+  })
+})
+
+describe('the microphone', () => {
+  /** A stand-in for the speech recognition of a browser. */
+  class Ear {
+    static last: Ear
+    onresult: ((e: unknown) => void) | null = null
+    onerror: ((e: { error: string }) => void) | null = null
+    onend: (() => void) | null = null
+    listens = false
+    constructor() {
+      Ear.last = this
+    }
+    start() {
+      this.listens = true
+    }
+    stop() {
+      this.listens = false
+      this.onend?.()
+    }
+    abort() {
+      this.listens = false
+    }
+    says(transcript: string) {
+      this.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript }], { isFinal: true })] })
+    }
+  }
+  const mic = () => container.querySelector<HTMLButtonElement>('[data-ask-mic]')
+  const said = () => container.querySelector('[data-dictation-status]')?.textContent
+  const set = (state: Partial<ReturnType<typeof useStore.getState>>) => act(async () => useStore.setState(state))
+
+  /** The field in the tab Agent of a computer, or in the sheet of a phone. */
+  async function open(place: 'column' | 'sheet' = 'column', canvasId = 'c1') {
+    container = document.createElement('div')
+    document.body.append(container)
+    const created = createRoot(container)
+    root = created
+    await show(place, canvasId)
+  }
+  const show = (place: 'column' | 'sheet', canvasId: string) =>
+    act(async () =>
+      root!.render(
+        <TooltipProvider>
+          <AskDictation canvasId={canvasId} guest={false}>
+            <AskPanel
+              canvasId={canvasId}
+              host={place === 'column' ? { in: 'column' } : { in: 'sheet', onClose: () => {} }}
+              onConnect={onConnect}
+            />
+          </AskDictation>
+        </TooltipProvider>,
+      ),
+    )
+
+  beforeEach(() => {
+    vi.stubGlobal('webkitSpeechRecognition', Ear)
+    useStore.setState({ rightColumnOpen: true, rightTab: 'agent', rightList: null, uiHidden: false })
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('is for who can edit, in the column, in a browser that listens; else it is not there', async () => {
+    await open()
+    expect(mic()).not.toBeNull()
+    await set({ canvas: aCanvas('comment', { id: 'c1' }) })
+    expect(field()).not.toBeNull()
+    expect(mic()).toBeNull()
+    await unmount()
+    useStore.setState({ canvas: aCanvas('edit', { id: 'c1' }) })
+    await open('sheet')
+    expect(mic()).toBeNull()
+    await unmount()
+    vi.unstubAllGlobals()
+    await open()
+    expect(field()).not.toBeNull()
+    expect(mic()).toBeNull()
+  })
+
+  it.each<[string, () => Promise<unknown>]>([
+    ['the tab Design', () => set({ rightTab: 'settings' })],
+    ['a list', () => set({ rightList: { of: 'memory', folded: false } })],
+    ['the runs', () => set({ askView: 'runs' })],
+    ['the activity', () => set({ askView: 'activity' })],
+    ['a folded column', () => set({ rightColumnOpen: false })],
+    ['⌘.', () => set({ uiHidden: true })],
+    ['the role of a viewer', () => set({ canvas: aCanvas('view', { id: 'c1' }) })],
+    ['another canvas', () => show('column', 'c2')],
+    ['the page that goes', () => unmount()],
+  ])('stops with %s, and what was said stays', async (_, leave) => {
+    await open()
+    await click(mic())
+    await act(async () => Ear.last.says('make it blue'))
+    expect(Ear.last.listens).toBe(true)
+    await leave()
+    expect(Ear.last.listens).toBe(false)
+    expect(useStore.getState().composerDrafts.c1).toBe('make it blue')
+  })
+
+  it('stops on Send, and a word that comes late goes nowhere', async () => {
+    mocks.sendChat.mockResolvedValue({ message: asked('q1', 'make it blue', 1) })
+    await open()
+    await click(mic())
+    await act(async () => Ear.last.says('make it blue'))
+    await click(sendButton())
+    expect(Ear.last.listens).toBe(false)
+    await act(async () => Ear.last.says('make it blue and wide'))
+    expect(field().value).toBe('')
+  })
+
+  it('says that it listens and that it stopped, and why it could not', async () => {
+    await open()
+    expect(said()).toBe('')
+    await click(mic())
+    expect(mic()!.getAttribute('aria-pressed')).toBe('true')
+    expect([said(), field().placeholder]).toEqual(['Listening', 'Listening'])
+    await act(async () => Ear.last.onend?.())
+    expect(mic()!.getAttribute('aria-pressed')).toBe('false')
+    expect(said()).toBe('Dictation is off')
+
+    /* refused twice, it is said twice */
+    for (let times = 2; times; times--) {
+      await set({ notice: null })
+      await click(mic())
+      await act(async () => {
+        Ear.last.onerror?.({ error: 'not-allowed' })
+        Ear.last.onend?.()
+      })
+      expect(useStore.getState().notice?.text).toBe('Diazo could not use the microphone (not-allowed).')
+      expect(mic()!.getAttribute('aria-pressed')).toBe('false')
+    }
   })
 })

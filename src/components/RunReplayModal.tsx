@@ -3,9 +3,11 @@ import type { Frame, FrameVersion } from '../../shared/types'
 import type { RunFrameChange, RunTimeline } from '../../shared/runReplay'
 import { ApiError, api, errorMessage } from '../lib/api'
 import { recordServerChange } from '../lib/history'
+import { keepEscape } from '../lib/keys'
 import { useStore } from '../lib/store'
 import { timeAgo } from '../lib/time'
 import { useT } from '../lib/i18n'
+import { MOD_KEY } from '../lib/keys'
 import { FailureLine } from './FailureLine'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -46,10 +48,10 @@ export function RunReplayModal({ canvasId, runId, onClose }: { canvasId: string;
     try {
       const result = await api.rollbackRun(canvasId, runId, force)
       const state = useStore.getState()
-      for (const { frame } of result.restored) state.upsertFrame(frame)
-      recordServerChange(result.restored, result.deleted)
+      const taken = result.restored.filter(({ frame }) => state.refreshFrame(frame))
+      recordServerChange(taken, result.deleted)
       const count = result.restored.length + result.deleted.length
-      state.pushNotice(count > 0 ? t('replay.rollbackDone', { count }) : t('replay.rollbackNothing'))
+      state.pushNotice(count > 0 ? t('replay.rollbackDone', { count, mod: MOD_KEY }) : t('replay.rollbackNothing'))
       onClose()
     } catch (err) {
       setBusy(false)
@@ -64,7 +66,7 @@ export function RunReplayModal({ canvasId, runId, onClose }: { canvasId: string;
 
   const agent = timeline?.run?.agent ?? timeline?.events[0]?.actorName ?? ''
   return (
-    <Modal size="xl" onClose={onClose}>
+    <Modal size="xl" onClose={onClose} onEscapeKeyDown={keepEscape}>
       <ModalTitle className="break-words">{t('replay.title', { agent })}</ModalTitle>
       <ModalLede>
         {timeline?.run ? `${timeline.run.label} · ${timeAgo(timeline.run.startedAt)}` : t('replay.lede')}
@@ -100,6 +102,7 @@ export function RunReplayModal({ canvasId, runId, onClose }: { canvasId: string;
         )}
       </ModalActions>
       <ConfirmDialog
+        onEscapeKeyDown={keepEscape}
         open={conflicts !== null}
         onOpenChange={(open) => !open && setConflicts(null)}
         title={t('replay.rollbackConflictTitle')}

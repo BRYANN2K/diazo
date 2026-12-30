@@ -7,6 +7,7 @@ import {
   INSTANCE_ATTR,
   MAX_COMPONENT_HISTORY,
   OVERRIDES_ATTR,
+  PART_ATTR,
   PROPS_ATTR,
   REV_ATTR,
   USE_TAG,
@@ -14,7 +15,7 @@ import {
   type ComponentIssue,
   type ComponentProp,
 } from '../shared/components.ts'
-import { extractComponentCss, frameHeadTags, frameStylesheets } from './componentCss.ts'
+import { frameHeadTags, frameStylesheets } from './componentCss.ts'
 import {
   attrOf,
   derivePropsAndSlots,
@@ -30,6 +31,7 @@ import {
   usedComponentIds,
   type EngineContext,
 } from './componentEngine.ts'
+import { cssInFrame, cssOfMain } from './componentSliders.ts'
 import { store } from './store.ts'
 import type { Canvas } from '../shared/types.ts'
 
@@ -129,7 +131,14 @@ export function bumpRevision(def: ComponentDef, by: string): ComponentDef {
   return { ...def, history, rev: def.rev + 1, updatedAt: Date.now(), updatedBy: by }
 }
 
-function prepareMains(canvas: Canvas, frameId: string, html: string, by: string, ctx: EngineContext) {
+function prepareMains(
+  canvas: Canvas,
+  frameId: string,
+  html: string,
+  priorHtml: string,
+  by: string,
+  ctx: EngineContext,
+) {
   const changed: ComponentDef[] = []
   const moved: ComponentDef[] = []
   const claimed = new Set<string>()
@@ -171,12 +180,23 @@ function prepareMains(canvas: Canvas, frameId: string, html: string, by: string,
       continue
     }
     const variants = def.props.filter((prop) => prop.type === 'enum').map((prop) => `data-${prop.name}`)
-    const { css, rawCss } = extractComponentCss(sheet(), found.el, id, variants)
+    const {
+      css,
+      rawCss,
+      same: sameCss,
+    } = cssOfMain({
+      html,
+      priorHtml,
+      sheet: sheet(),
+      root: found.el,
+      def,
+      variantAttrs: variants,
+    })
     const head = headTags()
     const { props, slots } = derivePropsAndSlots(template, def.props)
     const same =
       def.template === template &&
-      def.css === css &&
+      sameCss &&
       JSON.stringify(def.head) === JSON.stringify(head) &&
       JSON.stringify(def.props) === JSON.stringify(props) &&
       JSON.stringify(def.slots) === JSON.stringify(slots)
@@ -186,7 +206,8 @@ function prepareMains(canvas: Canvas, frameId: string, html: string, by: string,
       same || def.rev === 0
         ? { ...def, rev: def.rev || 1, updatedAt: Date.now(), updatedBy: by }
         : bumpRevision(def, by)
-    const saved = { ...next, template, css, rawCss, head, props, slots, mainFrameId: frameId }
+    const content = same ? {} : { template, css, rawCss, head, props, slots }
+    const saved = { ...next, ...content, mainFrameId: frameId }
     store.saveComponent(canvas.id, saved)
     if (!same) changed.push(saved)
     else moved.push(saved)
@@ -218,6 +239,9 @@ function prepareInstances(html: string, ctx: EngineContext) {
     if (!state) continue
     const rendered = renderInstance(def, def, state.overrides, state.instanceId, { ctx, stack: [] })
     if (!rendered) continue
+    /* in a main, this root is a part of the main: its key stays, or two copies would be keyed again at each write */
+    const part = attrOf(found.el, PART_ATTR)
+    if (part) setAttr(rendered, PART_ATTR, part)
     const after = serializeOuter(rendered)
     if (after !== before) edits.push({ start: found.start, end: found.end, text: after })
   }
@@ -242,13 +266,13 @@ export function prepareFrameHtml(
 ): PreparedHtml {
   if (!touchesComponents(incoming)) {
     const lost = frameId && priorHtml.includes(`${COMPONENT_ATTR}="`)
-    const moved = lost ? prepareMains(canvas, frameId, incoming, by, contextFor(canvas.id)).moved : []
+    const moved = lost ? prepareMains(canvas, frameId, incoming, priorHtml, by, contextFor(canvas.id)).moved : []
     return { html: incoming, issues: removedInstanceIssues(priorHtml, incoming), changed: [], moved }
   }
   const ctx = contextFor(canvas.id)
   try {
     const expanded = expandUses(incoming, ctx)
-    const mains = prepareMains(canvas, frameId, expanded, by, ctx)
+    const mains = prepareMains(canvas, frameId, expanded, priorHtml, by, ctx)
     const instances = prepareInstances(mains.html, ctx)
     const html = syncComponentHead(instances, closureOf(usedComponentIds(instances), canvas.id))
     return {
@@ -300,12 +324,23 @@ function dedupeIssues(issues: ComponentIssue[]): ComponentIssue[] {
  *  full pass moves them where they belong. */
 export function prepareChunk(canvas: Canvas, chunk: string, soFar: string): string {
   if (!chunk.toLowerCase().includes(`<${USE_TAG}`)) return chunk
+  const { html, css } = lookOf(canvas, chunk, soFar)
+  return `${css}${html}`
+}
+
+/** What a piece of a page with `<doop-use>` in it looks like, the styles that `soFar` does not have,
+ *  and what is wrong with it. It is only looked at: no component is saved. */
+export function lookOf(
+  canvas: Canvas,
+  chunk: string,
+  soFar: string,
+): { html: string; css: string; issues: ComponentIssue[] } {
   const ctx = contextFor(canvas.id)
   const expanded = expandUses(chunk, ctx)
   const styles = closureOf(usedComponentIds(expanded), canvas.id)
     .filter((def) => def.css.trim() && !soFar.includes(`${CSS_ATTR}="${def.id}"`))
-    .map((def) => `<style ${CSS_ATTR}="${def.id}">\n${def.css}\n</style>`)
-  return `${styles.join('\n')}${expanded}`
+    .map((def) => `<style ${CSS_ATTR}="${def.id}">\n${cssInFrame(def, soFar + chunk)}\n</style>`)
+  return { html: expanded, css: styles.join('\n'), issues: ctx.issues }
 }
 
 /** A blank component, before its main has been written: the first prepare fills it in. */

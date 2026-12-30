@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { createServer } from 'node:net'
@@ -42,16 +42,21 @@ export interface Server {
   stopped: Promise<void>
   stop(opts?: { keepData?: boolean }): void
   /** SIGKILL: the process gets no chance to drain, flush or say goodbye.
-   *  The data directory stays; resolves once the process is gone. */
+   *  The data directory stays; resolves once the process and the browser it
+   *  had open are gone. */
   crash(): Promise<void>
 }
 
-const isFree = (port: number) =>
+const canListen = (port: number, host?: string) =>
   new Promise<boolean>((resolve) => {
     const probe = createServer()
     probe.once('error', () => resolve(false))
-    probe.listen(port, () => probe.close(() => resolve(true)))
+    probe.listen(port, host, () => probe.close(() => resolve(true)))
   })
+
+/* A Mac lets a server listen on every address while another program has the
+   same port on 127.0.0.1 alone, and that program gets the calls */
+export const isFree = async (port: number) => (await canListen(port)) && (await canListen(port, '127.0.0.1'))
 
 /**
  * A port nobody uses, for a child to bind, and to bind again after a restart.
@@ -103,9 +108,11 @@ export async function boot(
      into responses), so the port is picked up front. Between that pick and
      the bind something else can take it; the child's own "bound" log line is
      the proof it won, and a child that died first (EADDRINUSE) is simply
-     started again on another port. */
+     started again: on another port, or on the same one once whoever has it
+     lets it go. */
   for (let attempt = 1; ; attempt++) {
     const port = fixed ? Number(fixed) : await freePort()
+    if (fixed) await until(() => isFree(port), `port ${port} to be free`)
     const base = `http://localhost:${port}`
     const proc: ChildProcess = spawn(process.execPath, ['--import', TSX, path.join(ROOT, 'server', 'index.ts')], {
       cwd: dataDir, // PGlite persists to <cwd>/data — isolated per run
@@ -128,6 +135,11 @@ export async function boot(
         OPENAI_MODELS_URL: 'http://127.0.0.1:9/models',
         GEMINI_MODELS_URL: 'http://127.0.0.1:9/models',
         CHATGPT_MODELS_URL: 'http://127.0.0.1:9/models',
+        /* these are asked beside their chat endpoint */
+        OPENROUTER_CHAT_URL: 'http://127.0.0.1:9/chat/completions',
+        DEEPSEEK_CHAT_URL: 'http://127.0.0.1:9/chat/completions',
+        KIMI_CHAT_URL: 'http://127.0.0.1:9/chat/completions',
+        KIMI_CODE_CHAT_URL: 'http://127.0.0.1:9/chat/completions',
         ...env,
       },
       stdio: ['ignore', 'pipe', 'ignore'],
@@ -136,7 +148,7 @@ export async function boot(
     exits.set(dataDir, stopped)
     const bound = await waitForBind(proc, port)
     if (!bound) {
-      if (fixed || attempt >= 5) throw new Error(`server did not bind port ${port}`)
+      if (attempt >= 5) throw new Error(`server did not bind port ${port}`)
       continue
     }
     writeFileSync(portFile, String(port))
@@ -161,11 +173,34 @@ export async function boot(
         if (!keepData) rmSync(dataDir, { recursive: true, force: true })
       },
       async crash() {
-        proc.kill('SIGKILL')
-        await stopped
+        await killOutright(proc, stopped)
       },
     }
   }
+}
+
+/** SIGKILL a server or a worker, and then the browser it had open: that one
+ *  has a process group of its own, so it outlives whoever started it. The
+ *  process is held still first, so that it starts none in between. */
+export async function killOutright(proc: ChildProcess, gone: Promise<void>): Promise<void> {
+  const groups = proc.kill('SIGSTOP') ? childrenOf(proc.pid!) : []
+  proc.kill('SIGKILL')
+  await gone
+  for (const group of groups) {
+    try {
+      process.kill(-group, 'SIGKILL')
+    } catch {
+      /* it leads no group, or it is gone already */
+    }
+  }
+}
+
+function childrenOf(parent: number): number[] {
+  const processes = execFileSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8' }).trim().split('\n')
+  return processes.flatMap((line) => {
+    const [pid, ppid] = line.trim().split(/\s+/).map(Number)
+    return pid && ppid === parent ? [pid] : []
+  })
 }
 
 /** Resolves true once the child logs that it is listening on `port`, false if
@@ -226,6 +261,10 @@ export class Client {
   cookies = new Map<string, string>()
 
   constructor(private server: Server) {}
+
+  get base() {
+    return this.server.base
+  }
 
   header() {
     return [...this.cookies.entries()].map(([k, v]) => `${k}=${v}`).join('; ')

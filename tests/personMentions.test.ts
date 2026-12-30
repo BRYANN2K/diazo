@@ -1,15 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_ROLE_ID, mentionedRole } from '../shared/agents.ts'
+import { DEFAULT_ROLE_ID } from '../shared/agents.ts'
 import {
   AGENT_PICK,
   activeMentionQuery,
-  resolvePersonMentions,
+  namedPieces,
+  resolveMentions,
   withoutAgentMentions,
   findMentions,
   mentionedPeople,
-  mentionSegments,
   nameMatches,
+  wordsBesideNames,
+  type Mentionable,
+  type Nameable,
 } from '../shared/personMentions.ts'
+import { callsOf, mayAsk, taggedPieces, type Callable } from '../src/lib/nameTags.ts'
 
 const ana = { id: 'u1', name: 'Ana Souza' }
 const anaB = { id: 'u2', name: 'Ana' }
@@ -48,16 +52,6 @@ describe('findMentions', () => {
   })
 })
 
-describe('mentionSegments', () => {
-  it('cuts the text around each mention', () => {
-    expect(mentionSegments('hi @Bo, ok', people)).toEqual([
-      { text: 'hi ' },
-      { text: '@Bo', person: bo },
-      { text: ', ok' },
-    ])
-  })
-})
-
 describe('activeMentionQuery', () => {
   it('reads the query typed after an @ at the caret', () => {
     expect(activeMentionQuery('hi @An', 6)).toEqual({ start: 3, query: 'An' })
@@ -84,43 +78,97 @@ describe('nameMatches', () => {
   })
 })
 
-describe('resolvePersonMentions', () => {
+describe('resolveMentions', () => {
+  const ids = (text: string, everyone: Mentionable[], picked?: string[]) =>
+    resolveMentions(text, { people: everyone, picked }).ids
   const sam1 = { id: 's1', name: 'Sam' }
   const sam2 = { id: 's2', name: 'sam' }
 
   it('reaches a name several people share only through the pick', () => {
-    expect(resolvePersonMentions('@Sam look', [sam1, sam2]).ids).toEqual([])
-    expect(resolvePersonMentions('@Sam look', [sam1, sam2], ['s2']).ids).toEqual(['s2'])
-    expect(resolvePersonMentions('@Sam look', [sam2, sam1], ['s2']).ids).toEqual(['s2'])
+    expect(ids('@Sam look', [sam1, sam2])).toEqual([])
+    expect(ids('@Sam look', [sam1, sam2], ['s2'])).toEqual(['s2'])
+    expect(ids('@Sam look', [sam2, sam1], ['s2'])).toEqual(['s2'])
   })
 
   it('gives a name to its owner, never to a shorter one', () => {
-    expect(resolvePersonMentions('@Ana Souza ok', people).ids).toEqual(['u1'])
-  })
-
-  it('blanks people out of the text the agent matcher reads', () => {
+    expect(ids('@Ana Souza ok', people)).toEqual(['u1'])
     const brand = { id: 'b', name: `${DEFAULT_ROLE_ID} Fan` }
-    const { ids, roleText } = resolvePersonMentions(`hi @${DEFAULT_ROLE_ID} Fan`, [brand])
-    expect(ids).toEqual(['b'])
-    expect(mentionedRole(roleText)).toBeUndefined()
-    expect(mentionedRole(`hi @${DEFAULT_ROLE_ID} Fan`)).toBeDefined()
+    expect(resolveMentions(`hi @${DEFAULT_ROLE_ID} Fan`, { people: [brand] })).toEqual({ ids: ['b'], agents: [] })
   })
 
-  it('leaves a picked agent to the agent matcher, over a person named like it', () => {
+  it('gives a picked role its name, over a person named like it, and the person keeps theirs when picked too', () => {
     const named = { id: 'p', name: DEFAULT_ROLE_ID }
     const text = `@${DEFAULT_ROLE_ID} tidy this`
-    expect(resolvePersonMentions(text, [named]).ids).toEqual(['p'])
-    const agent = resolvePersonMentions(text, [named], [`${AGENT_PICK}${DEFAULT_ROLE_ID}`])
-    expect(agent.ids).toEqual([])
-    expect(mentionedRole(agent.roleText)?.id).toBe(DEFAULT_ROLE_ID)
-    /* a person picked as well keeps their mention */
-    expect(resolvePersonMentions(text, [named], [`${AGENT_PICK}${DEFAULT_ROLE_ID}`, 'p']).ids).toEqual(['p'])
+    const role = `${AGENT_PICK}${DEFAULT_ROLE_ID}`
+    expect(resolveMentions(text, { people: [named] })).toEqual({ ids: ['p'], agents: [] })
+    expect(resolveMentions(text, { people: [named], picked: [role] })).toEqual({ ids: [], agents: ['Diazo'] })
+    expect(resolveMentions(text, { people: [named], picked: [role, 'p'] })).toEqual({ ids: ['p'], agents: [] })
   })
 
   it('leaves a picked agent whose handle a shorter name begins', () => {
     const short = { id: 'p', name: 'cop' }
-    const text = '@copy-editor please'
-    expect(resolvePersonMentions(text, [short], [`${AGENT_PICK}copy-editor`]).ids).toEqual([])
+    expect(ids('@copy-editor please', [short], [`${AGENT_PICK}copy-editor`])).toEqual([])
+  })
+})
+
+describe('outside agents in the words', () => {
+  const agents = ['Claude Code', 'Codex', 'Design Bot']
+  const read = (text: string, on: Nameable = {}) => resolveMentions(text, { people, agents, ...on })
+
+  it('are named in any capitals, by the name they have', () => {
+    expect(read('@CLAUDE CODE bigger, (@codex) too').agents).toEqual(['Claude Code', 'Codex'])
+  })
+
+  it('come out before the roles, of which they may have the first letters', () => {
+    expect(read('@Design Bot look').agents).toEqual(['Design Bot'])
+    expect(read('@design look').agents).toEqual(['Diazo'])
+  })
+
+  it('are read in the order of the words, each once, beside the people', () => {
+    expect(read('@Codex then @Claude Code, @Bo and @codex, @ux')).toEqual({
+      ids: ['u3'],
+      agents: ['Codex', 'Claude Code', 'UX Lead'],
+    })
+  })
+
+  it('leave a shared name to the person, unless the agent was picked', () => {
+    const codex = { id: 'c', name: 'codex' }
+    const both = { people: [codex] }
+    expect(read('@Codex bigger', both)).toEqual({ ids: ['c'], agents: [] })
+    expect(read('@Codex bigger', { ...both, picked: [`${AGENT_PICK}Codex`] })).toEqual({ ids: [], agents: ['Codex'] })
+    expect(read('@Codex bigger', { ...both, picked: ['c'] })).toEqual({ ids: ['c'], agents: [] })
+    /* two people and an agent: nobody's, as nobody was picked */
+    const two = { people: [codex, { id: 'd', name: 'Codex' }] }
+    expect(read('@Codex bigger', two)).toEqual({ ids: [], agents: [] })
+  })
+
+  it.each(['@Claude bigger', '@Claude Cod', '@Claude Codex', '@Claude  Code', 'claude code', 'me@Codex.dev', '@Code'])(
+    'a name that is not whole asks nobody: %j',
+    (text) => expect(read(text).agents).toEqual([]),
+  )
+
+  it('count when they were picked and left since', () => {
+    expect(read('@Gemini bigger').agents).toEqual([])
+    expect(read('@Gemini bigger', { picked: [`${AGENT_PICK}Gemini`] }).agents).toEqual(['Gemini'])
+  })
+
+  it('never take the name of Diazo or of a role', () => {
+    expect(read('@Diazo bigger', { agents: ['Diazo', 'UX Lead'] }).agents).toEqual(['Diazo'])
+  })
+})
+
+describe('namedPieces', () => {
+  it('cuts the words around each name, and says who it is', () => {
+    const on = { people, agents: ['Codex'] }
+    expect(namedPieces('hi @Bo, @codex and @ux', on)).toEqual([
+      { text: 'hi ' },
+      { text: '@Bo', who: { kind: 'person', ids: ['u3'] } },
+      { text: ', ' },
+      { text: '@codex', who: { kind: 'agent', name: 'Codex' } },
+      { text: ' and ' },
+      { text: '@ux', who: { kind: 'role', role: expect.objectContaining({ name: 'UX Lead' }) } },
+    ])
+    expect(wordsBesideNames('hi @Bo, @codex and @ux', on)).toBe('hi ,  and ')
   })
 })
 
@@ -130,5 +178,77 @@ describe('withoutAgentMentions', () => {
     expect(withoutAgentMentions(`@${DEFAULT_ROLE_ID} asked; cc @${DEFAULT_ROLE_ID} Fan`, [fan])).toBe(
       `${DEFAULT_ROLE_ID} asked; cc @${DEFAULT_ROLE_ID} Fan`,
     )
+  })
+})
+
+describe('the colour of a name', () => {
+  const agents = ['Claude Code', 'Design Bot']
+  const reader = (userId?: string) => ({ ...(userId ? { userId } : {}), clientId: 'tab', name: 'Ana Souza' })
+  /** Each name that has a colour, for this reader. */
+  const colours = (text: string, calls: Callable = 'all', on: Nameable = {}, me = reader('u1')) =>
+    taggedPieces(text, { people, agents, calls, ...on }, me).flatMap(({ text, who }) => (who ? [[text, who]] : []))
+
+  it('is yellow for the reader, pink for somebody else and cyan for an agent, in the same comment', () => {
+    const text = '@Claude Code asks @Ana Souza and @Bo.'
+    expect(colours(text)).toEqual([
+      ['@Claude Code', 'agent'],
+      ['@Ana Souza', 'you'],
+      ['@Bo', 'others'],
+    ])
+    expect(colours(text, 'all', {}, reader('u3'))).toEqual([
+      ['@Claude Code', 'agent'],
+      ['@Ana Souza', 'others'],
+      ['@Bo', 'you'],
+    ])
+    /* without an account it is somebody else's name, even spelled as one's own */
+    expect(colours(text, 'all', {}, reader()).map(([, who]) => who)).toEqual(['agent', 'others', 'others'])
+  })
+
+  it('keeps every letter, and gives none to a name that belongs to nobody', () => {
+    const text = 'ana@bo.dev, @Nobody, @Bobby and @Ana Souza!'
+    const pieces = taggedPieces(text, { people, agents, calls: 'all' }, reader('u3'))
+    expect(pieces).toEqual([
+      { text: 'ana@bo.dev, @Nobody, @Bobby and ' },
+      { text: '@Ana Souza', who: 'others' },
+      { text: '!' },
+    ])
+    const namesakes = { people: [bo, { id: 'u4', name: 'Bo' }] }
+    expect(colours('@Bo look', 'all', namesakes)).toEqual([])
+    expect(colours('@Bo look', 'all', { ...namesakes, picked: ['u4'] })).toEqual([['@Bo', 'others']])
+  })
+
+  it('goes to each agent that whoever writes can call, and the first one is asked', () => {
+    const text = '@Claude Code, then @Design Bot and @ux'
+    const on = { people, agents }
+    expect(colours(text).map(([, who]) => who)).toEqual(['agent', 'agent', 'agent'])
+    expect(resolveMentions(text, on).agents[0]).toBe('Claude Code')
+    /* an agent calls a role alone, and somebody who can only comment nobody */
+    expect(colours(text, 'roles')).toEqual([['@ux', 'agent']])
+    expect(colours('@Claude Code and @Bo', 'none')).toEqual([['@Bo', 'others']])
+  })
+
+  it('knows by its author which agents a comment can call', () => {
+    const given = { targetAgent: 'Gemini' }
+    expect(callsOf(given, { byAgent: false, canAsk: true })).toEqual({ calls: 'all', picked: [`${AGENT_PICK}Gemini`] })
+    expect(callsOf(given, { byAgent: true, canAsk: true }).calls).toBe('roles')
+    /* given to an agent since, by somebody else: the words of its author still call nobody */
+    expect(callsOf(given, { byAgent: false, canAsk: false })).toEqual({ calls: 'none', picked: [] })
+    /* one that has left since had the comment all the same */
+    expect(colours('@Gemini bigger', 'all', callsOf(given, { byAgent: false, canAsk: true }))).toEqual([
+      ['@Gemini', 'agent'],
+    ])
+  })
+
+  it('lets the people of the canvas ask, and those whom its link lets edit', () => {
+    const canvas = { ownerId: 'o', memberIds: ['m'] }
+    expect(['o', 'm', 'u1', 'x', undefined].map((id) => mayAsk(id, canvas, people))).toEqual([
+      true,
+      true,
+      true,
+      false,
+      false,
+    ])
+    expect(mayAsk('x', { ...canvas, linkAccess: 'comment' }, people)).toBe(false)
+    expect(mayAsk('x', { ...canvas, linkAccess: 'edit' }, people)).toBe(true)
   })
 })

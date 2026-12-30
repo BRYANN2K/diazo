@@ -93,7 +93,7 @@ export function ServerModal({ onClose }: { onClose: () => void }) {
           aria-label={t('auth.serverAddress')}
         />
         <p className="mt-2 text-caption text-ink-faint">{t('auth.serverHint')}</p>
-        {error && <p className="mt-2 text-label text-accent-ink">{error}</p>}
+        {error && <p className="mt-2 text-label text-danger">{error}</p>}
         <ModalActions>
           {status?.custom && (
             <>

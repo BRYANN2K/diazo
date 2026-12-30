@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { playsOneThing, playsSilence, playsStop, type AskRunRig } from './askRunScenario.ts'
 import { Client, until } from './harness.ts'
 import { RunBoard } from './runRig.ts'
-import { StubModel } from './stubModel.ts'
+import { StubModel, solvesComments } from './stubModel.ts'
 import { SeparateRig } from './workerRig.ts'
 
 /**
@@ -19,7 +20,7 @@ beforeAll(async () => {
   ;[rig, stub] = await Promise.all([SeparateRig.start(), StubModel.start()])
   ann = await new Client(rig.web).signUp('ann@test.dev', 'Ann')
   await stub.connect(ann)
-  stub.says(() => ({ text: 'It is short enough.' }))
+  stub.says((turn) => solvesComments(turn, { said: 'It is short enough.' }))
 }, 120_000)
 
 afterAll(async () => {
@@ -81,4 +82,51 @@ describe('comments waiting for a worker', { timeout: 30_000 }, () => {
     }, 'the comment to have its run')
     expect(run).toMatchObject({ state: 'queued', owner: { name: 'Ann' } })
   })
+
+  it('an ask has a run of its own, for the person who asked and not for the author', async () => {
+    const eve = await new Client(rig.web).signUp('eve@test.dev', 'Eve')
+    await stub.connect(eve)
+    await ann.patch(`/api/canvases/${board.canvasId}`, { linkAccess: 'edit' })
+    const plain = await board.comment('Round the corners')
+    const named = await board.comment('@diazo shorten the title')
+    const asked = await eve.post(`/api/canvases/${board.canvasId}/asks`, { agent: 'Diazo', commentIds: [plain.id] })
+    expect(asked.status).toBe(200)
+    const owners = async () => (await commentRuns()).map((run) => `${run.owner.name} ${run.state}`).sort()
+    await until(async () => (await commentRuns()).length === 2, 'both to have their run')
+    expect(await owners()).toEqual(['Ann queued', 'Eve queued'])
+    const worker = await rig.startWorker()
+    try {
+      const solver = async (id: string) => (await board.commentNow(id))?.resolvedBy
+      await until(async () => (await solver(plain.id)) && (await solver(named.id)), 'both to be worked')
+      expect(await owners()).toEqual(['Ann done', 'Eve done'])
+    } finally {
+      await worker.kill()
+    }
+  })
+})
+
+describe('an ask on comments that an outside agent does, with workers apart', () => {
+  const askRig = (): AskRunRig => ({
+    owner: ann,
+    name: 'Ann',
+    base: () => rig.web.base,
+    async restart(between) {
+      await rig.web.crash()
+      if (between) await rig.pg.query(between)
+      await rig.startWeb()
+    },
+  })
+
+  it('is one run, that no worker takes and a person stops', async () => {
+    const worker = await rig.startWorker()
+    try {
+      await playsStop(askRig())
+    } finally {
+      await worker.kill()
+    }
+  }, 60_000)
+
+  it('waits while the agent has a card in hand', () => playsOneThing(askRig()), 60_000)
+
+  it('outlives a restart, and waits again after ten minutes of silence', () => playsSilence(askRig()), 120_000)
 })

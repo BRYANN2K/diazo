@@ -1,6 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { AgentIcon } from '@/components/AgentIcon'
-import { DiazoAgentMark, DiazoMark, DiazoWordmark, Logo } from '@/components/Logo'
+import { DiazoMark, Logo } from '@/components/Logo'
 import { RoleMark } from '@/components/RoleMark'
 import { Avatar } from '@/components/ui/avatar'
 import { Wordmark } from '@/components/ui/wordmark'
@@ -9,7 +8,6 @@ import { APP_ICON_BRANDS, AppIcon, BRANDS, BrandMark } from '@/components/ui/bra
 import { MetaTile } from '@/components/AutomateShell'
 import { ClockTile } from '@/components/AutomateShell'
 import { AGENT_ROLES } from '../../shared/agents'
-import { colorFor } from '../../shared/types'
 
 /**
  * Every mark the product wears: its own, the agents', the people's and the
@@ -27,50 +25,26 @@ export const Diazo: Story = {
         <Logo />
         <Logo className="size-[24px]" />
         <DiazoMark size={24} />
-        <DiazoMark size={13} />
-        <DiazoMark size={24} tone="color" />
+        <DiazoMark />
       </div>
       <div className="flex items-center gap-6 text-ink">
         <Wordmark />
         <Wordmark size="sm" />
-        <DiazoWordmark height={28} />
-        <DiazoWordmark height={28} tone="mono" />
       </div>
     </div>
   ),
 }
 
-/** The reveal, played once on the home greeting: the original D draws, the
- *  blue print lands on it. Remount the story to replay it. */
-export const DiazoReveal: Story = {
-  render: () => (
-    <div className="flex items-end gap-6 text-ink">
-      <DiazoMark animated size={62} className="block" />
-      <DiazoMark animated size={24} className="block" />
-    </div>
-  ),
-}
-
-/** The Diazo Agent: at rest, at work (the presence pill's glaze state), solid
- *  (a role's badge, in its crew colour) and as a presence face. */
+/** The face the Diazo Agent and its roles have on a canvas, which is the face of every agent. */
 export const DiazoAgent: Story = {
   render: () => (
-    <div className="flex flex-col gap-5">
-      <div className="flex items-center gap-5">
-        <DiazoAgentMark size={48} />
-        <DiazoAgentMark size={48} working />
-        <DiazoAgentMark size={48} solid />
-        <DiazoAgentMark size={24} />
-        <DiazoAgentMark size={24} working />
-      </div>
-      <div className="flex items-center gap-4">
-        <Avatar name="Diazo" kind="agent" size={24} />
-        <Avatar name="Diazo" kind="agent" size={24} glaze />
-        <Avatar name="Claude Code" kind="agent" size={24} glaze />
-        {AGENT_ROLES.slice(0, 4).map((role) => (
-          <RoleMark key={role.id} role={role} size={22} />
-        ))}
-      </div>
+    <div className="flex items-center gap-4">
+      <Avatar name="Diazo" who="agent" size={24} />
+      <Avatar name="Diazo" who="agent" size={24} working />
+      <Avatar name="Claude Code" who="agent" size={24} working />
+      {AGENT_ROLES.slice(0, 4).map((role) => (
+        <RoleMark key={role.id} role={role} size={22} />
+      ))}
     </div>
   ),
 }
@@ -79,8 +53,8 @@ export const Agents: Story = {
   render: () => (
     <div className="flex items-center gap-5 text-body">
       {['Claude Code', 'Codex', 'Cursor', 'Diazo', 'Some MCP client'].map((name) => (
-        <span key={name} className="flex items-center gap-2" style={{ color: colorFor(name) }}>
-          <AgentIcon name={name} size={14} />
+        <span key={name} className="flex items-center gap-2">
+          <Avatar name={name} who="agent" size={18} className="shadow-none" />
           <span className="text-ink-soft">{name}</span>
         </span>
       ))}
@@ -96,7 +70,7 @@ export const Brands: Story = {
         {BRANDS.map((brand) => (
           <span key={brand} className="flex flex-col items-center gap-1.5">
             <BrandMark brand={brand} size={24} />
-            <span className="font-mono text-micro text-ink-faint">{brand}</span>
+            <span className="text-micro text-ink-faint">{brand}</span>
           </span>
         ))}
       </div>
@@ -118,7 +92,7 @@ export const AppIcons: Story = {
       {APP_ICON_BRANDS.map((brand) => (
         <span key={brand} className="flex flex-col items-center gap-1.5">
           <AppIcon brand={brand} />
-          <span className="font-mono text-micro text-ink-faint">{brand}</span>
+          <span className="text-micro text-ink-faint">{brand}</span>
         </span>
       ))}
     </div>

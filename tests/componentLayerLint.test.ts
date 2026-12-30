@@ -27,6 +27,8 @@ describe('component-layer lint rule', () => {
     ['bare rounded', '<p className="rounded" />'],
     ['arbitrary leading', '<p className="leading-[1.4]" />'],
     ['arbitrary tracking', '<p className="tracking-[0.1em]" />'],
+    ['semibold', '<p className="font-semibold" />'],
+    ['the mono face', '<p className="font-mono" />'],
     ['bold', '<p className="font-bold" />'],
     ['arbitrary weight', '<p className="font-[650]" />'],
     ['hex background', '<p className="bg-[#fff]" />'],
@@ -43,7 +45,7 @@ describe('component-layer lint rule', () => {
 
   it('passes the named scale, shapes, tokens and other roles', async () => {
     const ok =
-      '<p className="text-body/4 rounded-full rounded-row rounded-control text-smoke font-semibold leading-none text-left bg-brand" />' +
+      '<p className="text-body/4 rounded-full rounded-row rounded-control text-smoke font-medium font-label leading-none text-left bg-brand" />' +
       '<div role="status" /><div role={"dialog"} />'
     expect(await errorsFor(ok)).toBe(0)
   })

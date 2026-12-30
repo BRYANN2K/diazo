@@ -8,13 +8,17 @@
     <script type="module">
       import React from 'react'
       import { createRoot } from 'react-dom/client'
+      import { RightColumn } from '/src/components/editor/RightColumn.tsx'
       import { Inspector } from '/src/components/Inspector.tsx'
       import { LayersPanel } from '/src/components/LayersPanel.tsx'
+      import { Panel } from '/src/components/ui/panel.tsx'
       import { Sheet, SheetContent, SheetTitle } from '/src/components/ui/sheet.tsx'
       import { TooltipProvider } from '/src/components/ui/tooltip.tsx'
       import { useStore } from '/src/lib/store.ts'
       import '/src/styles.css'
 
+      /* the tab that this page shows, whatever a canvas opens on */
+      useStore.getState().setRightTab('settings')
       window.sidePanels = {
         seed: (frames, pages) => {
           useStore.getState().setCanvas({ id: 'c', name: 'Panels', frames, pages, createdAt: 0, updatedAt: 0 })
@@ -38,26 +42,37 @@
               { side: 'bottom', showCloseButton: false, className: 'gap-0 p-0 data-[side=bottom]:h-[78svh]' },
               React.createElement(SheetTitle, { className: 'sr-only' }, frame ? 'Inspector' : 'Layers'),
               frame
-                ? React.createElement(Inspector, { key: frame.id, frame, surface: 'inline' })
+                ? React.createElement(
+                    Panel,
+                    { surface: 'inline', className: 'max-md:overflow-y-auto max-md:overscroll-contain' },
+                    React.createElement(Inspector, { key: frame.id, frame, inSheet: true }),
+                  )
                 : React.createElement(LayersPanel, { onAddFrame: () => {}, surface: 'inline' }),
             ),
           ),
         )
       }
 
-      /* the two side panels where the canvas page puts them, under its top line
-         and clear of the bar */
+      /* the two side panels where the canvas page puts them when they float: the
+         two as tall as the window */
       function Fixture() {
         const frame = useStore((s) => s.canvas?.frames.find((f) => f.id === s.selectedId))
-        const style = { top: 60, bottom: 96 }
         return React.createElement(
           TooltipProvider,
           null,
           React.createElement(
             'div',
             { style: { position: 'fixed', inset: 0 } },
-            React.createElement(LayersPanel, { onAddFrame: () => {}, style }),
-            frame && React.createElement(Inspector, { key: frame.id, frame, style, className: 'w-[272px]' }),
+            React.createElement(LayersPanel, {
+              onAddFrame: () => {},
+              style: { left: 12, top: 12, bottom: 12, width: 292 },
+            }),
+            frame &&
+              React.createElement(RightColumn, {
+                place: { right: 12, top: 12, bottom: 12, width: 320 },
+                docked: false,
+                shown: 'settings',
+              }),
           ),
         )
       }

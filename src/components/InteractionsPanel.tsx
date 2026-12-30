@@ -130,7 +130,6 @@ export function InteractionsPanel({ frame, selector }: { frame: Frame; selector:
             <span className="flex flex-1 items-center justify-between gap-2 text-caption text-ink-soft">
               {page.startFrameId === frame.id ? t('inspector.startsHere') : t('inspector.startFlowHere')}
               <Switch
-                size="sm"
                 aria-label={t('inspector.startFlowHere')}
                 checked={page.startFrameId === frame.id}
                 onCheckedChange={(on) => setFlowStart(canvas.id, page.id, on ? frame.id : null)}
@@ -282,17 +281,18 @@ function InteractionRow({
             options={transitions}
             onChange={(transition) => onChange({ ...i, transition })}
           />
-          {i.transition !== 'instant' && (
-            <NumberField
-              label={t('inspector.durationN', { n })}
-              prefix={<DurationIcon size="rail" />}
-              className="max-w-[88px]"
-              value={i.duration}
-              unit="ms"
-              max={MAX_PROTO_DURATION}
-              onCommit={(duration) => onChange({ ...i, duration: Math.round(duration) })}
-            />
-          )}
+        </PropertyRow>
+      )}
+      {leavesFrame && i.transition !== 'instant' && (
+        <PropertyRow label={t('inspector.rowDuration')}>
+          <NumberField
+            label={t('inspector.durationN', { n })}
+            prefix={<DurationIcon size="rail" />}
+            value={i.duration}
+            unit="ms"
+            max={MAX_PROTO_DURATION}
+            onCommit={(duration) => onChange({ ...i, duration: Math.round(duration) })}
+          />
         </PropertyRow>
       )}
     </fieldset>

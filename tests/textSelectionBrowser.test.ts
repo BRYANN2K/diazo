@@ -6,7 +6,10 @@ import { fixtureUrl, pagePerTest } from './browser'
 type Message = { type: string; reqId?: string }
 type Fixture = { messages: Message[] }
 
-describe.skipIf(!findBrowserPath())('text selection while editing', () => {
+/* 30s per test, the bound tests/browser.ts sizes its 15s step waits under:
+   each test loads a page and its frame, then drags across it once or twice,
+   more than vitest's 5s default on a busy runner. */
+describe.skipIf(!findBrowserPath())('text selection while editing', { timeout: 30_000 }, () => {
   const pages = pagePerTest()
   let page: Page
   let frame: Frame

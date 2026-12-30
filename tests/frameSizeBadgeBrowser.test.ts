@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot'
 import { fixtureUrl, pagePerTest } from './browser'
+import { sizeTagOnScreen } from './screenPixels'
 import type { Frame } from '../shared/types'
 
 /* the rulers fixture mounts the real Stage; its harness is declared in
@@ -75,5 +76,19 @@ describe.skipIf(!findBrowserPath())('frame size badge', { timeout: 30_000 }, () 
       return { onBadge, underneath }
     })
     expect(top).toEqual({ onBadge: true, underneath: true })
+  })
+
+  it('is 18px tall with 6px of air and small corners, at any zoom', async () => {
+    await page.setViewport({ width: 1200, height: 800, deviceScaleFactor: 4 })
+    await page.evaluate(() => window.rulersHarness.select(['above']))
+    for (const zoom of [0.25, 1, 2]) {
+      await page.evaluate((zoom) => window.rulersHarness.viewport({ x: 100, y: 100, zoom }), zoom)
+      /* the layout zoom follows 250ms after the camera stops */
+      await new Promise((r) => setTimeout(r, 450))
+      const tag = await sizeTagOnScreen(page, '[data-frame-size]', 4)
+      expect(tag, `at ${zoom}`).toMatchObject({ height: 18, air: [6, 6], type: 12 })
+      expect(tag.corner, `at ${zoom}`).toBeGreaterThan(2)
+      expect(tag.corner, `at ${zoom}`).toBeLessThanOrEqual(4)
+    }
   })
 })

@@ -136,7 +136,7 @@ export function LibraryItemView({
         </SheetTitleOrHeading>
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <Pressable
-            className="max-w-full min-w-0 truncate rounded-tag font-mono text-caption text-ink-3 hover:text-ink"
+            className="max-w-full min-w-0 truncate rounded-tag text-caption text-ink-3 hover:text-ink"
             aria-label={t('library.copyId')}
             title={item.id}
             onClick={() => copyItemId(item.id, setCopied)}
@@ -144,7 +144,7 @@ export function LibraryItemView({
             {item.id}
           </Pressable>
           {copied && (
-            <span role="status" className="max-w-full truncate text-caption text-ok">
+            <span role="status" className="max-w-full truncate text-caption text-ink">
               {t('library.copiedId', { id: copied })}
             </span>
           )}
@@ -217,10 +217,7 @@ export function LibraryItemView({
   if (!onClose) return <div data-testid="library-item-view">{body}</div>
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>
-      <SheetContent
-        side="right"
-        className="w-[min(960px,100vw)] overflow-y-auto p-4 max-sm:rounded-none sm:max-w-none sm:p-5"
-      >
+      <SheetContent side="right" className="w-[min(960px,100vw)] overflow-y-auto p-5 max-sm:rounded-none sm:max-w-none">
         <div data-testid="library-item-view">{body}</div>
       </SheetContent>
     </Sheet>

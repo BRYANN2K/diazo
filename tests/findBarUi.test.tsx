@@ -34,8 +34,8 @@ vi.mock('../src/lib/findInsert', async (importOriginal) => ({
 }))
 vi.mock('../src/lib/navigate', () => ({ navigate: vi.fn() }))
 
-const { useStore } = await import('../src/lib/store')
-const { FindBar, resetFindLibrariesForTest } = await import('../src/components/FindBar')
+let { useStore } = await import('../src/lib/store')
+let { FindBar, resetFindLibrariesForTest } = await import('../src/components/FindBar')
 const { OTP_RESULT, summary } = await import('./libraryFindFixtures')
 
 let root: Root
@@ -245,7 +245,7 @@ describe('the preview pane and the keyboard', () => {
     expect(host.textContent).toContain('cp.scb-otp-input-split')
   })
 
-  it('opens and closes the variants with ⌥↩ and names the keys in the footer', async () => {
+  it('opens and closes the variants with ⌥↩', async () => {
     await mount()
     await type('otp')
     expect(host.textContent).not.toContain('cp.scb-otp-input-six')
@@ -253,8 +253,40 @@ describe('the preview pane and the keyboard', () => {
     expect(host.textContent).toContain('cp.scb-otp-input-six')
     await key('Enter', { altKey: true })
     expect(host.textContent).not.toContain('cp.scb-otp-input-six')
-    const keys = [...host.querySelectorAll('kbd')].map((k) => k.textContent)
-    expect(keys).toEqual(expect.arrayContaining(['↩', '⌥↩', '⌘C']))
+  })
+
+  /* the system is read once, when the app loads */
+  it.each([
+    { platform: 'MacIntel', keys: ['↩', '⇧↩', '⌥↩', '⌘C'], click: '⇧click', previous: '⇧↩' },
+    {
+      platform: 'Linux x86_64',
+      keys: ['↩', 'Shift+↩', 'Alt+↩', 'Ctrl+C'],
+      click: 'Shift+click',
+      previous: 'Shift+↩',
+    },
+  ])('names the keys in the footer as $platform writes them', async ({ platform, keys, click, previous }) => {
+    const system = vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform)
+    vi.resetModules()
+    ;({ useStore } = await import('../src/lib/store'))
+    ;({ FindBar, resetFindLibrariesForTest } = await import('../src/components/FindBar'))
+    system.mockRestore()
+    const footer = () => [...host.querySelectorAll('kbd')].map((k) => k.textContent)
+    const library = { description: '', visibility: 'private', items: 2, variants: 3, index: null, rulesVersion: 1 }
+    openCanvas({ library } as Partial<Canvas>)
+    useStore.setState({ selectedId: 'hero' })
+    await mount()
+    await type('otp')
+    expect(footer()).toEqual(keys)
+    expect(host.querySelector('.sr-only[aria-live]')?.textContent).toBe(
+      `Click: insert into “Hero” · ${click}: go to it`,
+    )
+    await act(async () => root.unmount())
+    host.remove()
+    /* in the text of a page: next and previous */
+    openCanvas()
+    await mount('replace')
+    await type('sign in')
+    expect(footer()).toEqual(['↩', previous])
   })
 
   it('offers Insert into the selected frame in the pane', async () => {
@@ -262,7 +294,6 @@ describe('the preview pane and the keyboard', () => {
     await mount()
     await type('otp')
     expect(button('Insert into “Hero”')).toBeDefined()
-    expect([...host.querySelectorAll('kbd')].map((k) => k.textContent)).toContain('⇧↩')
   })
 })
 

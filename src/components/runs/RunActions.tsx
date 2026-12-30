@@ -4,17 +4,22 @@ import { openAsk, type Run, type RunEvent, type RunFrame } from '../../../shared
 import { isFirstClick } from '../../lib/agentUi'
 import { threadOfRun } from '../../lib/runThread'
 import { api } from '../../lib/api'
+import { isAsked, leftToAsk } from '../../lib/askedRun'
 import { openAskThread } from '../../lib/askField'
 import { goToFrames } from '../../lib/goTo'
+import { openQuestion, useChooses } from '../../lib/goToThread'
 import { useT } from '../../lib/i18n'
 import { actionProblem, retryRun, stopRun } from '../../lib/runActions'
 import { answerRun } from '../../lib/runAnswer'
 import { useFrameNames } from '../../lib/runFacts'
 import { framesLeft, isRetryable, isStoppable } from '../../lib/runWords'
+import { useStore } from '../../lib/store'
 import { useWorkspaceName } from '../../lib/workspaceName'
 import { useRunReview } from '@/hooks/use-run-review'
+import { AskAgain } from '../AskRunLine'
 import { isPending, ReviewNotes, RunFrames } from '../RunFrames'
 import { RunQuestion } from '../RunQuestion'
+import { YesButton } from '../ask/YesButton'
 import { Button } from '../ui/button'
 import { StopIcon } from '../ui/icons'
 import { RunRoute } from './RunRoute'
@@ -45,7 +50,10 @@ export function RunActions({
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string>()
 
-  const ask = run.state === 'needs_input' ? openAsk(events) : undefined
+  /* a question about a comment is answered in its thread, and nowhere else */
+  const chooses = useChooses(run)
+  const answers = canEdit && run.state === 'needs_input' && !!run.asked?.comments.some(({ asks }) => asks)
+  const ask = run.state === 'needs_input' && !run.asked ? openAsk(events) : undefined
   const question = ask?.type === 'question' ? ask.payload : undefined
   const planThread = ask?.type === 'plan' ? threadOfRun(run) : undefined
   const pending = review.frames.filter(isPending)
@@ -58,7 +66,8 @@ export function RunActions({
   const stops = canEdit && isStoppable(run) && ask?.type !== 'plan'
   const retries = canEdit && isRetryable(run)
   const routes = canEdit && run.state === 'queued' && run.kind === 'task' && taskId
-  const acts = !!planThread || stops || retries || !!routes || reverts
+  const asksAgain = useStore((s) => canEdit && isAsked(run) && leftToAsk(run, s.comments).length > 0)
+  const acts = !!planThread || answers || stops || retries || asksAgain || !!routes || reverts
 
   const act = async (work: Promise<unknown>) => {
     setBusy(true)
@@ -100,22 +109,33 @@ export function RunActions({
         <ReviewNotes review={review} />
       </div>
       {(acts || left.length > 0) && (
-        <footer data-run-actions="" className="flex flex-none flex-col border-t border-line-soft px-5 py-3">
+        <footer
+          data-run-actions=""
+          className="flex flex-none flex-col border-t border-line-soft px-5 py-3 in-data-right-column:sticky in-data-right-column:bottom-0 in-data-right-column:bg-paper"
+        >
           {problem && (
             <p role="alert" data-run-problem="" className="m-0 pb-2 text-meta break-words text-danger">
               {problem}
             </p>
           )}
-          <div className="flex min-w-0 items-center gap-1.5">
+          <div className="flex min-w-0 items-center gap-1.5 in-data-right-column:flex-wrap">
+            {answers && (
+              <YesButton
+                data-run-answer=""
+                onClick={(e) => openQuestion(run, { from: e.currentTarget, byKeyboard: e.detail === 0 })}
+              >
+                {t(chooses ? 'runs.cardChoose' : 'runs.cardAnswer')}
+              </YesButton>
+            )}
             {planThread && (
-              <Button variant="action" data-run-plan="" onClick={() => openAskThread(run.canvasId, planThread)}>
+              <YesButton data-run-plan="" onClick={() => openAskThread(run.canvasId, planThread)}>
                 {t('runs.openPlan')}
-              </Button>
+              </YesButton>
             )}
             {keeps && (
-              <Button variant="action" data-run-keep="" disabled={review.busy} onClick={() => review.decide('keep')}>
+              <YesButton data-run-keep="" disabled={review.busy} onClick={() => review.decide('keep')}>
                 {t(several ? 'panels.runKeepAll' : 'panels.runKeep')}
-              </Button>
+              </YesButton>
             )}
             {stops && (
               <Button
@@ -126,9 +146,10 @@ export function RunActions({
                 }}
               >
                 {run.state !== 'queued' && <StopIcon size={14} />}
-                {t(run.state === 'queued' ? 'runs.cancel' : 'runs.stop')}
+                {t(run.state === 'queued' && !run.asked ? 'runs.cancel' : 'runs.stop')}
               </Button>
             )}
+            {canEdit && isAsked(run) && <AskAgain run={run} />}
             {retries && (
               <Button
                 data-run-retry=""

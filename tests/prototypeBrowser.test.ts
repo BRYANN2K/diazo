@@ -173,6 +173,27 @@ describe.skipIf(!findBrowserPath())('prototype player', { timeout: 30_000 }, () 
     expect(await home.$('#go[data-v-proto-flash]')).not.toBeNull()
   })
 
+  it('gets the kept value of a slider without drawing its screen again', async () => {
+    const html = (time: number) =>
+      `<!doctype html><html><head><style data-doop-slider="Time" data-min="5" data-max="21" data-step="1">:root{--time:${time}}</style></head><body><button>Go</button><script>
+        var added = document.body.appendChild(document.createElement('i')), heard = []
+        document.addEventListener('doop:tune', function (e) { heard.push(e.detail.value) })
+      </script></body></html>`
+    const canvas = { ...CANVAS, frames: [{ ...CANVAS.frames[0]!, html: html(16) }] }
+    await page.evaluate((canvas) => (window as unknown as Fixture).seed(canvas), canvas)
+    await page.evaluate(() => (window as unknown as Fixture).play('home'))
+    const home = await screen('home')
+    await home.waitForSelector('i')
+    await page.evaluate((html) => (window as unknown as Fixture).editFrame('home', html), html(18))
+    const seen = () =>
+      home.evaluate(() => {
+        const { added, heard } = window as unknown as { added: Element; heard: string[] }
+        const time = getComputedStyle(document.documentElement).getPropertyValue('--time')
+        return { time, heard, isThere: added.isConnected }
+      })
+    await expect.poll(seen).toEqual({ time: '18', heard: ['18'], isThere: true })
+  })
+
   it('sits below the app inset and rescales from its scaling menu', async () => {
     await page.evaluate(() => document.documentElement.style.setProperty('--app-inset', '40px'))
     /* the scaling pick is kept in storage, which the file's pages share */
@@ -417,6 +438,40 @@ describe.skipIf(!findBrowserPath())('prototype player', { timeout: 30_000 }, () 
       await page.waitForFunction(() => document.body.textContent?.includes('no longer on the canvas'))
       await home.evaluate(() => document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })))
       await page.waitForFunction(() => !document.querySelector('[data-proto-overlay]'))
+    })
+
+    it('draws its bar with corners of 12, and what it says as a notice', async () => {
+      await start()
+      const shape = (selector: string) =>
+        page.$eval(selector, (el) => {
+          const css = getComputedStyle(el)
+          const { left, right, bottom, height } = el.getBoundingClientRect()
+          return {
+            corner: css.borderTopLeftRadius,
+            air: css.paddingLeft,
+            fill: css.backgroundColor,
+            words: css.color,
+            height,
+            middle: (left + right) / 2,
+            under: innerHeight - bottom,
+          }
+        })
+      expect((await shape('[data-proto-bar]')).corner).toBe('12px')
+      await clickUntil(await screen('home'), '#help', async () => !!(await page.$('[data-proto-overlay="menu"]')))
+      await screen('menu')
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+      await page.keyboard.press('Enter')
+      await page.waitForSelector('[data-proto-notice]')
+      await page.$eval('[data-proto-notice]', (el) => Promise.all(el.getAnimations().map((one) => one.finished)))
+      expect(await shape('[data-proto-notice]')).toEqual({
+        corner: '8px',
+        air: '14px',
+        fill: 'rgb(11, 11, 12)',
+        words: 'rgb(255, 255, 255)',
+        height: 36,
+        middle: 500,
+        under: 20,
+      })
     })
 
     it('scrolls on a press scroll-to', async () => {

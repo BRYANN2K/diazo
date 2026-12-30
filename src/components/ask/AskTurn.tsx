@@ -2,19 +2,22 @@ import { memo, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { AskContext } from '../../../shared/askContext'
 import { isDecidable, isWorkOver, openAsk, type Run, type RunEvent, type RunState } from '../../../shared/runs'
 import type { ChatMessage } from '../../../shared/types'
-import { isFirstClick, reportLimit } from '../../lib/agentUi'
+import { isFirstClick } from '../../lib/agentUi'
 import { api } from '../../lib/api'
 import { currentWords, stepRows, stoppedBy } from '../../lib/askRun'
 import { askBlocks, leadRun, type AskSection } from '../../lib/askThreads'
 import { useClock } from '../../lib/clock'
+import { failureWords } from '../../lib/failureWords'
 import { goToElement, goToFrame } from '../../lib/goTo'
 import { useT } from '../../lib/i18n'
 import { answerRun } from '../../lib/runAnswer'
 import { syncRun } from '../../lib/runSync'
 import { canEditOpenCanvas, useStore } from '../../lib/store'
 import { timeShort } from '../../lib/time'
+import { sendAll, useAskAction } from '@/hooks/use-ask-action'
 import { useRunReview } from '@/hooks/use-run-review'
 import { cn } from '@/lib/utils'
+import { FailureLine } from '../FailureLine'
 import { ReviewNotes, RunFrames } from '../RunFrames'
 import { RunQuestion } from '../RunQuestion'
 import { Button } from '../ui/button'
@@ -71,7 +74,9 @@ function PersonTurn({ lines, meId }: { lines: readonly ChatMessage[]; meId: stri
         <span className="sr-only">{t('ask.you')}</span>
       ) : (
         <span className="flex max-w-full items-baseline gap-2 px-0.5">
-          <span className="min-w-0 truncate text-meta text-ink-2">{first.from}</span>
+          <span title={first.from} className="min-w-0 truncate text-meta text-ink-2">
+            {first.from}
+          </span>
           <Age at={first.at} />
         </span>
       )}
@@ -84,7 +89,7 @@ function PersonTurn({ lines, meId }: { lines: readonly ChatMessage[]; meId: stri
 
 function Age({ at }: { at: number }) {
   const age = useClock(() => timeShort(at))
-  return <span className="flex-none font-mono text-caption text-ink-3 tabular-nums">{age}</span>
+  return <span className="flex-none text-caption text-ink-3 tabular-nums">{age}</span>
 }
 
 function PersonLine({ line }: { line: ChatMessage }) {
@@ -94,7 +99,7 @@ function PersonLine({ line }: { line: ChatMessage }) {
       <div
         data-ask-line={line.id}
         title={new Date(line.at).toLocaleString()}
-        className="max-w-full rounded-card bg-fill-2 px-3.5 py-2.5 text-body/[1.5] break-words whitespace-pre-wrap text-ink"
+        className="max-w-full rounded-card bg-fill-2 px-3.5 py-2.5 text-body break-words whitespace-pre-wrap text-ink"
         /* the corner that points at who says it: under the smallest token */
         style={{ borderBottomRightRadius: 4 }}
       >
@@ -178,10 +183,10 @@ function Turn({
     <div data-ask-turn="agent" className="flex gap-3">
       <AgentTile name={name} working={working} />
       <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2 in-data-right-column:flex-wrap in-data-right-column:gap-y-1">
           <span
             title={at === undefined ? undefined : new Date(at).toLocaleString()}
-            className="max-w-[50%] flex-none truncate text-body font-medium text-ink"
+            className="max-w-[50%] flex-none truncate in-data-right-column:max-w-full text-body font-medium text-ink"
           >
             {name}
           </span>
@@ -211,9 +216,10 @@ function AgentTurn({ lines }: { lines: readonly ChatMessage[] }) {
  *  plan are the summary it was proposed with, which the plan shows as it is
  *  now. */
 function AgentLine({ line }: { line: ChatMessage }) {
+  const t = useT()
   return (
     <div data-ask-line={line.id} className="min-w-0">
-      {line.plan ? <AskPlan message={line} plan={line.plan} /> : <AskProse text={line.text} />}
+      {line.plan ? <AskPlan message={line} plan={line.plan} /> : <AskProse text={failureWords(line.text, t)} />}
     </div>
   )
 }
@@ -273,7 +279,13 @@ function AgentAnswer({
   const planned = waits && (open?.type === 'plan' || !!said?.plan)
 
   const stops = canEdit && !over && !planned
-  const failures = canEdit && (state === 'failed' || state === 'stopped') ? asks.filter((one) => one.failedAt) : []
+  const unmet = canEdit ? asks.filter((one) => one.failedAt) : []
+  const retries = (state === 'failed' || state === 'stopped') && unmet.length > 0
+  const stop = useAskAction(stops)
+  const retry = useAskAction(unmet.length > 0)
+  const problem = stop.problem ?? retry.problem
+  const stopAll = () => sendAll(asks.filter((one) => !one.failedAt).map(({ id }) => api.stopChatAsk(id)))
+  const retryAll = () => sendAll(unmet.map(({ id }) => api.retryChatAsk(id)))
   return (
     <Turn
       name={ask.claimedBy ?? said?.from ?? (run?.agent || undefined) ?? ask.targetAgent ?? 'Diazo'}
@@ -310,19 +322,17 @@ function AgentAnswer({
             data-ask-stop=""
             title={t('panels.runStopTitle')}
             onClick={(e) => {
-              if (!isFirstClick(e)) return
-              for (const { id, failedAt } of asks) if (!failedAt) void api.stopChatAsk(id).catch(console.error)
+              if (isFirstClick(e)) stop.act(stopAll)
             }}
           >
             <StopIcon size={12} />
             {t('panels.runStop')}
           </TurnAction>
-        ) : failures.length > 0 ? (
+        ) : retries ? (
           <TurnAction
             data-ask-retry=""
             onClick={(e) => {
-              if (!isFirstClick(e)) return
-              for (const { id } of failures) void api.retryChatAsk(id).catch(reportLimit)
+              if (isFirstClick(e)) retry.act(retryAll)
             }}
           >
             {t('panels.activityRetry')}
@@ -330,6 +340,13 @@ function AgentAnswer({
         ) : null
       }
     >
+      {problem && (
+        /* one of several went back to work and Stop took the place of Retry:
+           the line asks for the others */
+        <FailureLine {...(retry.problem && !retries ? { onRetry: () => retry.act(retryAll) } : {})}>
+          {problem}
+        </FailureLine>
+      )}
       {before.map((line) => (
         <AgentLine key={line.id} line={line} />
       ))}
@@ -340,14 +357,14 @@ function AgentAnswer({
       {!closing && words && (
         /* two lines are kept for them, so the panel does not jump each time
            they start over */
-        <div data-ask-words="" aria-live="off" className="min-h-[2lh] text-body/[1.6]">
+        <div data-ask-words="" aria-live="off" className="min-h-[2lh] text-body">
           <AskProse text={words} streaming={state === 'running'} />
         </div>
       )}
       {closing && <AgentLine line={closing} />}
       {failed && (
-        <p data-ask-failure="" className="m-0 text-body/[1.6] break-words text-danger">
-          {failed}
+        <p data-ask-failure="" className="m-0 text-body break-words text-danger">
+          {failureWords(failed, t)}
         </p>
       )}
       {question && runId && (
@@ -380,7 +397,7 @@ export function TurnAction({ className, ...props }: Omit<React.ComponentProps<ty
     <Button
       variant="ghost"
       size="sm"
-      className={cn('-my-1 ml-auto h-6 px-2 text-meta [&_svg]:size-3', className)}
+      className={cn('-my-1 ml-auto h-6 px-2 md:h-7 text-meta [&_svg]:size-3', className)}
       {...props}
     />
   )

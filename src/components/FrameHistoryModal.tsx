@@ -4,11 +4,11 @@ import { api, errorMessage } from '../lib/api'
 import { recordUpdate } from '../lib/history'
 import { canEditOpenCanvas, useStore } from '../lib/store'
 import { timeAgo } from '../lib/time'
-import { AgentIcon } from './AgentIcon'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { ListMeta, ListRow, ListSummary, ListTitle } from './ui/list'
 import { Modal, ModalActions, ModalLede, ModalSpacer, ModalTitle } from './ui/modal'
+import { RowMark } from './ui/row-mark'
 import { getLocale, t as translate, useT } from '@/lib/i18n'
 
 /* a version is shown at its own size, scaled to fit the modal */
@@ -64,8 +64,8 @@ export function FrameHistoryModal({ frame, onClose }: { frame: Frame; onClose: (
       /* the undo copy is the server's, not this client's: during an agent's
          reveal the local frame holds only the HTML shown so far */
       const { frame: after, replaced } = await api.restoreFrameVersion(frame.id, version.id)
-      recordUpdate(frame.id, replaced, { html: after.html, width: after.width, height: after.height })
-      useStore.getState().upsertFrame(after)
+      if (useStore.getState().refreshFrame(after))
+        recordUpdate(frame.id, replaced, { html: after.html, width: after.width, height: after.height })
       useStore.getState().pushNotice(t('panels.historyRestored', { name: after.name, when: timeAgo(version.savedAt) }))
       onClose()
     } catch (err) {
@@ -89,11 +89,11 @@ export function FrameHistoryModal({ frame, onClose }: { frame: Frame; onClose: (
         : null
 
   return (
-    <Modal size="xl" onClose={onClose}>
+    <Modal size="code" onClose={onClose}>
       <div className="flex flex-wrap items-baseline gap-2.5">
         <ModalTitle className="break-words">{t('panels.historyTitle', { name: live.name })}</ModalTitle>
         {shown && (
-          <Badge tone="outline" className="rounded-full px-2 py-px">
+          <Badge tone="outline" className="px-2">
             {Math.round(shown.width)}×{Math.round(shown.height)}
           </Badge>
         )}
@@ -167,7 +167,7 @@ function kb(bytes: number): string {
 function Author({ name, kind }: { name: string; kind?: FrameVersion['savedByKind'] }) {
   return (
     <span className="inline-flex items-center gap-1">
-      {kind === 'agent' && <AgentIcon name={name} size={11} />}
+      {kind === 'agent' && <RowMark who="agent" />}
       {name}
     </span>
   )

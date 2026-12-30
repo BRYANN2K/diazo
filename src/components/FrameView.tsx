@@ -1,22 +1,38 @@
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import type { ElementComment, Frame } from '../../shared/types'
+import type { Frame } from '../../shared/types'
 import { canEditOpenCanvas, pickedSelectors, useStore } from '../lib/store'
+import { useSolvedPins } from '../lib/solvedPins'
 import { isCanvasElement } from '../lib/drawing'
-import { isLayerLocked, standaloneSelector } from '../lib/layerEdits'
+import { isGithubPlaceholder } from '../lib/github'
+import { isLayerLocked, setFrameHidden, standaloneSelector } from '../lib/layerEdits'
+import { useAskBeside } from '../lib/askBeside'
+import { layerAt, layerName } from '../lib/layers'
+import { backdropTone, type Backdrop } from '../lib/backdrop'
+import { withBothChanges } from '../lib/pageMerge'
+import type { ResolvedTheme } from '../lib/theme'
+import { usePaper } from '../lib/paper'
+import { MOD_KEY, SHIFT_KEY } from '../lib/keys'
 import { drawingDropFrame, moveDrawing, type DrawingHit } from '../lib/drawingMove'
 import { useElementMove } from './ElementMove'
 import { FrameLabelLayer } from './FrameLabelLayer'
 import { PathEditor } from './PathEditor'
 import { loadPathEdit, type PathEditSource } from '../lib/pathEditing'
 import { currentPageCanvas } from '../lib/pages'
-import { noteFrameDocument, registerFrameWindow, requestFrame, unregisterFrameWindow } from '../lib/frameBridge'
+import {
+  noteFrameDocument,
+  registerFrameWindow,
+  requestFrame,
+  sendFrameSliders,
+  unregisterFrameWindow,
+  frameBackdrop,
+} from '../lib/frameBridge'
+import { pickedByHand } from '../lib/rightView'
 import { api } from '../lib/api'
-import { copyElementLink } from '../lib/elementLink'
 import { sendWs } from '../lib/ws'
 import { throttle } from '../lib/throttle'
-import { getIdentity } from '../lib/identity'
-import { presenceColor } from '../lib/presence'
+import { useFrameHolders } from '../lib/frameHolders'
+import { useWhoIs } from '../lib/presence'
 import { FRAME_BOOTSTRAP } from '../lib/frameRuntime'
 
 /** `<script>`, inline event handlers or `javascript:` URLs: anything that runs inside the frame. */
@@ -41,54 +57,55 @@ import {
   resizedImage,
   type ImageBox,
 } from '../lib/imageCrop'
-import { replayWithKeys, snapBypassHeld, swallowAltKeyupOnce } from '../lib/keys'
-import { snapFrame } from '../lib/snap'
+import { isTypingTarget, replayWithKeys, snapBypassHeld, swallowAltKeyupOnce } from '../lib/keys'
+import { useMeasureKey } from '../lib/measureKey'
+import { alignedDistances, snapFrame, type Rect } from '../lib/snap'
 import { visibleGuides } from '../lib/guides'
 import { gesture } from '../lib/gesture'
 import { setOpenTextEdit, setTextEditor } from '../lib/textToolTarget'
 import { resolvePointerAction } from '../lib/tools'
 import { FrameContextMenu } from './FrameContextMenu'
-import { FrameApprovalBadge, FrameStatusDot } from './FrameApproval'
-import { FrameLintBadge } from './FrameLintBadge'
-import { DRAFTING_TITLE, FrameDraft, FrameRunLabel, LABELLED_NAME } from './FrameRunLabel'
-import { FrameNoteCounts } from './FrameNoteCounts'
+import { FrameDraft } from './FrameRunLabel'
+import { FrameTitle } from './FrameTitle'
+import { SizeTag } from './ui/size-tag'
 import { scheduleFrameLint } from '../lib/frameLint'
-import { FrameChecksBadge } from './FrameChecksBadge'
 import { scheduleFrameChecks } from '../lib/frameChecks'
 import { ElementContextMenu, type LiveHit } from './ElementContextMenu'
 import { CodePanel } from './CodePanel'
 import { TextFormatToolbar } from './TextFormatToolbar'
 import type { TextFormatState } from '../lib/richText'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from './ui/context-menu'
-import { DEFAULT_ROLE_ID, roleById, roleHandle } from '../../shared/agents'
+import { usePinDrag } from '../lib/pinDrag'
 import { posthog } from '../lib/posthog'
-import { isResidentLimit } from './TeamAllowance'
-import { CommentComposer, CommentPin, CommentThread } from './CommentPopovers'
+import { clickedOn } from '../lib/frameThings'
+import { keepClick, type Kept } from '../lib/keptComments'
+import { setThings } from '../lib/pinPlaces'
+import { isShownAnotherPage, pageShownIn, usePageShown } from '../lib/pageShown'
+import { toolTakesEscape } from '../lib/escapeTurn'
+import { mayWrite, openWindow, useMarkWindow } from '../lib/markWindow'
 import { PixelGrid } from './PixelGrid'
-import { FRAME_COMMENT_SELECTOR, isElementComment, isFrameComment, elementCommentPosition } from '../../shared/comments'
+import { FRAME_COMMENT_SELECTOR } from '../../shared/comments'
 import { elementIdSelector } from '../../shared/elementId'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
-import { Tooltip } from './ui/tooltip'
-import {
-  CodeIcon,
-  CommentIcon,
-  EditIcon,
-  EyeClosedIcon,
-  GithubIcon,
-  LockIcon,
-  RadioTowerIcon,
-  SparkIcon,
-} from './ui/icons'
-import { isSyncedFrame } from '../lib/sync'
-import { isGithubFrame, isGithubPlaceholder } from '../lib/github'
+import { Kbd } from './ui/kbd'
+import { Tag } from './ui/tag'
+import { EyeClosedIcon } from './ui/icons'
 import { isLiveFrame, liveFrameReload, liveFrameUrl } from '../../shared/liveFrame'
 import { canRenderLiveFrame, onLiveFrameReload } from '../lib/liveFrame'
-import { LiveFrameBadge } from './LiveFrameBadge'
-import { AgentIcon } from './AgentIcon'
+import { AboutLines } from './AboutLines'
+import { ElementBar } from './ElementBar'
+import { OverPins } from './OverPins'
+import { IN_PIN_LAYER } from './PinLayer'
+import { ElementTools } from './ElementTools'
 import { ElementResizeHandles, type ElementGeometry } from './ElementResizeHandles'
 import { selectionBox } from '../lib/elementRotate'
 import { FrameResizeHandles } from './FrameResizeHandles'
+import { FrameGrips } from './grips/FrameGrips'
+import { DashedLine } from './DashedLine'
+import { StartSize } from './StartSize'
+import { LockedTip } from './LockedTip'
+import { HeldLine, HolderSquares } from './HolderMarks'
 import { keepAnchorTurned, keepRatioAfterSnap, resizeFrameRect } from '../lib/frameResize'
 import {
   pointerAngle,
@@ -105,16 +122,10 @@ import { sizeLabel, type ResizeHandle } from '../lib/elementResize'
 import { withFontFaces } from '../../shared/fonts'
 import { withWebFontLinks } from '../../shared/webFonts'
 import { withTokenBlock } from '../../shared/designTokens'
+import { differBySlidersAlone, withSlidersOf } from '../../shared/sliders'
+import { withKeptSliders } from '../lib/sliderSaves'
 import { canvasFonts } from '../lib/customFonts'
 import { t as translate, useT } from '../lib/i18n'
-
-/** ?comment=<rootId> — the link in a comment email. The thread opens once
- *  Stage has selected the linked frame (deselection closes popovers, and on
- *  first paint no frame is selected yet). Frames that do not hold the
- *  comment ignore it: only a root with that id ever renders an open popover. */
-function deepLinkedThread(): string | null {
-  return new URLSearchParams(location.search).get('comment')
-}
 
 /** Where a pointer event landed relative to an element, in design px (screen
  *  px over the camera zoom: the frame lives inside the zoomed stage). */
@@ -138,18 +149,11 @@ function designOffset(e: React.PointerEvent<HTMLElement>, rotation = 0): { x: nu
   return designPoint(e, e.target instanceof HTMLElement ? e.target : e.currentTarget, rotation)
 }
 
-/* Counter-scale contract: chrome that keeps constant on-screen size divides
-   by the `--zoom` variable the Stage publishes (capped at 2.4× when zoomed
-   far out, so a pin or label never dwarfs the frame it sits on). Preserve
-   these expressions exactly. */
-const COUNTER_SCALE = '[transform:scale(min(calc(1/var(--zoom,1)),2.4))]'
-/* The element toolbar and the composer are not capped, like the rest of the
-   comment UI (CommentPopovers): screen UI the user reads and types in keeps
-   its size at every zoom, the way Figma's comment pins do. */
-const POPOVER_SCALE = '[transform:scale(calc(1/var(--zoom,1)))_translateY(calc(-100%_-_8px))]'
-/* the same popover over a selection wearing its grips: it sits clear of
-   the rotate zones outside the top corners, which reach 25px above */
-const POPOVER_SCALE_CLEAR = '[transform:scale(calc(1/var(--zoom,1)))_translateY(calc(-100%_-_30px))]'
+/* Chrome that keeps its size on the screen divides by the `--zoom` variable the
+   Stage publishes. A tag or a pin stops growing at 2.4×, so it never dwarfs the
+   frame it sits on. The element toolbar and the composer (ElementBar) have no such cap,
+   like the rest of the comment UI (CommentPins): what one reads and types in
+   keeps its size at every zoom, the way Figma's comment pins do. */
 
 /* screen px between a frame's name and its top edge, at every zoom */
 const LABEL_GAP = 5
@@ -163,36 +167,55 @@ function badgeBottom(frame: Frame): number {
    the page (whose z-indexes are their ranks in the paint order), so a layer
    in front never covers the selection being worked on */
 const SELECTION_CHROME_Z = 1_000_000
-const EDITOR_CHIP =
-  'inline-flex items-center gap-1 rounded-full px-[7px] py-0.5 text-[10px] font-bold text-white animate-[chip-in_0.25s_ease] @max-[180px]/title:px-[4px] @max-[180px]/title:py-[3px]'
-/* a frame narrower on screen than a chip's words keeps only its icon, so
-   neighbouring frames' chips never run into each other */
-const EDITOR_CHIP_TEXT = '@max-[180px]/title:hidden'
-/* the element toolbar's buttons sit on ink and stay compact */
-const EL_TOOLBAR_BTN = 'rounded-[7px] px-2 py-1 text-meta text-ink'
 
-/** A hidden frame's place on the stage: nothing, unless it is selected —
- *  then a dashed box with its name, so a pick from the Layers panel still
- *  shows where the frame sits. It takes no pointer events: there is nothing
- *  to drag, and the eye in the Layers panel is the way back. */
-export function HiddenFrameView({ frame, stack }: { frame: Frame; stack?: number }) {
+/** A hidden frame on the stage: nothing, unless it is picked. Then its place
+ *  shows, so a pick from the Layers panel says where the frame is. */
+export function HiddenFrameView({ frame }: { frame: Frame }) {
   const selected = useStore((s) => s.selectedIds.includes(frame.id))
-  if (!selected) return null
+  return selected ? <HiddenFramePlace frame={frame} /> : null
+}
+
+/** The place of a hidden frame that is picked: a dashed line, no squares since
+ *  there is nothing to pull, and in its middle what it is and the way back.
+ *  Only the button takes the pointer. */
+function HiddenFramePlace({ frame }: { frame: Frame }) {
+  const t = useT()
+  const paper = usePaper()
+  const canEdit = useStore(canEditOpenCanvas)
   return (
     <div
-      className="pointer-events-none absolute"
-      style={{ left: frame.x, top: frame.y, width: frame.width, height: frame.height, zIndex: stack }}
+      data-hidden-frame={frame.id}
+      className="pointer-events-none absolute text-trace"
+      style={{ left: frame.x, top: frame.y, width: frame.width, height: frame.height, zIndex: SELECTION_CHROME_Z }}
     >
       <div
-        className={cn(
-          'absolute -top-[26px] left-0 flex origin-bottom-left items-center gap-1.5 whitespace-nowrap text-[12px] font-semibold text-ink-faint',
-          COUNTER_SCALE,
-        )}
+        className="absolute bottom-full left-0 origin-bottom-left whitespace-nowrap text-body"
+        style={{ transform: `scale(calc(1 / var(--zoom, 1))) translateY(-${LABEL_GAP}px)` }}
       >
-        <EyeClosedIcon width={11} height={11} />
-        <span>{frame.name}</span>
+        {frame.name}
       </div>
-      <div className="absolute inset-0 border border-dashed border-ink-faint bg-paper-deep/40 outline-2 outline-offset-1 outline-dashed outline-brand" />
+      <DashedLine data-hidden-frame-line="" stroke="var(--trace)" gap="var(--trace-gap)" dash={[4, 3]} />
+      <div
+        className="absolute top-1/2 left-1/2 flex flex-col items-center gap-2 whitespace-nowrap p-2 text-body [transform:translate(-50%,-50%)_scale(calc(1/var(--zoom,1)))]"
+        /* the page's own colour: the words read over a frame that lies there too */
+        style={{ background: paper.background ?? 'var(--ground)' }}
+      >
+        <EyeClosedIcon width={16} height={16} />
+        <span>{t('stage.frameHidden', { name: frame.name })}</span>
+        {canEdit && (
+          <Button
+            variant="clear"
+            size="sm"
+            className="pointer-events-auto"
+            /* a press on the Stage behind it would let go of the frame */
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => setFrameHidden(frame, false)}
+          >
+            {t('stage.showFrame')}
+            <Kbd className="bg-transparent">{`${MOD_KEY}${SHIFT_KEY}H`}</Kbd>
+          </Button>
+        )}
+      </div>
     </div>
   )
 }
@@ -255,10 +278,14 @@ interface ProbeHit {
   box?: { width: number; height: number }
   /** inside a locked layer: selectable, but it takes no edits */
   locked?: boolean
+  /** what is behind it in its frame: the colour of its line */
+  backdrop?: Backdrop
+  /** what the frame says of it for a comment (lib/frameThings.ts) */
+  about?: unknown
 }
 
 /* what a surface click's probe is for; see `probeIntent` */
-type ProbeIntent = 'toolbar' | 'comment' | 'toggle'
+type ProbeIntent = 'toolbar' | 'toggle'
 
 /* a key the frame runtime relays from its own document, over its port */
 interface KeyRelay {
@@ -272,15 +299,6 @@ interface KeyRelay {
   repeat: boolean
 }
 
-/* a comment on the frame as a whole, anchored at the point clicked */
-function frameCommentHit(x: number, y: number): ProbeHit {
-  return { selector: FRAME_COMMENT_SELECTOR, tag: 'frame', text: '', snippet: '', rect: { x, y, width: 0, height: 0 } }
-}
-
-/* where a comment made from the frame's name is pinned: just inside its
-   top-left corner, under the name it was made from */
-const FRAME_NAME_COMMENT_AT = 12
-
 /* `doop:locate` request ids for the outlines of a multi-element pick */
 const PICK_REQ = '__pick__:'
 
@@ -291,6 +309,7 @@ interface HoverHit {
   /** the runtime's positional path to the element, the same language the picked element's `probe` speaks */
   selector: string
   rect: { x: number; y: number; width: number; height: number }
+  backdrop?: Backdrop
 }
 
 /* Counter-scaled overlays (labels, pins, popovers) get their scale from the
@@ -331,8 +350,8 @@ export const FrameView = memo(function FrameView({
      the Stage and pans instead of vanishing into the editable iframe */
   const panMode = useStore((s) => s.panMode)
   const fileDragging = useStore((s) => s.fileDragging)
-  /* the canvas tool: Hand lets presses fall through to the Stage, Comment
-     turns a click on the surface into a comment on the element under it */
+  /* the canvas tool: Hand lets presses fall through to the Stage, and Mark
+     takes them before the frame has them (CanvasInk.tsx) */
   const tool = useStore((s) => s.tool)
   /* a view or comment link: the frame can be selected and looked at, never
      moved, resized or edited — the server refuses those writes anyway */
@@ -340,18 +359,11 @@ export const FrameView = memo(function FrameView({
   const select = useStore((s) => s.select)
   const flash = useStore((s) => s.flashes[frame.id])
   const stream = useStore((s) => s.streams[frame.id])
-  /* the agent the frame's label names, and whether it is drawing it now */
+  /* the agent the frame's title line names */
   const labelAgent = useStore((s) => frameNote(s, frame.id)?.agent)
-  const drafting = useStore((s) => frameNote(s, frame.id)?.kind === 'drafting')
-  /* select the stable presences map, derive in render — a selector that
-     builds a fresh array re-renders every frame on EVERY store update
-     (zustand compares by identity), which defeats the memo above */
-  const presences = useStore((s) => s.presences)
-  const me = getIdentity().clientId
-  const editors = Object.values(presences).filter(
-    (p) => p.activeFrameId === frame.id && p.clientId !== me && !(p.kind === 'agent' && p.name === labelAgent),
-  )
   const [dragging, setDragging] = useState(false)
+  /* what a resize started from, and the frame's own background, until one lets go */
+  const [startSize, setStartSize] = useState<{ box: Rect; ground?: ResolvedTheme } | null>(null)
   /* a pasted image being resized: the picture as each move leaves it, drawn
      by a plain <img> over the frame while its document is hidden, so the
      drag never waits on the document (rewritten on every move, it caught up a
@@ -383,7 +395,9 @@ export const FrameView = memo(function FrameView({
   const [suspendPost, setSuspendPost] = useState(false)
   /* an edit talks to the document, so it holds the frame live whatever the
      Stage decided; otherwise the frame shows the server's image of it */
-  const live = lod === 'live' || editing || suspendPost || pathEdit !== null
+  /* another page shown here for as long as somebody looks (src/lib/pageShown.ts) */
+  const instead = usePageShown((s) => pageShownIn(s.shown, frame.id))
+  const live = lod === 'live' || editing || suspendPost || pathEdit !== null || typeof instead === 'string'
 
   /* one throttle per frame, so a group drag broadcasts every member —
      a single throttle would keep only the last frame written each tick */
@@ -428,22 +442,6 @@ export const FrameView = memo(function FrameView({
     /* a pan (Hand, space held, middle button): let the event reach the
        Stage, which pans */
     if (action === 'pan') return
-    if (action === 'comment') {
-      /* the Comment tool: no drag — the frame is selected and a click on its
-         surface opens the composer on the element under the pointer */
-      e.stopPropagation()
-      e.preventDefault()
-      if (!s.selectedIds.includes(frame.id)) select(frame.id)
-      if (probeOnClick) {
-        const at = designOffset(e, frame.rotation)
-        probeAt(at.x, at.y, 'comment')
-      } else if (panelOnClick) {
-        /* the frame's name: a comment on the frame as a whole, the one a
-           frame filled edge to edge by its layers leaves no background for */
-        commentOnFrame()
-      }
-      return
-    }
     /* a locked frame is not the stage's to select, move or resize: the press
        falls through to the Stage, which treats it as empty canvas */
     if (action !== 'frame-drag' || frame.locked) return
@@ -504,7 +502,11 @@ export const FrameView = memo(function FrameView({
       /* the frame stays selected: a drag moves it, a click picks */
     } else if (mode === 'move' && e.shiftKey && !e.altKey) {
       useStore.getState().toggleSelect(frame.id)
-      if (!useStore.getState().selectedIds.includes(frame.id)) return
+      if (!useStore.getState().selectedIds.includes(frame.id)) {
+        /* it may leave one frame picked */
+        window.addEventListener('pointerup', pickedByHand, { once: true })
+        return
+      }
     } else if (!useStore.getState().selectedIds.includes(frame.id)) {
       /* clicking a frame already in a group keeps the group — the drag
          moves all of them */
@@ -515,6 +517,7 @@ export const FrameView = memo(function FrameView({
       useStore.getState().pickElement(null)
       closePopovers() // and its outline, so a stale target never lingers
     }
+    const wasPicked = s.selectedIds.includes(frame.id)
     setDragging(true)
     clearHover()
     const start = { x: e.clientX, y: e.clientY }
@@ -604,10 +607,18 @@ export const FrameView = memo(function FrameView({
       if (mode === 'move') setDuping(held)
       syncDupCopies()
     }
+    if (mode === 'resize') {
+      /* a turned frame resizes about another centre: the turn is the same */
+      setStartSize({ box: orig, ground: isCanvasElement(frame.html) ? undefined : 'light' })
+      if (!isCanvasElement(frame.html))
+        void frameBackdrop(frame.id).then((behind) =>
+          setStartSize((s) => s && { ...s, ground: backdropTone(behind, { frame }) }),
+        )
+    }
     const pageId = useStore.getState().activePageId
     let unsubscribe = () => {}
-    /* Escape, a cancelled pointer or a page change puts the element back
-       where it was: nothing is saved and nothing enters a frame */
+    /* Escape, a cancelled pointer or a page change puts everything back as it
+       was: nothing is saved and nothing enters a frame */
     const cancel = () => {
       if (cancelled) return
       cancelled = true
@@ -625,6 +636,7 @@ export const FrameView = memo(function FrameView({
       }
       /* nothing was ever written for the copies: the local stand-ins just go */
       removeTempCopies()
+      setStartSize(null)
       setDragging(false)
       setShapeMoving(false)
       if (altHeld) setDuping(false)
@@ -640,8 +652,15 @@ export const FrameView = memo(function FrameView({
         onMove(replayWithKeys({ pointerId: e.pointerId, clientX: last.x, clientY: last.y }, ev))
       /* ⌥ resizes from the centre: its release is heard here, not by the menu bar */
       if (mode === 'resize' && ev.key === 'Alt') ev.preventDefault()
+      if (ev.key === 'Escape') {
+        cancel()
+        /* the key put the size back: what is picked stays picked */
+        if (mode === 'resize') {
+          ev.preventDefault()
+          ev.stopImmediatePropagation()
+        }
+      }
       if (mode !== 'move') return
-      if (ev.key === 'Escape') cancel()
       if (ev.key === 'Alt') {
         /* a release heard for itself: without this the menu bar takes it */
         ev.preventDefault()
@@ -650,14 +669,12 @@ export const FrameView = memo(function FrameView({
     }
     window.addEventListener('keydown', onKey, true)
     window.addEventListener('keyup', onKey, true)
-    /* every move can leave stand-ins: a cancelled pointer or a page change
-       ends any of them, not only a standalone element's */
-    if (mode === 'move') {
-      window.addEventListener('pointercancel', cancel)
-      unsubscribe = useStore.subscribe((state) => {
-        if (state.activePageId !== pageId || state.canvas?.id !== frame.canvasId) cancel()
-      })
-    }
+    /* a cancelled pointer or a page change ends any of them: a move can leave
+       stand-ins, a resize a size that nobody saved */
+    window.addEventListener('pointercancel', cancel)
+    unsubscribe = useStore.subscribe((state) => {
+      if (state.activePageId !== pageId || state.canvas?.id !== frame.canvasId) cancel()
+    })
 
     function onMove(ev: PointerEvent) {
       if (ev.pointerId !== e.pointerId) return
@@ -711,7 +728,17 @@ export const FrameView = memo(function FrameView({
       let snapped = free ? { ...raw, guides: [] } : snapFrame(mode, raw, others, zoom, visibleGuides(), handle)
       /* with Shift the ratio wins: the snapped axis leads, the other follows */
       if (mode === 'resize' && keepRatio && !free) snapped = keepRatioAfterSnap(handle, from, raw, snapped)
-      useStore.getState().setSnapGuides(snapped.guides)
+      const bounds = (f: Rect & { rotation?: number }) => rotatedBounds(f, f.rotation ?? 0)
+      useStore.getState().setSnapGuides(
+        snapped.guides,
+        mode === 'move'
+          ? alignedDistances(
+              bounds({ ...from, x: snapped.x, y: snapped.y, rotation: frame.rotation }),
+              others.map(bounds),
+              snapped.guides.map((g) => g.axis),
+            )
+          : [],
+      )
       if (mode === 'move') {
         /* the snapped delta of the dragged frame moves the whole group */
         const sdx = snapped.x - orig.x
@@ -760,6 +787,7 @@ export const FrameView = memo(function FrameView({
       window.removeEventListener('keyup', onKey, true)
       unsubscribe()
       setDropTarget(null)
+      setStartSize(null)
       setDragging(false)
       setShapeMoving(false)
       if (altHeld) setDuping(false)
@@ -951,6 +979,7 @@ export const FrameView = memo(function FrameView({
       else if (moved) closePopovers()
       /* a click (no drag) on the frame name opens the details panel */
       if (!moved && panelOnClick) useStore.getState().setInspectorOpen(true)
+      if (mode === 'move' && (!moved || !wasPicked)) pickedByHand()
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
@@ -1053,12 +1082,17 @@ export const FrameView = memo(function FrameView({
   }
 
   const html = useThrottledValue(frame.html, 150)
-  const remoteEditor = editors[0]
 
   /* The iframe loads a bootstrap once; HTML is posted in and DOM-morphed in
      place, so updates never white-flash the frame with a full reload. */
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
   const localHtml = useRef<string | null>(null)
+  /* what the live document holds, or will once it has read its messages */
+  const documentHtml = useRef<string | null>(null)
+  /* what the document last said that it holds, and the page posted to it that
+     it has not answered for yet: what it says meanwhile is from before that page */
+  const heldHtml = useRef<string | null>(null)
+  const unansweredPost = useRef(0)
   // A posted document is not ready for hit testing until the iframe has
   // acknowledged it. Inline edits already live there and set this on save.
   const htmlRequest = useRef(0)
@@ -1115,7 +1149,8 @@ export const FrameView = memo(function FrameView({
   useEffect(() => {
     if (mounted) return
     /* nothing of the old document survives: the next one gets the full HTML */
-    localHtml.current = null
+    localHtml.current = heldHtml.current = documentHtml.current = null
+    unansweredPost.current = 0
     noteFrameDocument(frame.id, null)
   }, [mounted, frame.id])
   useEffect(() => {
@@ -1151,7 +1186,8 @@ export const FrameView = memo(function FrameView({
       const win = iframeRef.current?.contentWindow
       if (ev.data?.type === 'doop:frame-ready' && win && ev.source === win) {
         /* a fresh document has shown nothing yet, whatever an earlier one did */
-        localHtml.current = null
+        localHtml.current = heldHtml.current = documentHtml.current = null
+        unansweredPost.current = 0
         /* once per document: the ready signal arrives before the design's
            HTML, so only the runtime can be listening for the port */
         if (!keyPort.current) {
@@ -1177,14 +1213,54 @@ export const FrameView = memo(function FrameView({
     registerFrameWindow(frame.id, win)
     return () => unregisterFrameWindow(frame.id, win)
   }, [runtimeReady, frame.id])
+  /* the document is told the other page and nothing here notes it, so that what checks, pins and
+     thumbnails read stays the page of now. The effect after it brings that one back. */
   useEffect(() => {
-    if (!runtimeReady || editing || suspendPost || html !== frame.html || html === localHtml.current) return
+    if (!runtimeReady || typeof instead !== 'string') return
+    documentHtml.current = null
+    localHtml.current = heldHtml.current = null
+    htmlRequest.current++
+    noteFrameDocument(frame.id, null)
+    void requestFrame(frame.id, 'doop:html', { html: instead })
+  }, [runtimeReady, instead, frame.id])
+  useEffect(() => {
+    if (!runtimeReady || typeof instead === 'string' || html !== frame.html || html === localHtml.current) return
+    /* a setting saved between this drawing and its effects has made a newer
+       page: this one would take the document back, and its own drawing follows */
+    const stored = useStore.getState().canvas?.frames.find((f) => f.id === frame.id)
+    if (stored && stored.html !== html) return
+    const holds = documentHtml.current
+    if (editing || suspendPost) {
+      /* a text is being edited: the HTML waits, but not the value of a slider
+         that anybody has kept, or the next save of that text would undo it */
+      const tuned = holds === null ? holds : withSlidersOf(holds, html)
+      if (tuned === null || tuned === holds) return
+      documentHtml.current = tuned
+      /* the sliders of the frame alone. `holds` is what this view posted last: a value that was refused since
+         has been taken out of the document without it, and must not go back */
+      void sendFrameSliders(frame.id, html)
+      return
+    }
     localHtml.current = null
     const request = ++htmlRequest.current
+    unansweredPost.current = request
     noteFrameDocument(frame.id, null)
     let cancelled = false
-    void requestFrame(frame.id, 'doop:html', { html }).then((reply) => {
+    /* only sliders have changed, whoever did it: the document gets these alone,
+       and what its scripts have drawn stays */
+    const post =
+      holds !== null && differBySlidersAlone(holds, html)
+        ? sendFrameSliders(frame.id, html).then((reply) =>
+            reply?.ok === false && request === htmlRequest.current
+              ? requestFrame(frame.id, 'doop:html', { html })
+              : reply,
+          )
+        : requestFrame(frame.id, 'doop:html', { html })
+    documentHtml.current = html
+    void post.then((reply) => {
+      if (unansweredPost.current === request) unansweredPost.current = 0
       if (!reply) return
+      heldHtml.current = html
       /* the runtime shows documents in the order they were posted: a resized
          image's stand-in follows each one, even one a newer post overtakes */
       setShownHtml(html)
@@ -1196,7 +1272,7 @@ export const FrameView = memo(function FrameView({
     return () => {
       cancelled = true
     }
-  }, [runtimeReady, html, frame.html, frame.id, editing, suspendPost])
+  }, [runtimeReady, html, frame.html, frame.id, editing, suspendPost, instead])
 
   /* the anti-slop lint runs on the settled document the runtime confirmed:
      streams re-arm it per chunk, edits per save */
@@ -1208,13 +1284,19 @@ export const FrameView = memo(function FrameView({
   }, [runtimeDocument, frame, streaming, editing])
 
   /* ---- element comments ---- */
-  const frameComments = useStore((s) => s.comments).filter((c) => c.frameId === frame.id)
-  /* only thread roots get a pin; replies live inside the root's popover */
-  const comments = frameComments.filter((c) => !c.parentId && !c.resolvedAt)
-  /* ⇧C hides the pins (an open thread stays); the Comment tool shows them */
-  const pinsShown = useStore((s) => s.viewOptions.comments || s.tool === 'comment')
-  /* a pin being dragged stays mounted: its release listeners live on it */
-  const draggedPin = useStore((s) => s.commentDrag?.id)
+  /* the things here that a pin stands on, of an open comment or a solved one that waits to be
+     seen: the document says where each one is and says it again when it moves (CommentPins.tsx) */
+  const solved = useSolvedPins((s) => s.ids)
+  const commented = useStore((s) =>
+    s.comments
+      .flatMap((c) =>
+        c.frameId === frame.id && c.elementId && !c.parentId && (!c.resolvedAt || solved.has(c.id))
+          ? [c.elementId]
+          : [],
+      )
+      .sort()
+      .join(' '),
+  )
   const [probe, setProbe] = useState<ProbeHit | null>(null)
   useEffect(() => {
     // The request also distinguishes a return to previously rendered HTML
@@ -1248,19 +1330,26 @@ export const FrameView = memo(function FrameView({
   /* element selected for text editing inside the iframe (edit mode only) */
   const [activeHit, setActiveHit] = useState<ProbeHit | null>(null)
   const [textFormat, setTextFormat] = useState<TextFormatState>({})
-  const [composing, setComposing] = useState(false)
-  /* the Comment tool over the frame's name: the whole frame is outlined,
+  /* the window for two words is open on something here: the toolbar gives way, and so does
+     the outline of what was clicked, for the line round what the comment is about, which
+     may be the button and not its label. What is picked, with its grips, keeps its own */
+  const composing = useMarkWindow((s) => s.open?.place?.frameId === frame.id && !s.open.comment?.ink)
+  /* Mark over the frame's name: the whole frame is outlined,
      as an element under the pointer is */
   const [nameHovered, setNameHovered] = useState(false)
-  const frameCommentHover = nameHovered && tool === 'comment'
-  const [openThread, setOpenThread] = useState<string | null>(null)
-  const [linkedThread, setLinkedThread] = useState<string | null>(deepLinkedThread)
-  const [pinPos, setPinPos] = useState<Record<string, { x: number; y: number } | null>>({})
+  /* or a pin that is dragged would be on all of it */
+  const isUnderPin = usePinDrag((s) => s.frameId === frame.id)
+  const isPinHeld = usePinDrag((s) => s.isHeld)
+  const frameCommentHover = (nameHovered && tool === 'mark') || isUnderPin
+  /* the pointer is on it, name included, while it is locked */
+  const [lockHovered, setLockHovered] = useState(false)
+  const seeLock = (e: React.PointerEvent) => {
+    if (frame.locked && e.pointerType !== 'touch') setLockHovered(true)
+  }
   const probeReq = useRef(0)
   const probeTimer = useRef<number | null>(null)
-  /* what the pending probe is for: the element toolbar, (Comment tool) a
-     composer opened straight away on the hit, or (⇧-click) adding the hit
-     to the picked set or dropping it */
+  /* what the pending probe is for: the element toolbar, or (⇧-click)
+     adding the hit to the picked set or dropping it */
   const probeIntent = useRef<ProbeIntent>('toolbar')
   /* the design-space point the pending probe asks about */
   const probePoint = useRef({ x: 0, y: 0 })
@@ -1355,9 +1444,8 @@ export const FrameView = memo(function FrameView({
     if (!layerHover) setHover(null)
   }
 
-  /* source view + composer prefill for the element toolbar */
+  /* source view of the element toolbar */
   const [codeView, setCodeView] = useState<string | null>(null)
-  const [composePrefill, setComposePrefill] = useState('')
   const codeReq = useRef(0)
 
   function requestCode(selector: string) {
@@ -1376,10 +1464,7 @@ export const FrameView = memo(function FrameView({
   /* everything hanging off the picked element except the pick itself */
   function closeElementPopovers() {
     cancelProbe()
-    setComposing(false)
-    setComposePrefill('')
     setCodeView(null)
-    setOpenThread(null)
   }
 
   function closePopovers() {
@@ -1387,21 +1472,42 @@ export const FrameView = memo(function FrameView({
     setProbe(null)
   }
 
-  function commentOnFrame() {
-    closeElementPopovers()
-    /* a frame smaller than the inset keeps the pin on itself, at its middle */
-    setProbe(
-      frameCommentHit(
-        Math.min(FRAME_NAME_COMMENT_AT, frame.width / 2),
-        Math.min(FRAME_NAME_COMMENT_AT, frame.height / 2),
-      ),
-    )
-    setComposePrefill('')
-    setComposing(true)
+  /** Open the window for two words on what is picked, from its small bar. Its comment
+   *  keeps the point that was clicked until the element moves, and goes on the frame when
+   *  the saved HTML does not have the element. */
+  function writeOn(hit: ProbeHit) {
+    const { canvas } = useStore.getState()
+    if (!canvas || !mayWrite()) return
+    const { thing, targets } = clickedOn(frame, hit, canvas.components)
+    const x = hit.point?.x ?? hit.rect.x
+    const y = hit.point?.y ?? hit.rect.y
+    const kept = keepClick(canvas.id, {
+      pageId: framePageId(canvas, frame),
+      frameId: frame.id,
+      selector: thing?.selector ?? FRAME_COMMENT_SELECTOR,
+      ...(thing?.elementId ? { elementId: thing.elementId } : {}),
+      snippet: thing?.snippet ?? '',
+      x,
+      y,
+      elementOrigin: thing?.origin ?? { x, y },
+      ...(targets.length ? { targets } : {}),
+    })
+    writtenOnPick.current = kept
+    openWindow(kept)
   }
+  /* the window of the small bar closed: what it was on is let go, unless its text is being
+     edited. A click with Mark picked nothing, so it lets go of nothing */
+  const writtenOnPick = useRef<Kept | null>(null)
+  const openKept = useMarkWindow((s) => s.open)
+  useLayoutEffect(() => {
+    if (!writtenOnPick.current || writtenOnPick.current === openKept) return
+    writtenOnPick.current = null
+    // eslint-disable-next-line react/set-state-in-effect -- queued on purpose, as the resets below
+    if (!editing) setProbe(null)
+  }, [openKept, editing])
 
   /* delayed slightly so the second click of a double-click (→ edit mode)
-     cancels it instead of flashing the toolbar; a comment click has no
+     cancels it instead of flashing the toolbar; a ⇧-click has no
      double-click to wait out, so it probes at once */
   function probeAt(x: number, y: number, intent: ProbeIntent = 'toolbar') {
     if (!frame.html || editing) return
@@ -1421,26 +1527,21 @@ export const FrameView = memo(function FrameView({
     )
   }
 
-  /* keep comment pins glued to their elements: re-locate whenever the frame's
-     html or the comment set changes, or a pin is moved onto another element */
-  const commentKey = JSON.stringify(comments.map((c) => [c.id, c.elementId, c.x, c.y, c.elementOrigin]))
   useEffect(() => {
-    if (!runtimeReady) return
-    for (const c of comments) {
-      if (!isElementComment(c)) continue
-      iframeRef.current?.contentWindow?.postMessage(
-        { type: 'doop:locate', reqId: c.id, selector: elementIdSelector(c.elementId) },
-        '*',
-      )
-    }
-  }, [runtimeReady, runtimeDocument, html, frame.width, frame.height, commentKey]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (!runtimeReady || !commented) return
+    const things = Object.fromEntries(commented.split(' ').map((id) => [id, elementIdSelector(id)]))
+    iframeRef.current?.contentWindow?.postMessage({ type: 'doop:things', things }, '*')
+  }, [runtimeReady, runtimeDocument, commented])
 
   /* the selection outline follows its element across html updates (streams,
      agent edits) the same way pins do */
   const probeSel = probe?.selector ?? null
   useEffect(() => {
-    if (!runtimeReady || !probeSel || probeSel === FRAME_COMMENT_SELECTOR) return
-    iframeRef.current?.contentWindow?.postMessage({ type: 'doop:locate', reqId: '__probe__', selector: probeSel }, '*')
+    if (!runtimeReady || !probeSel) return
+    iframeRef.current?.contentWindow?.postMessage(
+      { type: 'doop:locate', reqId: '__probe__', selector: probeSel, about: true },
+      '*',
+    )
   }, [runtimeReady, html, probeSel])
   useEffect(() => {
     if (!runtimeReady || !layerHover) return
@@ -1464,37 +1565,9 @@ export const FrameView = memo(function FrameView({
     // eslint-disable-next-line react/set-state-in-effect -- queued on purpose, see above
     if (!selected) setProbe(null)
   }, [selected])
-  const [wasSelected, setWasSelected] = useState(selected)
-  if (wasSelected !== selected) {
-    setWasSelected(selected)
-    if (selected && linkedThread) {
-      /* the emailed thread, now that selection will not close it again */
-      setOpenThread(linkedThread)
-      setLinkedThread(null)
-    }
-  }
-
-  /* the Comments panel asked for one of this frame's pins to open: the
-     request is consumed once the thread is up, so a remount (a page switch
-     back) never reopens it */
-  const threadRequest = useStore((s) => s.threadRequest)
-  const requestedThread = threadRequest && comments.some((c) => c.id === threadRequest.id) ? threadRequest : null
-  const [seenThreadRequest, setSeenThreadRequest] = useState<typeof requestedThread>(null)
-  if (requestedThread !== seenThreadRequest) {
-    setSeenThreadRequest(requestedThread)
-    if (requestedThread) {
-      setProbe(null)
-      setComposing(false)
-      setOpenThread(requestedThread.id)
-    }
-  }
-  useEffect(() => {
-    if (requestedThread) useStore.getState().clearThreadRequest()
-  }, [requestedThread])
-
   /* the outlined element is shared with the Layers panel through the store:
-     what is probed here is picked (which also opens its properties panel,
-     the same as a click on its Layers row), and a row picked there is
+     what is probed here is picked (which also shows its settings, the same as a click
+     on its Layers row), and a row picked there is
      resolved into a probe by asking the runtime for the element behind the
      selector */
   const previousProbe = useRef<string | null>(null)
@@ -1511,16 +1584,8 @@ export const FrameView = memo(function FrameView({
     /* the pick moved on between that answer and this effect (a paste picked
        its copies): handing the store the old element back would undo it */
     if (resolved && (cur?.frameId !== frame.id || cur.selector !== probeSel)) return
-    if (probeSel === FRAME_COMMENT_SELECTOR) {
-      /* a comment on the whole frame is no element pick: `body` in the
-         selection would hand Delete, Duplicate and the Design panel the
-         frame's entire document */
-      if (cur?.frameId === frame.id) useStore.getState().setSelectedElement(null)
-    } else if (probeSel) {
-      const el = { frameId: frame.id, selector: probeSel }
-      /* the Comment tool outlines the element without sliding its properties panel in */
-      if (useStore.getState().tool === 'comment') useStore.getState().setSelectedElement(el)
-      else useStore.getState().pickElement(el)
+    if (probeSel) {
+      useStore.getState().pickElement({ frameId: frame.id, selector: probeSel })
     } else if (previous && cur?.frameId === frame.id && cur.selector === previous) {
       /* Only clear a probe we actually removed. A link or Layers pick can
          select an element before this frame has mounted its runtime. */
@@ -1542,8 +1607,25 @@ export const FrameView = memo(function FrameView({
      removes the previous element's toolbar and outline. */
   useLayoutEffect(() => {
     // eslint-disable-next-line react/set-state-in-effect -- queued on purpose, see above
-    if (!wantedSel) setProbe((p) => (p?.selector === FRAME_COMMENT_SELECTOR ? p : null))
+    if (!wantedSel) setProbe(null)
   }, [wantedSel])
+  /* the frame itself is picked, not something in it */
+  const linePicked = selected && (!wantedSel || shellPicked) && !pathEdit
+  const holders = useFrameHolders(frame.id, linePicked)
+  const holder = holders[0]
+  const heldElsewhere = holders.some((h) => !h.here)
+  const namedHolders = holders.filter((h) => !h.here && !(h.who === 'agent' && h.name === labelAgent))
+  const whoOf = useWhoIs()
+  /* the grips that pull the frame: only with Select, and on what can be sized */
+  const gripsShown =
+    linePicked &&
+    tool === 'select' &&
+    !elementMove.moving &&
+    !shapeMoving &&
+    !frame.locked &&
+    !shellLocked &&
+    !readOnly &&
+    !editing
   /* the rest of a multi-element pick: each is outlined like the primary,
      re-located whenever the document changes. A string key keeps the
      selection identity-stable, so memo holds. */
@@ -1553,8 +1635,8 @@ export const FrameView = memo(function FrameView({
   const picked = JSON.parse(pickedKey) as string[]
   const multiPick = picked.length > 1
   /* the picked element's grips and rotate zones: only where a drag can
-     change the box, and never on a locked layer or frame, or under the
-     Comment tool — nor on a multi-element pick, where a drag would size
+     change the box, and never on a locked layer or frame, or under
+     another tool — nor on a multi-element pick, where a drag would size
      only one */
   const furnitureShown =
     !!probe &&
@@ -1571,14 +1653,41 @@ export const FrameView = memo(function FrameView({
     !frame.locked &&
     !readOnly
   /* the hover outline is for what the pointer could pick: an element already
-     picked wears its selection hairline, and the hover's blue wash on top of
-     it would tint a picked root wrapper's whole frame. A standalone element's
+     picked wears its own line, and needs no name under the pointer. A
+     standalone element's
      shape is its shell's selection, so a selected shell hides it too. */
   const hoverOnSelected =
     !!hover &&
     selected &&
+    !isPinHeld &&
     (picked.includes(hover.selector) || probe?.selector === hover.selector || hover.selector === shellSel)
-  const [pickRects, setPickRects] = useState<Record<string, ProbeHit['rect'] | null>>({})
+  const [pickRects, setPickRects] = useState<Record<string, Pick<ProbeHit, 'rect' | 'backdrop'> | null>>({})
+  /* the name Layers gives what is under the pointer: a component's own name, a
+     standalone element's frame's */
+  const hoverSel = hover?.selector
+  const hoverLayer = useMemo(
+    () => (hoverSel && !frame.htmlDeferred ? layerAt(frame.html, hoverSel) : null),
+    [frame, hoverSel],
+  )
+  const hoverComponent = useStore((s) =>
+    hoverLayer?.componentId ? s.canvas?.components?.find((c) => c.id === hoverLayer.componentId)?.name : undefined,
+  )
+  const hoverName =
+    hoverSel && hoverSel === shellSel
+      ? frame.name
+      : (hoverComponent ?? (hoverLayer ? layerName(hoverLayer) : hover?.tag))
+  /* the line that asks about what is picked is open: it stands where the size does */
+  const asking = useAskBeside((s) => !!s.line)
+  /* `data-backdrop` for what is drawn over one of its elements */
+  const seeThrough = isCanvasElement(frame.html)
+  const waiting = isGithubPlaceholder(frame.html)
+  /* one measures to it with ⌥: the line it has then is dashed (MeasureOverlay) */
+  const measureKey = useMeasureKey()
+  const isMeasuredTo = useStore((s) => measureKey && s.selectedIds.length > 0) && tool === 'select' && !panMode
+  const lineOnHover =
+    !selected && !hover && !seeThrough && !frame.locked && !isMeasuredTo && tool !== 'hand' && tool !== 'zoom'
+  const behind = (el: Pick<ProbeHit, 'rect' | 'backdrop'>) =>
+    backdropTone(el.backdrop, { seeThrough, box: el.rect, frame })
   useEffect(() => {
     if (!runtimeReady) return
     for (const selector of JSON.parse(pickedKey) as string[]) {
@@ -1614,15 +1723,13 @@ export const FrameView = memo(function FrameView({
   useEffect(() => {
     function onMsg(ev: MessageEvent) {
       if (ev.source !== iframeRef.current?.contentWindow) return
+      /* what a page shown for a moment says of itself is not this frame's */
+      if (isShownAnotherPage(frame.id)) return
       if (ev.data?.type === 'doop:probe-result' && ev.data.reqId === probeReq.current) {
         const probed = (ev.data.hit ?? null) as ProbeHit | null
-        /* the Comment tool on the frame's own background comments on the frame */
-        const at = probePoint.current
-        const hit = probed
-          ? { ...probed, point: at }
-          : probeIntent.current === 'comment'
-            ? frameCommentHit(at.x, at.y)
-            : null
+        /* Mark was taken since that click: it picks nothing */
+        if (useStore.getState().tool === 'mark') return
+        const hit = probed && { ...probed, point: probePoint.current }
         if (probeIntent.current === 'toggle') {
           /* the store moves the primary; the frame resolves it like a Layers pick */
           if (hit) useStore.getState().toggleElement({ frameId: frame.id, selector: hit.selector })
@@ -1632,12 +1739,6 @@ export const FrameView = memo(function FrameView({
         if (hit && probeIntent.current === 'toolbar')
           useStore.getState().pickElement({ frameId: frame.id, selector: hit.selector }, true)
         setProbe(hit)
-        /* the Comment tool skips the element toolbar: the composer opens on
-           the hit, the same one the toolbar's own Comment button opens */
-        if (hit && probeIntent.current === 'comment') {
-          setComposePrefill('')
-          setComposing(true)
-        }
       }
       if (ev.data?.type === 'doop:select-result' && ev.data.reqId === selectReq.current) {
         /* the answer is only acted on while the asked-for element is still
@@ -1665,7 +1766,7 @@ export const FrameView = memo(function FrameView({
       if (ev.data?.type === 'doop:hover-result' && ev.data.reqId === hoverReq.current) {
         const hit = (ev.data.hit ?? null) as HoverHit | null
         /* only re-render when the outlined element actually changes */
-        const key = hit ? hit.selector + JSON.stringify(hit.rect) : null
+        const key = hit ? hit.selector + JSON.stringify(hit.rect) + hit.backdrop : null
         if (key !== hoverKey.current) {
           hoverKey.current = key
           setHover(hit)
@@ -1674,13 +1775,9 @@ export const FrameView = memo(function FrameView({
       if (ev.data?.type === 'doop:text-state') setTextFormat(ev.data.state ?? {})
       if (ev.data?.type === 'doop:active') {
         const hit = (ev.data.hit ?? null) as ProbeHit | null
-        /* rect refreshes for the same element keep the composer open;
-           switching elements (or deselecting) closes it */
+        /* switching elements (or deselecting) starts its format again */
         const moved = (hit?.selector ?? null) !== activeSelRef.current
-        if (moved) {
-          setComposing(false)
-          setTextFormat({})
-        }
+        if (moved) setTextFormat({})
         activeSelRef.current = hit?.selector ?? null
         setActiveHit(hit)
         /* Editing retains an element selection for its Design/HTML panel.
@@ -1693,6 +1790,8 @@ export const FrameView = memo(function FrameView({
       if (ev.data?.type === 'doop:code-result' && ev.data.reqId === codeReq.current) {
         setCodeView(typeof ev.data.html === 'string' ? ev.data.html : null)
       }
+      if (ev.data?.type === 'doop:things-at')
+        setThings(frame.id, ev.data.at as Record<string, { x: number; y: number }>)
       if (ev.data?.type === 'doop:located' && typeof ev.data.reqId === 'string') {
         if (ev.data.reqId === '__layer-hover__') {
           /* the pointer may have left the row while the runtime looked: a late
@@ -1704,13 +1803,14 @@ export const FrameView = memo(function FrameView({
           /* the tag of the selector's last step: "section:nth-of-type(2)" → "section" */
           const tag = (selector.split('>').at(-1) ?? '').trim().split(/[:.#[]/)[0] ?? ''
           hoverKey.current = null
-          setHover(rect ? { tag, selector, rect } : null)
+          setHover(rect ? { tag, selector, rect, backdrop: ev.data.backdrop as Backdrop } : null)
           return
         }
         if (ev.data.reqId.startsWith(PICK_REQ)) {
           const selector = ev.data.reqId.slice(PICK_REQ.length)
           const rect = ev.data.rect as ProbeHit['rect'] | null
-          setPickRects((m) => ({ ...m, [selector]: rect }))
+          const backdrop = ev.data.backdrop as Backdrop
+          setPickRects((m) => ({ ...m, [selector]: rect && { rect, backdrop } }))
           return
         }
         if (ev.data.reqId === '__probe__') {
@@ -1723,15 +1823,14 @@ export const FrameView = memo(function FrameView({
             return {
               ...p,
               rect,
+              backdrop: ev.data.backdrop as Backdrop,
+              about: ev.data.about,
               sizable: ev.data.sizable === true,
               rotation: typeof ev.data.rotation === 'number' ? ev.data.rotation : 0,
               ...(box ? { box } : {}),
             }
           })
-          return
         }
-        const rect = ev.data.rect as { x: number; y: number; width: number } | null
-        setPinPos((m) => ({ ...m, [ev.data.reqId]: rect ? { x: rect.x, y: rect.y } : null }))
       }
     }
     window.addEventListener('message', onMsg)
@@ -1740,13 +1839,17 @@ export const FrameView = memo(function FrameView({
 
   /* Esc dismisses popovers (edit mode has its own Esc path inside the iframe) */
   useEffect(() => {
-    if (!probe && !openThread) return
+    if (!probe) return
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') closePopovers()
+      /* in a field Esc is the field's own; a tool is put away before what is picked */
+      if (e.key !== 'Escape' || isTypingTarget(e.target) || toolTakesEscape(e)) return
+      /* the menu of the line that asks about it has taken it */
+      if (e.defaultPrevented && useAskBeside.getState().line) return
+      closePopovers()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [probe, openThread])
+  }, [probe])
 
   useEffect(() => {
     if (!selected) {
@@ -1808,28 +1911,26 @@ export const FrameView = memo(function FrameView({
       closePopovers()
       clearHover()
       setPathEdit(path)
-    } else if (canEdit) enterEdit('x' in where ? where : undefined)
+    } else if (canEdit) enterEdit(where)
   }
 
-  /** `caret`: the caret goes to the point (the Text tool's click), else the whole text is selected */
-  function enterEdit(at?: { x: number; y: number }, caret = false) {
+  /** Edits the text at a point, or the one of an element. `caret`: the caret goes to the
+   *  point (the Text tool's click), else the whole text is selected */
+  function enterEdit(where: { x: number; y: number } | { selector: string }, caret = false) {
     select(frame.id)
     closeElementPopovers()
     clearHover()
     /* A fast double-click can precede the delayed single-click probe.
-       Resolve its element now so the properties panel opens in that case too. */
-    if (at) {
+       Resolve its element now so its settings show in that case too. */
+    if ('x' in where) {
       probeIntent.current = 'toolbar'
       probeReq.current += 1
-      iframeRef.current?.contentWindow?.postMessage(
-        { type: 'doop:probe', reqId: probeReq.current, x: at.x, y: at.y },
-        '*',
-      )
+      iframeRef.current?.contentWindow?.postMessage({ type: 'doop:probe', reqId: probeReq.current, ...where }, '*')
     }
     setEditing(true)
-    /* the point goes along so the runtime edits the text under it straight
-       away, all of it selected, as a double-click does in Figma */
-    iframeRef.current?.contentWindow?.postMessage({ type: 'doop:edit', on: true, x: at?.x, y: at?.y, caret }, '*')
+    /* it goes along so the runtime edits that text straight away, all of it
+       selected, as a double-click does in Figma */
+    iframeRef.current?.contentWindow?.postMessage({ type: 'doop:edit', on: true, ...where, caret }, '*')
   }
   /* focus held by the frame's document (a text edit) comes back to the page,
      so the canvas's keyboard shortcuts hear the next key */
@@ -1843,15 +1944,13 @@ export const FrameView = memo(function FrameView({
     setEditing(false)
     leaveTextTool()
     setActiveHit(null)
-    setComposing(false)
     activeSelRef.current = null
     setSuspendPost(true)
     window.setTimeout(() => setSuspendPost(false), 500)
   }
 
-  /* switching to Hand or Comment ends a text-edit session: both put the
-     shield back over the document, and a comment click has to probe the
-     frame, which an open edit blocks. The iframe is told to leave edit mode
+  /* switching to Hand or Mark ends a text-edit session: both put the
+     shield back over the document. The iframe is told to leave edit mode
      too, so this is a sync with it rather than a state reset. */
   useEffect(() => {
     // eslint-disable-next-line react/set-state-in-effect -- exitEdit syncs the iframe's edit mode
@@ -1877,6 +1976,8 @@ export const FrameView = memo(function FrameView({
   useEffect(() => {
     function onMsg(ev: MessageEvent) {
       if (ev.source !== iframeRef.current?.contentWindow) return
+      /* what a page shown for a moment says of itself is not this frame's */
+      if (isShownAnotherPage(frame.id)) return
       if (ev.data?.type === 'doop:edited' && typeof ev.data.html === 'string') {
         /* A script inside the frame can post this message too (the runtime's
            own guard only filters messages going INTO the frame), and the save
@@ -1892,7 +1993,11 @@ export const FrameView = memo(function FrameView({
         if (hasExecutableContent(stored) || hasExecutableContent(ev.data.html)) return
         // The runtime already has this document. Echoing it through the HTML
         // throttle can overwrite a newer style edit still waiting to save.
-        localHtml.current = ev.data.html
+        // A page on its way there replaces it, so what follows is posted too.
+        localHtml.current = unansweredPost.current ? null : ev.data.html
+        const base = heldHtml.current
+        heldHtml.current = ev.data.html
+        documentHtml.current = ev.data.html
         setRuntimeDocument({ html: ev.data.html, request: ++htmlRequest.current })
         setShownHtml(ev.data.html)
         noteFrameDocument(frame.id, ev.data.html)
@@ -1902,8 +2007,16 @@ export const FrameView = memo(function FrameView({
            it back in and the face loads at once */
         const library = canvasFonts()
         const canvas = useStore.getState().canvas
+        /* somebody else's page that the document did not have yet: keep both changes. The
+           end of a text says the same page again: it is there for the words to stay */
+        const isNew = base !== null && base !== ev.data.html
+        const both = isNew && stored !== base ? withBothChanges(base, ev.data.html, stored) : null
         /* tokens first, so a family named through a font token is seen by the font scan */
-        const withTokens = withTokenBlock(ev.data.html, canvas?.tokens ?? [], canvas?.tokenThemes ?? [])
+        const withTokens = withTokenBlock(
+          withKeptSliders(frame.id, both ?? ev.data.html),
+          canvas?.tokens ?? [],
+          canvas?.tokenThemes ?? [],
+        )
         const html = withWebFontLinks(withFontFaces(withTokens, library), library)
         const before = useStore.getState().canvas?.frames.find((f) => f.id === frame.id)?.html
         useStore.getState().patchFrameLocal(frame.id, { html })
@@ -1966,10 +2079,12 @@ export const FrameView = memo(function FrameView({
         if (!open) {
           menuRequest.current++
           setMenuProbe(null)
-          return store.closeCtxMenu()
+          store.closeCtxMenu()
+          /* what the menu was opened on, unless the menu took it away */
+          return pickedByHand()
         }
         /* deferPanel: when this right-click is what selects the frame, the
-           Inspector waits until the menu closes — it must not slide in
+           settings wait until the menu closes — the column must not open
            underneath the menu the user just opened */
         const alreadySelected = store.selectedIds.includes(frame.id)
         /* a right-click inside a group keeps the group, so Delete takes all */
@@ -1996,11 +2111,15 @@ export const FrameView = memo(function FrameView({
               /* selected, the frame's parts take its place in the stack one by
                  one, so its selection chrome can rise above the whole page */
               zIndex: selected ? undefined : stack,
-              '--editing-color': stream ? 'var(--life)' : remoteEditor ? presenceColor(remoteEditor) : flash?.color,
+              /* a frame that was not there, in the page shown for a moment */
+              visibility: instead === null ? 'hidden' : undefined,
             } as React.CSSProperties
           }
           /* stop the event here so the Stage's background menu — whose trigger
          wraps this one — does not open a second menu behind ours */
+          onPointerEnter={seeLock}
+          onPointerMove={lockHovered ? undefined : seeLock}
+          onPointerLeave={() => setLockHovered(false)}
           onContextMenu={(e) => {
             /* stop here so the Stage's background trigger, which wraps this
                one, does not open a second menu behind ours */
@@ -2039,13 +2158,14 @@ export const FrameView = memo(function FrameView({
             !shapeMoving &&
             !editing &&
             !pathEdit &&
+            !asking &&
             (!wantedSel || shellPicked) &&
             createPortal(
-              <div
+              <SizeTag
                 data-frame-size=""
                 /* screen px, under the frame's bottom edge and centred on it,
                    the way an element's size badge sits */
-                className="pointer-events-none absolute whitespace-nowrap rounded-tag bg-action px-2.5 py-1 font-mono text-caption text-on-action tabular-nums"
+                className="absolute"
                 style={{
                   left: `calc(var(--vx, 0px) + ${frame.x + frame.width / 2}px * var(--zoom, 1))`,
                   /* under the box the turned frame covers, so a turn never
@@ -2055,28 +2175,33 @@ export const FrameView = memo(function FrameView({
                 }}
               >
                 {sizeLabel(frame)}
-              </div>,
+              </SizeTag>,
               labelLayer,
             )}
+          {labelLayer &&
+            frame.locked &&
+            lockHovered &&
+            !readOnly &&
+            tool === 'select' &&
+            !panMode &&
+            !contextMenuOpen &&
+            createPortal(<LockedTip frame={frame} />, labelLayer)}
           {/* a standalone element wears no name on the canvas, as a shape in
               Figma does not; the Layers rail names it */}
           {!isCanvasElement(frame.html) && (
-            <div
+            <FrameTitle
+              frame={frame}
+              selected={selected}
+              strong={selected || holders.length > 0}
+              named={namedHolders}
               /* the Stage reads this off the press target */
               data-frame-locked={frame.locked ? '' : undefined}
-              data-frame-title=""
               /* inside the frame's box, so the name stacks with its own frame:
                a frame added later covers it, an earlier one never does. It is
                counter-scaled from its bottom-left corner to screen px, so it
-               sits a fixed gap above the frame's top-left corner and, its box
-               pre-widened by the zoom, never runs past the frame's right edge.
-               Below 180px on screen (a container query on that width) the
-               editor chips drop their words and move to the front, so on a
-               zoomed-out canvas it is the name and badges that get cut off */
-              className={cn(
-                '@container/title pointer-events-auto absolute bottom-full left-0 flex origin-bottom-left cursor-default select-none items-center gap-[7px] overflow-hidden whitespace-nowrap text-body text-ink-3 group-data-[selected]:text-signal',
-                drafting && DRAFTING_TITLE,
-              )}
+               sits a fixed gap above the frame's top edge and, its box
+               pre-widened by the zoom, is as wide as the frame */
+              className="bottom-full left-0 origin-bottom-left"
               style={{
                 width: 'calc(100% * var(--zoom, 1))',
                 transform: `scale(calc(1 / var(--zoom, 1))) translateY(-${LABEL_GAP}px)`,
@@ -2087,85 +2212,7 @@ export const FrameView = memo(function FrameView({
               onPointerDown={(e) => startDrag(e, 'move', false, true)}
               onPointerEnter={() => setNameHovered(true)}
               onPointerLeave={() => setNameHovered(false)}
-            >
-              {frame.locked && (
-                <Tooltip label={t('stage.lockedTip')} side="top" align="start">
-                  <span className="flex shrink-0 items-center text-ink-faint">
-                    <LockIcon width={11} height={11} />
-                  </span>
-                </Tooltip>
-              )}
-              {isSyncedFrame(frame.html) && (
-                <Tooltip label={t('stage.syncedTip')} side="top" align="start">
-                  <span className="flex shrink-0 items-center text-brand">
-                    <RadioTowerIcon width={11} height={11} />
-                  </span>
-                </Tooltip>
-              )}
-              {isGithubFrame(frame.html) && (
-                <Tooltip
-                  label={
-                    isGithubPlaceholder(frame.html) ? t('stage.githubPlaceholderTip') : t('stage.githubImportedTip')
-                  }
-                  side="top"
-                  align="start"
-                >
-                  <span
-                    className={cn(
-                      'flex shrink-0 items-center',
-                      isGithubPlaceholder(frame.html) ? 'text-ink-faint' : 'text-brand',
-                    )}
-                  >
-                    <GithubIcon width={11} height={11} />
-                  </span>
-                </Tooltip>
-              )}
-              {isLive && <LiveFrameBadge frame={frame} />}
-              {/* the name and its status dot, then what an agent is doing with the frame */}
-              <FrameStatusDot frame={frame} drafting={drafting} />
-              <span
-                data-frame-name=""
-                className={cn('min-w-0 overflow-hidden text-ellipsis', labelAgent && LABELLED_NAME)}
-              >
-                {frame.name}
-              </span>
-              <FrameRunLabel frameId={frame.id} />
-              <FrameNoteCounts frameId={frame.id} />
-              {/* the status tag, lint and checks wait for a pointer, so the
-                  canvas reads as names. A selected frame shows its name alone
-                  (they are in the Inspector), one under review its counts */}
-              {!selected && tool !== 'mark' && (
-                <span
-                  data-frame-badges=""
-                  /* on a narrow frame the tags give way before the name */
-                  className="hidden min-w-0 shrink-[10] items-center gap-2 overflow-hidden group-focus-within:flex group-hover:flex"
-                >
-                  <FrameApprovalBadge frame={frame} />
-                  <FrameLintBadge frame={frame} />
-                  <FrameChecksBadge frame={frame} />
-                </span>
-              )}
-              {editors.length > 0 && (
-                <span className="flex shrink-0 gap-1 @max-[180px]/title:order-first">
-                  {editors.map((p) => (
-                    <span
-                      key={p.clientId}
-                      /* an agent wears life, whatever colour its presence was given, as its cursor does */
-                      className={cn(EDITOR_CHIP, p.kind === 'agent' && 'bg-life text-ground')}
-                      style={p.kind === 'agent' ? undefined : { background: p.color }}
-                      title={p.name}
-                    >
-                      {p.kind === 'agent' ? (
-                        <AgentIcon name={p.name} size={9} color="currentColor" />
-                      ) : (
-                        <EditIcon size={9} />
-                      )}
-                      <span className={EDITOR_CHIP_TEXT}>{p.name}</span>
-                    </span>
-                  ))}
-                </span>
-              )}
-            </div>
+            />
           )}
 
           {dropTarget &&
@@ -2173,7 +2220,7 @@ export const FrameView = memo(function FrameView({
               <div className="pointer-events-none absolute inset-0 z-40">
                 <div
                   data-drawing-drop-target={dropTarget.frame.id}
-                  className="absolute bg-brand/10 [box-shadow:0_0_0_calc(2px/var(--zoom,1))_var(--brand)]"
+                  className="trace-line absolute [--trace-width:2px]"
                   style={{
                     left: dropTarget.frame.x,
                     top: dropTarget.frame.y,
@@ -2195,35 +2242,24 @@ export const FrameView = memo(function FrameView({
               !isCanvasElement(frame.html) &&
                 "before:absolute before:inset-[calc(1px/var(--zoom,1))] before:bg-white before:content-['']",
               /* Select keeps the arrow, like Figma: the frame is a thing to
-                 point at, not a handle. The Hand tool's grab and the Comment
-                 tool's bubble come from the Stage, which overrides every
+                 point at, not a handle. The Hand tool's grab and Mark's
+                 pencil come from the Stage, which overrides every
                  cursor under it. */
               elementMove.moving ? 'cursor-move' : 'cursor-default',
-              /* a hairline of one screen pixel, barely rounded corners and a
-                 soft shade under the frame, the same at every zoom. The hairline
-                 turns brand under the pointer; a selected frame has its own ring
-                 instead, and a dragged one lifts */
-              !isCanvasElement(frame.html) && 'rounded-frame',
+              /* a hairline of one screen pixel and barely rounded corners, the
+                 same at every zoom. A frame that is picked or under the pointer
+                 has its own line over it, and a dragged one lifts on the shadow
+                 of a menu (--drop-menu, in screen pixels) */
               !isCanvasElement(frame.html) &&
-                (dragging
-                  ? 'shadow-pop'
-                  : cn(
-                      'shadow-[0_0_0_calc(1px/var(--zoom,1))_var(--frame-edge),0_calc(18px/var(--zoom,1))_calc(40px/var(--zoom,1))_calc(-22px/var(--zoom,1))_var(--frame-shade)]',
-                      selected
-                        ? '[--frame-edge:transparent]'
-                        : '[--frame-edge:var(--frame-line)] hover:[--frame-edge:color-mix(in_srgb,var(--brand)_55%,transparent)]',
-                    )),
+                cn(
+                  dragging
+                    ? 'shadow-[0_0_0_calc(1px/var(--zoom,1))_var(--frame-edge),0_calc(12px/var(--zoom,1))_calc(32px/var(--zoom,1))_rgb(0_0_0/0.12)]'
+                    : 'shadow-[0_0_0_calc(1px/var(--zoom,1))_var(--frame-edge)]',
+                  selected || waiting ? '[--frame-edge:transparent]' : '[--frame-edge:var(--line)]',
+                ),
               editing && 'cursor-text',
-              !stream &&
-                remoteEditor &&
-                'outline-2 outline-offset-1 outline-solid outline-[var(--editing-color,var(--brand))]',
-              stream && 'outline-none',
             )}
-            /* a remote editor's ring: two screen pixels straddling the
-               frame's edge at every zoom, so it still shows round your own */
             style={{
-              outlineWidth: 'calc(2px / var(--zoom, 1))',
-              outlineOffset: 'calc(-1px / var(--zoom, 1))',
               cursor: duping || (dupKeyHeld && !editing) ? DUP_CURSOR : undefined,
               /* only while selected, when the wrapper gives up its place: inside
                  an unselected frame's own stacking context a z-index here would
@@ -2357,7 +2393,7 @@ export const FrameView = memo(function FrameView({
                 not over a live frame, whose placeholder is not artwork */}
             {mounted && !isLive && !isCanvasElement(frame.html) && <PixelGrid layoutZoom={layoutZoom} />}
             {!frame.html && !frame.htmlDeferred && (
-              <div className="absolute inset-0 grid place-items-center bg-[repeating-linear-gradient(45deg,transparent_0_10px,rgba(28,26,21,0.025)_10px_20px)] text-[13px] text-ink-faint">
+              <div className="absolute inset-0 grid place-items-center text-body text-ink-faint">
                 empty frame — add HTML
               </div>
             )}
@@ -2377,19 +2413,29 @@ export const FrameView = memo(function FrameView({
             className="pointer-events-none absolute inset-0"
             style={{ zIndex: selected ? SELECTION_CHROME_Z : undefined }}
           >
-            {/* the frame's selection ring (not over an agent's stream, which has
-              its own): a line and a half on its edge, at every zoom */}
-            {/* a picked element inside the frame is the selection: the frame
-              keeps no ring of its own then, as its grips go too */}
-            {selected && (!wantedSel || shellPicked) && !pathEdit && !stream && !shapeMoving && (
-              <div
-                data-frame-selection=""
-                className={cn(
-                  'pointer-events-none absolute inset-0 outline-solid outline-signal',
-                  !isCanvasElement(frame.html) && 'rounded-frame',
-                )}
-                style={{ outlineWidth: 'calc(1.5px / var(--zoom, 1))', outlineOffset: 'calc(-0.5px / var(--zoom, 1))' }}
+            {/* found in the code and not drawn yet: a dashed edge, until one of the lines below takes its place */}
+            {waiting && !selected && !heldElsewhere && !flash && (
+              <DashedLine
+                data-frame-waiting=""
+                stroke="var(--edge)"
+                dash={[3, 2]}
+                radius={3}
+                className={cn(lineOnHover && 'group-hover:hidden')}
               />
+            )}
+            {/* under the pointer, a frame that can be picked has the line alone;
+              over one of its elements, that element has it */}
+            {lineOnHover && (
+              <div
+                data-frame-hover=""
+                className="trace-line pointer-events-none absolute inset-0 hidden group-hover:block"
+              />
+            )}
+            {/* the line round a frame that you picked, or that somebody else holds.
+              A picked element inside the frame is the selection: the frame
+              keeps no line of its own then, as its grips go too */}
+            {(linePicked || heldElsewhere) && !shapeMoving && (
+              <HeldLine data-frame-selection={linePicked ? '' : undefined} data-frame-held={holder?.who} />
             )}
             {/* the element's hover and selection furniture: outlines, grips and
               the size badge sit outside the surface, whose overflow clips the
@@ -2399,35 +2445,17 @@ export const FrameView = memo(function FrameView({
               design px lands on the element it measures */}
             <div data-element-furniture="" className="pointer-events-none absolute inset-0">
               {frameCommentHover && (
-                <div
-                  data-frame-comment-hover=""
-                  className="pointer-events-none absolute inset-0 z-[4] bg-signal/6 shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_var(--signal)]"
-                />
+                <div data-frame-comment-hover="" className="trace-line pointer-events-none absolute inset-0 z-[4]" />
               )}
+              <AboutLines frame={frame} iframe={iframeRef} isReady={runtimeReady} />
               {/* above the selection outline (z-[3]), or that outline covers the
               hovered element's tag */}
               {hover && !hoverOnSelected && !editing && !pathEdit && !dragging && !elementMove.moving && !resizing && (
                 <>
-                  {/* the wash stays inside the frame: a root element taller or
-                    wider than its frame (a page whose content runs past the
-                    artboard) would otherwise tint the canvas around it, which
-                    reads as the whole canvas being selected. The hairline and
-                    tag below stay unclipped like the selection outline */}
-                  <div className="pointer-events-none absolute inset-0 z-[4] overflow-hidden">
-                    <div
-                      data-hover-wash=""
-                      className="absolute bg-signal/6"
-                      style={{
-                        left: hover.rect.x,
-                        top: hover.rect.y,
-                        width: hover.rect.width,
-                        height: hover.rect.height,
-                      }}
-                    />
-                  </div>
                   <div
                     data-hover-outline=""
-                    className="pointer-events-none absolute z-[4] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_var(--signal)]"
+                    data-backdrop={behind(hover)}
+                    className="trace-line pointer-events-none absolute z-[4]"
                     style={{
                       left: hover.rect.x,
                       top: hover.rect.y,
@@ -2435,31 +2463,32 @@ export const FrameView = memo(function FrameView({
                       height: hover.rect.height,
                     }}
                   >
-                    <span
+                    {/* its name in Layers, over the line; inside when there is no room above */}
+                    <Tag
                       className={cn(
-                        'absolute top-0 left-0 whitespace-nowrap bg-action px-1.5 py-[3px] text-[10px] font-mono font-semibold leading-none text-on-action',
+                        'absolute',
                         hover.rect.y < 18
-                          ? 'origin-top-left rounded-[0_0_4px_0] [transform:translateY(0)_scale(min(calc(1/var(--zoom,1)),2.4))]'
-                          : 'origin-bottom-left rounded-[4px_4px_4px_0] [transform:translateY(-100%)_scale(min(calc(1/var(--zoom,1)),2.4))]',
+                          ? 'top-0 left-0 origin-top-left [transform:scale(min(calc(1/var(--zoom,1)),2.4))]'
+                          : 'bottom-full left-[calc(-1*(1px+var(--trace-gap))/var(--zoom,1))] origin-bottom-left [transform:translateY(calc(-1*(1px+var(--trace-gap))/var(--zoom,1)))_scale(min(calc(1/var(--zoom,1)),2.4))]',
                       )}
                     >
-                      {hover.tag}
-                    </span>
+                      {hoverName}
+                    </Tag>
                   </div>
                 </>
               )}
               {probe &&
-                probe.selector !== FRAME_COMMENT_SELECTOR &&
                 probe.selector !== shellSel &&
                 selected &&
                 !editing &&
                 !pathEdit &&
                 !dragging &&
-                !elementMove.moving && (
+                !elementMove.moving &&
+                (!composing || furnitureShown) && (
                   <div
                     data-element-outline=""
-                    /* a one-pixel hairline, the way Paper outlines a selection */
-                    className="pointer-events-none absolute z-[3] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_var(--signal)]"
+                    data-backdrop={behind(probe)}
+                    className="trace-line pointer-events-none absolute z-[3]"
                     /* on the element's own box, turned with it */
                     style={selectionBox(probe.rect, probe.rotation, probe.box)}
                   />
@@ -2469,7 +2498,8 @@ export const FrameView = memo(function FrameView({
               {editing && activeHit && (
                 <div
                   data-editing-outline=""
-                  className="pointer-events-none absolute z-[3] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_var(--signal)]"
+                  data-backdrop={behind(activeHit)}
+                  className="trace-line pointer-events-none absolute z-[3]"
                   style={{
                     left: activeHit.rect.x,
                     top: activeHit.rect.y,
@@ -2486,25 +2516,27 @@ export const FrameView = memo(function FrameView({
                 picked
                   .filter((selector) => selector !== probe?.selector)
                   .map((selector) => {
-                    const rect = pickRects[selector]
+                    const at = pickRects[selector]
                     return (
-                      rect && (
+                      at && (
                         <div
                           key={selector}
                           data-picked-element=""
-                          className="pointer-events-none absolute z-[3] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_var(--signal)]"
-                          style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}
+                          data-backdrop={behind(at)}
+                          className="trace-line pointer-events-none absolute z-[3]"
+                          style={{ left: at.rect.x, top: at.rect.y, width: at.rect.width, height: at.rect.height }}
                         />
                       )
                     )
                   })}
               {/* the grips: only where a drag can change the box, and never on
-              a locked layer or frame, or under the Comment tool — nor on a
+              a locked layer or frame, or under another tool — nor on a
               multi-element pick, where a drag would size only one */}
               {furnitureShown && probe && (
                 <ElementResizeHandles
                   frame={frame}
                   selector={probe.selector}
+                  backdrop={behind(probe)}
                   geometry={{ rect: probe.rect, rotation: probe.rotation ?? 0, box: probe.box ?? probe.rect }}
                   onGeometry={(g: ElementGeometry) =>
                     setProbe((p) => (p && p.selector === probe.selector ? { ...p, ...g } : p))
@@ -2516,224 +2548,113 @@ export const FrameView = memo(function FrameView({
                 />
               )}
             </div>
-            {/* someone else just changed this frame: their highlight, the remote
-              editor's outline in their colour, fading out. Outside the body,
-              whose overflow would clip an outline. */}
+            {/* somebody else just changed this frame: the line round it and their
+              name, fading out. No squares: they do not hold it. */}
             {flash && (
               <div
-                /* the remote editor's ring, in their colour */
-                className="pointer-events-none absolute inset-0 outline-solid outline-[var(--editing-color)] animate-[fade-out_1.2s_ease-out_forwards]"
-                style={
-                  {
-                    '--editing-color': flash.color,
-                    outlineWidth: 'calc(2px / var(--zoom, 1))',
-                    outlineOffset: 'calc(-1px / var(--zoom, 1))',
-                  } as React.CSSProperties
-                }
-              />
+                data-frame-flash=""
+                className="pointer-events-none absolute inset-0 animate-[fade-out_1.2s_ease-out_forwards]"
+              >
+                <HeldLine />
+                {flash.by.name && !holders.some((h) => h.name === flash.by.name) && (
+                  <Tag
+                    tone={whoOf(flash.by)}
+                    className="absolute top-full left-0 mt-[calc(6px/var(--zoom,1))] origin-top-left scale-[calc(1/var(--zoom,1))]"
+                  >
+                    {flash.by.name}
+                  </Tag>
+                )}
+              </div>
             )}
 
-            {/* element comments: pins + element toolbar + composer, all in frame
-          coords. The toolbar anchors to the probed element normally, and to
+            {/* the element toolbar, in frame coords. The toolbar anchors to the probed element normally, and to
           the actively edited element in edit mode. `data-comment-ui`: the
-          Comment tool's cursor is forced over the whole stage except inside
+          pencil of Mark is forced over the whole stage except inside
           the comment UI, which keeps its own cursors. */}
             {(() => {
               const anchor = editing ? activeHit : probe
+              /* the line that asks, and the window for two words, take the place of the small bar */
+              const barShown =
+                (editing || !multiPick) && selected && !contextMenuOpen && !elementMove.moving && !asking && !composing
+              if (!barShown || !anchor) return null
+              /* over the pins: a comment left beside the thing does not take the presses of its bar */
               return (
-                <div data-comment-ui className="pointer-events-none absolute inset-0">
-                  {comments.map((c) => {
-                    const pos = isFrameComment(c) ? { x: c.x, y: c.y } : elementCommentPosition(c, pinPos[c.id])
-                    const open = openThread === c.id
-                    if (!pos || (!pinsShown && !open && draggedPin !== c.id)) return null
-                    const replies = frameComments.filter((r) => r.parentId === c.id).reverse() // store is newest-first
-                    const thread: [ElementComment, ...ElementComment[]] = [c, ...replies.sort((a, b) => a.at - b.at)]
-                    return (
-                      <CommentPin
-                        /* keyed by its anchor too: a re-anchored pin lands with the pop */
-                        key={`${c.id}@${c.elementId ?? `${c.x},${c.y}`}`}
-                        thread={thread}
-                        open={open}
-                        left={pos.x}
-                        top={pos.y}
-                        onToggle={() => {
-                          setProbe(null)
-                          setComposing(false)
-                          setOpenThread(open ? null : c.id)
-                        }}
-                      >
-                        <CommentThread
-                          thread={thread}
-                          onReply={(text, mentions) =>
-                            api
-                              .replyComment(c.id, text, mentions)
-                              .then(() => posthog.capture('element_comment_replied'))
-                              .catch((err) => {
-                                /* the wall explains a hit limit; anything else
-                                 surfaces in the thread so the draft survives */
-                                if (isResidentLimit(err)) useStore.getState().setLimitWall(true)
-                                throw err
-                              })
+                <OverPins frame={frame} rank={IN_PIN_LAYER.bar} data-comment-ui="">
+                  <ElementBar
+                    frame={frame}
+                    at={{
+                      x: Math.min(Math.max(anchor.rect.x, 4), Math.max(4, frame.width - 60)),
+                      y: Math.max(anchor.rect.y, 2),
+                    }}
+                    thing={anchor.rect}
+                    clear={furnitureShown}
+                  >
+                    {editing ? (
+                      <TextFormatToolbar
+                        state={textFormat}
+                        onFormat={(command) =>
+                          iframeRef.current?.contentWindow?.postMessage({ type: 'doop:text-format', command }, '*')
+                        }
+                      />
+                    ) : (
+                      <>
+                        <ElementTools
+                          frame={frame}
+                          picked={anchor}
+                          codeOpen={codeView !== null}
+                          onComment={() => writeOn(anchor)}
+                          onEditText={
+                            canEdit && !anchor.locked && anchor.text !== ''
+                              ? () => enterEdit({ selector: anchor.selector })
+                              : undefined
                           }
-                          onResolve={() => {
-                            api
-                              .resolveComment(c.id)
-                              .then(() => posthog.capture('element_comment_resolved'))
-                              .catch(console.error)
-                            setOpenThread(null)
-                          }}
-                          onRetry={(id) =>
-                            api.retryComment(id).catch((err) => {
-                              if (isResidentLimit(err)) useStore.getState().setLimitWall(true)
-                              else console.error(err)
-                            })
-                          }
+                          onCode={() => (codeView === null ? requestCode(anchor.selector) : setCodeView(null))}
                         />
-                      </CommentPin>
-                    )
-                  })}
-
-                  {anchor && (editing || !multiPick) && selected && !contextMenuOpen && !elementMove.moving && (
-                    <div
-                      className={cn(
-                        'pointer-events-auto absolute z-[7] origin-top-left',
-                        furnitureShown && !composing ? POPOVER_SCALE_CLEAR : POPOVER_SCALE,
-                      )}
-                      style={{
-                        left: Math.min(
-                          Math.max(composing ? (anchor.point?.x ?? anchor.rect.x) : anchor.rect.x, 4),
-                          Math.max(4, frame.width - 60),
-                        ),
-                        top: Math.max(composing ? (anchor.point?.y ?? anchor.rect.y) : anchor.rect.y, 2),
-                      }}
-                      onPointerDown={(e) => e.stopPropagation()}
-                    >
-                      {!composing ? (
-                        <>
-                          {editing && (
-                            <div className="glass-strong mb-1 flex w-fit rounded-control p-1">
-                              <TextFormatToolbar
-                                state={textFormat}
-                                onFormat={(command) =>
-                                  iframeRef.current?.contentWindow?.postMessage(
-                                    { type: 'doop:text-format', command },
-                                    '*',
-                                  )
-                                }
-                              />
-                            </div>
-                          )}
-                          <div className="glass-strong flex items-center gap-1 whitespace-nowrap rounded-[12px] px-[7px] py-[5px]">
-                            <span className="rounded-[5px] bg-fill-2 px-[5px] py-px font-mono text-caption font-medium text-ink-2">
-                              {anchor.tag}
-                            </span>
-                            <Button
-                              variant="ghost"
-                              className={EL_TOOLBAR_BTN}
-                              onClick={() => {
-                                setComposePrefill('')
-                                setComposing(true)
-                              }}
-                            >
-                              <CommentIcon size="rail" /> {t('stage.elementComment')}
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              className={EL_TOOLBAR_BTN}
-                              onClick={() => {
-                                /* pre-mentioned → the comment dispatches as an agent
-                             job scoped to this element's selector + snippet */
-                                setComposePrefill(`@${roleHandle(roleById(DEFAULT_ROLE_ID)!)} `)
-                                setComposing(true)
-                              }}
-                            >
-                              <SparkIcon size="rail" /> {t('stage.askAi')}
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              className={EL_TOOLBAR_BTN}
-                              onClick={() => (codeView === null ? requestCode(anchor.selector) : setCodeView(null))}
-                            >
-                              <CodeIcon size="button" /> {t('stage.code')}
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              className={EL_TOOLBAR_BTN}
-                              aria-label={t('stage.copyLinkToElement')}
-                              onClick={() => void copyElementLink(frame, anchor)}
-                            >
-                              {t('stage.copyLink')}
-                            </Button>
-                            {!editing && canEdit && anchor.text !== '' && (
-                              <Button
-                                variant="ghost"
-                                className={EL_TOOLBAR_BTN}
-                                onClick={() => {
-                                  enterEdit()
-                                }}
-                              >
-                                <EditIcon size="rail" /> {t('stage.editText')}
-                              </Button>
-                            )}
-                          </div>
-                          {codeView !== null && <CodePanel key={anchor.selector} code={codeView} />}
-                        </>
-                      ) : (
-                        <CommentComposer
-                          initialText={composePrefill}
-                          placeholder={
-                            anchor.selector === FRAME_COMMENT_SELECTOR ? t('stage.commentOnFrame') : undefined
-                          }
-                          onSubmit={(text, mentions) => {
-                            /* Keep the clicked point until the element moves. If the
-                             element cannot be found in saved HTML, use a frame pin. */
-                            api
-                              .addComment(frame.id, {
-                                selector: anchor.selector,
-                                ...(anchor.elementId ? { elementId: anchor.elementId } : {}),
-                                snippet: anchor.snippet,
-                                text,
-                                mentions,
-                                x: anchor.point?.x ?? anchor.rect.x,
-                                y: anchor.point?.y ?? anchor.rect.y,
-                                elementOrigin: { x: anchor.rect.x, y: anchor.rect.y },
-                              })
-                              .then(() => posthog.capture('element_comment_created'))
-                              .catch((err) => {
-                                /* an @mention past the free tier raises the wall */
-                                if (isResidentLimit(err)) useStore.getState().setLimitWall(true)
-                                else console.error(err)
-                              })
-                            if (editing) setComposing(false)
-                            else closePopovers()
-                          }}
-                          onCancel={() => (editing ? setComposing(false) : closePopovers())}
-                        />
-                      )}
-                    </div>
-                  )}
-                </div>
+                        {codeView !== null && <CodePanel key={anchor.selector} code={codeView} />}
+                      </>
+                    )}
+                  </ElementBar>
+                </OverPins>
               )
             })()}
 
-            {/* the frame's grips: only with Select, and never over a picked
-              element's own grips, which sit under this layer */}
-            {selected &&
-              tool === 'select' &&
-              (!wantedSel || shellPicked) &&
-              !elementMove.moving &&
-              !shapeMoving &&
-              !frame.locked &&
-              !shellLocked &&
-              !readOnly &&
-              !pathEdit &&
-              !editing && (
-                <FrameResizeHandles
-                  rotation={frame.rotation ?? 0}
-                  onStart={(e, handle) => startDrag(e, 'resize', false, false, false, handle)}
-                  onRotateStart={startRotate}
-                />
-              )}
+            {/* the frame's grips, never over a picked element's own, which sit
+              under this layer. Without them, the squares of whoever else holds it */}
+            {startSize && (
+              <StartSize from={startSize.box} now={frame} rotation={frame.rotation ?? 0} ground={startSize.ground} />
+            )}
+            {gripsShown ? (
+              <FrameResizeHandles
+                who={holder?.who ?? 'you'}
+                rotation={frame.rotation ?? 0}
+                onStart={(e, handle) => startDrag(e, 'resize', false, false, false, handle)}
+                onRotateStart={startRotate}
+              />
+            ) : (
+              holder && heldElsewhere && !shapeMoving && <HolderSquares who={holder.who} />
+            )}
+            {gripsShown && runtimeReady && (
+              <FrameGrips
+                frame={frame}
+                onOver={(on) => {
+                  if (on) clearHover()
+                  setResizing(on)
+                }}
+              />
+            )}
+            {/* a standalone element has no title line to name who holds it */}
+            {isCanvasElement(frame.html) && namedHolders.length > 0 && (
+              <div
+                data-frame-holders=""
+                className="pointer-events-none absolute bottom-full left-0 mb-[calc(6px/var(--zoom,1))] flex origin-bottom-left scale-[calc(1/var(--zoom,1))] gap-1"
+              >
+                {namedHolders.map((h) => (
+                  <Tag key={h.key} tone={h.who}>
+                    {h.name}
+                  </Tag>
+                ))}
+              </div>
+            )}
             {elementMove.preview}
             {pathEdit && <PathEditor frame={frame} initial={pathEdit} onClose={closePathEdit} />}
           </div>

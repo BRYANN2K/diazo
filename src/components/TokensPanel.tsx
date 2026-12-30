@@ -115,7 +115,7 @@ const TOKEN_TYPE_ICON: Record<TokenType, typeof PaletteIcon> = {
   letterSpacing: SpaceIcon,
 }
 
-const sectionBtn = 'size-5 rounded-tag text-ink-3 hover:bg-fill-2 hover:text-ink max-md:size-10'
+const sectionBtn = 'max-md:size-10 max-md:rounded-control'
 
 /** The Tokens tab: the canvas's design tokens by type, shown under one
  *  theme at a time, with the theme picker and the add button on one line. */
@@ -262,7 +262,13 @@ export function TokensSection() {
                   <PlusIcon className="size-3.5" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent width="sm">
+              <DropdownMenuContent
+                width="sm"
+                /* the canvas listens on window: ⌫ would delete what is picked
+                   there, and Esc closes the menu alone */
+                onKeyDown={(e) => e.stopPropagation()}
+                onEscapeKeyDown={(e) => e.stopPropagation()}
+              >
                 {TOKEN_GROUPS.map((group, i) => (
                   <div key={group.join()}>
                     {i > 0 && <DropdownMenuSeparator />}
@@ -317,12 +323,10 @@ export function TokensSection() {
                     onClick={() => setOpen({ name: token.name })}
                   >
                     <TokenSwatch token={token} tokens={tokens} theme={shown ?? undefined} size={12} />
-                    <span className="min-w-0 flex-1 truncate font-mono text-label text-ink">
-                      {tokenLabel(token.name)}
-                    </span>
+                    <span className="min-w-0 flex-1 truncate text-label text-ink">{tokenLabel(token.name)}</span>
                     <span
                       className={cn(
-                        'max-w-[45%] flex-none truncate font-mono text-caption',
+                        'max-w-[45%] flex-none truncate text-caption',
                         shown && token.themes?.[shown] === undefined ? 'text-ink-3' : 'text-ink-2',
                       )}
                       title={shown && token.themes?.[shown] === undefined ? t('panels.tokensValueInherits') : undefined}
@@ -530,7 +534,7 @@ export function TokenModal({
         <Row label={t('panels.tokensName')}>
           <Input
             variant="well"
-            className="font-mono"
+
             autoFocus={creating}
             aria-label={t('panels.tokensName')}
             value={draft.name}
@@ -555,7 +559,7 @@ export function TokenModal({
                   )}
                 >
                   {themes.length > 0 && (
-                    <span data-theme-label className="w-[72px] flex-none truncate font-mono text-caption text-ink-3">
+                    <span data-theme-label className="w-[72px] flex-none truncate text-caption text-ink-3">
                       {theme ?? DEFAULT_THEME}
                     </span>
                   )}
@@ -694,7 +698,7 @@ function ValueInput({
           <Button
             variant="bare"
             size="icon-sm"
-            className="absolute top-1/2 right-1 size-6 -translate-y-1/2 rounded-tag text-ink-3 hover:text-ink"
+            className="absolute top-1/2 right-1 size-6 -translate-y-1/2 rounded-tag"
             aria-label={t('panels.tokensResetTheme')}
             title={t('panels.tokensResetTheme')}
             onClick={onReset}
@@ -712,7 +716,7 @@ function ValueInput({
   const numberField = (inputProps: ComponentProps<'input'>) => (
     <span
       className={cn(
-        'flex h-8 min-w-0 flex-1 items-center gap-2 rounded-control border border-line-soft bg-fill pr-1 pl-1.5 focus-within:border-action focus-within:ring-4 focus-within:ring-action/22',
+        'flex h-8 min-w-0 flex-1 items-center gap-2 rounded-control border border-line-soft bg-fill pr-1 pl-1.5 focus-within:border-ink focus-within:ring-1 focus-within:ring-ink',
         disabled && 'opacity-50',
       )}
     >
@@ -733,7 +737,7 @@ function ValueInput({
         type="number"
         variant="bare"
         inputSize="auto"
-        className="h-full w-full min-w-0 font-mono"
+        className="h-full w-full min-w-0"
         aria-label={t('panels.tokensValue')}
         disabled={disabled}
         {...inputProps}
@@ -742,7 +746,7 @@ function ValueInput({
         <Button
           variant="bare"
           size="icon-sm"
-          className="size-6 flex-none rounded-tag text-ink-3 hover:text-ink"
+          className="size-6 flex-none rounded-tag"
           aria-label={t('panels.tokensResetTheme')}
           title={t('panels.tokensResetTheme')}
           onClick={onReset}
@@ -777,7 +781,7 @@ function ValueInput({
         {withReset(
           <Input
             variant="well"
-            className={cn('w-full min-w-0 font-mono', onReset && 'pr-8')}
+            className={cn('w-full min-w-0 ', onReset && 'pr-8')}
             placeholder={placeholder}
             value={value}
             disabled={disabled}
@@ -837,7 +841,7 @@ function ValueInput({
     control = withReset(
       <Input
         variant="well"
-        className={cn('w-full min-w-0 font-mono', onReset && 'pr-8')}
+        className={cn('w-full min-w-0 ', onReset && 'pr-8')}
         aria-label={t('panels.tokensValue')}
         placeholder={placeholder}
         value={value}
@@ -853,7 +857,7 @@ function ValueInput({
       control = withReset(
         <Input
           variant="well"
-          className={cn('w-full min-w-0 font-mono', onReset && 'pr-8')}
+          className={cn('w-full min-w-0 ', onReset && 'pr-8')}
           aria-label={t('panels.tokensValue')}
           placeholder={placeholder}
           value={value}
@@ -901,7 +905,7 @@ function ValueInput({
         <Button
           variant="bare"
           size="icon-sm"
-          className="size-7 flex-none rounded-tag text-ink-3 hover:text-ink"
+          className="flex-none"
           aria-label={t('panels.tokensResetTheme')}
           title={t('panels.tokensResetTheme')}
           onClick={onReset}
@@ -1005,7 +1009,7 @@ function ThemeRow({
             inputSize="auto"
             autoFocus
             aria-label={t('panels.tokensRenameTheme', { theme })}
-            className="h-6 w-full rounded-tag bg-fill px-1.5 text-body text-ink shadow-field-focus"
+            className="h-6 w-full rounded-tag bg-fill px-1.5 text-ink shadow-field-focus"
             value={name}
             onFocus={(e) => e.target.select()}
             onChange={(e) => setName(e.target.value)}
@@ -1050,6 +1054,10 @@ function ThemeRow({
       <ContextMenu>
         <ContextMenuTrigger asChild>{row}</ContextMenuTrigger>
         <ContextMenuContent
+          /* the canvas listens on window: ⌫ would delete what is picked
+             there, and Esc closes the menu alone */
+          onKeyDown={(e) => e.stopPropagation()}
+          onEscapeKeyDown={(e) => e.stopPropagation()}
           onCloseAutoFocus={(e) => {
             if (renameStarting.current) {
               renameStarting.current = false

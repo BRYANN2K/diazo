@@ -10,7 +10,7 @@ import {
   type RefObject,
 } from 'react'
 import { navigate } from '../App'
-import { modelRole, searchModels, splitModels, type ModelRole } from '../lib/modelLines'
+import { modelRole, SEARCH_FROM, searchModels, splitModels, type ModelRole } from '../lib/modelLines'
 import type { PickProblem } from '../lib/runnerPick'
 import {
   isLocalRunner,
@@ -21,8 +21,10 @@ import {
   type UnlistedReason,
 } from '../../shared/agentRunner'
 import { favoriteKey, MAX_FAVORITES, type FavoriteView } from '../../shared/modelPreferences'
+import { useBesideMenu, useListSide } from '@/hooks/use-beside-menu'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useT, type PlainMessageKey } from '@/lib/i18n'
+import { keepEscape } from '@/lib/keys'
 import { cn } from '@/lib/utils'
 import { useAgentModels } from './ModelAccount'
 import {
@@ -44,7 +46,7 @@ import {
   rowsOf,
 } from './ModelRows'
 import { ProviderMark } from './ProviderMark'
-import { ChevronLeftIcon, ChevronRightIcon } from './ui/icons'
+import { AlertIcon, ChevronLeftIcon, ChevronRightIcon } from './ui/icons'
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from './ui/popover'
 import { Pressable } from './ui/pressable'
 import { SearchField } from './ui/search-field'
@@ -56,9 +58,6 @@ export interface ModelFavorites {
   list: FavoriteView[] | undefined
   toggle: (favorite: FavoriteView) => void
 }
-
-/** A list longer than this gets a search field. */
-const SEARCH_FROM = 12
 
 /* A mouse that rests on a connection opens its models, as a submenu does. A
    little longer while another's are open: the way to them crosses the lines in
@@ -89,6 +88,9 @@ const UNLISTED: Record<UnlistedReason, PlainMessageKey> = {
   oldApp: 'modelMenu.unlistedOldApp',
   noAnswer: 'modelMenu.unlistedNoAnswer',
 }
+
+/** The most the menu is, in px, where the window has the room. */
+const TALLEST = 600
 
 const isTyping = (target: EventTarget) => target instanceof HTMLInputElement
 
@@ -253,6 +255,8 @@ const FLOAT =
 export function ModelMenu({
   trigger,
   over,
+  side = 'top',
+  follows = false,
   footer,
   onModel,
   ...panel
@@ -262,6 +266,10 @@ export function ModelMenu({
   /** the field the chip sits in: the menu opens above all of it, so what is
    *  written there stays readable */
   over?: RefObject<HTMLElement | null>
+  /** where it opens from that field; on the other side when there is no room */
+  side?: 'top' | 'bottom'
+  /** that field moves with the camera (the line beside a thing): the menu goes with it */
+  follows?: boolean
   /** closes the menu when it leads away */
   footer?: (close: () => void) => ReactNode
 }) {
@@ -279,11 +287,24 @@ export function ModelMenu({
     },
   })
 
+  const beside = useBesideMenu({
+    line: follows ? over : undefined,
+    trigger: chipRef,
+    away: side,
+    tallest: TALLEST,
+  })
+
   const show = (next: boolean) => {
     setOpen(next)
     setOpened(undefined)
   }
   const close = () => show(false)
+  /* a menu closes when the window crosses the width, and does not become a sheet */
+  const [seen, setSeen] = useState(phone)
+  if (seen !== phone) {
+    setSeen(phone)
+    show(false)
+  }
   const content = (
     <ModelPanel
       {...panel}
@@ -314,7 +335,7 @@ export function ModelMenu({
             event.preventDefault()
             setOpened(undefined)
           }}
-          className="mx-auto max-h-[85dvh] max-w-[480px] gap-0 px-2 pt-2 pb-[max(8px,env(safe-area-inset-bottom))]"
+          className="mx-auto max-h-[85dvh] max-w-[480px] gap-0 px-2 pt-2.5 pb-[max(8px,env(safe-area-inset-bottom))]"
         >
           <SheetTitle className="flex h-11 flex-none items-center px-2.5">{t('modelMenu.title')}</SheetTitle>
           {content}
@@ -325,17 +346,19 @@ export function ModelMenu({
     <Popover open={open} onOpenChange={show}>
       {/* set again at each opening: when React mounts twice (StrictMode) Radix
           is left with the chip of the first mount, which is gone */}
-      <PopoverAnchor key={String(open)} virtualRef={anchor} />
+      {!follows && <PopoverAnchor key={String(open)} virtualRef={anchor} />}
       <PopoverTrigger ref={chipRef} asChild>
         {trigger}
       </PopoverTrigger>
       <PopoverContent
-        side="top"
+        side={side}
         align="end"
         aria-label={t('modelMenu.title')}
         data-model-menu=""
         onOpenAutoFocus={onOpenAutoFocus}
+        onEscapeKeyDown={keepEscape}
         className={cn(FLOAT, 'max-h-[min(600px,var(--radix-popover-content-available-height))] w-72')}
+        {...beside}
       >
         {content}
       </PopoverContent>
@@ -484,7 +507,7 @@ function Providers({
                 {name}
               </span>
             </span>
-            <span className={cn(META, 'flex-none', offline ? 'text-caution-ink' : QUIET)}>
+            <span className={cn(META, 'flex-none', offline ? 'text-ink' : QUIET)}>
               {offline ? t('modelMenu.offline') : count}
             </span>
             <ChevronRightIcon size={14} className="flex-none text-ink-3" />
@@ -493,10 +516,14 @@ function Providers({
         return (
           <div key={provider} data-row="" data-provider={provider} data-on={isOpen || undefined} className={ROW}>
             {models ? (
-              <Popover open={isOpen} onOpenChange={(next) => onOpen(next ? provider : undefined)}>
-                <PopoverTrigger asChild>{row}</PopoverTrigger>
-                <ModelsBeside label={name}>{models(runner)}</ModelsBeside>
-              </Popover>
+              <ModelsBeside
+                label={name}
+                row={row}
+                open={isOpen}
+                onOpenChange={(next) => onOpen(next ? provider : undefined)}
+              >
+                {models(runner)}
+              </ModelsBeside>
             ) : (
               row
             )}
@@ -507,21 +534,42 @@ function Providers({
   )
 }
 
-/** The second panel, its first model on the provider's line. */
-function ModelsBeside({ label, children }: { label: string; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null)
-  return (
+/** between a provider's line and its models */
+const LIST_GAP = 10
+
+/** The provider's line and the second panel, its first model on that line. */
+function ModelsBeside({
+  label,
+  row,
+  open,
+  onOpenChange,
+  children,
+}: {
+  label: string
+  /** the line: a button that takes a ref */
+  row: ReactElement
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  children: ReactNode
+}) {
+  const rowRef = useRef<HTMLButtonElement>(null)
+  const [panel, setPanel] = useState<HTMLElement | null>(null)
+  const side = useListSide(rowRef, panel, LIST_GAP)
+  const content = (
     <PopoverContent
-      ref={ref}
-      side="right"
+      ref={setPanel}
+      side={side}
       align="start"
-      sideOffset={10}
+      sideOffset={LIST_GAP}
       alignOffset={-32}
+      /* whole, also when its line is out of sight in a menu that scrolls */
+      sticky="always"
       aria-label={label}
       data-model-list=""
+      onEscapeKeyDown={keepEscape}
       onOpenAutoFocus={(event) => {
         event.preventDefault()
-        if (ref.current) focusPick(ref.current)
+        focusPick(event.currentTarget as HTMLElement)
       }}
       onCloseAutoFocus={(event) => {
         /* another connection's models took its place: the keyboard is theirs */
@@ -536,6 +584,14 @@ function ModelsBeside({ label, children }: { label: string; children: ReactNode 
     >
       {children}
     </PopoverContent>
+  )
+  return (
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverTrigger ref={rowRef} asChild>
+        {row}
+      </PopoverTrigger>
+      {content}
+    </Popover>
   )
 }
 
@@ -668,7 +724,10 @@ function ProviderModels({
         </MenuCaption>
       )}
       {runner.online === false && (
-        <p className="m-0 px-2.5 pb-1.5 text-meta text-caution-ink">{t('panels.modelOffline')}</p>
+        <p className="m-0 flex items-start gap-1.5 px-2.5 pb-1.5 text-meta text-ink">
+          <AlertIcon size={14} className="mt-px flex-none" aria-hidden />
+          <span className="min-w-0">{t('panels.modelOffline')}</span>
+        </p>
       )}
       {searchable && (
         <div data-row="" className="flex-none pb-1.5">

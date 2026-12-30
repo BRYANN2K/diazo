@@ -4,8 +4,8 @@ import { flexAlignmentAt, flexAxes } from '../lib/flexLayout'
 import { cn } from '../lib/utils'
 import { useT, type PlainMessageKey } from '../lib/i18n'
 import { Button } from './ui/button'
-import { Input } from './ui/input'
 import { Pressable } from './ui/pressable'
+import { Radio } from './ui/radio'
 import {
   ColumnDirectionIcon,
   ColumnGapIcon,
@@ -55,7 +55,6 @@ export function PaddingControls({ info, apply }: { info: ElementInfo; apply: (st
         <Button
           variant="bare"
           size="icon-sm"
-          className="size-5 rounded-tag text-ink-faint"
           aria-label={t('inspector.individualPadding')}
           title={t('inspector.individualPaddingTitle')}
           aria-expanded={expanded}
@@ -130,7 +129,7 @@ export function FlexLayoutControls({ info, apply }: { info: ElementInfo; apply: 
         <Button
           variant="bare"
           size="icon-sm"
-          className={cn('size-6 rounded-row text-ink-faint', wrapping && 'bg-paper-deep text-ink')}
+          className={cn('size-6', wrapping && 'bg-paper-deep')}
           aria-label={t('inspector.wrapChildren')}
           title={info.flexWrap === 'wrap-reverse' ? t('inspector.wrapReverse') : t('inspector.wrapChildren')}
           aria-pressed={wrapping}
@@ -142,7 +141,7 @@ export function FlexLayoutControls({ info, apply }: { info: ElementInfo; apply: 
     >
       <div className="flex gap-1.5">
         <Segmented
-          className="min-w-0 flex-1 rounded-row bg-sub p-0.5"
+          className="min-w-0 flex-1"
           aria-label={t('inspector.flexDirection')}
           value={column ? 'column' : 'row'}
           onValueChange={(value) => apply({ 'flex-direction': `${value}${reverse ? '-reverse' : ''}` })}
@@ -156,7 +155,7 @@ export function FlexLayoutControls({ info, apply }: { info: ElementInfo; apply: 
               value={value}
               aria-label={label}
               title={label}
-              className="grid h-[22px] min-h-0 flex-1 place-items-center rounded-tag p-0 sm:flex-1"
+              className="grid h-[22px] min-h-0 flex-1 place-items-center p-0 sm:flex-1"
             >
               <Icon size="rail" />
             </SegmentedItem>
@@ -205,7 +204,7 @@ export function FlexLayoutControls({ info, apply }: { info: ElementInfo; apply: 
                     <span
                       className={cn(
                         'size-[3px] rounded-none bg-ink-faint group-hover:size-2',
-                        active && 'size-2 rounded-tag bg-brand',
+                        active && 'size-2 rounded-tag bg-ink',
                       )}
                     />
                   </Pressable>
@@ -232,11 +231,7 @@ export function FlexLayoutControls({ info, apply }: { info: ElementInfo; apply: 
             {spacing.map(([value, label]) => (
               <div key={value} className="flex h-[26px] items-center gap-1.5">
                 <label className="flex min-w-0 cursor-pointer items-center gap-1.5 text-caption text-ink-soft">
-                  <Input
-                    variant="bare"
-                    inputSize="auto"
-                    type="radio"
-                    className="size-3 shrink-0 accent-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                  <Radio
                     name={spacingName}
                     aria-label={t(label)}
                     checked={mode === value}

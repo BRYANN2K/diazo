@@ -76,7 +76,7 @@ export function FindPreviewPane({
         <div className="line-clamp-3">
           <FlowingMeta>
             {item && unsaidKind(item)}
-            {ref && <span className="font-mono">{ref}</span>}
+            {ref && <span>{ref}</span>}
             {(item?.category ?? g.pageName) || null}
             {g.canvasName}
           </FlowingMeta>

@@ -2,7 +2,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import type { Frame } from '../../shared/types'
 import type { Interaction, ProtoTransition } from '../../shared/prototype'
 import { useStore } from '../lib/store'
+import { usePlays } from '../lib/playing'
 import { requestFrameHtml } from '../lib/ws'
+import { differBySlidersAlone, sliderStyles } from '../../shared/sliders'
 import { FRAME_BOOTSTRAP } from '../lib/frameRuntime'
 import {
   fitScale,
@@ -20,6 +22,7 @@ import {
 } from '../lib/prototypePlayer'
 import { prototypePath } from '../lib/prototype'
 import { IconButton } from './ui/icon-button'
+import { Toast } from './ui/toast'
 import { ChevronLeftIcon, HotspotIcon, NewWindowIcon, ScalingIcon, SkipBackIcon, XIcon } from './ui/icons'
 import {
   DropdownMenu,
@@ -85,6 +88,7 @@ export function PrototypePlayer({
   const canvasId = useStore((s) => s.canvas?.id)
   const frameById = useCallback((id: string) => frames?.find((f) => f.id === id), [frames])
   const t = useT()
+  usePlays(true)
 
   const seq = useRef(0)
   const nextKey = () => ++seq.current
@@ -480,7 +484,7 @@ export function PrototypePlayer({
                 if (el) wrappers.current.set(entry.key, el)
                 else wrappers.current.delete(entry.key)
               }}
-              className="relative shadow-pop"
+              className="relative shadow-panel"
               data-proto-overlay={entry.frameId}
               style={{ opacity: readyOverlays.has(entry.key) ? 1 : 0 }}
             >
@@ -495,30 +499,31 @@ export function PrototypePlayer({
         )
       })}
 
-      <div className="glass-strong absolute top-3 right-3 z-10 flex items-center gap-0.5 rounded-pill p-1 text-ink shadow-panel">
+      <div
+        data-proto-bar=""
+        className="glass absolute top-3 right-3 z-10 flex items-center gap-0.5 rounded-bar p-1 text-ink"
+      >
         <span className="max-w-[180px] truncate px-2.5 text-label text-ink-2" data-proto-current="">
           {shownFrame?.name ?? t('panels.protoMissing')}
         </span>
         <IconButton
           size="sm"
-          className={playerBtn}
           aria-label={t('common.back')}
           disabled={stack.length < 2 && !overlays.length}
           onClick={() => back()}
         >
           <ChevronLeftIcon size="rail" />
         </IconButton>
-        <IconButton size="sm" className={playerBtn} aria-label={t('panels.protoRestart')} onClick={restart}>
+        <IconButton size="sm" aria-label={t('panels.protoRestart')} onClick={restart}>
           <SkipBackIcon size="rail" />
         </IconButton>
-        <IconButton size="sm" className={playerBtn} aria-label={t('panels.protoHotspots')} onClick={flashHotspots}>
+        <IconButton size="sm" aria-label={t('panels.protoHotspots')} onClick={flashHotspots}>
           <HotspotIcon size="rail" />
         </IconButton>
         <ScalingMenu scaling={scaling} onChange={setScaling} />
         {onClose && canvasId && (
           <IconButton
             size="sm"
-            className={playerBtn}
             aria-label={t('panels.protoNewTab')}
             onClick={() => window.open(prototypePath(canvasId, current.frameId), '_blank', 'noopener')}
           >
@@ -526,27 +531,22 @@ export function PrototypePlayer({
           </IconButton>
         )}
         {onClose && (
-          <IconButton
-            size="sm"
-            className={playerBtn}
-            aria-label={t('panels.protoExit')}
-            title={t('panels.protoExitTitle')}
-            onClick={onClose}
-          >
+          <IconButton size="sm" aria-label={t('panels.protoExit')} title={t('panels.protoExitTitle')} onClick={onClose}>
             <XIcon size="rail" />
           </IconButton>
         )}
       </div>
       {notice && (
-        <div className="glass-strong absolute bottom-5 left-1/2 z-10 -translate-x-1/2 rounded-pill px-3.5 py-1.5 text-body text-ink shadow-pop">
+        <Toast
+          data-proto-notice=""
+          className="absolute bottom-5 z-10 sm:right-auto sm:bottom-5 sm:left-1/2 sm:-translate-x-1/2"
+        >
           {notice}
-        </div>
+        </Toast>
       )}
     </div>
   )
 }
-
-const playerBtn = 'rounded-pill text-ink-2 hover:bg-well hover:text-ink'
 
 /** How the player scales its screens: the two recommended choices, then
  *  the scaled ones. */
@@ -556,7 +556,7 @@ function ScalingMenu({ scaling, onChange }: { scaling: ProtoScaling; onChange: (
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild data-proto-menu-trigger="" onKeyDown={(e) => e.stopPropagation()}>
-        <IconButton size="sm" className={playerBtn} aria-label={t('panels.protoScaling')}>
+        <IconButton size="sm" aria-label={t('panels.protoScaling')}>
           <ScalingIcon size="rail" />
         </IconButton>
       </DropdownMenuTrigger>
@@ -705,10 +705,14 @@ function ProtoScreen({
   /* a screen still waiting for its HTML stays unready, so a transition never
      plays over a blank page */
   const loading = !!frame?.htmlDeferred
+  const sent = useRef<string | null>(null)
   useEffect(() => {
-    if (booted && !loading) {
-      iframeRef.current?.contentWindow?.postMessage({ type: 'doop:html', html, reqId: 'proto' }, '*')
-    }
+    if (!booted || loading) return
+    /* as on the canvas: a slider that somebody keeps changes, and what a script has drawn stays */
+    const isTune = sent.current !== null && differBySlidersAlone(sent.current, html)
+    sent.current = html
+    const message = isTune ? { type: 'doop:sliders', sliders: sliderStyles(html) } : { type: 'doop:html', html }
+    iframeRef.current?.contentWindow?.postMessage({ ...message, reqId: 'proto' }, '*')
   }, [booted, loading, html])
 
   useEffect(() => {

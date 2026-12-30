@@ -86,13 +86,27 @@ function DuelCard({
       <p title={duel.brief} className="m-0 line-clamp-2 text-body break-words text-ink">
         {duel.brief}
       </p>
-      <div className={cn('grid grid-cols-2 gap-3', duel.results.length > 2 && '@min-[460px]:grid-cols-3')}>
+      <div
+        className={cn(
+          'grid grid-cols-2 gap-3 in-data-right-column:gap-y-0',
+          duel.results.length > 2 && '@min-[460px]:grid-cols-3',
+        )}
+      >
         {duel.results.map((entry) => (
-          <div key={entry.frameId} className="flex min-w-0 flex-col items-start">
+          /* in the column a name may take two lines: the cards of a row share their
+             lines, so that pictures, figures and buttons stay level */
+          <div
+            key={entry.frameId}
+            data-duel-entry={entry.frameId}
+            className="flex min-w-0 flex-col items-start in-data-right-column:row-span-4 in-data-right-column:grid in-data-right-column:grid-cols-1 in-data-right-column:grid-rows-subgrid in-data-right-column:justify-items-start in-data-right-column:nth-[n+3]:mt-3"
+          >
             <div className="mb-1.5 aspect-video w-full overflow-hidden rounded-row bg-fill-2">
               <FramePreview frameId={entry.exists ? entry.frameId : null} empty={null} />
             </div>
-            <span title={entry.label} className="max-w-full truncate text-meta font-medium text-ink">
+            <span
+              title={entry.label}
+              className="max-w-full truncate text-meta font-medium text-ink in-data-right-column:break-words in-data-right-column:whitespace-normal"
+            >
               {entry.label}
             </span>
             {/* one that has not run yet has no figures, and keeps their line */}
@@ -116,9 +130,14 @@ function DuelCard({
                 {t('duel.keep')}
               </Button>
             ) : (
-              <span className="mt-1.5 flex h-7 max-w-full items-center gap-1 text-meta text-ink-2">
+              <span className="mt-1.5 flex h-7 max-w-full items-center gap-1 text-meta text-ink-2 in-data-right-column:h-auto in-data-right-column:min-h-7">
                 <RunStateMark state={entry.status} />
-                <span className={cn('truncate', entry.status === 'running' && 'text-life-ink')}>
+                <span
+                  className={cn(
+                    'truncate in-data-right-column:min-w-0 in-data-right-column:break-words in-data-right-column:whitespace-normal',
+                    entry.status === 'running' && 'text-ink',
+                  )}
+                >
                   {t(STATUS[entry.status])}
                 </span>
               </span>

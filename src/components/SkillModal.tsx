@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { MAX_SKILL_CHARS, MAX_SKILL_DESCRIPTION_CHARS, skillSlug } from '../../shared/skills'
 import { api, errorMessage } from '../lib/api'
+import { keepEscape } from '../lib/keys'
 import { canEditOpenCanvas, useStore } from '../lib/store'
 import { getLocale, useT } from '@/lib/i18n'
+import { useKept } from '../hooks/use-kept'
 import { FailureLine } from './FailureLine'
 import { ConfirmDialog } from './ui/alert-dialog'
 import { Button } from './ui/button'
@@ -10,6 +12,14 @@ import { Field } from './ui/field'
 import { Input } from './ui/input'
 import { MarkdownBlock, Modal, ModalActions, ModalSpacer, ModalTitle } from './ui/modal'
 import { Textarea } from './ui/textarea'
+
+/** A skill being written: it is kept until it is saved or given up. */
+interface SkillDraft {
+  name: string
+  description: string
+  markdown: string
+}
+const BLANK: SkillDraft = { name: '', description: '', markdown: '' }
 
 /**
  * One canvas skill, read or edited (shared/skills.ts): its name, the line
@@ -19,7 +29,7 @@ import { Textarea } from './ui/textarea'
 export function SkillModal({
   canvasId,
   name,
-  onClose,
+  onClose: close,
 }: {
   canvasId: string
   name: string | null
@@ -28,14 +38,19 @@ export function SkillModal({
   const skill = useStore((s) => s.canvas?.skills?.find((x) => x.name === name) ?? null)
   const readOnly = useStore((s) => !canEditOpenCanvas(s))
   const creating = name === null
-  const [editing, setEditing] = useState(creating)
-  const [nameDraft, setNameDraft] = useState('')
-  const [description, setDescription] = useState('')
-  const [markdown, setMarkdown] = useState('')
+  const [written, setWritten] = useKept<SkillDraft | null>(`skill ${name ?? ''}`, null)
+  const editing = creating || written !== null
+  const { name: nameDraft, description, markdown } = written ?? BLANK
+  const write = (part: Partial<SkillDraft>) => setWritten((now) => ({ ...(now ?? BLANK), ...part }))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const t = useT()
+  const leave = () => setWritten(null)
+  function onClose() {
+    leave()
+    close()
+  }
 
   async function run(action: () => Promise<unknown>, after: () => void) {
     if (busy) return
@@ -55,28 +70,27 @@ export function SkillModal({
   const save = () =>
     run(
       () => api.setSkill(canvasId, slug, { description: description.trim(), markdown }),
-      () => (creating ? onClose() : setEditing(false)),
+      () => (creating ? onClose() : leave()),
     )
 
   if (editing) {
     return (
-      <Modal size="xl" onClose={() => !busy && onClose()}>
+      <Modal size="xl" onClose={() => !busy && onClose()} onEscapeKeyDown={keepEscape}>
         <ModalTitle>{creating ? t('panels.skillNew') : t('panels.skillEdit', { name: slug })}</ModalTitle>
         <div className="mt-3 flex flex-col gap-3">
           {creating && (
-            <Field labelVariant="form" label={t('panels.skillName')} hint={`/${slug || '…'}`}>
+            <Field label={t('panels.skillName')} hint={`/${slug || '…'}`}>
               <Input
-                variant="mono"
                 autoFocus
                 value={nameDraft}
                 maxLength={64}
                 disabled={busy}
                 placeholder={t('panels.skillNamePlaceholder')}
-                onChange={(e) => setNameDraft(e.target.value)}
+                onChange={(e) => write({ name: e.target.value })}
               />
             </Field>
           )}
-          <Field labelVariant="form" label={t('panels.skillDescription')} hint={t('panels.skillDescriptionHint')}>
+          <Field label={t('panels.skillDescription')} hint={t('panels.skillDescriptionHint')}>
             <Input
               variant="well"
               autoFocus={!creating}
@@ -84,19 +98,19 @@ export function SkillModal({
               maxLength={MAX_SKILL_DESCRIPTION_CHARS}
               disabled={busy}
               placeholder={t('panels.skillDescriptionPlaceholder')}
-              onChange={(e) => setDescription(e.target.value)}
+              onChange={(e) => write({ description: e.target.value })}
             />
           </Field>
-          <Field labelVariant="form" label={t('panels.skillBody')}>
+          <Field label={t('panels.skillBody')}>
             {/* Skill dialog: the body is written in the dark code well */}
             <Textarea
               variant="code"
-              className="min-h-[38dvh] resize-y rounded-card px-3.5 py-3 text-label/relaxed md:text-label/relaxed"
+              className="min-h-[38dvh] resize-y px-3.5 py-3"
               value={markdown}
               maxLength={MAX_SKILL_CHARS}
               disabled={busy}
               placeholder={t('panels.skillBodyPlaceholder')}
-              onChange={(e) => setMarkdown(e.target.value)}
+              onChange={(e) => write({ markdown: e.target.value })}
             />
           </Field>
         </div>
@@ -106,7 +120,7 @@ export function SkillModal({
             {markdown.length.toLocaleString(getLocale())} / {MAX_SKILL_CHARS.toLocaleString(getLocale())}
           </span>
           <ModalSpacer />
-          <Button variant="ghost" disabled={busy} onClick={() => (creating ? onClose() : setEditing(false))}>
+          <Button variant="ghost" disabled={busy} onClick={() => (creating ? onClose() : leave())}>
             {t('common.cancel')}
           </Button>
           <Button
@@ -122,7 +136,7 @@ export function SkillModal({
   }
 
   return (
-    <Modal size="xl" onClose={() => !busy && onClose()}>
+    <Modal size="xl" onClose={() => !busy && onClose()} onEscapeKeyDown={keepEscape}>
       {!skill ? (
         <>
           <ModalTitle>{t('panels.skillGone')}</ModalTitle>
@@ -151,6 +165,7 @@ export function SkillModal({
               </Button>
             )}
             <ConfirmDialog
+              onEscapeKeyDown={keepEscape}
               open={confirmDelete}
               onOpenChange={setConfirmDelete}
               title={t('panels.skillDeleteTitle', { name: skill.name })}
@@ -168,10 +183,8 @@ export function SkillModal({
                 variant="action"
                 disabled={busy}
                 onClick={() => {
-                  setDescription(skill.description)
-                  setMarkdown(skill.markdown)
+                  write({ description: skill.description, markdown: skill.markdown })
                   setError(null)
-                  setEditing(true)
                 }}
               >
                 {t('panels.memoryEdit')}

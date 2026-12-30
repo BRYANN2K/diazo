@@ -1,3 +1,5 @@
+import { Client as McpClient } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Client, startServer, type Server } from './harness.ts'
 
@@ -64,6 +66,124 @@ describe('frame version history', () => {
     return (await res.json()) as { id: string; html: string; width: number; height: number }
   }
 
+  describe('an id that several things have', () => {
+    const card = (words: string, id = 'card') => `<p data-doop-id="${id}">${words}</p>`
+    const page = (...cards: string[]) => `<!doctype html><html><body>${cards.join('')}</body></html>`
+    const second = { selector: 'body:nth-of-type(1) > p:nth-of-type(2)' }
+    const box = { x: 0, y: 0, width: 80, height: 40 }
+    let agent: McpClient
+
+    beforeAll(async () => {
+      const key = (await (await client.post('/api/agent-keys', { name: 'reader' })).json()) as { secret: string }
+      agent = new McpClient({ name: 'reader', version: '1.0.0' })
+      await agent.connect(
+        new StreamableHTTPClientTransport(new URL('/mcp', server.base), {
+          requestInit: { headers: { Authorization: `Bearer ${key.secret}` } },
+        }),
+      )
+    })
+    afterAll(() => agent?.close())
+
+    interface Seen {
+      id: string
+      html: string
+      updatedAt: number
+    }
+    const frameWith = async (...cards: string[]) => (await newFrame('shared', page(...cards))) as unknown as Seen
+    const edit = (frame: Seen, ...cards: string[]) =>
+      client.patch(`/api/frames/${frame.id}`, { html: page(...cards) }).then((r) => r.json() as Promise<Seen>)
+    /** draw on a thing as a tab does that shows this version of the frame, soon or late */
+    const drawOn = async ({ id, updatedAt }: Seen, elementId: string, text: string, more: object = {}) => {
+      const drawn = await client.post(`/api/canvases/${canvasId}/marks`, {
+        frameId: id,
+        strokesIn: 'frame',
+        frame: { updatedAt },
+        strokes: [{ kind: 'pen', points: [0, 40, 80].map((x) => ({ x, y: 20 })) }],
+        targets: [{ frameId: id, kind: 'element', relation: 'crosses', elementId, tag: 'p', text, bbox: box, ...more }],
+      })
+      expect(drawn.status).toBeLessThan(300)
+      return (await drawn.json()) as { id: string; targets: Array<{ elementId: string }> }
+    }
+    const read = async ({ id }: Seen) => {
+      const answer = await agent.callTool({
+        name: 'get_review',
+        arguments: { canvas_id: canvasId, frame_id: id, include_images: false },
+      })
+      return (answer.content as Array<{ text?: string }>)[1]!.text!
+    }
+    const refuses = async (frame: Seen) => {
+      const said = await read(frame)
+      expect(said).toContain('Other elements have had its id')
+      expect(said).not.toContain('```')
+    }
+
+    it('gives no code once the others are left, and gives it when it always was alone', async () => {
+      const shared = await frameWith(card('Free'), card('Pro'))
+      await drawOn(shared, 'card', 'Pro')
+      await edit(shared, card('Free'))
+      await refuses(shared)
+      const alone = await frameWith(card('Pro'))
+      await drawOn(alone, 'card', 'Pro')
+      await edit(alone, card('Team'))
+      expect(await read(alone)).toContain(card('Team'))
+    })
+
+    it.each(['card', 'button'])('knows it of a drawing on %s that comes after the edit', async (id) => {
+      /* drawn without a network, and the frame changed in one burst, which the history does not file */
+      for (const [free, pro] of [
+        ['Free', 'Pro'],
+        ['Buy', 'Buy'],
+      ] as const) {
+        for (const path of [second, {}]) {
+          const seen = await frameWith(card(free, id), card(pro, id))
+          await edit(seen, card(free, id))
+          await drawOn(seen, id, pro, path)
+          await refuses(seen)
+        }
+      }
+      /* alone when it was drawn, then it had a twin, which is what is left */
+      const joined = await frameWith(card('Pro', id))
+      await edit(joined, card('Pro', id), card('New', id))
+      await edit(joined, card('New', id))
+      await drawOn(joined, id, 'Pro')
+      await refuses(joined)
+      /* the twin was gone before the pen was there */
+      const twins = await frameWith(card('Free', id), card('Pro', id))
+      const after = await edit(twins, card('Pro', id))
+      await edit(twins, card('Team', id))
+      await drawOn(after, id, 'Pro')
+      expect(await read(twins)).toContain(card('Team', id))
+      const left = await frameWith(card('Pro', id), '<i>x</i>')
+      await edit(left, '<i>x</i>')
+      await drawOn(left, id, 'Pro')
+      expect(await read(left)).toContain('It is not on the page any more')
+    })
+
+    it.each(['card', 'button'])('has the second drawing on one of %s follow the first', async (id) => {
+      const seen = await frameWith(card('Free', id), card('Pro', id))
+      const first = await drawOn(seen, id, 'Pro', second)
+      const own = first.targets[0]!.elementId
+      expect(own).not.toBe(id)
+      /* both were made before the tab heard of the new id */
+      expect((await drawOn(seen, id, 'Pro', second)).targets[0]!.elementId).toBe(own)
+      expect((await read(seen)).split(card('Pro', own))).toHaveLength(3)
+      /* a tab from before says no path */
+      const old = await frameWith(card('Free', id), card('Pro', id))
+      await drawOn(old, id, 'Pro', second)
+      await drawOn(old, id, 'Pro')
+      expect(await read(old)).not.toContain(card('Free', id))
+    })
+
+    it('knows it of a drawing that was deleted meanwhile and comes back', async () => {
+      const seen = await frameWith(card('Free'), card('Pro'))
+      const { id } = await drawOn(seen, 'card', 'Pro')
+      expect((await client.delete(`/api/comments/${id}/mark`)).status).toBe(200)
+      await edit(seen, card('Free'))
+      expect((await client.post(`/api/comments/${id}/restore`, {})).status).toBe(200)
+      await refuses(seen)
+    })
+  })
+
   it('files the design a replace overwrote, attributed to who wrote it', async () => {
     const frame = await newFrame('replace', DOC_A)
     expect((await client.patch(`/api/frames/${frame.id}`, { html: DOC_B })).status).toBe(200)
@@ -125,6 +245,42 @@ describe('frame version history', () => {
     const versions = await versionsOf(client, frame.id, 2)
     expect(versions[0]).toMatchObject({ width: 1280, height: 800, htmlBytes: DOC_B.length })
     expect(versions[1]!.id).toBe(original!.id)
+  })
+
+  it('keeps the sliders of a frame through every write, and gives an older version back to the letter', async () => {
+    const slider =
+      '<style data-doop-slider="Sign" data-kind="word" data-left="&quot;a&quot;" data-by="Diazo">:root{--sign:"b \\\\ } <\\/style> é"}</style>'
+    const html = `<!doctype html>\r\n<html><head>\t${slider}</head><body><p class="a">One</p></body></html>`
+    const frame = await newFrame('sliders', html)
+    expect(frame.html).toBe(html)
+    const now = async (id: string) => (await (await client.get(`/api/frames/${id}`)).json()).html as string
+
+    /* new tokens, one of them with the name of the slider */
+    await client.post(`/api/canvases/${canvasId}/tokens`, {
+      tokens: [{ name: '--sign', type: 'fontFamily', value: 'Georgia' }],
+    })
+    expect(await now(frame.id)).toBe(html)
+
+    /* an id for a link to an element, a lock and an instance's worth of markup never reach the slider */
+    const pinned = await client.post(`/api/frames/${frame.id}/element-id`, { selector: 'p' })
+    expect(pinned.status).toBe(200)
+    expect(await now(frame.id)).toContain(slider)
+
+    await client.patch(`/api/frames/${frame.id}`, { html: DOC_B })
+    const [first] = await versionsOf(client, frame.id, 1)
+    await client.post(`/api/frames/${frame.id}/versions/${first!.id}/restore`)
+    expect(await now(frame.id)).toContain(slider)
+
+    /* streamed in pieces that cut the slider in two */
+    const streamed = await newFrame('sliders streamed', DOC_A)
+    await client.post(`/api/frames/${streamed.id}/append`, { html_chunk: html.slice(0, 60), start: true })
+    await client.post(`/api/frames/${streamed.id}/append`, { html_chunk: html.slice(60), done: true })
+    expect(await now(streamed.id)).toBe(html)
+
+    /* a copy of the whole canvas */
+    const copy = await (await client.post(`/api/canvases/${canvasId}/duplicate`)).json()
+    const copied = await (await client.get(`/api/canvases/${copy.id}`)).json()
+    expect(copied.frames.find((f: { name: string }) => f.name === 'sliders streamed').html).toBe(html)
   })
 
   it('keeps the same document at another size as a state of its own', async () => {

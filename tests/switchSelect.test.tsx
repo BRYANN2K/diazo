@@ -47,16 +47,14 @@ describe('Switch', () => {
     const el = container.querySelector<HTMLButtonElement>('[role="switch"]')!
     expect(el.getAttribute('aria-checked')).toBe('false')
     expect(el.getAttribute('aria-label')).toBe('Weekly pull')
-    expect(el.dataset.size).toBe('md')
     act(() => el.click())
     expect(onCheckedChange).toHaveBeenCalledWith(true)
   })
 
-  it('takes the small size and stays put when disabled', () => {
+  it('stays put when disabled', () => {
     const onCheckedChange = vi.fn()
-    render(<Switch size="sm" checked disabled onCheckedChange={onCheckedChange} aria-label="Off limits" />)
+    render(<Switch checked disabled onCheckedChange={onCheckedChange} aria-label="Off limits" />)
     const el = container.querySelector<HTMLButtonElement>('[role="switch"]')!
-    expect(el.dataset.size).toBe('sm')
     expect(el.getAttribute('aria-checked')).toBe('true')
     act(() => el.click())
     expect(onCheckedChange).not.toHaveBeenCalled()

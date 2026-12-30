@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerE
 import type { Frame } from '../../shared/types'
 import { readingOrder } from '../../shared/frameOrder'
 import { useT } from '../lib/i18n'
+import { ALT_KEY, MOD_KEY, SHIFT_KEY } from '../lib/keys'
 import { usePageCanvas } from '../lib/pages'
 import { canEditOpenCanvas, useStore } from '../lib/store'
 import { saveFrameHtml } from '../lib/layerEdits'
@@ -418,9 +419,11 @@ export function FindBar({
           : {}),
       })
       if (!done) return notice(t('actions.findInsertFailed', { ref }))
+      /* a whole frame has no element of its own to find: its sheet, copied whole, is the item */
+      const whole = !!source.item && 'whole' in source.item.locator
       const parts = [
-        done.found
-          ? t('actions.findInserted', { ref: done.ref, frame: target.frame.name })
+        done.found || whole
+          ? t('actions.findInserted', { ref: done.ref, frame: target.frame.name, mod: MOD_KEY })
           : t('actions.findInsertedWhole', { ref: done.ref }),
         done.scripted ? t('actions.findInsertedStatic') : '',
         done.approvalWithdrawn ? t('actions.findApprovalWithdrawn') : '',
@@ -572,7 +575,7 @@ export function FindBar({
          that opens the way every dialog does; it widens into list + live preview
          once there is something to show, and stops 8px above the bar */
         className={cn(
-          'absolute left-1/2 z-40 flex max-h-[calc(100vh-var(--chrome-top,0px)-100px)] -translate-x-1/2 flex-col overflow-hidden rounded-sheet glass-strong',
+          'absolute left-1/2 z-40 flex max-h-[calc(100vh-var(--chrome-top,0px)-100px)] -translate-x-1/2 flex-col overflow-hidden rounded-sheet glass-strong shadow-modal',
           'motion-safe:animate-[dialog-in_var(--dur-slow)_var(--ease-abyss)] transition-[width] duration-slow ease-in-out',
           wide ? 'w-[min(900px,calc(100vw-24px))]' : 'w-[min(600px,calc(100vw-24px))]',
         )}
@@ -792,18 +795,18 @@ export function FindBar({
                   keys="↩"
                   label={hint?.kind === 'insert' ? t('actions.findKeyInsert') : t('actions.findKeyGo')}
                 />
-                {hint?.kind === 'insert' && <KeyHint keys="⇧↩" label={t('actions.findKeyGo')} />}
+                {hint?.kind === 'insert' && <KeyHint keys={`${SHIFT_KEY}↩`} label={t('actions.findKeyGo')} />}
                 {hintRow && hintRow.group.inside.length > 0 && (
-                  <KeyHint keys="⌥↩" label={t('actions.findKeyVariants')} />
+                  <KeyHint keys={`${ALT_KEY}↩`} label={t('actions.findKeyVariants')} />
                 )}
                 {hintRow && (rowItem(hintRow)?.id ?? hintRow.group.id) && (
-                  <KeyHint keys="⌘C" label={t('actions.findKeyCopy')} />
+                  <KeyHint keys={`${MOD_KEY}C`} label={t('actions.findKeyCopy')} />
                 )}
               </>
             ) : (
               <>
                 <KeyHint keys="↩" label={t('actions.findKeyNext')} />
-                <KeyHint keys="⇧↩" label={t('actions.findKeyPrevious')} />
+                <KeyHint keys={`${SHIFT_KEY}↩`} label={t('actions.findKeyPrevious')} />
               </>
             )}
             <span className="ml-auto flex items-center gap-2">
@@ -842,7 +845,7 @@ export function FindBar({
             {hint && hint.kind !== 'none' && (
               <span className="sr-only" aria-live="polite">
                 {hint.kind === 'insert'
-                  ? t('actions.findHintInsert', { frame: hint.frameName })
+                  ? t('actions.findHintInsert', { frame: hint.frameName, shift: SHIFT_KEY })
                   : hint.kind === 'select'
                     ? t('actions.findHintSelect')
                     : t('actions.findHintGo')}

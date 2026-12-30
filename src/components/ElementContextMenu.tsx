@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { withoutSliderMarks } from '../../shared/sliders'
 import type { Frame } from '../../shared/types'
 import { copyElementLink } from '../lib/elementLink'
 import { copyElementPng, type ElementTarget } from '../lib/frameExport'
@@ -8,11 +9,11 @@ import { cutWith, writeCanvasClipboard } from '../lib/canvasClipboard'
 import { hasFrameClip, pasteFrameCentered } from '../lib/frameClipboard'
 import { deleteLayer, duplicateLayer, setLayerHidden, setLayerLocked, shiftLayer } from '../lib/layerEdits'
 import { buildLayerTree, elementHtml, findLayer, isElementHidden, isElementLocked, layerName } from '../lib/layers'
-import { MOD_KEY } from '../lib/keys'
+import { ALT_KEY, MOD_KEY, SHIFT_KEY } from '../lib/keys'
 import { canEditOpenCanvas, useStore } from '../lib/store'
 import { useT } from '../lib/i18n'
 import { changeInstance, componentContextOf, goToMain, promptMakeComponent } from '../lib/components'
-import { ContextMenuContent, ContextMenuSeparator } from './ui/context-menu'
+import { ContextMenuContent } from './ui/context-menu'
 import {
   ChevronDownIcon,
   ChevronUpIcon,
@@ -36,7 +37,7 @@ import {
   UndoStepIcon,
   UnlinkIcon,
 } from './ui/icons'
-import { ContextMenuRow } from './ContextMenuRow'
+import { ContextMenuLine, ContextMenuRow } from './ContextMenuRow'
 import { FrameExportModal } from './FrameExportModal'
 
 /** What the live document said about a right-clicked element; a Layers row
@@ -64,6 +65,8 @@ export function ElementContextMenu({ frame, selector, hit, onRename }: ElementMe
   return (
     <>
       <ContextMenuContent
+        /* Esc closes the menu, and lets go of nothing on the canvas */
+        onEscapeKeyDown={(event) => event.stopPropagation()}
         onCloseAutoFocus={(event) => {
           // The export dialog owns focus once the menu closes.
           if (exporting) return event.preventDefault()
@@ -92,9 +95,10 @@ export function ElementContextMenu({ frame, selector, hit, onRename }: ElementMe
   )
 }
 
-/** Radix mounts these children only while the menu is open. Closed layer
+/** The rows, written once for a right click and for the "…" of the small bar (ElementTools).
+ *  Radix mounts these children only while the menu is open. Closed layer
  *  rows must not parse their frame HTML just to render a dormant menu. */
-function ElementMenuItems({ frame, selector, hit, onRename, onExport }: ElementItemsProps) {
+export function ElementMenuItems({ frame, selector, hit, onRename, onExport }: ElementItemsProps) {
   const hidden = selector ? isElementHidden(frame.html, selector) : null
   const exists = hidden !== null
   const ownLock = selector ? isElementLocked(frame.html, selector, true) : false
@@ -170,16 +174,16 @@ function ElementMenuItems({ frame, selector, hit, onRename, onExport }: ElementI
           <ContextMenuRow
             icon={hidden ? <EyeIcon /> : <EyeClosedIcon />}
             label={hidden ? t('stage.show') : t('stage.hide')}
-            keys={`${MOD_KEY}⇧H`}
+            keys={`${MOD_KEY}${SHIFT_KEY}H`}
             blocked={frameLocked}
             onSelect={() => setLayerHidden(frame, selector, !hidden)}
           />
-          <ContextMenuSeparator />
+          <ContextMenuLine />
           {!component && (
             <ContextMenuRow
               icon={<ComponentIcon />}
               label={t('components.create')}
-              keys={`${MOD_KEY}⌥K`}
+              keys={`${MOD_KEY}${ALT_KEY}K`}
               blocked={elementLocked}
               onSelect={() => promptMakeComponent(frame, selector)}
             />
@@ -217,12 +221,13 @@ function ElementMenuItems({ frame, selector, hit, onRename, onExport }: ElementI
               />
             </>
           )}
-          <ContextMenuSeparator />
+          <ContextMenuLine />
           <ContextMenuRow
             icon={<CodeIcon />}
             label={t('stage.copyHtml')}
             onSelect={() => {
-              const html = elementHtml(frame.html, selector)
+              /* the marks go while the frame is whole: read alone, a `<td>` loses its tag */
+              const html = elementHtml(withoutSliderMarks(frame.html), selector)
               if (html) navigator.clipboard.writeText(html).catch(console.error)
             }}
           />
@@ -246,29 +251,29 @@ function ElementMenuItems({ frame, selector, hit, onRename, onExport }: ElementI
             label={t('stage.exportEllipsis')}
             onSelect={() => onExport(exportTarget(frame, selector))}
           />
-          <ContextMenuSeparator />
+          <ContextMenuLine />
           <ContextMenuRow
             icon={<ChevronUpIcon />}
             label={t('stage.moveUp')}
-            keys="⌥↑"
+            keys={`${ALT_KEY}↑`}
             blocked={elementLocked}
             onSelect={() => shiftLayer(frame, selector, -1)}
           />
           <ContextMenuRow
             icon={<ChevronDownIcon />}
             label={t('stage.moveDown')}
-            keys="⌥↓"
+            keys={`${ALT_KEY}↓`}
             blocked={elementLocked}
             onSelect={() => shiftLayer(frame, selector, 1)}
           />
           <ContextMenuRow
             icon={ownLock ? <LockOpenIcon /> : <LockIcon />}
             label={ownLock ? t('stage.unlock') : t('stage.lock')}
-            keys={`${MOD_KEY}⇧L`}
+            keys={`${MOD_KEY}${SHIFT_KEY}L`}
             blocked={frameLocked}
             onSelect={() => setLayerLocked(frame, selector, !ownLock)}
           />
-          <ContextMenuSeparator />
+          <ContextMenuLine />
           <ContextMenuRow
             icon={<TrashIcon />}
             label={t('stage.deleteElement')}

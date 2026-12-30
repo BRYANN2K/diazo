@@ -21,6 +21,7 @@ import {
   exampleBlurb,
   exampleName,
   formatRunTime,
+  otherZone,
   scheduleText,
 } from '../components/AutomateShell'
 import { FrameThumb } from '../components/FramePreview'
@@ -141,7 +142,7 @@ export function Automations() {
   return (
     <DashLayout className={railLayout}>
       <AppRail active="automations" canvases={canvases} />
-      <DashMain className="overflow-y-auto [background:var(--ground)]">
+      <DashMain className="overflow-y-auto">
         <PageHeader
           title={t('rail.automations')}
           actions={
@@ -198,6 +199,7 @@ export function Automations() {
                 const agent = first?.type === 'agent' && first.roles.length === 1 ? roleById(first.roles[0]) : undefined
                 const canvasIds = [...new Set(a.steps.map((s) => s.canvasId).filter(Boolean))]
                 const canvas = canvasIds[0] ? canvasById(canvasIds[0]) : undefined
+                const zone = a.trigger.type === 'schedule' ? otherZone(a.schedule.tz) : undefined
                 return (
                   /* the rule is on the outer box, so it stays straight under the
                      rounded fill of the row */
@@ -239,7 +241,15 @@ export function Automations() {
                           >
                             {a.name}
                           </Pressable>
-                          {agent && <> · @{roleHandle(agent)}</>} · {everyLine(t, a)}
+                          {agent && <> · @{roleHandle(agent)}</>}
+                          {zone ? (
+                            /* a line of its own, which wraps: an hour without its zone would mislead */
+                            <span className="block text-caption whitespace-normal">
+                              {t('automations.scheduleInZone', { when: scheduleText(t, a.schedule), zone })}
+                            </span>
+                          ) : (
+                            <> · {everyLine(t, a)}</>
+                          )}
                         </span>
                       </div>
                       <span className="hidden min-w-0 items-center gap-2.5 text-body text-ink-2 md:flex">
@@ -287,7 +297,7 @@ export function Automations() {
                       </span>
                       <span className={cn('hidden text-body md:block', a.nextRunAt ? 'text-ink-2' : 'text-ink-3')}>
                         {a.nextRunAt
-                          ? formatRunTime(a.nextRunAt)
+                          ? formatRunTime(a.nextRunAt, a.schedule.tz)
                           : !a.enabled
                             ? t('automations.paused')
                             : a.trigger.type === 'approval' && !incompleteReason(a.steps, a.trigger)
@@ -298,8 +308,6 @@ export function Automations() {
                         <DropdownMenuTrigger asChild>
                           <IconButton
                             aria-label={t('automations.actionsFor', { name: a.name })}
-                            shape="round"
-                            className="text-ink-3"
                             onClick={(e) => e.stopPropagation()}
                           >
                             <MoreHorizontalIcon className="size-4" />

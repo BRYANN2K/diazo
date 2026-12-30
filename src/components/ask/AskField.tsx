@@ -1,10 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { MAX_CONTEXT_FRAMES } from '../../../shared/askContext'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { MAX_CHAT_TEXT_CHARS } from '../../../shared/chat'
-import { canvasPages, pageFrames } from '../../../shared/pages'
 import type { Run } from '../../../shared/runs'
 import { autosize } from '../../lib/agentUi'
-import { askSelection, selectionKey, type AskSelection } from '../../lib/askContext'
+import { askSelection, selectionKey, selectionName, type AskSelection } from '../../lib/askContext'
+import { IMAGE_TYPES } from '../../lib/askExtras'
 import {
   attachImages,
   dropAskSelection,
@@ -15,32 +14,38 @@ import {
   showAskThread,
   useAskField,
 } from '../../lib/askField'
-import { isCanvasElement } from '../../lib/drawing'
+import { showPast } from '../../lib/askOpen'
 import { useT } from '../../lib/i18n'
 import { isComposingEnter } from '../../lib/keys'
 import { showRuns } from '../../lib/runsView'
+import { hasNoConnection } from '../../lib/connection'
 import { canEditOpenCanvas, useStore } from '../../lib/store'
+import { phoneLayout } from '@/hooks/use-mobile'
 import { useResolvedPick } from '@/hooks/use-model-pick'
 import { cn } from '@/lib/utils'
 import { DuelDialog } from '../DuelDialog'
 import { LayerKindIcon } from '../LayerKindIcon'
 import { ModelPicker } from '../ModelPicker'
+import { SkillModal } from '../SkillModal'
 import { meterText, type Allowance } from '../TeamAllowance'
-import { Button } from '../ui/button'
-import { AttachmentIcon, DuelIcon, FrameIcon, PageIcon, PlugIcon, PlusIcon } from '../ui/icons'
+import { OnlineButton } from '../OnlineButton'
+import { AttachmentIcon, FrameIcon, MicIcon } from '../ui/icons'
 import { IconButton } from '../ui/icon-button'
 import { Input } from '../ui/input'
 import { Note } from '../ui/note'
 import { Textarea, composerTextClass } from '../ui/textarea'
-import { Tooltip } from '../ui/tooltip'
-import { AskChip } from './AskParts'
-import { useAskMenu, type AskMenuEntry } from './useAskMenu'
+import { useAskDictation } from './AskDictation'
+import { useActEntries, usePointEntries } from './askEntries'
+import { AskPlus } from './AskPlus'
+import { AskChip, AskHostContext, ExtraChips, FIELD_CHIP } from './AskParts'
+import { useAskMenu } from './useAskMenu'
 
 /** The field grows with the draft up to this many lines, then scrolls. */
 const MAX_LINES = 8
 /** A request for the keyboard older than this is not for a field that mounts now. */
 const FOCUS_REQUEST_TTL_MS = 2000
-const IMAGE_TYPES = 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml'
+/** the microphone while it listens, here and in a phone's bar; still for who asked for less motion */
+export const MIC_PULSE = 'animate-[status-pulse_1.6s_ease-in-out_infinite]'
 
 /**
  * The one field of Ask (mockup 06): a question, a change, a new screen, the
@@ -70,10 +75,15 @@ export function AskField({
   /* this canvas's send only: another one's outcome is not ours to show */
   const send = useStore((s) => (s.composerSend?.canvasId === canvasId ? s.composerSend : null))
   const busy = send?.status === 'busy'
-  const { threadId, attachError } = useAskField()
+  const { threadId, picks, attachError } = useAskField()
   const model = useResolvedPick()
   const selection = useFieldSelection()
+  const dictation = useAskDictation()
+  /* a phone has Talk, in its bar */
+  const inSheet = useContext(AskHostContext).in === 'sheet'
+  const hasMic = !inSheet && canEdit && dictation.supported
   const [duel, setDuel] = useState(false)
+  const [newSkill, setNewSkill] = useState(false)
   const boxRef = useRef<HTMLFormElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -85,16 +95,41 @@ export function AskField({
   useLayoutEffect(() => {
     if (inputRef.current) autosize(inputRef.current, MAX_LINES)
   }, [text])
+  /* the words wrap elsewhere once the column is dragged, and there is nothing to
+     measure while another tab hides the field */
   useEffect(() => {
-    if (focusAt && Date.now() - focusAt < FOCUS_REQUEST_TTL_MS) inputRef.current?.focus()
+    const box = boxRef.current
+    if (!box || typeof ResizeObserver === 'undefined') return
+    let width = box.clientWidth
+    const watch = new ResizeObserver(() => {
+      if (box.clientWidth === width) return
+      width = box.clientWidth
+      if (inputRef.current) autosize(inputRef.current, MAX_LINES)
+    })
+    watch.observe(box)
+    return () => watch.disconnect()
+  }, [])
+  useEffect(() => {
+    if (!focusAt || Date.now() - focusAt >= FOCUS_REQUEST_TTL_MS) return
+    inputRef.current?.focus()
+    /* answered: a field that mounts right after, as the column closes and
+       opens, leaves the keyboard where it is */
+    if (document.activeElement === inputRef.current) useStore.setState({ composerFocusAt: 0 })
   }, [focusAt])
 
-  const points = usePointEntries()
-  const acts = useActEntries({
-    canEdit,
+  const points = usePointEntries(picks, pickAskTarget)
+  const starts = {
     onAttach: () => fileRef.current?.click(),
+    onPast: showPast,
     onDuel: () => setDuel(true),
     onConnect,
+  }
+  const acts = useActEntries({
+    ...starts,
+    canEdit,
+    inSheet,
+    onNewSkill: () => setNewSkill(true),
+    onNewThread: threadId ? () => showAskThread(null) : undefined,
   })
   const menu = useAskMenu({
     value: text,
@@ -102,18 +137,22 @@ export function AskField({
     fieldRef: inputRef,
     points,
     acts,
+    foot: inSheet ? undefined : t('ask.listFoot'),
   })
 
   function submit() {
     const clean = text.trim()
-    if (busy) return
+    if (busy || hasNoConnection()) return
     if (!clean) return inputRef.current?.focus()
+    /* a word that comes late is not for the empty field, nor for the next request */
+    dictation.cut()
     void sendAsk({ canvasId, text: clean, selection, answers: !!waiting, allowance })
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (menu.onKeyDown(e)) return
-    if (e.key === 'Escape' && selection) {
+    /* in the column, Esc leaves the field and what is picked stays in it */
+    if (e.key === 'Escape' && selection && phoneLayout()) {
       e.preventDefault()
       dropAskSelection(selectionKey(selection))
       return
@@ -124,16 +163,19 @@ export function AskField({
     }
   }
 
+  const list = t(inSheet ? 'ask.listOfActions' : 'ask.listOfSkills')
   const placeholder = !canEdit
     ? t('ask.placeholderRoom')
-    : waiting
-      ? t(waiting.plan ? 'ask.placeholderPlan' : 'ask.placeholderAnswer')
-      : t(threadId ? 'ask.placeholderReply' : 'ask.placeholderNew')
+    : hasMic && dictation.listening
+      ? t('editor.talkListening')
+      : waiting
+        ? t(waiting.plan ? 'ask.placeholderPlan' : 'ask.placeholderAnswer', { list })
+        : t(threadId ? 'ask.placeholderReply' : 'ask.placeholderNew', { list })
   const error = attachError ?? (send?.status === 'error' ? send.message : null)
   const meter = canEdit ? meterText(allowance, t, model?.pick.provider, model?.runner.name) : null
 
   return (
-    <div className="flex flex-none flex-col px-3.5 pt-3 pb-3.5">
+    <div className="flex flex-none flex-col px-3.5 pt-3 pb-3.5 in-data-right-column:px-2.5 in-data-right-column:pb-2.5">
       {error && (
         <Note tone="error" size="sm" className="mx-1 mb-2 self-start">
           {error}
@@ -148,14 +190,16 @@ export function AskField({
           submit()
         }}
         onMouseDown={(e) => {
-          /* the whole box is the field, not only its line of text */
-          if (e.target instanceof Element && e.target.closest('button, textarea, input, [role="listbox"]')) return
+          /* the whole box is the field, not only its line of text; a press in the menu of "+" comes up here too */
+          if (!(e.target instanceof Element) || !e.currentTarget.contains(e.target)) return
+          if (e.target.closest('button, textarea, input, [role="listbox"]')) return
           e.preventDefault()
           inputRef.current?.focus()
         }}
       >
         {menu.list}
-        <div className="relative px-3.5 pt-3 pb-1.5">
+        {/* in the column the placeholder may take a second line, and the field grows with it */}
+        <div className="relative px-3.5 pt-3 pb-1.5 in-data-right-column:grid in-data-right-column:px-2.5 in-data-right-column:*:col-start-1 in-data-right-column:*:row-start-1">
           <Textarea
             ref={inputRef}
             variant="bare"
@@ -164,7 +208,10 @@ export function AskField({
             aria-label={t(canEdit ? 'ask.label' : 'ask.labelRoom')}
             /* drawn over the field in its place, for the key in it */
             placeholder={placeholder}
-            className={cn('block placeholder:text-transparent', composerTextClass)}
+            className={cn(
+              'block placeholder:text-transparent in-data-right-column:placeholder:whitespace-nowrap',
+              composerTextClass,
+            )}
             value={text}
             onKeyDown={onKeyDown}
             onChange={(e) => {
@@ -181,7 +228,8 @@ export function AskField({
           />
           {!text && <Placeholder text={placeholder} />}
         </div>
-        <div className="flex items-end gap-1.5 px-2 pt-1.5 pb-2">
+        {/* in the column, what it points at has a line of its own */}
+        <div className="flex items-end gap-1.5 px-2 pt-1.5 pb-2 in-data-right-column:flex-wrap">
           {canEdit && (
             <>
               <Input
@@ -196,21 +244,44 @@ export function AskField({
                   e.target.value = '' // the same file can be picked again once removed
                 }}
               />
-              <IconButton
-                aria-label={t('ask.attach')}
-                disabled={busy}
-                className="mb-px"
-                onClick={() => fileRef.current?.click()}
-              >
-                <AttachmentIcon className="size-4" />
-              </IconButton>
+              {inSheet ? (
+                <IconButton
+                  aria-label={t('ask.attach')}
+                  disabled={busy}
+                  className="mb-px"
+                  onClick={() => fileRef.current?.click()}
+                >
+                  <AttachmentIcon className="size-4" />
+                </IconButton>
+              ) : (
+                <AskPlus starts={starts} fieldRef={inputRef} onSign={menu.openList} disabled={busy} />
+              )}
             </>
           )}
           <FieldChips selection={selection} busy={busy} />
-          <span className="ml-auto flex min-w-0 flex-none items-center">
+          <span className="ml-auto flex min-w-0 flex-none items-center in-data-right-column:flex-1 in-data-right-column:flex-wrap in-data-right-column:justify-end in-data-right-column:gap-y-1">
             {canEdit && <ModelPicker disabled={busy} over={boxRef} onCompare={() => setDuel(true)} />}
-            <Tooltip label={meter ?? t('ask.sendHint')} side="top" align="end">
-              <Button
+            {/* short of room, the two go on the second line together */}
+            <span className="flex flex-none items-center">
+              {hasMic && (
+                <IconButton
+                  data-ask-mic=""
+                  aria-label={t('ask.dictate')}
+                  title={t(dictation.listening ? 'editor.talkStop' : 'ask.dictate')}
+                  on={dictation.listening}
+                  aria-pressed={dictation.listening}
+                  onClick={(e) => {
+                    dictation.toggle()
+                    /* pressed with a pointer, one goes on in the field; a key stays on its button */
+                    if (e.detail > 0) inputRef.current?.focus()
+                  }}
+                >
+                  <MicIcon className={cn('size-4', dictation.listening && MIC_PULSE)} />
+                </IconButton>
+              )}
+              <OnlineButton
+                tip={meter ?? t('ask.sendHint')}
+                tipAlign="end"
                 variant="action"
                 type="submit"
                 data-composer-send=""
@@ -218,17 +289,32 @@ export function AskField({
                 className={cn('ml-1.5 px-3.5', busy && 'disabled:text-ink-2')}
               >
                 {t(busy ? 'ask.sending' : 'ask.send')}
-              </Button>
-            </Tooltip>
+              </OnlineButton>
+            </span>
           </span>
         </div>
       </form>
+      {newSkill && (
+        <SkillModal
+          canvasId={canvasId}
+          name={null}
+          onClose={() => {
+            setNewSkill(false)
+            useStore.getState().requestComposerFocus()
+          }}
+        />
+      )}
       {duel && (
         <DuelDialog
           canvasId={canvasId}
           brief={text}
-          onClose={() => setDuel(false)}
+          onClose={() => {
+            setDuel(false)
+            /* once it started, its runs are in place of the field */
+            if (!inSheet && useStore.getState().askView === 'ask') useStore.getState().requestComposerFocus()
+          }}
           onStarted={() => {
+            dictation.cut()
             setDraft(canvasId, '')
             showRuns(canvasId)
           }}
@@ -245,12 +331,15 @@ function Placeholder({ text }: { text: string }) {
     <span
       aria-hidden
       data-ask-placeholder=""
-      className={cn('pointer-events-none absolute inset-x-3.5 top-3 truncate text-ink-3', composerTextClass)}
+      className={cn(
+        'pointer-events-none absolute inset-x-3.5 top-3 truncate text-ink-3 in-data-right-column:static in-data-right-column:whitespace-normal',
+        composerTextClass,
+      )}
     >
       {before}
       {after !== undefined && (
         <>
-          <span className="font-mono text-caption text-ink-2">/</span>
+          <span className="text-caption text-ink-2">/</span>
           {after}
         </>
       )}
@@ -266,11 +355,12 @@ function useFieldSelection(): AskSelection | undefined {
   const frames = useStore((s) => s.canvas?.frames)
   const selectedIds = useStore((s) => s.selectedIds)
   const selectedElement = useStore((s) => s.selectedElement)
+  const components = useStore((s) => s.canvas?.components)
   const dismissed = useAskField((s) => s.dismissed)
   const picks = useAskField((s) => s.picks)
   const selection = useMemo(
-    () => askSelection({ frames: frames ?? [], selectedIds, selectedElement }),
-    [frames, selectedIds, selectedElement],
+    () => askSelection({ frames: frames ?? [], selectedIds, selectedElement, components }),
+    [frames, selectedIds, selectedElement, components],
   )
   if (!selection || selectionKey(selection) === dismissed) return undefined
   if (selection.kind === 'frames' && selection.frames.every(({ id }) => picks.some((pick) => pick.id === id)))
@@ -278,26 +368,22 @@ function useFieldSelection(): AskSelection | undefined {
   return selection
 }
 
-const CHIP = 'h-6.5'
-
-/** The selection, the frames and pages named with `@`, the images: one chip
- *  each, with its way off the field. */
+/** The selection, then what else goes with the ask: one chip each, with its way off
+ *  the field. */
 function FieldChips({ selection, busy }: { selection: AskSelection | undefined; busy: boolean }) {
   const t = useT()
   const { picks, attachments } = useAskField()
-  const chip = (name: string, onRemove: () => void) => ({
-    className: CHIP,
-    label: name,
-    title: name,
-    removeLabel: t('ask.remove', { name }),
-    disabled: busy,
-    onRemove,
-  })
+  const name = selection && selectionName(selection, t)
   return (
-    <span className="flex min-h-8 min-w-0 flex-wrap items-center gap-1.5">
-      {selection && (
+    <span className="flex min-h-8 min-w-0 flex-wrap items-center gap-1.5 in-data-right-column:order-first in-data-right-column:min-h-0 in-data-right-column:basis-full in-data-right-column:empty:hidden">
+      {selection && name && (
         <AskChip
-          {...chip(selectionName(selection, t), () => dropAskSelection(selectionKey(selection)))}
+          className={FIELD_CHIP}
+          label={name}
+          title={name}
+          removeLabel={t('ask.remove', { name })}
+          disabled={busy}
+          onRemove={() => dropAskSelection(selectionKey(selection))}
           icon={
             selection.kind === 'element' ? (
               <LayerKindIcon kind={selection.layer} />
@@ -307,105 +393,13 @@ function FieldChips({ selection, busy }: { selection: AskSelection | undefined; 
           }
         />
       )}
-      {picks.map((pick) => (
-        <AskChip
-          key={pick.id}
-          {...chip(pick.name, () => dropAskTarget(pick))}
-          icon={pick.kind === 'frame' ? <FrameIcon className="size-[13px]" /> : <PageIcon className="size-[13px]" />}
-        />
-      ))}
-      {attachments.map((attachment) => (
-        <AskChip
-          key={attachment.preview}
-          {...chip(attachment.file.name, () => dropAttachment(attachment))}
-          icon={<img src={attachment.preview} alt="" className="size-4.5 rounded-tag object-cover" />}
-        />
-      ))}
+      <ExtraChips
+        picks={picks}
+        attachments={attachments}
+        disabled={busy}
+        onDropPick={dropAskTarget}
+        onDropImage={dropAttachment}
+      />
     </span>
   )
-}
-
-function selectionName(selection: AskSelection, t: ReturnType<typeof useT>): string {
-  if (selection.kind === 'element') return selection.label || t('ask.element')
-  const { frames } = selection
-  if (frames.length === 1) return frames[0]!.name
-  /* one ask carries so many: the chip says how many of them it takes */
-  return frames.length > MAX_CONTEXT_FRAMES
-    ? t('ask.framesOf', { count: MAX_CONTEXT_FRAMES, total: frames.length })
-    : t('ask.frames', { count: frames.length })
-}
-
-/** What `@` offers: the frames of the page in view, then the pages. */
-function usePointEntries(): AskMenuEntry[] {
-  const canvas = useStore((s) => s.canvas)
-  const activePageId = useStore((s) => s.activePageId)
-  const picks = useAskField((s) => s.picks)
-  return useMemo(() => {
-    if (!canvas) return []
-    const pages = canvasPages(canvas)
-    const picked = new Set(picks.map((pick) => pick.id))
-    const entry = (kind: 'frame' | 'page', { id, name }: { id: string; name: string }): AskMenuEntry[] =>
-      picked.has(id)
-        ? []
-        : [
-            {
-              group: kind === 'frame' ? 'frames' : 'pages',
-              key: `${kind}:${id}`,
-              name,
-              icon: kind === 'frame' ? <FrameIcon className="size-3.5" /> : <PageIcon className="size-3.5" />,
-              onPick: () => pickAskTarget({ kind, id, name }),
-            },
-          ]
-    return [
-      /* a rectangle or an arrow drawn on the canvas is no design to point at */
-      ...pageFrames(canvas, activePageId ?? pages[0]!.id)
-        .filter((frame) => !isCanvasElement(frame.html ?? ''))
-        .flatMap((frame) => entry('frame', frame)),
-      ...pages.flatMap((page) => entry('page', page)),
-    ]
-  }, [canvas, activePageId, picks])
-}
-
-/** What `/` offers an editor: the canvas's skills, then what the field can
- *  start besides an ask. */
-function useActEntries({
-  canEdit,
-  onAttach,
-  onDuel,
-  onConnect,
-}: {
-  canEdit: boolean
-  onAttach: () => void
-  onDuel: () => void
-  onConnect: (() => void) | undefined
-}): AskMenuEntry[] {
-  const t = useT()
-  const skills = useStore((s) => s.canvas?.skills)
-  const threadId = useAskField((s) => s.threadId)
-  const action = (key: string, name: string, icon: AskMenuEntry['icon'], onPick: () => void): AskMenuEntry => ({
-    group: 'actions',
-    key: `act:${key}`,
-    name,
-    icon,
-    onPick,
-  })
-  const fresh = action('new', t('ask.newThread'), <PlusIcon className="size-3.5" />, () => showAskThread(null))
-  return [
-    ...(canEdit ? (skills ?? []) : []).map((skill): AskMenuEntry => ({
-      group: 'skills',
-      key: `skill:${skill.name}`,
-      name: skill.name,
-      icon: <span className="font-mono text-caption">/</span>,
-      hint: skill.description,
-      writes: `/${skill.name} `,
-    })),
-    ...(threadId ? [fresh] : []),
-    ...(canEdit
-      ? [
-          action('attach', t('ask.attach'), <AttachmentIcon className="size-3.5" />, onAttach),
-          action('duel', t('ask.actDuel'), <DuelIcon className="size-3.5" />, onDuel),
-        ]
-      : []),
-    ...(onConnect ? [action('connect', t('canvas.connectAi'), <PlugIcon className="size-3.5" />, onConnect)] : []),
-  ]
 }
