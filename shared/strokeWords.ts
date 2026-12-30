@@ -1300,6 +1300,8 @@ export interface Phrases {
   toBottom: string
   /** a thing that is only called by its kind, after "above" and "below" */
   ofKind: (of: Noun) => string
+  /** the same at the start of a sentence: "The title" */
+  theKind: (of: Noun) => string
   /** one that has a name, or whose words are quoted: these are never translated */
   ofName: (name: string) => string
   above: (it: string) => string
@@ -1334,6 +1336,7 @@ export const PHRASES: Record<Locale, Phrases> = {
     toTop: 'moves to the top',
     toBottom: 'moves to the bottom',
     ofKind: (of) => of.one,
+    theKind: (of) => `The ${of.one.toLowerCase()}`,
     ofName: (name) => name,
     above: (it) => `moves above ${it}`,
     below: (it) => `moves below ${it}`,
@@ -1362,6 +1365,7 @@ export const PHRASES: Record<Locale, Phrases> = {
     toTop: 'vai para o topo',
     toBottom: 'vai para o final',
     ofKind: (of) => `${of.feminine ? 'da' : 'do'} ${of.one.toLowerCase()}`,
+    theKind: (of) => `${of.feminine ? 'A' : 'O'} ${of.one.toLowerCase()}`,
     ofName: (name) => `de ${name}`,
     above: (it) => `fica acima ${it}`,
     below: (it) => `fica abaixo ${it}`,
@@ -1449,6 +1453,14 @@ export function personWords(facts: StrokeFacts, locale: Locale): StrokeWords {
     default:
       return words
   }
+}
+
+/** The one thing of a comment at the start of a sentence: "The title", or its own name in quotes. */
+export function thingInSentence(facts: StrokeFacts, locale: Locale): string | undefined {
+  if (facts.does === 'page' || facts.does === 'many' || !facts.thing) return undefined
+  const phrases = PHRASES[locale]
+  const own = ownName(facts.thing)
+  return own ? `“${own}”` : phrases.theKind(phrases.kinds[facts.thing.kind])
 }
 
 /** What an agent reads: which thing and on which frame, then what was done and what it

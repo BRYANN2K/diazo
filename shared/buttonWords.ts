@@ -7,6 +7,9 @@
 /** "Do it another way", in the menu of a black pin. */
 export const ANOTHER_WAY = 'Do it another way.'
 
-const OF_BUTTONS: ReadonlySet<string> = new Set([ANOTHER_WAY])
+/** "Two others", under the two ideas of an agent. */
+export const TWO_OTHERS = 'Two others, please.'
+
+const OF_BUTTONS: ReadonlySet<string> = new Set([ANOTHER_WAY, TWO_OTHERS])
 
 export const isOfButton = (text: string): boolean => OF_BUTTONS.has(text.trim())

@@ -71,6 +71,8 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - When an agent ends what you asked, one notice says it: "Claude Code solved your comment in 23 seconds", or how many, and
   how many are still open.
 - An agent says what it did when it solves a comment, in one sentence that the thread keeps.
+- Ask an agent for ideas about one thing and it gives you two, A and B, without changing the page. Take one with a press, or
+  ask for two others. "Put it back" lets you choose again.
 - Not happy with what an agent did? Click the black pin: "Do it another way" asks the same agent again in one press, and "Say
   one more thing" opens the field to add your words. With no task left, the comment stays solved.
 - A note that an agent solves goes to Memory also when the agent did not take it first.

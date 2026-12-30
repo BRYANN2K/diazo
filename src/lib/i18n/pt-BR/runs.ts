@@ -152,6 +152,7 @@ export const runs = {
   moreTitle: 'Abrir todas as execuções',
   dismiss: 'Dispensar',
   cardAnswer: 'Responder',
+  cardChoose: 'Escolher',
   cardReview: 'Revisar',
   cardOpen: 'Abrir',
   cardAtWork: '{agent} está trabalhando',

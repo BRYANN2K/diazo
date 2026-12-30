@@ -582,6 +582,9 @@ compose up -d`, `kubectl -n doop rollout restart deploy`). Dismissed per build;
 - **An agent asks a question about a comment** — with two to four answers to press, or none (`choices` of
   `reply_to_comment`). The comment waits and nobody is on it, while the agent goes on with its others. A person who can edit
   answers with one press or in words, at no task, and the same agent does the comment, in the same run.
+- **Two ideas to choose from** — asked for ideas or for a choice on one thing, an agent gives two (`ideas` of `reply_to_comment`)
+  and changes nothing. A person who can edit takes A or B, which goes on the page and solves the comment, or asks the same agent
+  for two others. When the thing changed since, the page asks first. "Put it back" brings the choice back.
 - **An agent says that it did not do a comment** — when the change is not possible here, Diazo or an outside agent ends the
   comment with a reason (`not_done` of `resolve_comment`). The reason is its answer in the thread, and the comment stays
   open, out of its ask. The list says "Claude Code did not do it" with the last answer of that agent, and "Say it again"

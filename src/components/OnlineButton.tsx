@@ -5,22 +5,26 @@ import { cn } from '../lib/utils'
 import { Button } from './ui/button'
 import { Tooltip } from './ui/tooltip'
 
-/** A button whose work needs the network. Without it the button is off, and still says why:
+/** A button whose work needs the network. Without it, or with a reason of its own, the button is off, and still says why:
  *  the pointer, the keyboard and a screen reader can all reach it. */
 export const OnlineButton = forwardRef<
   HTMLButtonElement,
   React.ComponentProps<typeof Button> & {
     /** its tip with a network, if it has one */
     tip?: string
+    /** why it is off with a network too */
+    offReason?: string | undefined
     tipAlign?: React.ComponentProps<typeof Tooltip>['align']
   }
->(function OnlineButton({ onClick, className, disabled, tip, tipAlign, ...props }, ref) {
+>(function OnlineButton({ onClick, className, disabled, tip, offReason, tipAlign, ...props }, ref) {
   const t = useT()
   const id = useId()
-  const isOff = useNoConnection()
+  const noConnection = useNoConnection()
+  const reason = noConnection ? t('common.noConnection') : offReason
+  const isOff = reason !== undefined
   return (
     <>
-      <Tooltip label={isOff ? t('common.noConnection') : (tip ?? ' ')} align={tipAlign} disabled={!isOff && !tip}>
+      <Tooltip label={reason ?? tip ?? ' '} align={tipAlign} disabled={!isOff && !tip}>
         <Button
           ref={ref}
           {...props}
@@ -35,7 +39,7 @@ export const OnlineButton = forwardRef<
         />
       </Tooltip>
       <span id={id} hidden>
-        {isOff && t('common.noConnection')}
+        {reason}
       </span>
     </>
   )

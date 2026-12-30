@@ -29,7 +29,7 @@ import { keepComment, toldRows, useKept } from '../lib/keptComments'
 import { gesture } from '../lib/gesture'
 import { isComposingEnter, isTypingTarget } from '../lib/keys'
 import { openWindow, useShownWindow } from '../lib/markWindow'
-import { closeThread, useOpenThread } from '../lib/openThread'
+import { closeThread, isOpenThread, useOpenThread } from '../lib/openThread'
 import { besideComment } from '../lib/pinBox'
 import { placeOf, useThings } from '../lib/pinPlaces'
 import { useWhoWrote } from '../lib/presence'
@@ -289,8 +289,6 @@ function Thread({
     </div>
   )
 }
-
-const isOpenThread = (id: string) => useOpenThread.getState().id === id
 
 /** Close a thread that was solved, unless one has closed it meanwhile. */
 function closeIfOpen(id: string, giveBack = true) {

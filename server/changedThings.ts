@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { DefaultTreeAdapterTypes as Tree } from 'parse5'
+import { parseFragment, type DefaultTreeAdapterTypes as Tree } from 'parse5'
 import { isWholeFrame } from '../shared/commentFacts.ts'
 import { isImageElementHtml, isOnItsInk, type MarkTarget, type ThingChange } from '../shared/reviewInk.ts'
 import type { ElementComment, Frame } from '../shared/types.ts'
@@ -73,6 +73,12 @@ function hashOne(el: Element, known: ReadonlyMap<Element, string>): string {
     .update(JSON.stringify([el.tagName.toLowerCase(), attrs, inside]))
     .digest('base64url')
     .slice(0, 12)
+}
+
+/** The same number for a piece of HTML that is one element. Undefined when it is none. */
+export function designOf(piece: string): string | undefined {
+  const [root] = parseFragment(piece).childNodes.filter((node): node is Element => 'tagName' in node)
+  return root && hasher()(root)
 }
 
 const oneSpace = (words: string) => words.replace(/\s+/g, ' ').trim()

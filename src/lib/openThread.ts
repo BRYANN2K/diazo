@@ -21,6 +21,8 @@ const NOTHING: OpenThread = { id: null, from: null, byKeyboard: false, naming: n
 
 export const useOpenThread = create<OpenThread>(() => NOTHING)
 
+export const isOpenThread = (id: string): boolean => useOpenThread.getState().id === id
+
 /** Open the thread of a comment. The window for two words closes first; when nobody has
  *  its words it stays, and nothing else opens. A comment that the server does not have
  *  yet has no thread: its window opens. */

@@ -40,6 +40,15 @@ const ASKS: Review[] = [
   { id: ASK, canvasId: 'c', pageId: 'p', status: 'done', authorName: 'Ann', authorUserId: 'ann', createdAt: 1 },
 ]
 
+/** The two ideas under a comment, one of them on the page because this account took it. */
+const taken = (root: string, byId: string): ElementComment => ({
+  ...{ id: `ideas-${root}`, canvasId: 'c', parentId: root, snippet: '', from: AGENT, text: 'Loud, or quiet.', at: 2 },
+  question: {
+    ...{ kind: 'ideas', choices: [], ideas: [{ html: '<p>A</p>' }, { html: '<p>B</p>' }], place: 'x', was: 'y' },
+    ended: { took: 'A', by: 'Somebody', byId },
+  },
+})
+
 describe('whose pin is black', () => {
   const black = (comments: ElementComment[], account: string, seen = {}, now = NOW) => [
     ...unseenSolved(comments, { account, reviews: ASKS, seen, now }),
@@ -48,6 +57,11 @@ describe('whose pin is black', () => {
   it('its author and whoever asked see it, and nobody else', () => {
     const comments = [solved('a')]
     expect([black(comments, 'ben'), black(comments, 'ann'), black(comments, 'cat')]).toEqual([['a'], ['a'], []])
+  })
+
+  it('who took one of two ideas has none, and the other one has', () => {
+    const comments = [solved('a'), taken('a', 'ann')]
+    expect([black(comments, 'ann'), black(comments, 'ben')]).toEqual([[], ['a']])
   })
 
   it.each([
@@ -156,6 +170,12 @@ describe('the notice of an ask', () => {
     expect(said(run(['a']), [solved('a')], 'ben')).toBeUndefined()
     expect(said(run(['a']), [open('a')])).toBeUndefined()
     expect(said(run(['a']), [solved('a')], 'ann', en, new Set([`a:${NOW}`]))).toBeUndefined()
+  })
+
+  it('is not for who ended it with an idea: that has a notice of its own', () => {
+    const later = solved('b', { resolvedAt: NOW + 5 })
+    expect(said(run(['a', 'b']), [solved('a'), later, taken('b', 'ann')])).toBeUndefined()
+    expect(said(run(['a', 'b']), [solved('a'), later, taken('b', 'ben')])).toBe(`${AGENT} solved 2 comments`)
   })
 
   it('comes when the run ends while one is here', () => {

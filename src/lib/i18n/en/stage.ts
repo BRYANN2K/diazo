@@ -219,6 +219,7 @@ export const stage = {
   goToPin: 'Go to the pin on the canvas',
   /** the last line of a solved comment: "Landing Hero, solved by Noé yesterday" */
   solvedWhere: '{where}, solved by {name} {when}',
+  solvedWhereIdea: '{where}, solved by {name}, idea {idea}, {when}',
   solvedNameless: '{where}, solved {when}',
   replies: { one: '{count} reply', other: '{count} replies' },
   repliesOf: 'Replies to {name}',
@@ -263,12 +264,22 @@ export const stage = {
   replyAskPeople: 'Reply, or @ to name somebody',
   notSent: 'Not sent. It may be solved already.',
   answered: '{name} answered: {answer}',
+  /* the two ideas of an agent */
+  useIdea: 'Use {idea}',
+  twoOthers: 'Two others',
+  twoOthersSaid: 'Two others, please.',
+  tookIdea: '{name} took idea {idea}',
+  ideaOnPage: 'Idea {idea} is on the page.',
+  notOnPage: 'This is not on the page any more.',
+  /** `thing`: "The title", or a name in quotes */
+  changedSinceIdeas: '{thing} was changed since. Idea {idea} takes its place.',
   readHere: 'You can read here.',
   readHereAsk: 'You can read here. To reply, ask {name}.',
   threadSolved: 'Solved by {name}',
   solvedByYou: 'Solved by you',
   /** an agent's: "Solved by Claude Code, 5 min ago" */
   solvedByAgent: 'Solved by {name}, {when}',
+  solvedByIdea: 'Solved by {name}, idea {idea}',
   minutesAgo: '{count} min ago',
   /** what an agent that said nothing did */
   doneWithoutAWord: 'Done, without a word.',

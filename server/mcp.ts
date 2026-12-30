@@ -180,7 +180,7 @@ function thingsForAgent(comment: ElementComment) {
 }
 
 function commentForAgent(comment: ElementComment, canvas: Canvas, numbers: ReadonlyMap<string, number>) {
-  const { ink: _ink, targets: _targets, refs: _refs, changes: _changes, reviewId, ...rest } = comment
+  const { ink: _ink, targets: _targets, refs: _refs, changes: _changes, reviewId, question, ...rest } = comment
   const sent = reviewId !== undefined && actions.findReview(reviewId)?.status !== 'draft'
   const n = sent ? numbers.get(comment.id) : undefined
   const frame = comment.ink?.frameId ? store.getFrame(comment.ink.frameId) : undefined
@@ -188,6 +188,8 @@ function commentForAgent(comment: ElementComment, canvas: Canvas, numbers: Reado
   const things = thingsForAgent(comment)
   return {
     ...rest,
+    /* the sentence says what two ideas are, and get_review has their code */
+    ...(question?.kind === 'words' ? { question } : {}),
     /* an answer that named an agent: the request is on the comment it answers */
     ...(asksInAnswer(comment) ? { forAgent: true } : {}),
     ...drawnPlace(comment, canvas),

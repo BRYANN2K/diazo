@@ -786,6 +786,11 @@ The rules are in [interface.md, Who is here](design/interface.md#who-is-here).
   name, the time and the same buttons. Once answered, "Noé answered: Both" stands where they were, in the list until the agent
   says more. Neither the question nor the answer is there a second time as the last answer. Its run says "needs you", and "Answer", in Runs and on the card above the bar, opens the thread of the first
   question: there is no other place to answer.
+- **Two ideas** (`IdeaButtons.tsx`) are such a question, with "Use A", "Use B" and "Two others" for buttons, and "Choose" in place of
+  "Answer" in Runs and on the card. When the thing was changed since, one sentence takes their place, "The title was changed
+  since. Idea A takes its place.", with "Use A" and "Cancel". With the thing gone, the two "Use" are off and their tip says why.
+  "Two others" goes while the agent looks for them. Then "Inès took idea B" stands there, and the thread and the list say
+  "Solved by Claude Code, idea B". Who took it reads one notice, "Idea B is on the page.", with "Undo", and has no black pin.
 - Who can only look has no Solve, and reads "You can read here. To reply, ask …" with the owner's name in place of
   the field.
 - Esc puts one thing away at a time: the slider in the hand, which goes back to its value, or the field that asks for

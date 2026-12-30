@@ -1,4 +1,5 @@
 import type { Review } from '../../shared/reviewInk'
+import { takenIdea } from '../../shared/questions'
 import { isWorkOver, type Run } from '../../shared/runs'
 import { isSolvedByAgent, solveTime } from '../../shared/solved'
 import type { DesignDecision, ElementComment } from '../../shared/types'
@@ -50,6 +51,9 @@ export function askEnded(
   const solved = theirs.filter((c) => c.reviewId === asked.id && isSolvedByAgent(c) && !told.has(keyOf(c)))
   const [first] = solved
   if (!first) return undefined
+  /* it ended as this person took an idea, and that has its own notice */
+  const [last] = [...solved].sort((a, b) => (b.resolvedAt ?? 0) - (a.resolvedAt ?? 0))
+  if (last && takenIdea(comments.filter((c) => c.parentId === last.id))?.byId === me) return undefined
   /* one that was given to somebody else is in their ask, and they say what becomes of it */
   const own = theirs.filter((c) => c.reviewId === asked.id || (!c.resolvedAt && c.reviewId === undefined))
   const open = own.filter((c) => !c.resolvedAt).length

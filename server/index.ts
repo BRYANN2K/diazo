@@ -85,6 +85,7 @@ import { decide, refusalOf, reviewFrames, rollBackExecution } from './runReview.
 import { hydrateOpenAsks, openAskOf } from './runLifecycle.ts'
 import { AskContextError, checkAskContext } from './askContext.ts'
 import type { AskContext } from '../shared/askContext.ts'
+import { isIdeaName } from '../shared/questions.ts'
 import { isReviewDecision, type Run, type RunFrames } from '../shared/runs.ts'
 import { queueDeps } from './runQueue.ts'
 import { agentRunner, runnerMode } from './residentRunner.ts'
@@ -128,6 +129,7 @@ import * as imageDescriptions from './imageDescriptions.ts'
 import * as commentNotifications from './commentNotifications.ts'
 import { answered, answerInTime } from './commentAnswers.ts'
 import { askOnceMore } from './commentAgain.ts'
+import { askTwoOthers, takeIdea } from './ideaChoice.ts'
 import { askAgent, retryAsk } from './commentAsks.ts'
 import { giveTaskBack, type TaskLimit } from './commentTasks.ts'
 import * as commentWords from './commentWords.ts'
@@ -1190,7 +1192,7 @@ app.use('/api/live-activities', logLiveActivityRequests)
    wait for ever for a database that is slow, the one behind the session included */
 app.post(['/api/frames/:id/comments', '/api/canvases/:id/comments', '/api/canvases/:id/marks'], answerInTime())
 app.post(['/api/comments/:id/restore', '/api/comments/:id/share', '/api/comments/:id/open-again'], answerInTime())
-app.post('/api/comments/:id/once-more', answerInTime())
+app.post(['/api/comments/:id/once-more', '/api/comments/:id/ideas'], answerInTime())
 app.patch('/api/comments/:id/mark', answerInTime())
 app.delete('/api/comments/:id/mark', answerInTime())
 app.use('/api', async (req, res, next) => {
@@ -4691,6 +4693,34 @@ app.post(
     if ('limit' in outcome) return res.status(403).json({ error: 'resident_limit', ...outcome.limit })
     await Promise.all(actions.commentThread(outcome.reply).map(persist.commentStored))
     res.json(outcome.reply)
+  }),
+)
+
+/* "Use A", "Use B" and "Two others", under the two ideas of an agent (server/ideaChoice.ts). The
+   first person who chooses decides: anybody after them reads 409, as for a question. */
+app.post(
+  '/api/comments/:id/ideas',
+  answered<{ id: string }>(async (req, res) => {
+    const found = actions.findComment(req.params.id)
+    if (!found || found.parentId) return res.status(404).json({ error: 'comment not found' })
+    const canvas = requireCanvas(req, res, found.canvasId, 'edit')
+    if (!canvas) return
+    const { question, take, isSure } = req.body ?? {}
+    if (typeof question !== 'string' || (take !== undefined && !isIdeaName(take)))
+      return res.status(400).json({ error: 'question is required, and take is "A" or "B"' })
+    const choosing = { commentId: found.id, question, by: { id: req.user!.id, name: req.user!.name } }
+    const outcome = take
+      ? await takeIdea({ ...choosing, name: take, isSure: isSure === true })
+      : await askTwoOthers({ ...choosing, canvas })
+    if ('limit' in outcome) return res.status(403).json({ error: 'resident_limit', ...outcome.limit })
+    if ('late' in outcome) return res.status(409).json({ error: 'answered already' })
+    if ('gone' in outcome) return res.status(409).json({ error: 'This is not on the page any more.', gone: true })
+    if ('busy' in outcome)
+      return res.status(409).json({ error: `${outcome.busy} is still on this page.`, busy: outcome.busy })
+    if ('changed' in outcome) return res.status(409).json({ error: 'The thing changed since.', changed: true })
+    const comment = 'solved' in outcome ? outcome.solved : outcome.reply
+    await Promise.all(actions.commentThread(comment).map(persist.commentStored))
+    res.json(comment)
   }),
 )
 

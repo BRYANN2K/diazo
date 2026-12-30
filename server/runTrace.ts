@@ -190,7 +190,8 @@ export class RunTrace {
   }
 
   private afterTool(tool: string, input: Record<string, unknown>) {
-    if (tool !== 'reply_to_comment' || !Array.isArray(input.choices) || typeof input.text !== 'string') return
+    const isQuestion = Array.isArray(input.choices) || Array.isArray(input.ideas)
+    if (tool !== 'reply_to_comment' || !isQuestion || typeof input.text !== 'string') return
     const text = input.text.trim()
     if (text) for (const id of this.ids()) runs.emit(id, { type: 'question', payload: { text } })
   }

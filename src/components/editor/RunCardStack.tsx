@@ -14,7 +14,7 @@ import { commentOn, isAsked } from '../../lib/askedRun'
 import { threadOfRun } from '../../lib/runThread'
 import { useClock } from '../../lib/clock'
 import { goToFrame } from '../../lib/goTo'
-import { openQuestion } from '../../lib/goToThread'
+import { openQuestion, useChooses } from '../../lib/goToThread'
 import { useT, type Translate } from '../../lib/i18n'
 import { actionProblem, retryRun, stopRun } from '../../lib/runActions'
 import { CARDS_SHOWN, RunCards, type RunCard } from '../../lib/runCards'
@@ -282,6 +282,7 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
   const step = stepOn(run)
   const nobody = useNobodyCame(run, reader.meId)
 
+  const chooses = useChooses(run)
   const act = (work: (run: Run) => Promise<unknown>) => (e: React.MouseEvent) => {
     /* the second click of a double one may land on the next card */
     if (!isFirstClick(e)) return
@@ -315,7 +316,7 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
     queued: isStoppable(run) && action(t(run.asked ? 'runs.stop' : 'runs.cancel'), act(stopRun)),
     running: isStoppable(run) && action(t('runs.stop'), act(stopRun), QUIET, <StopIcon size={12} />),
     needs_input: action(
-      t(told?.plan ? 'runs.cardReview' : 'runs.cardAnswer'),
+      t(told?.plan ? 'runs.cardReview' : chooses ? 'runs.cardChoose' : 'runs.cardAnswer'),
       (e) => {
         if (!openQuestion(run, { from: e.currentTarget as HTMLElement, byKeyboard: e.detail === 0 })) onOpen(run)
       },
