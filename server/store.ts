@@ -118,7 +118,7 @@ class Store {
         if (!f.pageId || !c.pages.some((page) => page.id === f.pageId)) {
           f.pageId = c.pages[0]!.id
           if (htmlLoaded(f)) persist.saveFrame(f, true)
-          else persist.saveFramePage(f.id, f.pageId)
+          else persist.saveFramePage(c.id, f.id, f.pageId)
         }
         this.frameIndex.set(f.id, c.id)
       }
@@ -1151,7 +1151,7 @@ class Store {
     const idx = c?.references?.findIndex((r) => r.id === id) ?? -1
     if (!c || idx === -1) return undefined
     const [ref] = c.references!.splice(idx, 1)
-    persist.deleteReference(id)
+    persist.deleteReference(canvasId, id)
     return ref
   }
 
@@ -1369,7 +1369,7 @@ class Store {
     const [frame] = c.frames.splice(idx, 1)
     c.updatedAt = Math.max(Date.now(), frame!.updatedAt)
     this.frameIndex.delete(frameId)
-    persist.deleteFrame(frameId, { keepHistory })
+    persist.deleteFrame(canvasId, frameId, { keepHistory })
     persist.saveCanvas(c)
     this.emitFrameWrite(canvasId, frameId, 'delete')
     return frame

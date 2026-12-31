@@ -1075,8 +1075,8 @@ async function stampSaved(frameId: string, id: string): Promise<boolean> {
       .then(
         () => {
           /* deleted while the write was out: the write must not bring it back */
-          if (!store.getFrame(frameId)) persist.deleteFrame(frameId)
-          else if (drawn.length) persist.moveDrawnVersion(drawn, version)
+          if (!store.getFrame(frameId)) persist.deleteFrame(frame.canvasId, frameId)
+          else if (drawn.length) persist.moveDrawnVersion(frame.canvasId, drawn, version)
           for (const id of drawn) pending.drawn.delete(id)
           for (const stamp of carried) pending.ids.delete(stamp)
           if (!pending.ids.size && unsavedStamps.get(frameId) === pending) unsavedStamps.delete(frameId)
