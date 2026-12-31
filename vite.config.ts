@@ -33,6 +33,9 @@ export default defineConfig({
     /* seven files drive a real Chromium; closing one under a full parallel
        run can outlast the 10s default */
     hookTimeout: 30_000,
+    /* Vitest gives up on `expect.poll` after 1s, which a busy CI runner goes past
+       between a press and its answer. One that holds is as quick as before. */
+    expect: { poll: { timeout: 8_000 } },
   },
   /* Error tracking resolves minified stack frames through the .map next to
      each bundle. The source is public (AGPL), so the maps are too; browsers

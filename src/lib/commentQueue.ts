@@ -1,4 +1,5 @@
 import { MAX_WORDS } from '../../shared/comments'
+import type { MarkTarget } from '../../shared/reviewInk'
 
 /**
  * The saves of one comment, one after the other. It knows what its author wants
@@ -17,18 +18,29 @@ export interface Words {
   text: string
   /** who was picked in the list of names; undefined when nobody said */
   picked?: readonly string[]
+  /** all it is on, once its author added a thing or took one out; undefined before */
+  things?: Things
+}
+
+export type Things = readonly MarkTarget[]
+/** What one save changes: the words, the things, the strokes, or several of them. */
+export interface Change extends Partial<Words> {
+  /** how many strokes it has now, when the server does not have them all */
+  strokes?: number
 }
 
 /** The comment as the server has it now. */
 export interface Saved {
   text: string
+  /** how many strokes it has */
+  strokes?: number
 }
 
 export interface CommentPort {
   /** the same id again is the same comment, as it stands. `last`: the page closes */
   create: (id: string, words: Words, last?: boolean) => Promise<Saved>
-  /** new words, or with none only that they are finished */
-  change: (id: string, words: Words | undefined, done: boolean, last?: boolean) => Promise<Saved>
+  /** new words, other things, or with neither only that the words are finished */
+  change: (id: string, words: Change | undefined, done: boolean, last?: boolean) => Promise<Saved>
   remove: (id: string, last?: boolean) => Promise<unknown>
   restore: (id: string) => Promise<Saved>
 }
@@ -64,6 +76,9 @@ export interface QueueView {
 interface Wanted {
   text: string
   picked?: readonly string[]
+  things?: Things
+  /** how many strokes, once a sketch may take more of them after it left; undefined before */
+  strokes?: number
   /** the window is closed, so the words are finished */
   done: boolean
   gone: boolean
@@ -74,6 +89,10 @@ interface Has {
   there: 'no' | 'maybe' | 'yes'
   text: string
   picked?: readonly string[]
+  /** undefined while it is on what it was made on */
+  things?: Things
+  /** undefined while nobody asked */
+  strokes?: number
   done: boolean
   /** false once new words are on their way: they may be there or not */
   sure: boolean
@@ -102,6 +121,9 @@ export interface QueueEvents {
   removeWaits: () => void
   /** a deleted comment cannot come back */
   lost: () => void
+  /** the strokes after the first `count` are not wanted here any more. `isRefused`: the
+   *  server does not take them on this comment, and nothing drawn may be lost */
+  strokesBack: (count: number, isRefused: boolean) => void
 }
 
 export interface QueueOptions {
@@ -110,6 +132,8 @@ export interface QueueOptions {
   drawn: boolean
   /** the words the server has, for a comment that exists */
   existing?: string
+  /** the strokes it has, for a drawing that exists */
+  existingStrokes?: number
   /** hold every request back until `release`: more strokes may join */
   held?: boolean
   /** go on from here */
@@ -129,6 +153,9 @@ export interface QueueOptions {
   events: QueueEvents
 }
 
+/** What may be over by itself, or says nothing of the strokes: they wait for it. */
+const WAITS_FOR: ReadonlySet<Why> = new Set(['frame', 'page', 'access', 'long'])
+
 /** From the last key to the save. */
 export const REST_MS = 1_000
 export type CommentQueue = ReturnType<typeof commentQueue>
@@ -137,7 +164,7 @@ export function commentQueue(options: QueueOptions) {
   const { drawn, port, failureOf, hasWords, newId, ready, keep, changed, events } = options
   let id = options.id
   let held = options.held === true
-  const { existing, state } = options
+  const { existing, existingStrokes, state } = options
 
   const want: Wanted = state ? { ...state.want } : { text: existing ?? '', done: existing !== undefined, gone: false }
   const has: Has = state
@@ -145,6 +172,7 @@ export function commentQueue(options: QueueOptions) {
     : {
         there: existing === undefined ? 'no' : 'yes',
         text: existing ?? '',
+        ...(existingStrokes === undefined ? {} : { strokes: existingStrokes }),
         done: existing !== undefined,
         sure: true,
         removed: 'no',
@@ -170,6 +198,15 @@ export function commentQueue(options: QueueOptions) {
   const sameWords = () =>
     has.sure && want.text.trim() === has.text.trim() && (want.picked ?? []).join() === (has.picked ?? []).join()
 
+  const sameThings = () => want.things === undefined || JSON.stringify(want.things) === JSON.stringify(has.things)
+  const sameStrokes = () => want.strokes === undefined || (has.strokes ?? 0) >= want.strokes
+  /** What a save of now says: only what the server does not have. */
+  const changes = (): Change => ({
+    ...(sameWords() ? {} : { text: want.text.trim(), ...(want.picked ? { picked: want.picked } : {}) }),
+    ...(sameThings() ? {} : { things: want.things }),
+    ...(sameStrokes() ? {} : { strokes: want.strokes }),
+  })
+
   function next(): Step | null {
     if (held || stopped || out) return null
     if (want.gone) return has.there !== 'no' && has.removed !== 'yes' ? 'remove' : null
@@ -182,7 +219,9 @@ export function commentQueue(options: QueueOptions) {
       want.gone = true
       return 'remove'
     }
-    if (!sameWords()) return due ? 'change' : null
+    /* a thing and a stroke do not wait for the words one is typing */
+    if (!sameThings() || !sameStrokes() || (!sameWords() && due)) return 'change'
+    if (!sameWords()) return null
     return want.done && !has.done ? 'finish' : null
   }
 
@@ -194,7 +233,8 @@ export function commentQueue(options: QueueOptions) {
   function pump(): void {
     const step = waits()
     /* a drawing is saved whatever is typed on it */
-    if (step && isTooLong() && (step === 'change' || (step === 'create' && !drawn))) return refuse(step, 'long')
+    if (step && isTooLong() && ((step === 'change' && sameThings() && sameStrokes()) || (step === 'create' && !drawn)))
+      return refuse(step, 'long')
     changed()
     if (step) ready()
   }
@@ -206,40 +246,52 @@ export function commentQueue(options: QueueOptions) {
     const words: Words = {
       text: isTooLong() ? '' : want.text.trim(),
       ...(want.picked ? { picked: want.picked } : {}),
+      ...(want.things ? { things: want.things } : {}),
+    }
+    /* words that are being typed, or too long, stay behind what goes alone */
+    const { things, strokes, ...said } = changes()
+    const change: Change = {
+      ...(due && !isTooLong() ? said : {}),
+      ...(things ? { things } : {}),
+      ...(strokes === undefined ? {} : { strokes }),
     }
     const { done } = want
     const before = { ...has }
     out = step
     /* from here on nobody knows: the page may be killed before the answer */
     if (step === 'create') has.there = 'maybe'
-    if (step === 'change') has.sure = false
+    if (change.text !== undefined && step === 'change') has.sure = false
     if (step === 'remove') has.removed = 'maybe'
     keep()
     changed()
     try {
-      const saved = await request(step, words, done)
+      const saved = await request(step, step === 'change' ? change : words, done)
       out = null
       if (over) return 'done'
-      land(step, words, done, saved)
+      /* made twice, it is the first one that the server has: what it is on is said again */
+      const isAgain = step === 'create' && before.there === 'maybe'
+      land(step, step === 'change' ? change : isAgain ? { ...words, things: undefined } : words, done, saved)
+      /* a server that took the request and not its strokes would be asked for ever */
+      if (step === 'change' && strokes !== undefined && (saved?.strokes ?? strokes) < strokes) dropStrokes(true)
       keep()
       pump()
       return 'done'
     } catch (err) {
       out = null
       if (over) return 'silent'
-      return fail(step, failureOf(err), before)
+      return fail(step, failureOf(err), before, step === 'change' ? change : {})
     }
   }
 
-  function request(step: Step, words: Words, done: boolean): Promise<Saved | undefined> {
-    if (step === 'create') return port.create(id, words)
+  function request(step: Step, words: Change, done: boolean): Promise<Saved | undefined> {
+    if (step === 'create') return port.create(id, { text: '', ...words })
     if (step === 'change') return port.change(id, words, done)
     if (step === 'finish') return port.change(id, undefined, true)
     if (step === 'restore') return port.restore(id)
     return port.remove(id).then(() => undefined)
   }
 
-  function land(step: Step, sent: Words, done: boolean, saved: Saved | undefined) {
+  function land(step: Step, sent: Change, done: boolean, saved: Saved | undefined) {
     failure = null
     isWaitSaid = false
     if (step === 'remove') {
@@ -248,8 +300,16 @@ export function commentQueue(options: QueueOptions) {
     }
     has.removed = 'no'
     has.there = 'yes'
+    if (sent.things && (step === 'create' || step === 'change')) has.things = sent.things
+    const strokes = saved?.strokes ?? sent.strokes
+    if (strokes !== undefined) has.strokes = strokes
+    if (step === 'change' && sent.text === undefined) {
+      /* other things leave the words as they are, finished or not; a stroke is one's work again */
+      has.done = done || (has.done && sent.strokes === undefined)
+      return
+    }
     has.sure = true
-    if (step === 'change') has.text = sent.text
+    if (step === 'change') has.text = sent.text ?? ''
     else if (saved && step !== 'finish') has.text = saved.text
     if (step === 'create' || step === 'change') has.picked = sent.picked
     /* the server finishes the words of a comment it brings back */
@@ -259,7 +319,7 @@ export function commentQueue(options: QueueOptions) {
     events.created()
   }
 
-  function fail(step: Step, found: Failure, before: Has): Sent {
+  function fail(step: Step, found: Failure, before: Has, change: Change): Sent {
     if (found.kind === 'taken') {
       id = newId()
       has.there = 'no'
@@ -284,6 +344,15 @@ export function commentQueue(options: QueueOptions) {
     }
     /* what is refused was not done, and what was in doubt before still is */
     Object.assign(has, before)
+    if (change.strokes !== undefined && !quiet && !WAITS_FOR.has(found.why)) {
+      dropStrokes(true)
+      /* its words were not in it: they are tried by themselves */
+      if (change.text === undefined && !change.things) {
+        keep()
+        pump()
+        return 'done'
+      }
+    }
     if (step === 'remove') stay(found.why)
     else if (step === 'restore') cannotComeBack(found.why)
     else if (step === 'create' && isMadeAgain && found.why === 'deleted') lose()
@@ -295,9 +364,19 @@ export function commentQueue(options: QueueOptions) {
     stopped = true
     if (!quiet) failure = { kind: 'refused', why }
     /* given up: there is nothing left to want */
-    else if (step === 'change') Object.assign(want, { text: has.text, picked: has.picked })
+    else if (step === 'change') {
+      Object.assign(want, { text: has.text, picked: has.picked, things: has.things })
+      dropStrokes(false)
+    }
     keep()
     changed()
+  }
+
+  /** What the server does not have of the strokes is not wanted here any more. */
+  function dropStrokes(isRefused: boolean) {
+    if (sameStrokes()) return
+    want.strokes = has.strokes
+    events.strokesBack(has.strokes ?? 0, isRefused)
   }
 
   /** The server has no such comment to bring back. It may never have had it: then it is made again. */
@@ -329,7 +408,9 @@ export function commentQueue(options: QueueOptions) {
     want.gone = false
     want.text = has.text
     want.picked = has.picked
+    want.things = has.things
     want.done = true
+    dropStrokes(false)
     has.removed = 'no'
     keep()
     changed()
@@ -354,7 +435,7 @@ export function commentQueue(options: QueueOptions) {
   function isUnsent(): boolean {
     if (want.gone) return has.there !== 'no' && has.removed !== 'yes'
     if (!isKept()) return has.there !== 'no'
-    return has.there !== 'yes' || has.removed !== 'no' || !sameWords()
+    return has.there !== 'yes' || has.removed !== 'no' || !sameWords() || !sameThings() || !sameStrokes()
   }
 
   return {
@@ -371,7 +452,13 @@ export function commentQueue(options: QueueOptions) {
       id,
       text: want.text,
       picked: want.picked,
-      saved: has.there === 'yes' && has.removed === 'no' && has.sure && want.text.trim() === has.text.trim(),
+      saved:
+        has.there === 'yes' &&
+        has.removed === 'no' &&
+        has.sure &&
+        want.text.trim() === has.text.trim() &&
+        sameThings() &&
+        sameStrokes(),
       exists: has.there === 'yes' && has.removed === 'no',
       failure,
       gone: want.gone,
@@ -397,9 +484,39 @@ export function commentQueue(options: QueueOptions) {
       changed()
     },
 
+    /** All it is on, from now on. `from` is what it was on: the server has that, unless
+     *  something waits. It leaves at once, or with the first word of a click. */
+    put(things: Things, from: Things) {
+      if (sameThings()) has.things = from
+      want.things = things
+      keep()
+      pump()
+    },
+
+    /** All it is on while the server does not have it; undefined once it has. */
+    things: (): Things | undefined => (sameThings() && has.there === 'yes' ? undefined : want.things),
+
+    /** A sketch has this many strokes now. Each is saved as it comes, so nothing holds it. */
+    draw(strokes: number) {
+      want.strokes = strokes
+      held = false
+      keep()
+      pump()
+    },
+
+    /** Whether the server has fewer strokes than its author drew. */
+    lacksStrokes: () => !sameStrokes() && has.there !== 'no',
+
     /** No other stroke joins: the drawing may leave. */
     release() {
       held = false
+      pump()
+    },
+
+    /** What is typed leaves now, not finished yet. */
+    flush() {
+      hurry()
+      keep()
       pump()
     },
 
@@ -445,7 +562,9 @@ export function commentQueue(options: QueueOptions) {
     giveUp() {
       want.text = has.text
       want.picked = has.picked
+      want.things = has.things
       want.done = true
+      if (has.there === 'yes') dropStrokes(false)
       want.gone = has.there !== 'yes'
       failure = null
       quiet = true
@@ -468,7 +587,11 @@ export function commentQueue(options: QueueOptions) {
     /** The page closes: what is not there leaves now, without waiting its turn. */
     farewell() {
       if (over || held || quiet || failure?.kind === 'refused') return
-      const words: Words = { text: want.text.trim(), ...(want.picked ? { picked: want.picked } : {}) }
+      const words: Words = {
+        text: want.text.trim(),
+        ...(want.picked ? { picked: want.picked } : {}),
+        ...(want.things ? { things: want.things } : {}),
+      }
       const leave = (request: Promise<unknown>) => void request.catch(() => {})
       const drop = want.gone || (!isKept() && has.there !== 'no')
       if (drop) {
@@ -479,10 +602,12 @@ export function commentQueue(options: QueueOptions) {
       if (has.there !== 'yes') {
         leave(port.create(id, words, true))
         /* the first request may be there before this one, without the last words */
-        if (out === 'create' && words.text) leave(port.change(id, words, true, true))
+        const { strokes } = changes()
+        const later: Change = { ...words, ...(strokes === undefined ? {} : { strokes }) }
+        if (out === 'create' && (later.text || later.things || later.strokes)) leave(port.change(id, later, true, true))
         return
       }
-      if (!sameWords()) leave(port.change(id, words, true, true))
+      if (!sameWords() || !sameThings() || !sameStrokes()) leave(port.change(id, changes(), true, true))
       else if (!has.done) leave(port.change(id, undefined, true, true))
     },
   }

@@ -7,21 +7,26 @@ import type { WorldBox } from './viewFit'
 
 /** A pin is 24px at every zoom, round but for the corner at its bottom left. */
 export const PIN = 24
+/** The pin of two ideas is wider, for its two letters. Its left side stays where it was. */
+export const WIDE_PIN = 40
+export const PIN_FACE =
+  'grid size-6 place-items-center pin-shape border border-on-mark text-micro font-medium text-on-mark'
 /* half the width of the ink, and a little air */
 const LINE = 4
 
-function onStage(p: { x: number; y: number }) {
+/** A point of the canvas, in the px of the stage. */
+export function onStage(p: { x: number; y: number }) {
   const { viewport } = useStore.getState()
   return { x: p.x * viewport.zoom + viewport.x, y: p.y * viewport.zoom + viewport.y }
 }
 
 /** The pin of a comment, in the px of the stage. */
-export function pinOnStage({ point, strokes }: CommentPlace): WorldBox {
+export function pinOnStage({ point, strokes }: CommentPlace, width = PIN): WorldBox {
   const at = onStage(point)
   /* the pin of a click is on its point, the one of a drawing off the corner of its ink */
   return strokes
-    ? { x: at.x, y: at.y - PIN, width: PIN, height: PIN }
-    : { x: at.x - PIN / 2, y: at.y - PIN / 2, width: PIN, height: PIN }
+    ? { x: at.x, y: at.y - PIN, width, height: PIN }
+    : { x: at.x - PIN / 2, y: at.y - PIN / 2, width, height: PIN }
 }
 
 /** What was drawn, in the px of the stage. Nothing for a click. */
@@ -35,8 +40,8 @@ export function inkOnStage({ strokes }: CommentPlace): DrawnInk | undefined {
 }
 
 /** What a window stands beside for a comment: its ink and its pin, in the px of the stage. */
-export function besideComment(place: CommentPlace): Beside {
-  const pin = pinOnStage(place)
+export function besideComment(place: CommentPlace, pinWidth = PIN): Beside {
+  const pin = pinOnStage(place, pinWidth)
   if (!place.strokes) return { thing: pin }
   const ink = place.strokes.flatMap((s) => s.points).map(onStage)
   const left = Math.min(...ink.map((p) => p.x)) - LINE

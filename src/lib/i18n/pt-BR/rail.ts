@@ -6,7 +6,7 @@ export const rail: Catalog['rail'] = {
   switchWorkspace: 'Trocar de workspace: {name}',
   showSidebar: 'Mostrar barra lateral',
   hideSidebar: 'Ocultar barra lateral',
-  searchCanvasesShortcut: 'Buscar canvases (⌘K)',
+  searchCanvasesShortcut: 'Buscar canvases ({mod}K)',
   allCanvases: 'Todos os canvases',
   ownedByMe: 'Meus canvases',
   sharedWithMe: 'Compartilhados comigo',

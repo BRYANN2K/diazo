@@ -2,7 +2,8 @@ import { createContext, useContext, type ComponentType, type ReactNode } from 'r
 import { ContextMenuItem, ContextMenuSeparator } from './ui/context-menu'
 import { DropdownMenuItem, DropdownMenuSeparator } from './ui/dropdown-menu'
 import { Tooltip } from './ui/tooltip'
-import { MenuGlyph, MenuKeys } from './MainMenu'
+import { MenuGlyph, MenuKeys, MenuReason } from './MainMenu'
+import { useIsMobile } from '../hooks/use-mobile'
 
 /** What a row and the line between two groups are made of. Radix has its own for a menu
  *  that opens from a right click and for one that hangs from a button. */
@@ -33,7 +34,7 @@ export function ContextMenuLine() {
 /**
  * A right-click menu's row, drawn as the main menu draws its own: the glyph
  * column, the label, its shortcut at the end. A command that cannot run says
- * why in a tooltip, never as a bare grey row.
+ * why, never as a bare grey row: in a tooltip, or in the row on a phone.
  */
 export function ContextMenuRow({
   icon,
@@ -52,6 +53,7 @@ export function ContextMenuRow({
   onSelect: () => void
 }) {
   const { Item } = useContext(MenuPieces)
+  const isMobile = useIsMobile()
   const row = (
     <Item
       tone={tone}
@@ -67,11 +69,14 @@ export function ContextMenuRow({
       onSelect={onSelect}
     >
       <MenuGlyph>{icon}</MenuGlyph>
-      <span className="min-w-0 flex-1">{label}</span>
+      <span className="min-w-0 flex-1">
+        {label}
+        {isMobile && blocked && <MenuReason>{blocked}</MenuReason>}
+      </span>
       {keys && <MenuKeys>{keys}</MenuKeys>}
     </Item>
   )
-  if (!blocked) return row
+  if (!blocked || isMobile) return row
   return (
     <Tooltip label={blocked} side="left">
       <div data-menu-reason="">{row}</div>

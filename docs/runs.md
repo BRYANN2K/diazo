@@ -48,7 +48,7 @@ Each run has an append-only list of events numbered by `seq` from 1, with no gap
 | `frame_touched`   | a frame the step created or changed                                                      |
 | `sliders`         | a frame, the sliders the run `added` to it, by variable, and those nobody can pull       |
 | `plan`            | the summary and screens of a `propose_plan`, and the chat line it is                     |
-| `question`        | `id`, `text`, `options`, `suggested`, `why`; without an `id`, a comment reply that waits |
+| `question`        | `id`, `text`, `options`, `suggested`, `why`; without an `id`, a question about a comment |
 | `answer`          | `text`, `by`, the `questionId` it settles, the `option` picked and the `context`, if any |
 | `review_decision` | the frame, `keep` or `revert`, `by`, and `deleted` when it was deleted by hand           |
 | `usage`           | tokens in and out for one model turn                                                     |
@@ -72,7 +72,8 @@ whole answer once at the end of the turn.
   adds `run_frames` and `runs.outcome`; `0090_ask_context` adds `runs.thread_id`, `runs.progress`,
   `chat_messages.context` and `chat_messages.design`.
 - `server/runFrames.ts` keeps the frames each run created or changed, with the version from before
-  it and the decision. `server/runReview.ts` applies the decisions.
+  it and the decision. `server/runReview.ts` applies the decisions. The same table keeps the page
+  before each comment ([below](#the-page-before-each-comment)).
 - `server/runAnswers.ts` writes what was asked and answered into the next turn's first message.
 - `server/askContext.ts` checks what an ask points at and puts it in words; `server/askImages.ts`
   reads its images. `server/agentChat.ts` posts the agent's lines and reads a thread back.
@@ -220,9 +221,13 @@ While the tab Agent is not in view, a run has a card above the bar, whoever aske
 - **Pressing a card** flies to the last frame its run touched, or opens the run when it touched none.
 - **The words** name the agent, then where it stands, then the time. On a computer the
   name gives way first, then the time, which goes whole, and never where it stands. On a phone the time
-  goes first. An outside agent on work of its own puts what it is on (`set_status`) in the title.
+  goes first. An outside agent on work of its own puts what it is on (`set_status`) in the title. The
+  title of an ask is written for the reader, "Claude Code on your comments" or "on Maya’s comments", and under it the comment
+  the agent is on, then how far: "A softer title, 2 of 3". The stored title, "3 comments", is for a page opened before.
 - **While the properties are open** the stack is one line: the first run and how many more.
 - **Someone who cannot edit** reads the same cards without what they may not do.
+- **On a phone** an ask on comments has one black line in place of its card, with "See them", which opens the Comments list:
+  the first of them in the order of the cards ([DESIGN.md](DESIGN.md#mark-on-a-phone)). The other runs keep their cards.
 
 ### On a frame
 
@@ -404,6 +409,62 @@ instead of `done`. It then waits for a person: nothing is ever kept by a timer o
 - **One execution, several cards.** The frames it changed get one decision, applied to every run it
   served.
 
+### The page before each comment
+
+When an agent does a comment, the server keeps each frame as it was just before the first write for
+that comment: a version in the history of the frame, which the page can be [put back](#putting-a-comment-back)
+to.
+
+- **Which comment.** The one the agent is on: `commentInHand` in `server/actions.ts`. It holds for an
+  outside agent and for Diazo, in both modes.
+- **Which writes.** Those that change the HTML or the size of a frame. The first one always starts a
+  version, also inside the two minutes that make one version otherwise. So what a person changed after
+  the agent took the comment is in it. A frame that only followed a component has none: putting back
+  the main brings it back too.
+- **A drawing in pieces** is never a "before". A comment that begins inside one has the page from
+  before that drawing.
+- **Where.** A row of `run_frames` with the id of the comment as `run_id` and `kept` as its decision,
+  then `reverted` once the comment is put back. The version and its row are written together, before
+  the agent has its answer. No run has these rows, so no review lists them.
+- **How to read it.** `pageBefore(commentId)` in `server/db/persist.ts`: one entry for each frame, with
+  `created` or a `versionId`. An entry with neither is lost: the version left the fifty that a frame
+  keeps, or the frame was deleted. A comment that a person solved has none.
+- **The same one twice.** A comment that an agent solves with nothing done since the one it solved
+  before has the same "before". A move, a name, a guide or any other tool call that may change
+  the canvas counts as something done, and the comment then has none. `server/agentSteps.ts` counts
+  them, in memory: after a restart nothing is known, so there is none.
+- **Done twice.** The first "before" stays. A new one takes its place only after `reverted`.
+
+### Putting a comment back
+
+`server/putBack.ts` puts the frames of a comment back as they were before it, and opens the comment
+again. All of it moves, or nothing does. It takes the right to edit.
+
+- `GET /api/canvases/:id/put-back?comment=<id>` answers `facts`, or `null` when there is nothing to put
+  back: no agent did the comment, its "before" is lost or put back already, or one of its frames is
+  deleted. `facts.before` names the version of each frame, none for a frame the agent made: it is what
+  "Look at before" shows. The browser reads each version by the route of the frame's history.
+- `POST /api/canvases/:id/put-back` takes `{ commentIds, told }`. Several ids are the comments of one
+  ask: all that it did goes back, also what it wrote for one that it did not finish.
+- **What goes with it.** Comments solved with the same "before" (`along`). Comments that an agent solved
+  on these frames since (`since`), with their own frames. Each frame goes to the earliest "before" of
+  them all. A comment that a person solved stays solved.
+- **What is told first.** `changedBy` names who wrote what a frame holds since its "before", and is not
+  the work of an agent for one of these comments. A person who edited while the agent was at it is one.
+  A move, a rename, a lock, an approval and a stamp are no change. After a restart of the server, a
+  move may count as one: the last writer is then read from the frame. `goingComments` counts the
+  comments on a frame that goes away.
+- **The server compares.** `told` is a hash of what was answered and of the design of each frame. When
+  it is not what is true at the write, the answer is 409 with the new `facts`, and nothing moved.
+- **At work.** While an agent is on a comment of one of these frames, or a card that it is running has
+  one, the answer is 409 with `busy`.
+- **What it writes.** The comments open again as with "Open again": no agent is asked, and nothing is
+  sent. Then each frame goes back as a restore from its history does, so the status moves as after any
+  edit, the ids of the things with an open comment are written again, and what was there is a version.
+  A frame that was made is removed with its history kept, so ⌘Z brings it back with its comments. The
+  rows of the "befores" become `reverted`.
+- **⌘Z** of who pressed puts the agent's work back on the page. The comments stay open.
+
 ## The runs list
 
 `GET /api/canvases/:id/run-list` (view access) answers one page, newest first
@@ -476,9 +537,11 @@ has at most one live run per canvas, which its `set_status` lines and frame edit
   answer (comment access). One function chooses them (`server/commentChoice.ts`), and choosing, taking and reading are one
   synchronous step, so of two agents one gets a comment and the other is told who has it. The taking writes
   `claimedBy` alone, never `forAgent`: Diazo does not start, `diazo wait` does not wake, and no webhook or email leaves for it. A request that waited for
-  Diazo gives its task back. A comment has no run of its own. `wasAsked` (`shared/comments.ts`) is what the pin, Memory and
-  the thread ask. An agent of the same name for another account is another agent, which the server knows until it restarts;
-  a restart stops every comment an agent had, and it can be taken again. A resident role's name cannot take one.
+  Diazo gives its task back. The comments it takes are [one run](#an-ask-is-one-run). `agentWork`
+  (`shared/agentWork.ts`) says which of them the agent is on, for the pin, the list, the thread and the ink: the first
+  one still open, in the order of `claimedAt`. Memory and the thread ask `wasAsked` (`shared/comments.ts`). An
+  agent of the same name for another account is another agent, also after a restart. A resident role's name cannot take
+  one.
 - **Comments a person asks it for.** `POST /api/canvases/:id/asks` with `{ agent, commentIds }` (edit access) asks one
   agent, by name, to do open comments. `askAgent` (`server/commentAsks.ts`) is the one way in, and `whoHas`
   (`shared/asks.ts`) says who has a comment.
@@ -496,9 +559,28 @@ has at most one live run per canvas, which its `set_status` lines and frame edit
     the canvas with its `agent_name`, whatever the tool (`server/askNotes.ts`), once, and once more after a restart while
     nobody has begun. `diazo wait` wakes too ([cli.md](cli.md)).
   - Nobody else takes it. `get_review` lists it apart, and `resolve_comment` and `reply_to_comment` refuse, with the name of
-    the one that was asked. Capitals in a name do not count. A person can still answer, solve or delete it. An answer
-    that names a role of Diazo gives it to Diazo while the outside agent has not begun.
-  - An agent that never comes keeps it. Solve it, or answer "@Diazo".
+    the one that was asked. Capitals in a name do not count. A person can still answer, solve or delete it.
+  - An agent that never comes keeps it, until somebody solves it, names another one in an answer, or
+    [gives it to Diazo](#an-agent-that-does-not-come).
+- **A comment that names it.** A person who can edit asks an agent by its name, `@Claude Code`, in a comment or in an
+  answer (`shared/personMentions.ts`, then `askByName` in `server/commentAsks.ts`). It is the same ask, for one comment, with
+  an id that starts with `ask_name.`.
+  - Only an agent that the canvas knows can be named: it is here, or it has worked here (`server/outsideAgents.ts`). With
+    several names the first one has the comment. In the words of an agent, the name of an outside agent is only a word.
+  - It asks when the words are finished. No frame changes status, and `review.sent` does not leave: `comment.created` or
+    `comment.replied` says it. An ask by name is in `reviews`, so `diazo wait` wakes for an old comment too.
+  - The words of a new comment that name a role of Diazo ask it with no row in `reviews`, as before.
+  - A name in an answer, Diazo's too, asks for the comment that it answers, with the whole thread: once done, the comment is
+    solved. The answer keeps the name (`target_agent`) and never waits by itself. The ask, and the task for Diazo, are those of
+    whoever wrote the answer. An answer from before that still waits by itself starts Diazo when the server starts.
+  - Another name later moves the comment, also from an agent at work on it. A run of Diazo that had it neither answers nor
+    solves it (`stillHas` in `server/actions.ts`), what it drew stays, and its task stays spent. An outside agent reads "NOT
+    YOURS ANY MORE" in the result of its next tool, once; after a restart it hears it only when it tries to answer or solve.
+    The author of a comment cannot move it by changing its own words while an agent has it: they are locked.
+  - Taking the name out of the words takes the request back while nobody has begun.
+- **One thing in hand.** An agent, by its name and its account, has one card or one ask at a time on a canvas. Until it
+  ends, `claim_card` is refused and `get_review` takes nothing, and the answer says what to end first. The result that ends
+  it says what else waits.
 - **Stop.** `POST /api/runs/:runId/stop` ends a claimed or external run `stopped` at once; the
   frames stay as they are. The agent reads "RUN STOPPED: run … was stopped by …: stop working on
   it" in its next tool result (the same channel as human feedback, `withFeedback` in
@@ -517,6 +599,148 @@ every 30 s). On boot `externalRuns.hydrateClaims` reads the claims back, so a cl
 restart and still goes back to the queue `CLAIM_IDLE_MS` after the agent's last call. A runner
 never takes a run with `claimed_by` set. Repository and drift cards are not listed: they need
 the resident's own runner.
+
+### An ask is one run
+
+The comments that a person asks one agent to do are one `review` run from the moment of the ask. `Run.asked` has the id of the
+ask and each comment, with its words and where it stands: `done`, `on`, `next` or `failed` (`shared/runs.ts`). It is kept
+inside `progress`, so it needs no column. A run from before has no `asked`, and reads as it did.
+
+- **Whose.** It is the run of the person who asked. It waits (`queued`), then the agent is on it (`running`), then it is
+  `done` when its last comment is solved. An outside agent's run keeps nothing for a [review](#review): what it drew stays.
+- **Asked twice.** The same person who asks the same agent for the same comments gets the same run. Other comments are another
+  run. Two people are two runs, and the agent does the oldest first.
+- **One agent.** While an agent holds the run, all that is left of the ask is its own, also what it did not take yet. An agent of
+  the same name that works for another account gets none of it, and reads why. It can take them once the first has
+  been silent for ten minutes. An agent that closed all it took, and left some, reads "STILL ASKED OF YOU" once.
+- **Told in its own window.** The agent takes comments that no person asked for: the server writes the ask
+  (`reviewId` and `targetAgent` on the comments, a row in `reviews`), for the account that runs the agent, and the run starts at
+  once. The row has no `sentAt` and `reviews` leaves it out, so the agent's own `diazo wait` sleeps on. No email and no webhook
+  leaves.
+- **What it says and writes.** `set_status` is a step of that run and opens no other. The frames it writes are in
+  its `frame_touched`, as for a card. Nobody is asked to review them, while it goes on or after.
+- **"2 of 3".** The comments that are solved, and the one it is on. A comment that is deleted, or given to another agent, leaves
+  the run, and the total goes down. A comment that comes back is in it again. `asked.left` has the ids that went out.
+- **What it did.** `resolve_comment` takes `done`, one sentence, cut at 500 letters (`shared/solved.ts`). The server writes
+  it as the agent's answer, then solves: both or none, since a solved thread takes no answer. It is one `comment.replied`
+  and one `comment.resolved`, and what the agent has just answered is not written twice. An agent that sends no `done` is
+  answered as before, and its last answer says what it did.
+- **A comment that nobody had.** An agent that solves it takes it first (`takeToSolve`), so it has an ask, an agent and an
+  account. With another thing in hand it takes it beside, in an ask of its own with no run. It goes to Memory as one taken
+  with `claim` does.
+- **The end, on the page.** The person who asked reads one notice (`src/lib/askNotice.ts`): the solves of the run, the
+  comments of `asked.comments` and `asked.left` still open, and the time from `claimedAt` to `resolvedAt` when one is
+  alone. The server sends nothing more for it. The black pins are in [DESIGN.md](DESIGN.md#pins-and-threads); a done ask is in
+  `init` while one of its pins may still wait (`reviewsForRoom`).
+- **One it cannot finish** has its reason and its Retry, as before. The run goes on with the others.
+- **One it did not do.** The agent that has a comment ends it with `resolve_comment` and `not_done`, the reason
+  (`leaveNotDone` in `server/actions.ts`). It is for a change that is not possible here, and never for a question.
+  - The reason is an answer of the agent in the thread, 1,000 letters at most. It leaves as any answer: one `comment.replied`,
+    one line of the digest. Without words the server refuses, and nothing changes.
+  - The comment stays open and leaves the ask, so the total goes down. "Ask an agent" counts it again, and `diazo wait` does not
+    wake. What the agent wrote on the page stays, and so does [the page before it](#the-page-before-each-comment).
+  - With the last one the run is `done`. When none was solved it keeps that comment, as `failed`, to say what it was about.
+  - Said twice, it counts once. After a Stop or a Solve it is refused. Another agent reads who has the comment, also one of the
+    same name on another account.
+  - Its row has `failed_at`, `claimed_by` and `target_agent`, and no `failure_reason`: that is what tells it from a run that
+    ended by itself (`isNotDone`, `shared/comments.ts`).
+- **Stop** (`stopAsk`) works on a run that waits too, and on an ask of Diazo. What is solved stays solved. The others are
+  open, and nobody is asked for them any more. `asked.stopped` says who, and whether the agent had written on a frame. The
+  agent reads it once, in the result of its next tool. If that is `resolve_comment`, the comment stays open and the answer says
+  who stopped the work (`stoppedOn`).
+- **Ten minutes without a call** on the canvas, reads included: the comments wait for the agent again, and so does the run
+  (`attempt` + 1). The ask has a new `sentAt`, so `diazo wait` wakes, once. No second webhook leaves. The agent reads "COMMENTS
+  RELEASED" if it comes back, and can take them again.
+- **A restart** changes nothing: the comments stay with the agent, and the ten minutes count from its last call that was saved.
+- **An agent that does not come** has its [own rules](#an-agent-that-does-not-come).
+- **An ask that waited before this** has its run at the next start. Comments that an outside agent had taken before it have
+  none, and stop at that start with their Retry.
+
+`commentsOfRun` says the comments of a run, and `endInRun` ends one of them without solving it (`server/actions.ts`).
+In a thread and in the Comments list, Stop is beside who is on it. Then "Claude Code stopped", who stopped it and after how
+long, "Nothing changed." when the agent wrote nothing, and "Ask again". In a thread and in a row that asks for this comment
+alone; at the foot of the run, for all that is left.
+
+### A question about a comment
+
+The agent that has a comment asks about it with `reply_to_comment` and `choices` (`askQuestion` in `server/actions.ts`,
+`shared/questions.ts`). It is for two readings that the thread does not settle. Diazo and an outside agent ask the same way.
+
+- **The question** is an answer of the agent in the thread. `choices` has 2 to 4 answers to press, 40 characters each at most,
+  or `[]` for none. The server refuses anything else and says why: one answer, five, a long or empty one, two lines, the same
+  one twice, and `@`, `<`, `>` or `data-doop`. The choices are kept in `refs` of that answer, with a kind (`words`), so it needs
+  no column.
+- **While it waits** nobody is on the comment. Its root keeps `reviewId` and `targetAgent`, and has no `claimedBy` and no
+  `forAgent`. `questionId` names the question in memory alone: a start of the server reads it again from the answers
+  (`markQuestions`). No agent takes or solves it, the one that asked included, and that one goes on with its other comments.
+  A comment that no person asked an agent for gets its ask at this moment.
+- **The run.** While another comment of the ask is left to do, it goes on. With only questions left it is `needs_input`: the
+  run says that it waits, the tab Agent has its yellow square, and "Answer" opens the thread of the first question. The ten
+  minutes of a silent claim and of an agent that does not come do not count then.
+- **The answer** is a press on one of the choices, or words in the thread, of a person who can edit
+  (`POST /api/comments/:id/replies`, with `question` for a press). The comment then waits for the agent that asked, in the same
+  ask, with a new `sentAt`, so `diazo wait` wakes. Diazo starts at once, or takes it after the comment it is on. It costs no
+  task, also with "@Diazo" in the words.
+- **What answers nothing.** The words of a person who can only comment, words that name a person, and anything an agent writes.
+  Words that name another agent give it the comment.
+- **Once.** Of two presses at the same time the first counts; the second answers 409, and the page shows who answered in place
+  of the buttons. Solve, another agent and Stop end a question too: its buttons go, and do not come back with "Open again".
+
+### Two ideas to choose from
+
+When a person asked for ideas, or for a choice, on one thing, the agent that has the comment gives two of them with
+`reply_to_comment` and `ideas` (`server/ideas.ts` reads them, `server/ideaChoice.ts` takes one). They are a question like the
+one above, with the kind `ideas`: what waits, who is on it and how the run stands are the same.
+
+- **An idea** is the HTML of that one thing, written another way: one element, 20,000 characters at most, with no `<style>`,
+  `<script>` or `<link>`. The server writes it again, so that a tag left open closes in it, and gives it the `data-doop-id` of
+  the thing. For a thing inside a component, `place` is the `<doop-use>` that holds it.
+- **Refused**, with the reason: one or three ideas, two that are the same, ideas for several things, a whole frame, an image or
+  the canvas. The agent then says them in words. `ideas` and `choices` do not go together.
+- **Nothing on the page changes** when they come, and no component. `was` is a hash of what stood there, without our own
+  attributes.
+- **Take one** (`POST /api/comments/:id/ideas` with `question` and `take`, `"A"` or `"B"`, for who can edit). The page with
+  the idea is written as a change of that agent, whether it is there or not, with the page of now as its "before". The
+  comment is solved by the agent, and `ended` has `took` and `by`. The first press counts; the next one answers 409.
+- **The thing was changed since**: 409 with `changed`, and nothing moves until the same request comes with `isSure`. A thing that
+  is gone answers `gone`, and a page that is being drawn `busy`.
+- **Two others** (the same request without `take`) is a new ask of the same agent, with "Two others" as the answer of
+  the person, and one task for Diazo. The agent reads the code of the two first ones in the thread. These can still be taken
+  (`others` names the answer) until it gives new ones or asks something else. When one is taken meanwhile, the agent reads who
+  took it at its next `reply_to_comment` or `resolve_comment`, and a task that nobody began goes back.
+- **The card on the page** (`IdeaCard.tsx`, `src/lib/ideaCard.ts`) is the open thread in another shape. It writes nothing: the
+  browser puts the idea in the page it has and shows that page to one person (`showPages`), again each time the page changes.
+- **After "Put it back"** the two ideas are there to choose from again, and the run waits.
+
+### An agent that does not come
+
+An ask waits for an outside agent as long as it takes. One reads that nobody has come, and one press gives its comments to
+Diazo. The words are in `src/lib/waitingAsk.ts`.
+
+- **"Give it to Diazo"** is under each comment that waits for an outside agent, in the list and in the thread, from the first
+  moment, for who can edit. It is the same `POST /api/canvases/:id/asks`, with `insteadOf`: the name of the agent that the
+  person read. The server gives a comment only while it still waits for that agent. One that the agent took meanwhile, or that
+  somebody gave a moment before, is "not free", and costs nothing. Without `insteadOf`, a comment that waits is never free.
+- **One task** of the person who presses, however many comments, and a run of its own for Diazo, which starts at once. With no
+  task left the wall opens, and the comments stay with the agent they had. `review.sent` leaves once, as for any ask.
+- **The first run** goes on with the comments it still has, and its total goes down. With none left it ends `stopped`, with
+  "Noé gave its comments to Diazo." as its reason, and `asked.given` says by whom and to whom.
+- **The agent that comes back** reads "NOT YOURS ANY MORE" once, with the name of the one that has the comment, in the result of
+  its next tool. If it had begun that comment, what it drew stays. When another agent is only named in an answer, the first
+  one reads it for the comments it had begun, and for no other. `resolve_comment` and `reply_to_comment` refuse with that name.
+- **After ten minutes** (`NOBODY_CAME_MS`) with no agent on it, the run says "Claude Code has not looked yet" and "Your 3 comments
+  have waited 24 minutes.". The time is counted from `sentAt`: the ask, or the moment it went back to waiting. The page has its
+  own clock, so the words come on a page that nobody touches. The server sends nothing for it.
+- **Its connection is taken away** in the settings (`DELETE /api/mcp-connections/:clientId` or `DELETE /api/agent-keys/:id`) while
+  it has the comments: they wait again at once, `asked.disconnected` is set, and the run says "Claude Code was disconnected". The
+  server knows which connection called last, for each agent and account, so another person's agent of the same name keeps its
+  comments. A board card keeps its ten minutes.
+- **It is back.** `asked.disconnected` goes at the first call of that agent, for the same account, or when it takes them again.
+- **An ask that nobody took** says "has not looked yet", whatever was disconnected: no connection is known for it.
+- **A restart** keeps "was disconnected", which is on the run. Which connection has the comments is in memory. So when the server
+  restarts, and the connection is taken away before the agent called again, the comments wait after its ten minutes, and then the
+  run says "has not looked yet".
+- "Connect it again", in the run and on its card, opens Connect AI. Only the person whose agent it was has it: nobody else can connect it for them.
 
 ## The queue
 

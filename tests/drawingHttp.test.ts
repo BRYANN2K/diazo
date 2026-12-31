@@ -377,3 +377,202 @@ describe('a tab opened before the update', () => {
     expect(await spent()).toBe(before)
   })
 })
+
+describe('one comment on several things', () => {
+  const TWO = '<body><h1>Landing</h1><p>One</p><button>Buy</button><button>Sell</button></body>'
+  const thing = (on: string, path: string, tag: string, text: string, x: number) => ({
+    ...{ frameId: on, kind: 'element', relation: 'points', selector: `body > ${path}`, tag, text },
+    bbox: { x, y: 0, width: 80, height: 30 },
+    alone: { does: 'point', thing: { kind: tag === 'button' ? 'button' : 'title', text } },
+    click: { x: x + 5, y: 9, origin: { x, y: 0 }, snippet: `<${tag}>${text}</${tag}>` },
+  })
+  const put = (by: Client, id: string, targets: unknown, more: object = {}) =>
+    json(by.patch(`/api/comments/${id}/mark`, { targets, done: false, ...more }))
+  const now = async (id: string) => (await comments()).find((c) => c.id === id)!
+  const named = ({ targets }: ElementComment) => targets!.map(({ text }) => text)
+  async function page() {
+    const made = await json(owner.post(`/api/canvases/${canvasId}/frames`, { name: 'Two', html: TWO, x: 900, y: 0 }))
+    const on = String(made.body.id)
+    const [buy, sell] = [
+      thing(on, 'button:nth-of-type(1)', 'button', 'Buy', 0),
+      thing(on, 'button:nth-of-type(2)', 'button', 'Sell', 100),
+    ]
+    return { on, buy, sell, title: thing(on, 'h1', 'h1', 'Landing', 200) }
+  }
+  const click = async (on: string, body: object) => {
+    const at = {
+      selector: 'body > button:nth-of-type(1)',
+      snippet: '<button>Buy</button>',
+      x: 5,
+      y: 9,
+      text: 'Same size',
+    }
+    return (await json(owner.post(`/api/frames/${on}/comments`, { ...at, done: false, ...body })))
+      .body as unknown as ElementComment
+  }
+
+  it('after a click: added, taken out, seen by a second person who may not, and told once', async () => {
+    const { on, buy, sell, title } = await page()
+    const before = await spent()
+    const { id } = await click(on, { targets: [{ ...buy, facts: buy.alone }] })
+    const three = (await put(owner, id, [buy, sell, title])).body as unknown as ElementComment
+    expect(named(three)).toEqual(['Buy', 'Sell', 'Landing'])
+    expect(three.targets!.every(({ elementId }) => !!elementId)).toBe(true)
+    expect([three.elementId, three.x]).toEqual([three.targets![2]!.elementId, 205])
+    /* the pin goes back, and the other page hears it */
+    const [first, second] = three.targets!
+    const two = (await put(owner, id, [first, second])).body as unknown as ElementComment
+    expect([named(two), two.elementId, two.x]).toEqual([['Buy', 'Sell'], second!.elementId, 105])
+    const heard = () =>
+      room.messages.filter((m) => (m.comment as ElementComment | undefined)?.id === id).at(-1)?.comment
+    await expect.poll(heard).toEqual(two)
+    const refused = await put(commenter, id, [first])
+    expect(refused).toMatchObject({ status: 403, body: { lock: 'author' } })
+    expect(await now(id)).toEqual(two)
+    /* a word and a thing of the same second are one after the other: neither wipes the other */
+    await Promise.all([put(owner, id, [first, second, title]), write(owner, id, 'Bigger')])
+    expect([(await now(id)).text, named(await now(id))]).toEqual(['Bigger', ['Buy', 'Sell', 'Landing']])
+    /* what it is on asks nobody */
+    expect(await spent()).toBe(before)
+    await commenter.post(`/api/comments/${id}/replies`, { text: 'Agreed' })
+    expect(await put(owner, id, [first])).toMatchObject({ status: 409, body: { lock: 'answered' } })
+    expect(named(await now(id))).toHaveLength(3)
+  })
+
+  it('asks its agent once, however often its things change', async () => {
+    const { on, buy, sell, title } = await page()
+    const before = await spent()
+    const { id } = await click(on, { targets: [{ ...buy, facts: buy.alone }], text: '@doop same size' })
+    await put(owner, id, [buy, sell])
+    expect(await spent()).toBe(before)
+    expect((await json(owner.patch(`/api/comments/${id}/mark`, { done: true }))).status).toBe(200)
+    expect(await spent()).toBe(before + 1)
+    await put(owner, id, [buy, sell, title], { done: true })
+    await put(owner, id, [sell, title], { done: true })
+    expect(await spent()).toBe(before + 1)
+  })
+
+  it('after a stroke: the pin stays at the ink, and what the stroke said of its thing is kept', async () => {
+    const { on, buy, sell } = await page()
+    const strike = { does: 'strike', thing: { kind: 'button', text: 'Buy' } }
+    const drawn = await draw(owner, { frameId: on, targets: [{ ...buy, facts: strike }] })
+    const { alone: _alone, click: _click, ...bare } = buy
+    const { status, body } = await put(owner, drawn.id, [{ ...bare, alone: strike }, sell])
+    const both = body as unknown as ElementComment
+    expect([status, named(both)]).toEqual([200, ['Buy', 'Sell']])
+    /* it is on the version that has the new ids */
+    expect(both.ink).toEqual({ ...drawn.ink, frameVersion: expect.any(Number) })
+    expect([both.x, both.elementId]).toEqual([drawn.x, drawn.elementId])
+    expect(both.targets![0]).toMatchObject({ facts: { does: 'many', count: 2 }, alone: { does: 'strike' } })
+    /* the only one left says what it said */
+    const one = (await put(owner, drawn.id, [both.targets![0]])).body as unknown as ElementComment
+    expect(one.targets).toHaveLength(1)
+    expect(one.targets![0]!.facts).toMatchObject(strike)
+  })
+
+  it('refuses what is of another frame, none, more than twelve, and one whose frame is gone', async () => {
+    const { on, buy, sell } = await page()
+    const { id } = await click(on, { targets: [{ ...buy, facts: buy.alone }] })
+    const away = thing(frameId, 'h1', 'h1', 'Landing', 0)
+    for (const sent of [[buy, away], [], Array.from({ length: 13 }, (_, i) => ({ ...sell, selector: `p${i}` })), 'x'])
+      expect((await put(owner, id, sent)).status).toBe(400)
+    expect(named(await now(id))).toEqual(['Buy'])
+    /* the same one twice is one */
+    expect(named((await put(owner, id, [buy, sell, sell])).body as unknown as ElementComment)).toEqual(['Buy', 'Sell'])
+    await owner.delete(`/api/frames/${on}`)
+    expect(await put(owner, id, [buy])).toMatchObject({ status: 409, body: { gone: 'frame' } })
+  })
+
+  it('comes whole with its first word, and a page from before the update still changes its words', async () => {
+    const { on, buy, sell } = await page()
+    const facts = { does: 'many', count: 2, kind: 'button', together: true }
+    const made = await click(on, { id: 'click-two-01', targets: [{ ...buy, facts }, sell] })
+    expect(named(made)).toEqual(['Buy', 'Sell'])
+    expect([made.elementId, made.x]).toEqual([made.targets![1]!.elementId, 105])
+    expect(await click(on, { id: 'click-two-01', targets: [{ ...buy, facts }, sell] })).toMatchObject({ id: made.id })
+    const old = (await write(owner, made.id, 'Bigger')).body as unknown as ElementComment
+    expect([old.text, old.targets]).toEqual(['Bigger', made.targets])
+  })
+})
+
+/* A frame that a phone shows as a picture answers after the drawing is saved (DIA-153) */
+describe('what a drawing is on, said after it is saved', () => {
+  const TWO = '<body><button>Buy</button><button>Sell</button></body>'
+  const button = (on: string, at: number, text: string) => ({
+    ...{
+      frameId: on,
+      kind: 'element',
+      relation: 'points',
+      selector: `body > button:nth-of-type(${at})`,
+      tag: 'button',
+    },
+    ...{ text, bbox: { x: 0, y: 0, width: 80, height: 30 } },
+    facts: { does: 'point', thing: { kind: 'button', text } },
+  })
+  const name = (by: Client, id: string, targets: unknown[]) =>
+    json(by.patch(`/api/comments/${id}/mark`, { targets, snippet: '', refs: [], read: true, done: false }))
+  const now = async (id: string) => (await comments()).find((c) => c.id === id)!
+  const texts = async (id: string) => (await now(id)).targets?.map(({ text }) => text) ?? []
+  async function drawnOnTwo() {
+    const made = await json(owner.post(`/api/canvases/${canvasId}/frames`, { name: 'Two', html: TWO, x: 900, y: 600 }))
+    const on = String(made.body.id)
+    const strokes = [
+      {
+        kind: 'pen',
+        points: [
+          { x: 910, y: 610 },
+          { x: 960, y: 640 },
+        ],
+      },
+    ]
+    return { on, drawn: await draw(owner, { frameId: on, strokes }) }
+  }
+
+  it('is taken from its author, once, and keeps the ink', async () => {
+    const { on, drawn } = await drawnOnTwo()
+    expect((await name(commenter, drawn.id, [button(on, 1, 'Buy')])).status).toBe(403)
+    expect(await texts(drawn.id)).toEqual([])
+    expect((await name(owner, drawn.id, [button(on, 1, 'Buy')])).status).toBe(200)
+    expect((await name(owner, drawn.id, [button(on, 2, 'Sell')])).status).toBe(200)
+    expect(await texts(drawn.id)).toEqual(['Buy'])
+    const after = await now(drawn.id)
+    expect(after.ink?.strokes).toEqual(drawn.ink?.strokes)
+    expect(after.targets![0]!.elementId).toBeTruthy()
+  })
+
+  it('writes nothing in the frame when the drawing has its thing, or is a sketch', async () => {
+    const { on, drawn } = await drawnOnTwo()
+    const page = async () => {
+      const { html, updatedAt } = (await json(owner.get(`/api/frames/${on}`))).body
+      return { html, updatedAt }
+    }
+    expect((await name(owner, drawn.id, [button(on, 1, 'Buy')])).status).toBe(200)
+    const strokes = [
+      {
+        kind: 'pen',
+        points: [
+          { x: 1000, y: 700 },
+          { x: 1100, y: 700 },
+          { x: 1100, y: 760 },
+          { x: 1000, y: 760 },
+          { x: 1000, y: 702 },
+        ],
+      },
+    ]
+    const box = await draw(owner, { frameId: on, strokes, sketch: { parts: [], above: 'edge', below: 'edge' } })
+    expect(box.ink?.sketch).toBeTruthy()
+    const before = await page()
+    expect(String(before.html).match(/data-doop-id/g)).toHaveLength(1)
+    for (const id of [drawn.id, box.id]) expect((await name(owner, id, [button(on, 2, 'Sell')])).status).toBe(200)
+    expect(await page()).toEqual(before)
+    expect(await texts(drawn.id)).toEqual(['Buy'])
+    expect(await texts(box.id)).toEqual([])
+  })
+
+  it('is refused once somebody has answered', async () => {
+    const { on, drawn } = await drawnOnTwo()
+    await commenter.post(`/api/comments/${drawn.id}/replies`, { text: 'Seen' })
+    expect((await name(owner, drawn.id, [button(on, 1, 'Buy')])).status).toBe(409)
+    expect(await texts(drawn.id)).toEqual([])
+  })
+})

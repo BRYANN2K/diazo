@@ -1,25 +1,12 @@
 import { useId, useRef, useState, type ReactNode } from 'react'
-import { isSameAgent } from '../../shared/asks'
 import { DEFAULT_ROLE_ID, roleName } from '../../shared/agents'
 import type { OutsideAgent } from '../../shared/outsideAgents'
-import { commentFrameId } from '../../shared/reviewInk'
-import {
-  askableComments,
-  askForComments,
-  copyForAnotherAgent,
-  frameOfMost,
-  lastHereWords,
-  useAsking,
-  useOutsideAgents,
-} from '../lib/askAgent'
-import { useClock } from '../lib/clock'
+import { useAgentChoices } from '../hooks/use-agent-choices'
+import { useAgentFacts } from '../hooks/use-agent-facts'
 import type { ThreadState } from '../lib/comments'
-import { useNoConnection } from '../lib/connection'
 import { useT } from '../lib/i18n'
-import { useKept } from '../lib/keptComments'
 import { keepEscape } from '../lib/keys'
-import { useMyself, whoIs } from '../lib/presence'
-import { useStore } from '../lib/store'
+import { readOutsideAgents } from '../lib/knownNames'
 import { cn } from '@/lib/utils'
 import { MenuGlyph } from './MainMenu'
 import {
@@ -41,30 +28,10 @@ const KINDS = 'Claude Code, Codex, Cursor'
 /** the air between the column and what opens beside it */
 const BESIDE = 16
 
-/** Who stood where when the menu opened: no row moves under the pointer. */
-interface Order {
-  names: string[]
-  drew: string | undefined
-}
-
-/** The agents in the order of the menu: the one that drew the page, then the others. Somebody
- *  who comes while it is open goes last. */
-function inOrder(agents: readonly OutsideAgent[], order: Order | null) {
-  const drewIt = order ? order.drew : agents.find((agent) => agent.drewFrame)?.name
-  const drew = agents.find((agent) => isSameAgent(agent.name, drewIt))
-  const others = agents.filter((agent) => agent !== drew)
-  if (!order) return { drew, others }
-  const place = ({ name }: OutsideAgent) => {
-    const at = order.names.findIndex((known) => isSameAgent(known, name))
-    return at < 0 ? order.names.length : at
-  }
-  return { drew, others: others.sort((a, b) => place(a) - place(b)) }
-}
-
 /**
  * "Ask an agent", at the head of the Comments list: who does the open comments that the list
- * shows and that nobody has. An editor's, on a computer. The agents are those of the canvas
- * (shared/outsideAgents.ts), and the ask is the server's (shared/asks.ts).
+ * shows and that nobody has. An editor's, on a computer; a phone has a page for it
+ * (AskAgentPage.tsx).
  */
 export function AskAnAgent({
   canvasId,
@@ -81,45 +48,23 @@ export function AskAnAgent({
   const reasonId = useId()
   const trigger = useRef<HTMLButtonElement>(null)
   const [beside, setBeside] = useState<{ sideOffset: number; alignOffset: number } | null>(null)
-  const [order, setOrder] = useState<Order | null>(null)
   /* after a pointer the button has the keyboard again, without its tip over the page */
   const [isQuiet, setQuiet] = useState(false)
-  const asking = useAsking((s) => s.agent)
-  const isOffline = useNoConnection()
-
-  const comments = useStore((s) => s.comments)
-  const canvas = useStore((s) => s.canvas)
-  const activePageId = useStore((s) => s.activePageId)
-  const unfinishedComments = useStore((s) => s.unfinishedComments)
-  /* a comment is free once the server has it as it is here */
-  useKept((s) => s.list)
-  const free = askableComments({ comments, canvas, activePageId, unfinishedComments }, filter)
-  const { agents, isKnown, refresh } = useOutsideAgents(canvasId, frameOfMost(free, commentFrameId))
-  const { drew, others } = inOrder(agents, order)
-  if (beside && isKnown && !order) setOrder({ names: agents.map(({ name }) => name), drew: drew?.name })
-
-  const nothingLeft = t(filter === 'open' ? 'stage.askAllTaken' : 'stage.askShowOpen')
-  /* why nobody can be asked, if it is so */
-  const off = isOffline ? t('common.noConnection') : free.length ? null : nothingLeft
-  const reason = asking !== null ? t('stage.askSending', { name: asking }) : off
+  const { free, drew, others, hasAgents, nothingLeft, off, reason, ask, copy } = useAgentChoices(
+    canvasId,
+    filter,
+    beside !== null,
+  )
+  const isOff = off !== null
 
   function onOpenChange(opens: boolean) {
-    if (!opens) {
-      setBeside(null)
-      setOrder(null)
-      return
-    }
+    if (!opens) return setBeside(null)
     const button = trigger.current?.getBoundingClientRect()
     if (reason !== null || !button) return
-    refresh()
+    void readOutsideAgents(canvasId)
     const column = trigger.current?.closest('[data-right-column]')?.getBoundingClientRect() ?? button
     setBeside({ sideOffset: button.left - column.left + BESIDE, alignOffset: button.height + 8 })
   }
-
-  /* read again as it is pressed: somebody may have solved or taken one since the last drawing */
-  const freeNow = () => askableComments(useStore.getState(), filter).map((comment) => comment.id)
-  const ask = (name: string) => void askForComments(canvasId, name, freeNow())
-  const isOff = off !== null
 
   return (
     <DropdownMenu modal={false} open={beside !== null} onOpenChange={onOpenChange}>
@@ -172,16 +117,11 @@ export function AskAnAgent({
           <OutsideRow key={agent.name.toLowerCase()} agent={agent} isOff={isOff} onAsk={ask} />
         ))}
         <DropdownMenuSeparator />
-        <OtherWay
-          icon={<CopyIcon />}
-          label={t('stage.askCopyRow')}
-          disabled={isOff}
-          onSelect={() => void copyForAnotherAgent(canvasId, freeNow())}
-        />
+        <OtherWay icon={<CopyIcon />} label={t('stage.askCopyRow')} disabled={isOff} onSelect={copy} />
         <OtherWay
           icon={<PlugIcon />}
           label={t('editor.connectAgent')}
-          {...(isKnown && !agents.length ? { hint: KINDS } : {})}
+          {...(hasAgents === false ? { hint: KINDS } : {})}
           end="MCP"
           onSelect={onConnect}
         />
@@ -192,7 +132,7 @@ export function AskAnAgent({
 
 /** An outside agent. Without another hint, it says who connected it. */
 function OutsideRow({
-  agent: { name, isHere, lastAt, owners },
+  agent,
   hint,
   ...row
 }: {
@@ -201,14 +141,8 @@ function OutsideRow({
   isOff: boolean
   onAsk: (name: string) => void
 }) {
-  const t = useT()
-  const me = useMyself()
-  const when = useClock((now) =>
-    isHere ? t('stage.askHereNow') : lastAt === undefined ? '' : lastHereWords(lastAt, now, t),
-  )
-  const names = owners.map((owner) => (whoIs(owner, me) === 'you' ? t('stage.askYou') : owner.name)).join(', ')
-  const connected = names ? t('stage.askConnectedBy', { names }) : undefined
-  return <AgentRow name={name} hint={hint ?? connected} isHere={isHere} when={when} {...row} />
+  const { when, connected } = useAgentFacts(agent)
+  return <AgentRow name={agent.name} hint={hint ?? connected} isHere={agent.isHere} when={when} {...row} />
 }
 
 function AgentRow({

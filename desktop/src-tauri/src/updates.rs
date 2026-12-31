@@ -203,13 +203,13 @@ async fn offer(app: &AppHandle, update: Update, bytes: Vec<u8>) {
     .set_buttons(MessageButtons::OkCancelCustom(RESTART.into(), LATER.into()))
     .show()
     .await;
-    if !accepted(&choice) {
-        if let Ok(mut ready) = state.ready.lock() {
-            *ready = Some((update, bytes));
-        }
-        return;
+    if let Ok(mut ready) = state.ready.lock() {
+        *ready = Some((update, bytes));
     }
-    let _ = install(app, update, bytes).await;
+    // a page that holds unsaved work asks its question first (src/page_hold.rs)
+    if accepted(&choice) && !crate::page_hold::ask(app, crate::page_hold::Way::Update) {
+        let _ = update_restart(app.clone()).await;
+    }
 }
 
 /// What the card shows: the version on offer and the one running.

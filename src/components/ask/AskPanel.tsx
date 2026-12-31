@@ -17,6 +17,7 @@ import { useFitLevel } from '@/hooks/use-fit-level'
 import { useImageDrop } from '@/hooks/use-image-drop'
 import { useKeepFocus } from '@/hooks/use-keep-focus'
 import { useKept } from '@/hooks/use-kept'
+import { AskAgentPage } from '../AskAgentPage'
 import { AskAnAgent } from '../AskAnAgent'
 import { CommentsPanel } from '../CommentsPanel'
 import { MemoryPanel } from '../MemoryPanel'
@@ -53,9 +54,9 @@ export function AskPanel({ host, ...panel }: AskPanelProps & { host: AskHost }) 
       {view === 'ask' ? (
         <Conversation {...panel} />
       ) : view === 'runs' ? (
-        <AskRuns canvasId={panel.canvasId} onAsk={backToAsk} />
+        <AskRuns canvasId={panel.canvasId} onAsk={backToAsk} onConnect={panel.onConnect} />
       ) : (
-        <OtherView view={view} canvasId={panel.canvasId} />
+        <OtherView view={view} canvasId={panel.canvasId} onConnect={panel.onConnect} />
       )}
     </AskHostContext>
   )
@@ -297,19 +298,17 @@ function OtherView(props: OtherViewProps) {
   )
 }
 
-/** The list and, at the head of an editor's column, who does what it shows. */
+/** The list and, for an editor, who does what it shows: in the head of the column, or on a line
+ *  of its own at the top of a phone's sheet. */
 function Comments(props: OtherViewProps) {
   const { canvasId, onConnect } = props
   const [filter, setFilter] = useKept<ThreadState>('comments', 'open')
   const canEdit = useStore(canEditOpenCanvas)
   const inColumn = useContext(AskHostContext).in === 'column'
+  const asks = canEdit && onConnect ? { canvasId, filter, onConnect } : null
   return (
-    <ViewFrame
-      {...props}
-      action={
-        canEdit && inColumn && onConnect && <AskAnAgent canvasId={canvasId} filter={filter} onConnect={onConnect} />
-      }
-    >
+    <ViewFrame {...props} action={asks && inColumn && <AskAnAgent {...asks} />}>
+      {asks && !inColumn && <AskAgentPage {...asks} />}
       <CommentsPanel filter={filter} onFilter={setFilter} />
     </ViewFrame>
   )

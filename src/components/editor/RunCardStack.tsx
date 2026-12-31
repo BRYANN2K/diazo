@@ -1,18 +1,13 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-  type RefObject,
-} from 'react'
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import type { ListedRun } from '../../../shared/runList'
-import type { Run, RunState } from '../../../shared/runs'
+import { isOpen, type Run, type RunState } from '../../../shared/runs'
 import { isFirstClick } from '../../lib/agentUi'
+import { commentOn, isAsked } from '../../lib/askedRun'
 import { threadOfRun } from '../../lib/runThread'
 import { useClock } from '../../lib/clock'
 import { goToFrame } from '../../lib/goTo'
+import { openQuestion, useChooses } from '../../lib/goToThread'
 import { useT, type Translate } from '../../lib/i18n'
 import { actionProblem, retryRun, stopRun } from '../../lib/runActions'
 import { CARDS_SHOWN, RunCards, type RunCard } from '../../lib/runCards'
@@ -40,12 +35,16 @@ import { useStore } from '../../lib/store'
 import { useIsMobile } from '../../hooks/use-mobile'
 import { cn } from '@/lib/utils'
 import { JellyGlyph } from '../abyss/JellyGlyph'
+import { NobodyCameActions, useNobodyCame } from '../runs/NobodyCame'
+import { useAskedLabels } from '../runs/RunComments'
+import { RunTitle } from '../runs/RunTitle'
 import { Button } from '../ui/button'
 import { IconButton } from '../ui/icon-button'
 import { AlertIcon, CheckIcon, ClockIcon, StopIcon, XIcon } from '../ui/icons'
 import { Pressable } from '../ui/pressable'
 import { RowMark } from '../ui/row-mark'
 import { runTone } from '../../lib/runTone'
+import { AskStrip } from './AskStrip'
 
 /* The agents' runs, stacked above the bar (Abyss rule 3): a 48px glass
    card for each, two at most, then "n more", which opens Runs in Ask. A card is
@@ -53,19 +52,26 @@ import { runTone } from '../../lib/runTone'
    action. Which runs have one, in what order and for how long is in
    src/lib/runCards.ts. */
 
+const NO_CARDS: readonly RunCard[] = []
+
 export interface RunCardStackProps {
   canvasId: string
   /** Ask is open, or somebody marks up: the cards keep their count unseen */
   hidden?: boolean
+  /** where a phone has the strip of a run on comments, in place of its card: over the bar, or
+   *  in this box of the foot of Mark. Null where none shows, and on a computer */
+  strip?: 'dock' | HTMLElement | null
   /** opens Ask on the runs */
   onShowAll: () => void
   /** opens Ask on a conversation */
   onOpenThread: (threadId: string) => void
   /** opens Ask on one run */
   onOpenRun: (runId: string) => void
+  /** opens Connect AI (an editor's only) */
+  onConnect?: () => void
 }
 
-export function RunCardStack({ canvasId, hidden = false, ...props }: RunCardStackProps) {
+export function RunCardStack({ canvasId, hidden = false, strip = null, ...props }: RunCardStackProps) {
   const [stack] = useState(() => new RunCards(canvasId))
   const cards = useSyncExternalStore(stack.subscribe, stack.getSnapshot)
   useLayoutEffect(() => {
@@ -84,15 +90,25 @@ export function RunCardStack({ canvasId, hidden = false, ...props }: RunCardStac
       stack.hold('page', true)
     }
   }, [stack])
-  if (hidden || !cards.length) return null
-  return <Cards canvasId={canvasId} stack={stack} cards={cards} {...props} />
+  const isMobile = useIsMobile()
+  const onLine = (card: RunCard) => isMobile && isAsked(card.run)
+  /* one line at a time: the most pressing one */
+  const first = strip === null ? undefined : cards.find(onLine)
+  const others = hidden ? NO_CARDS : isMobile ? cards.filter((card) => !onLine(card)) : cards
+  if (!first && !others.length) return null
+  return (
+    <LookedAt stack={stack}>
+      {others.length > 0 && <Cards canvasId={canvasId} stack={stack} cards={others} {...props} />}
+      {first && strip && <Strip key={first.run.id} card={first} place={strip} onSeen={stack.dismiss} />}
+    </LookedAt>
+  )
 }
 
 /** The cards wait while the pointer or the keyboard is on them. A card that
  *  goes takes no leave of either, so both are read from where they are now. */
-function useLookedAt(stack: RunCards, ref: RefObject<HTMLElement | null>) {
+function LookedAt({ stack, children }: { stack: RunCards; children: ReactNode }) {
   useEffect(() => {
-    const within = (e: Event) => e.target instanceof Node && !!ref.current?.contains(e.target)
+    const within = (e: Event) => isInCards(e.target)
     /* a finger is gone once it has tapped */
     const over = (e: PointerEvent) => stack.hold('pointer', e.pointerType !== 'touch' && within(e))
     /* a press leaves the focus where it was made: only the keyboard's counts */
@@ -106,10 +122,42 @@ function useLookedAt(stack: RunCards, ref: RefObject<HTMLElement | null>) {
       stack.hold('pointer', false)
       stack.hold('keyboard', false)
     }
-  }, [stack, ref])
+  }, [stack])
   useEffect(() => {
-    if (!ref.current?.contains(document.activeElement)) stack.hold('keyboard', false)
+    if (!isInCards(document.activeElement)) stack.hold('keyboard', false)
   })
+  return children
+}
+
+/** The strip may be in the foot, apart from the cards. */
+const isInCards = (el: EventTarget | null) =>
+  el instanceof Element && el.closest('[data-run-cards], [data-ask-strip]') !== null
+
+/** The run on comments that a phone tells of, on one line. */
+function Strip({
+  card: { run, leaving },
+  place,
+  onSeen,
+}: {
+  card: RunCard
+  place: 'dock' | HTMLElement
+  onSeen: (runId: string) => void
+}) {
+  const told = useRunsTold()
+  const reader = useReader()
+  if (!isAsked(run)) return null
+  const strip = (
+    <AskStrip
+      run={run}
+      leaving={leaving}
+      reader={reader}
+      told={told[run.id]}
+      /* what is over has been read; what goes on comes back with its line */
+      onSee={() => !isOpen(run.state) && onSeen(run.id)}
+      inFoot={place !== 'dock'}
+    />
+  )
+  return place === 'dock' ? strip : createPortal(strip, place)
 }
 
 function Cards({
@@ -119,11 +167,10 @@ function Cards({
   onShowAll,
   onOpenThread,
   onOpenRun,
-}: Omit<RunCardStackProps, 'hidden'> & { stack: RunCards; cards: readonly RunCard[] }) {
+  onConnect,
+}: Omit<RunCardStackProps, 'hidden' | 'strip'> & { stack: RunCards; cards: readonly RunCard[] }) {
   const t = useT()
   const isMobile = useIsMobile()
-  const ref = useRef<HTMLElement>(null)
-  useLookedAt(stack, ref)
   const names = useFrameNames()
   const told = useRunsTold()
   const reader = useReader()
@@ -136,7 +183,6 @@ function Cards({
   }
   return (
     <section
-      ref={ref}
       aria-label={t('runs.cards')}
       data-run-cards=""
       /* on a phone the stack keeps to the left and leaves the zoom pill its
@@ -161,7 +207,16 @@ function Cards({
         </Pressable>
       )}
       {shown.map(({ run, leaving }) => {
-        const props = { run, leaving, names, reader, told: told[run.id], onDismiss: stack.dismiss, onOpen: open }
+        const props = {
+          run,
+          leaving,
+          names,
+          reader,
+          told: told[run.id],
+          onDismiss: stack.dismiss,
+          onOpen: open,
+          onConnect,
+        }
         return run.state === 'queued' ? (
           <QueuedCard key={run.id} canvasId={canvasId} {...props} />
         ) : (
@@ -186,13 +241,13 @@ function useCardFrame(run: Run, names: FrameNames): string | undefined {
 
 /** What was asked for. An outside agent on work of its own says what it is on,
  *  line after line: the newest one, while it is at it. */
-function useCardTitle(run: Run, t: Translate): string {
+function useCardTitle(run: Run, reader: Reader, t: Translate): string {
   const says = useStore((s) =>
     run.kind === 'external' && run.state === 'running'
       ? Object.values(s.presences).find((one) => one.kind === 'agent' && one.name === run.agent)?.status
       : undefined,
   )
-  return says?.trim() || runTitle(run, t)
+  return says?.trim() || runTitle(run, reader, t)
 }
 
 const DOT = 'size-[9px] rounded-full bg-current'
@@ -239,6 +294,8 @@ interface CardProps {
   onDismiss: (runId: string) => void
   /** opens Ask where the run is told: its conversation, else the run itself */
   onOpen: (run: Run) => void
+  /** opens Connect AI */
+  onConnect?: () => void
 }
 
 /** A place in line comes from the runs list, which is read only while a card
@@ -255,13 +312,18 @@ const QUIET = 'bare'
 const WANTED = 'default'
 
 /** One card, whatever its state. */
-export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOpen }: CardProps) {
+export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOpen, onConnect }: CardProps) {
   const t = useT()
-  const title = useCardTitle(run, t)
+  const title = useCardTitle(run, reader, t)
   const frameId = useCardFrame(run, names)
-  const agent = cardAgent(run, t)
+  const labels = useAskedLabels(isAsked(run) ? run : undefined)
+  const on = isAsked(run) && run.state === 'running' ? commentOn(run) : undefined
+  /* an ask has the comment that its agent is on where another run has the agent, which is in
+     its title: "A softer title, 2 of 3" */
+  const agent = on ? labels.get(on.id) : cardAgent(run, t)
+  const between = on ? ',' : ' ·'
   const says = useClock((now) => cardState(run, told, reader, now, t) ?? '')
-  const words = [agent, says].filter(Boolean).join(' · ')
+  const words = [agent, says].filter(Boolean).join(`${between} `)
   const time = useClock((now) => cardTime(run, told, now, t))
   /* on a computer "asked 3m ago" is in two, so that its time can give way too */
   const isMobile = useIsMobile()
@@ -269,8 +331,10 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
   const askedTime = useClock((now) => (!isMobile && cardAsks(run, told) ? cardAskedTime(run, told, now, t) : ''))
   const [busy, setBusy] = useState(false)
   const { state } = run
-  const on = stepOn(run)
+  const step = stepOn(run)
+  const nobody = useNobodyCame(run, reader.meId)
 
+  const chooses = useChooses(run)
   const act = (work: (run: Run) => Promise<unknown>) => (e: React.MouseEvent) => {
     /* the second click of a double one may land on the next card */
     if (!isFirstClick(e)) return
@@ -301,9 +365,15 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
     </Button>
   )
   const actions: Record<RunState, ReactNode> = {
-    queued: isStoppable(run) && action(t('runs.cancel'), act(stopRun)),
+    queued: isStoppable(run) && action(t(run.asked ? 'runs.stop' : 'runs.cancel'), act(stopRun)),
     running: isStoppable(run) && action(t('runs.stop'), act(stopRun), QUIET, <StopIcon size={12} />),
-    needs_input: action(t(told?.plan ? 'runs.cardReview' : 'runs.cardAnswer'), () => onOpen(run), WANTED),
+    needs_input: action(
+      t(told?.plan ? 'runs.cardReview' : chooses ? 'runs.cardChoose' : 'runs.cardAnswer'),
+      (e) => {
+        if (!openQuestion(run, { from: e.currentTarget as HTMLElement, byKeyboard: e.detail === 0 })) onOpen(run)
+      },
+      WANTED,
+    ),
     needs_review: action(
       t('runs.cardReview'),
       () => {
@@ -316,6 +386,41 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
     failed: isRetryable(run) && action(t('runs.retry'), act(retryRun)),
     stopped: action(t('runs.cardOpen'), () => onOpen(run)),
   }
+
+  /* two sentences and their button: no room on the one line of the others */
+  if (nobody)
+    return (
+      <div data-run-card={state} data-run-id={run.id} data-nobody-came={nobody.is} className="relative pt-2">
+        <div className="glass pointer-events-auto flex animate-enter flex-col gap-2 rounded-bar p-2 pl-1.5">
+          <Pressable
+            layout="inline"
+            focus="ring"
+            onClick={() => onOpen(run)}
+            className="min-w-0 cursor-pointer items-start gap-3 rounded-control pr-1 pl-0.5 text-left max-sm:gap-2"
+          >
+            <CardTile run={run} />
+            <span className="flex min-w-0 flex-1 flex-col">
+              <b data-run-card-title="" className="text-body font-medium break-words text-ink">
+                {nobody.title}
+              </b>
+              <span
+                data-run-card-meta=""
+                title={nobody.detail}
+                className="text-caption break-words text-ink-2 tabular-nums"
+              >
+                {nobody.detail}
+              </span>
+            </span>
+          </Pressable>
+          {reader.canEdit && (
+            <div className="flex flex-wrap gap-1.5 pl-11.5 max-sm:pl-10.5">
+              <NobodyCameActions run={run} is={nobody.is} meId={reader.meId} onConnect={onConnect} />
+              {actions.queued}
+            </div>
+          )}
+        </div>
+      </div>
+    )
 
   return (
     <div
@@ -337,8 +442,8 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
         >
           <CardTile run={run} />
           <span className="flex min-w-0 flex-1 flex-col">
-            <b data-run-card-title="" className="truncate text-body font-medium text-ink" title={title}>
-              {title}
+            <b data-run-card-title="" className="flex min-w-0 flex-col">
+              <RunTitle run={run} title={title} reader={reader} />
             </b>
             {/* one line: with no room for both the time goes under it, unseen */}
             <span
@@ -358,7 +463,7 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
                 {state !== 'running' && <span className="sr-only">{stateWords(run, told, reader, t)} · </span>}
                 {agent && (
                   <span className="whitespace-pre min-[901px]:line-clamp-1 min-[901px]:min-w-0 min-[901px]:shrink-[99999] min-[901px]:break-all min-[901px]:whitespace-normal">
-                    {stands ? `${agent} ·` : agent}
+                    {stands && !on ? `${agent} ·` : agent}
                   </span>
                 )}
                 {stands && (
@@ -366,7 +471,8 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
                     data-run-card-state=""
                     className="whitespace-pre min-[901px]:overflow-hidden min-[901px]:text-ellipsis"
                   >
-                    {agent ? ` ${stands}` : stands}
+                    {/* a comma stays with the words after it, whole when the comment ends in "…" */}
+                    {agent ? `${on ? ',' : ''} ${stands}` : stands}
                   </span>
                 )}
               </span>
@@ -395,12 +501,12 @@ export function RunCardView({ run, leaving, names, reader, told, onDismiss, onOp
             <XIcon className="size-3.5" />
           </IconButton>
         )}
-        {on && (
+        {step && (
           <span
             aria-hidden
             data-run-progress=""
             className="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-life transition-transform duration-slow ease-abyss"
-            style={{ transform: `scaleX(${on.index / on.total})` }}
+            style={{ transform: `scaleX(${step.index / step.total})` }}
           />
         )}
       </div>

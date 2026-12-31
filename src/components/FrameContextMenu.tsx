@@ -13,7 +13,7 @@ import { useFrameSaves } from '../lib/frameSaves'
 import { liveFrameUrl } from '../../shared/liveFrame'
 import { canRenderLiveFrame, hasLiveSnapshot, reloadLiveFrame, snapshotLiveFrame } from '../lib/liveFrame'
 import { openExternal } from '../lib/desktop'
-import { MOD_KEY } from '../lib/keys'
+import { MOD_KEY, SHIFT_KEY } from '../lib/keys'
 import { t as translate, useT } from '../lib/i18n'
 import { ContextMenuContent, ContextMenuSeparator } from './ui/context-menu'
 import {
@@ -225,7 +225,7 @@ export function FrameContextMenu({
                   ? t(allHidden ? 'stage.showFrames' : 'stage.hideFrames', { count: groupSize })
                   : t(allHidden ? 'stage.show' : 'stage.hide')
               }
-              keys={`${MOD_KEY}⇧H`}
+              keys={`${MOD_KEY}${SHIFT_KEY}H`}
               onSelect={() => setFramesHidden(groupFrames(), !allHidden)}
             />
             <ContextMenuSeparator />
@@ -306,7 +306,7 @@ export function FrameContextMenu({
                   ? t(allLocked ? 'stage.unlockFrames' : 'stage.lockFrames', { count: groupSize })
                   : t(allLocked ? 'stage.unlock' : 'stage.lock')
               }
-              keys={`${MOD_KEY}⇧L`}
+              keys={`${MOD_KEY}${SHIFT_KEY}L`}
               onSelect={() => setFramesLocked(groupFrames(), !allLocked)}
             />
             <ContextMenuSeparator />

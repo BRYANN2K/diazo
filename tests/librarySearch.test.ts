@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { EMPTY_TAXONOMY, type LibraryItem } from '../shared/library'
 import { buildIndex, idTokens, mergeSynonyms, parseQuery, searchIndex, tokenize } from '../shared/librarySearch'
 import { syntheticItems } from './libraryFixtures'
+import { referenceTiming } from './timeBudget'
 
 let n = 0
 function item(itemId: string, over: Partial<LibraryItem> = {}): LibraryItem {
@@ -205,20 +206,19 @@ describe('searchIndex', () => {
     expect(searchIndex(index, 'in:Auth').total).toBe(2)
   })
 
-  it('builds 10,000 items in time and answers within budget', () => {
+  it('builds 10,000 items in time and answers within budget', async () => {
     const items = syntheticItems(10_000)
-    const t0 = performance.now()
+    /* in the reference machine's milliseconds (tests/timeBudget.ts): a busy runner is several times slower */
+    const runs = { maxRuns: 5, withinMs: 500 }
+    const build = await referenceTiming(() => buildIndex(items, EMPTY_TAXONOMY), runs)
+    expect(build.ms).toBeLessThan(400)
     const big = buildIndex(items, EMPTY_TAXONOMY)
-    const build = performance.now() - t0
-    expect(build).toBeLessThan(400 * 3)
     const words = ['login', 'card bu', 'otp', 'kind:cp table', 'in:"Auth/Log in" modal', 'toast dark', 'chart', 'x']
-    const times: number[] = []
-    for (let i = 0; i < 200; i++) {
-      const t = performance.now()
-      searchIndex(big, words[i % words.length]!)
-      times.push(performance.now() - t)
+    /* each query by itself: the slowest one is held to the budget, not their average */
+    for (const word of words) {
+      const search = await referenceTiming(() => searchIndex(big, word), runs)
+      expect(search.ms, word).toBeLessThan(15)
     }
-    times.sort((a, b) => a - b)
-    expect(times[Math.floor(times.length * 0.95)]!).toBeLessThan(15 * 3)
-  })
+    /* nine timings, each beside its calibration: 1.5s here, more than vitest's 5s on a busy runner */
+  }, 30_000)
 })

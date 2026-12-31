@@ -5,11 +5,8 @@ import { stageRoom } from '../lib/stageRoom'
 import { useStore } from '../lib/store'
 import { hasToolLine } from '../lib/tools'
 import type { Room, WorldBox } from '../lib/viewFit'
-import { WINDOW_AIR, placeWindow, type Place } from '../lib/windowPlace'
+import { WINDOW_AIR, placeWindow, type Place, type Side } from '../lib/windowPlace'
 import { STANDS_ABOVE, boxAboveBar } from './use-notice-lift'
-
-/* what the list of names needs under the field */
-const LIST_H = 250
 
 /** What a window stands beside, in the px of the stage. */
 export interface Beside {
@@ -84,16 +81,19 @@ export function useWindowPlace(
     root,
     width,
     shape,
+    sides,
   }: {
     stage: RefObject<HTMLElement | null>
     root: RefObject<HTMLElement | null>
     /** the most it takes; a small room makes it narrower */
     width: number
     shape: unknown
+    /** the sides, the best one first: a constant */
+    sides?: readonly Side[]
   },
   beside: () => Beside | null,
 ) {
-  const [place, setPlace] = useState<{ side: Place['side']; above: boolean } | null>(null)
+  const [placed, setPlaced] = useState<Place['side']>()
   const side = useRef<Place['side'] | undefined>(undefined)
   const latest = useRef(beside)
   useLayoutEffect(() => {
@@ -105,12 +105,18 @@ export function useWindowPlace(
     const apply = () => {
       const at = latest.current()
       if (!stage.current || !at) return
-      let room = windowRoom(stage.current)
+      const room = windowRoom(stage.current)
       const wide = Math.min(width, room.width - 2 * WINDOW_AIR)
       el.style.width = `${wide}px`
       const height = el.offsetHeight
       const put = (room: Room) => {
-        const common = { room, width: wide, height, ...(side.current ? { before: side.current } : {}) }
+        const common = {
+          room,
+          width: wide,
+          height,
+          ...(side.current ? { before: side.current } : {}),
+          ...(sides ? { sides } : {}),
+        }
         const next = placeWindow({ ...common, thing: at.thing, ink: at.ink ?? [] })
         return next.side === 'over' && at.least ? placeWindow({ ...common, thing: at.least }) : next
       }
@@ -120,12 +126,11 @@ export function useWindowPlace(
         /* it goes over the cards, unless it would hide its own thing there */
         const higher = { ...room, height: top - room.top }
         const lifted = put(higher)
-        if (lifted.side !== 'over') [next, room] = [lifted, higher]
+        if (lifted.side !== 'over') next = lifted
       }
       side.current = next.side
       el.style.transform = `translate(${Math.round(next.left)}px, ${Math.round(next.top)}px)`
-      const above = next.top + height + LIST_H > room.top + room.height && next.top - room.top > LIST_H / 2
-      setPlace((p) => (p?.side === next.side && p.above === above ? p : { side: next.side, above }))
+      setPlaced(next.side)
     }
     const stop = followView(stage, apply)
     const grows = new ResizeObserver(apply)
@@ -139,6 +144,6 @@ export function useWindowPlace(
       grows.disconnect()
       cards.disconnect()
     }
-  }, [shape, stage, root, width])
-  return { side: place?.side, above: place?.above ?? false }
+  }, [shape, stage, root, width, sides])
+  return placed
 }

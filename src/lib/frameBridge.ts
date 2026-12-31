@@ -4,6 +4,7 @@
  * page (the element properties panel) reaches the live document through
  * these calls instead of holding an iframe ref of its own.
  */
+import { isShownAnotherPage } from './pageShown'
 import type { Backdrop } from './backdrop'
 import type { DropTarget, FlowPlacement } from './layers'
 import type { Interaction } from '../../shared/prototype'
@@ -192,13 +193,14 @@ function listen() {
     if (data?.type === 'doop:frame-updated' || data?.type === 'doop:text-selection') {
       const listeners = data.type === 'doop:frame-updated' ? changeListeners : selectionListeners
       for (const [frameId, win] of windows) {
-        if (ev.source === win) listeners.get(frameId)?.forEach((cb) => cb())
+        /* a page shown for a moment is nobody's to read */
+        if (ev.source === win && !isShownAnotherPage(frameId)) listeners.get(frameId)?.forEach((cb) => cb())
       }
       return
     }
     if (data?.type === 'doop:grips-moved') {
       for (const [frameId, win] of windows)
-        if (ev.source === win) gripFollowers.get(frameId)?.onMove(readGrips(ev.data))
+        if (ev.source === win && !isShownAnotherPage(frameId)) gripFollowers.get(frameId)?.onMove(readGrips(ev.data))
       return
     }
     if (typeof data?.type !== 'string' || typeof data.reqId !== 'number') return
@@ -247,10 +249,10 @@ export function noteFrameDocument(frameId: string, html: string | null) {
 }
 
 /** Resolve true once the frame's runtime shows `html`, false if it does not
- *  within the reply timeout. The store can run ahead of the frame's
+ *  within `timeoutMs`. The store can run ahead of the frame's
  *  throttled render, and a hit test on the older document would name its
  *  elements, not the ones `html` has in those places. */
-export function frameShows(frameId: string, html: string): Promise<boolean> {
+export function frameShows(frameId: string, html: string, timeoutMs = REPLY_TIMEOUT_MS): Promise<boolean> {
   if (shownDocuments.get(frameId) === html) return Promise.resolve(true)
   return new Promise((resolve) => {
     const set = documentListeners.get(frameId) ?? new Set()
@@ -264,7 +266,7 @@ export function frameShows(frameId: string, html: string): Promise<boolean> {
     const check = () => {
       if (shownDocuments.get(frameId) === html) done(true)
     }
-    const timer = window.setTimeout(() => done(false), REPLY_TIMEOUT_MS)
+    const timer = window.setTimeout(() => done(false), timeoutMs)
     set.add(check)
   })
 }

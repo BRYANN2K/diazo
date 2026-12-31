@@ -96,10 +96,15 @@ export class RunBoard {
 
   /** A comment as the canvas shows it now. */
   async commentNow(id: string): Promise<ElementComment | undefined> {
+    return (await this.thread(id)).find((comment) => comment.id === id)
+  }
+
+  /** The comment and its answers, as somebody who opens the canvas now reads them. */
+  async thread(id: string): Promise<ElementComment[]> {
     const room = await this.client.room(this.canvasId)
     room.close()
     const canvas = room.messages.find((m) => m.type === 'init') as unknown as { comments: ElementComment[] }
-    return canvas.comments.find((comment) => comment.id === id)
+    return canvas.comments.filter((comment) => comment.id === id || comment.parentId === id)
   }
 
   async addFrame(name: string): Promise<Frame> {

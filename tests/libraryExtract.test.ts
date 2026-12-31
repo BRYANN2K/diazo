@@ -199,7 +199,7 @@ describe('helpers', () => {
 })
 
 describe('budget', () => {
-  it('extracts a 300 KB document in under 50 ms', () => {
+  it('extracts a 300 KB document in under 50 ms', async () => {
     const cell = (i: number) =>
       `<div><div class="v"><span class="b">Item ${i} ${'lorem ipsum '.repeat(20)}</span></div><div class="m"><b>bk.scb-big-${i}</b> · note ${i}</div></div>`
     const cells = Array.from({ length: 900 }, (_, i) => cell(i)).join('')
@@ -211,7 +211,7 @@ describe('budget', () => {
        other files, runs it several times slower (152 ms best of five on
        one); CPU time and a calibration run beside each run take that out
        (tests/timeBudget.ts) */
-    const timing = referenceTiming(() => {
+    const timing = await referenceTiming(() => {
       items = extractFrameItems(input({ frame })).items.length
     })
     expect(items).toBe(901)

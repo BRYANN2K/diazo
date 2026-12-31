@@ -7,6 +7,7 @@ import { useRailDrawer } from '../lib/railDrawer'
 import { timeAgo } from '../lib/time'
 import { openCanvasTab } from '../lib/desktop'
 import { useT } from '../lib/i18n'
+import { MOD_KEY } from '../lib/keys'
 import { Logo } from './Logo'
 import { AccountMenu } from './DashShell'
 import { CanvasSearchModal } from './CanvasSearchModal'
@@ -242,7 +243,7 @@ export function AppRail({
     { key: 'home', label: t('rail.home'), icon: <HomeIcon size={19} />, on: home, run: () => scope('all') },
     {
       key: 'search',
-      label: t('rail.searchCanvasesShortcut'),
+      label: t('rail.searchCanvasesShortcut', { mod: MOD_KEY }),
       icon: <SearchIcon size={19} />,
       on: false,
       run: openSearch,

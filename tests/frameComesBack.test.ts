@@ -444,7 +444,7 @@ describe('a request to the agent', () => {
     expect(ids(actions.takeAgentCommentsFor(canvasId, AGENT))).toEqual([asked.id])
   })
 
-  it('taken, failed, solved or handed back before comes back exactly as it was', async () => {
+  it('taken, failed, solved or waiting for an answer before comes back exactly as it was', async () => {
     const [taken, failed, solved, plain] = [
       await say('@Diazo one'),
       await say('@Diazo two'),
@@ -454,12 +454,15 @@ describe('a request to the agent', () => {
     actions.takeAgentCommentsFor(canvasId, AGENT)
     actions.failComment(failed.id, 'No key')
     actions.resolveComment(solved.id, 'Ann')
-    actions.handBackComment(plain.id, AGENT)
+    actions.askQuestion(plain.id, { name: AGENT, isDiazo: true }, { text: 'How big?', choices: [] })
     const states = () => structuredClone([taken, failed, solved, plain].map((c) => actions.findComment(c.id)))
     const before = states()
+    const runState = () => runs.runOfAsk(actions.findComment(plain.id)!.reviewId!)?.state
+    expect(runState()).toBe('needs_input')
     remove()
     await bringBack()
     expect(states()).toEqual(before)
+    expect(runState()).toBe('needs_input')
   })
 })
 
@@ -476,15 +479,18 @@ describe('the task of a request', () => {
   }
   const answered = async (payer: string) => {
     const root = await say('Too small')
-    const answer = actions.replyToComment(root.id, ASK, 'Ben', 'ben')!
-    actions.holdTask(answer, payer)
-    return answer
+    const at = Date.now()
+    const by = { authorName: 'Ben', authorUserId: 'ben', createdAt: at, sentAt: at }
+    const ask = { id: `ask_name.${root.id}`, canvasId, pageId: root.pageId ?? '', status: 'sent' as const, ...by }
+    actions.replyToComment(root.id, ASK, 'Ben', 'ben', 'user', { ids: [], agents: ['Diazo'] }, 'Diazo')
+    actions.placeAsk(ask, 'Diazo', [root.id], { held: payer, how: 'name' })
+    return root
   }
   const drawn = async (payer: string) => {
     const comment = await draw()
     actions.writeWords(comment, ASK)
     const { change } = actions.lifeOf(comment)
-    actions.tellWords(comment.id, { change, mentions: { ids: [], roleText: ASK }, paid: true, held: payer })
+    actions.tellWords(comment.id, { change, people: [], agent: 'Diazo', held: payer })
     return comment
   }
   const retried = async (payer: string) => {

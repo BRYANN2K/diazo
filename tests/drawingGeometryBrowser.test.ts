@@ -4,9 +4,11 @@ import {
   commentMoves,
   drag,
   drawingPage,
+  holdReplies,
   page,
   patchRequests,
   pickVectorPath,
+  releaseReplies,
   saved,
   seedFrames,
   visibleDrawing,
@@ -317,29 +319,13 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     }
     await seedFrames([source])
     const rect = await visibleDrawing('Slow')
-    const iframe = (await (await page.$('iframe[title="Slow"]'))!.contentFrame())!
-    await iframe.evaluate(() =>
-      window.addEventListener(
-        'message',
-        (event) => {
-          if (event.data?.type !== 'doop:drawing-hit' || event.data.delayed) return
-          event.stopImmediatePropagation()
-          setTimeout(() => {
-            window.dispatchEvent(
-              new MessageEvent('message', { data: { ...event.data, delayed: true }, source: event.source }),
-            )
-            document.body.dataset.replied = 'true'
-          }, 250)
-        },
-        true,
-      ),
-    )
+    await holdReplies('doop:drawing-hit-result')
     await page.mouse.move(rect.x + 40, rect.y + 40)
     await page.mouse.down()
     await page.mouse.move(900, 600)
     if (cancel) await page.keyboard.press('Escape')
     await page.mouse.up()
-    await iframe.waitForFunction(() => document.body.dataset.replied === 'true')
+    await releaseReplies()
     if (cancel) {
       await page.evaluate(
         () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
@@ -348,8 +334,9 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
       expect(await page.$('iframe[title="Moving drawing"]')).toBeNull()
     } else {
       const result = await waitForFrames(2)
-      expect(result[0]!.html).not.toContain('data-doop-drawing')
       expect(result[1]).toMatchObject({ width: 100, height: 100, name: 'Rectangle' })
+      /* the drawing leaves its source once its own frame is saved */
+      await page.waitForFunction(() => !window.drawingHarness.state().frames[0]!.html.includes('data-doop-drawing'))
     }
   })
 
@@ -567,14 +554,20 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     expect(Math.abs(home.x + home.width / 2 - (box.x + 16))).toBeLessThan(8)
     let pin = home
 
-    /* onto empty canvas, right of the frame: the ghost rides along, the pin hides */
+    /* onto empty canvas, right of the frame: the ghost rides along, a dashed pin stays where it was */
     await page.mouse.move(pin.x + pin.width / 2, pin.y + pin.height / 2)
     await page.mouse.down()
     await page.mouse.move(box.x + box.width + 100, box.y + 100, { steps: 6 })
     await page.waitForSelector('[data-comment-drag]')
     expect(
-      await page.$eval('[data-comment-pin][aria-label="Alice: Move me"]', (el) => getComputedStyle(el).opacity),
-    ).toBe('0')
+      await page.$eval('[data-comment-pin][aria-label="Alice: Move me"]', (el) => {
+        const { borderTopStyle, backgroundColor, color } = getComputedStyle(el)
+        return [borderTopStyle, backgroundColor, color]
+      }),
+    ).toEqual(['dashed', 'rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)'])
+    const left = (await (await page.$('[data-comment-pin][aria-label="Alice: Move me"]'))!.boundingBox())!
+    expect(Math.abs(left.x - home.x)).toBeLessThan(1)
+    expect(Math.abs(left.y - home.y)).toBeLessThan(1)
     const ghost = (await (await page.$('[data-comment-drag]'))!.boundingBox())!
     expect(Math.abs(ghost.x + ghost.width / 2 - (box.x + box.width + 100))).toBeLessThan(3)
     expect(Math.abs(ghost.y + ghost.height / 2 - (box.y + 100))).toBeLessThan(3)

@@ -238,7 +238,7 @@ describe.skipIf(!findBrowserPath())('what a stroke shows, on a page', { timeout:
       await of.waitForSelector(THREAD, { hidden: true })
       await of.click('[data-head-comments]')
       await of.waitForFunction(
-        (line) => [...document.querySelectorAll('[role=button] .line-clamp-3')].some((el) => el.textContent === line),
+        (line) => [...document.querySelectorAll('[data-row-words]')].some((el) => el.textContent === line),
         {},
         words,
       )

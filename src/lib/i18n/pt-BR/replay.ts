@@ -17,7 +17,7 @@ export const replay = {
   openRun: 'Abrir a execução',
   rollback: 'Desfazer esta execução',
   rollingBack: 'Desfazendo…',
-  rollbackDone: { one: '{count} frame restaurado — ⌘Z refaz', other: '{count} frames restaurados — ⌘Z refaz' },
+  rollbackDone: { one: '{count} frame restaurado — {mod}Z refaz', other: '{count} frames restaurados — {mod}Z refaz' },
   rollbackNothing: 'Nada a desfazer: todos os frames desta execução já não existem.',
   rollbackFailed: 'Não foi possível desfazer esta execução.',
   rollbackConflictTitle: 'Alguns frames mudaram depois desta execução',

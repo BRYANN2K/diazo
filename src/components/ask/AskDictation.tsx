@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import { useIsMobile, phoneLayout } from '../../hooks/use-mobile'
 import { useDictation } from '../../hooks/useDictation'
 import { openAskField, useAskFieldInView } from '../../lib/askOpen'
-import { follow, hear, moveCaret, type Heard } from '../../lib/heardWords'
+import { follow, putHeard, type Heard } from '../../lib/heardWords'
 import { t as translate, useT } from '../../lib/i18n'
 import { canEditOpenCanvas, useStore } from '../../lib/store'
 
@@ -90,28 +90,12 @@ export function AskDictation({ canvasId, guest, children }: { canvasId: string; 
   )
 }
 
-/** Puts what was heard in the draft. A caret in the field stays where the person has it:
- *  a value that is set from outside would send it to the end. */
+/** Puts what was heard in the draft. */
 function write(canvasId: string, last: Heard | null, said: string): Heard {
   const s = useStore.getState()
-  const draft = s.composerDrafts[canvasId] ?? ''
-  const next = hear(last, draft, said)
-  if (next.draft === draft) return next
   const focused = document.activeElement
   const field = focused instanceof HTMLTextAreaElement && focused.closest('[data-ask-field]') ? focused : null
-  const caret = field && ([field.selectionStart, field.selectionEnd] as const)
-  flushSync(() => s.setComposerDraft(canvasId, next.draft))
-  if (!field || !caret) return next
-  /* the words as they were in that draft: none yet, or in the place they still have */
-  const was = placeIn(next, draft)
-  field.setSelectionRange(moveCaret(caret[0], was, next), moveCaret(caret[1], was, next))
-  return next
-}
-
-/** What the new words took the place of, in the draft from before. */
-function placeIn(next: Heard, draft: string): { at: number; words: string } {
-  const after = next.draft.length - (next.at + next.words.length)
-  const end = draft.length - after
-  const at = Math.min(next.at, end)
-  return { at, words: draft.slice(at, end) }
+  return putHeard(field, s.composerDrafts[canvasId] ?? '', last, said, (draft) =>
+    flushSync(() => s.setComposerDraft(canvasId, draft)),
+  )
 }

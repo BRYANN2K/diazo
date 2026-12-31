@@ -55,6 +55,8 @@ const DETAIL = 61
 /** The ground inside a closed stroke, for the ground of its box: 0.79 in a round, 0.5 in
  *  a triangle, about none in a cross. A loop made twice round counts twice. */
 const FILLED = [0.65, 2.3] as const
+/** Under this, a stroke that ends where it began went round nothing: a cross in one go. */
+const CLOSED = [0.3, Infinity] as const
 /** A closed stroke this large for the box, in it or beside it, is another box. */
 const OTHER_BOX = 0.7
 /** The box is a stroke too: this many can be its parts. */
@@ -74,12 +76,31 @@ interface Shape {
   kind?: SketchKind
 }
 
-function isClosed(stroke: InkStroke, box: InkBox, shortest: number): boolean {
+function isClosed(
+  stroke: InkStroke,
+  box: InkBox,
+  shortest: number,
+  [least, most]: readonly [number, number] = FILLED,
+): boolean {
   if (stroke.kind !== 'pen' || !isLoop(stroke.points)) return false
   const thin = Math.min(box.width, box.height)
   if (thin <= shortest || Math.max(box.width, box.height) > thin * FLAT) return false
   const filled = twiceInside(stroke.points) / 2 / area(box)
-  return filled >= FILLED[0] && filled <= FILLED[1]
+  return filled >= least && filled <= most
+}
+
+/** The stroke that is the box of a sketch: the largest closed one, whatever its shape, for a
+ *  box may be drawn last, round what it holds. The size that an agent reads, the place where
+ *  one more stroke joins and the parts all go by it: a closed stroke that is no box for the
+ *  parts leaves none. Closed strokes of `shortest` or less are dots. */
+export function boxStroke<S extends InkStroke>(strokes: readonly S[], shortest = 0): S | undefined {
+  let largestYet: { stroke: S; size: number } | undefined
+  for (const stroke of strokes) {
+    const box = boxOf(stroke.points)
+    if (!isClosed(stroke, box, shortest, CLOSED)) continue
+    if (!largestYet || area(box) > largestYet.size) largestYet = { stroke, size: area(box) }
+  }
+  return largestYet?.stroke
 }
 
 function kindOf(stroke: InkStroke, box: InkBox, closed: boolean, shortest: number): SketchKind | undefined {
@@ -173,13 +194,14 @@ function inOrder(shapes: readonly Shape[]): Shape[] {
 }
 
 /**
- * The parts of a sketch, one for each stroke but the box, in the order one reads them.
+ * The parts of a sketch, one for each stroke but the box and the dots, in the order one reads them.
  * None when it is not sure. `limit` is how far from the box a stroke may be and still
  * belong to it, in the px of the page: 24px of the screen, divided by the zoom. When it
  * is no number, or there are more strokes than a comment holds, it is not sure either.
  */
 export function sketchParts(strokes: readonly InkStroke[], limit: number): SketchKind[] {
-  const drawn = strokes.filter((s) => s.points.length > 0)
+  /* a press that stayed still is one point: it is no part, and takes nothing from the others */
+  const drawn = strokes.filter((s) => s.points.length > 1)
   if (!Number.isFinite(limit) || drawn.length > MAX_STROKES) return []
   /* half the limit is 12px of the screen: shorter than that, a dot */
   const shapes = drawn.map((s) => shapeOf(s, limit / 2))

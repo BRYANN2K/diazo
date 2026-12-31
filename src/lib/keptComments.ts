@@ -1,20 +1,34 @@
 import { nanoid } from 'nanoid'
 import { create } from 'zustand'
 import type { ElementComment } from '../../shared/types'
-import type { CommentPlace } from '../../shared/commentPlace'
+import { inkBox, inkNow, type CommentPlace } from '../../shared/commentPlace'
+import { gathered, isSameThing, pinnedOn, thingsOf, toggled, uncounted, withPaths } from '../../shared/commentThings'
+import { drawingLock } from '../../shared/comments'
 import { frameWorldPoint } from '../../shared/frameRotation'
 import { canvasPages } from '../../shared/pages'
-import { boxOf, isMark, toLocal, type InkStroke, type MarkInk, type MarkTarget } from '../../shared/reviewInk'
+import {
+  MAX_STROKES,
+  boxOf,
+  commentFrameId,
+  isMark,
+  isOnItsInk,
+  isPointedAgain,
+  toLocal,
+  type InkStroke,
+  type MarkInk,
+  type MarkTarget,
+} from '../../shared/reviewInk'
+import { isSketch, sketchBox, type Sketch } from '../../shared/sketch'
 import type { Point } from './commentMove'
 import { ApiError, api } from './api'
 import {
-  ENTRY_VERSION,
   entryNamed,
   nextOrder,
   purgeEntries,
   readEntries,
   readEntry,
   removeEntry,
+  versionOf,
   writeEntry,
   type CommentEntry,
   type Making,
@@ -25,19 +39,29 @@ import {
   type CommentPort,
   type CommentQueue,
   type Failure,
-  type QueueState,
+  type QueueOptions,
   type QueueView,
   type Saved,
+  type Things,
   type Why,
   type Words,
 } from './commentQueue'
 import { hasWords } from './commentWords'
 import { hasNoConnection, setConnection, useConnection } from './connection'
-import { drawingBody, drawingInk, type Drawing } from './drawings'
+import {
+  drawingBody,
+  drawingInk,
+  drawingOf,
+  penPage,
+  samePage,
+  strokesNow,
+  type Drawing,
+  type PenPage,
+} from './drawings'
 import { t, type PlainMessageKey } from './i18n'
-import { leavingComments, unsentWords } from './leavingComments'
+import { lastKnownNames } from './knownNames'
+import { holdInk, holdThings, leavingComments, sayInk, sayThings, unsentWords } from './leavingComments'
 import { navigate } from './navigate'
-import { lastKnownPeople } from '../hooks/use-mention-people'
 import { placeOf } from './pinPlaces'
 import { posthog } from './posthog'
 import { useStore } from './store'
@@ -83,6 +107,8 @@ export interface Kept {
   drawing?: Drawing
   /** where one clicked, or where the pin of one's comment is */
   place?: ClickPlace
+  /** its things as this page picked them, with their paths, once one was added or taken out */
+  picked?: Things
   /** where it was put on the page, for when its frame is gone */
   spot?: Point
   /** the request that makes it has left once */
@@ -101,6 +127,10 @@ export interface Kept {
   waiting?: number
   /** Home has said that its canvas is closed to its author */
   isTold?: boolean
+  /** settles with the first answer that the comment is there */
+  made: { done: Promise<void>; resolve: () => void }
+  /** a click on a frame that was a picture: until it is put on what the frame says is there */
+  placing?: Promise<void>
 }
 
 export interface KeptView extends Omit<QueueView, 'failure'> {
@@ -179,10 +209,10 @@ export const toldRows = (list: readonly KeptRow[], canvasId: string | undefined)
 
 /** A comment that the server does not have, in the shape of the ones it has. */
 export function commentOf(kept: Kept, from: string): ElementComment {
-  const { drawing, place, canvasId, pageId, at } = kept
+  const { place, canvasId, pageId, at } = kept
   const { id, text } = kept.queue.view()
   const ink = inkOf(kept)
-  const targets = drawing?.about.targets ?? place?.targets
+  const targets = targetsOf(kept)
   return {
     id,
     canvasId,
@@ -270,6 +300,20 @@ function lateBody(body: Making['body']): Making['body'] {
 const isLate = ({ make, isTried, waiting }: Kept) =>
   !!make || isTried === true || (waiting !== undefined && Date.now() - waiting >= LATE_MS)
 
+/** All the strokes of a sketch, in the pixels of its frame, with what they look like. */
+function inkBody(drawing: Drawing): Making['body'] {
+  const { strokes, strokesIn, frame, sketch, refs } = lateBody({ ...drawingBody(drawing) })
+  return { strokes, strokesIn, frame, sketch, refs }
+}
+
+/** Once what the last stroke lies on is known, also when one more came meanwhile. */
+async function readAll(kept: Kept): Promise<void> {
+  for (let read: Drawing | undefined; read !== kept.drawing;) {
+    read = kept.drawing
+    await read?.read
+  }
+}
+
 function clickMaking(canvasId: string, place: ClickPlace): Making {
   const { pageId, frameId, selector, elementId, snippet = '', x, y, elementOrigin, targets } = place
   if (!frameId) return { path: `/api/canvases/${canvasId}/comments`, body: { pageId, x, y }, words: 'text' }
@@ -283,27 +327,35 @@ function portOf(kept: Kept): CommentPort {
   const land = async (request: Promise<ElementComment>): Promise<Saved> => {
     const comment = await savedWords(request, canvasId)
     /* somebody else is signed in by now: it is not theirs to see */
-    if (kept.account !== owner) return comment
+    if (kept.account !== owner) return { text: comment.text }
     kept.comment = comment
     unsentWords.delete(comment.id)
     const s = useStore.getState()
     if (s.canvas?.id === comment.canvasId) s.upsertComment(comment)
-    return comment
+    return { text: comment.text, ...(comment.ink ? { strokes: comment.ink.strokes.length } : {}) }
   }
-  const people = ({ picked }: Words) => (picked ? { mentions: picked } : {})
+  const people = ({ picked }: Pick<Words, 'picked'>) => (picked ? { mentions: picked } : {})
   return {
     async create(id, words, last = false) {
-      if (!last) await kept.drawing?.read
+      if (!last) await readAll(kept)
       const { path, body, words: name } = makingOf(kept)!
       const leaves = isLate(kept) ? lateBody(body) : body
       kept.isTried = true
       const request = JSON.stringify({ ...leaves, id, [name]: words.text, ...people(words), done: false })
       const outlive = (last || !!kept.drawing) && request.length < OUTLIVE_BYTES
-      return land(api.makeComment(path, request, kept.account, outlive))
+      const saved = await land(api.makeComment(path, request, kept.account, outlive))
+      kept.made.resolve()
+      return saved
     },
-    change: (id, words, done, last) => {
-      const said = words ? { note: words.text, ...people(words) } : {}
-      return land(api.rewordComment(id, { ...said, done }, kept.account, last))
+    async change(id, change, done, last) {
+      const hasInk = change?.strokes !== undefined
+      if (hasInk && !last) await readAll(kept)
+      const ink = hasInk && kept.drawing ? { ink: inkBody(kept.drawing) } : {}
+      const said = change?.text === undefined ? {} : { note: change.text, ...people(change) }
+      const on = change?.things ? { targets: change.things } : {}
+      const words = { ...said, ...on, ...ink, done }
+      const outlive = last && (!hasInk || JSON.stringify(words).length < OUTLIVE_BYTES)
+      return land(api.rewordComment(id, words, kept.account, outlive))
     },
     remove: (id, last) => answered(api.deleteComment(id, kept.account, last)),
     restore: (id) => land(api.restoreComment(id, kept.account)),
@@ -395,14 +447,14 @@ type Start = Pick<Kept, 'canvasId' | 'pageId' | 'drawing' | 'place' | 'comment'>
 
 function queueOf(
   kept: Kept,
-  options: { id: string; drawn: boolean; existing?: string; held?: boolean; state?: QueueState },
+  options: Pick<QueueOptions, 'id' | 'drawn' | 'existing' | 'existingStrokes' | 'held' | 'state'>,
 ) {
   const queue: CommentQueue = commentQueue({
     ...options,
     port: portOf(kept),
     canMake: () => !!makingOf(kept),
     failureOf,
-    hasWords: (text) => hasWords(text, lastKnownPeople(kept.canvasId)),
+    hasWords: (text) => hasWords(text, lastKnownNames(kept.canvasId)),
     newId: () => nanoid(12),
     ready: () => {
       kept.waiting ??= Date.now()
@@ -425,9 +477,16 @@ function queueOf(
         hide(kept)
         useStore.getState().pushNotice(t('ink.lost'))
       },
+      strokesBack: (count, isRefused) => takeBack(kept, count, isRefused),
     },
   })
   return queue
+}
+
+function deferred(): Kept['made'] {
+  let resolve = () => {}
+  const done = new Promise<void>((settle) => (resolve = settle))
+  return { done, resolve }
 }
 
 function keep(start: Start, held: boolean): Kept {
@@ -445,9 +504,11 @@ function keep(start: Start, held: boolean): Kept {
     at: Date.now(),
     ...(place ? { spot: frame ? frameWorldPoint(place, frame) : { x: place.x, y: place.y } } : {}),
     ...(place && !comment ? { make: clickMaking(start.canvasId, place) } : {}),
+    made: deferred(),
   } as Kept
   const drawn = !!drawing || (!!comment && isMark(comment))
-  kept.queue = queueOf(kept, { id, drawn, ...(comment ? { existing: comment.text } : {}), held })
+  const existing = comment && { existing: comment.text, existingStrokes: comment.ink?.strokes.length }
+  kept.queue = queueOf(kept, { id, drawn, ...existing, held })
   all.add(kept)
   store(kept)
   show()
@@ -464,21 +525,150 @@ export function keepDrawing(drawing: Drawing): Kept {
 /** The same drawing with one more stroke, or with what it lies on. */
 export function redraw(kept: Kept, drawing: Drawing) {
   kept.drawing = drawing
+  saveStrokes(kept)
   store(kept)
   storeOnceRead(kept, drawing)
   show()
 }
 
 /** What is under the ink is known a moment after it is drawn. */
-const storeOnceRead = (kept: Kept, drawing: Drawing) =>
-  void drawing.read.then(() => kept.drawing === drawing && store(kept)).catch(() => {})
+const storeOnceRead = (kept: Kept, drawing: Drawing) => {
+  void drawing.read
+    .then(() => {
+      if (kept.drawing !== drawing) return
+      saveStrokes(kept)
+      store(kept)
+    })
+    .catch(() => {})
+  if (drawing.late && !awaited.has(drawing)) void nameOnceAwake(kept, drawing).catch(() => {})
+}
+
+/* the drawings whose frame is being woken */
+const awaited = new WeakSet<Drawing>()
+
+/** Its frame was a picture. When it answers, the request that makes the comment says what
+ *  is there; when that one has left already, one more says it. */
+async function nameOnceAwake(kept: Kept, drawing: Drawing): Promise<void> {
+  awaited.add(drawing)
+  if (!(await drawing.late) || kept.drawing !== drawing) return
+  store(kept)
+  show()
+  const body = drawingBody(drawing)
+  if (!kept.isTried || (!body.targets.length && !body.sketch)) return
+  await kept.made.done
+  await api.nameDrawing(kept.queue.view().id, body, kept.account)
+}
+
+/** A click on a picture is on its frame, at its point, from the start: it goes on the thing
+ *  once the frame has said what is there. */
+export function placeOnceAwake(kept: Kept, later: Promise<ClickPlace | null>) {
+  const from = kept.place
+  const placing = later.then(async (place) => {
+    /* without an answer it stays where it is */
+    if (!place?.targets) return
+    kept.place = place
+    kept.make = clickMaking(kept.canvasId, place)
+    store(kept)
+    show()
+    if (!kept.isTried) return
+    await kept.made.done
+    const id = kept.queue.view().id
+    const saved = useStore.getState().comments.find((c) => c.id === id)
+    /* its pin was taken elsewhere meanwhile: it stays where it was put */
+    if (saved && (saved.x !== from?.x || saved.y !== from?.y)) return
+    const { pageId: _pageId, frameId, ...anchor } = place
+    if (frameId) await api.moveComment(id, { frameId, ...anchor })
+  })
+  kept.placing = placing.catch(() => {}).then(() => void (kept.placing = undefined))
+}
+
+/** Each stroke of a sketch is saved as it comes, from the moment one knows that it is one. */
+function saveStrokes({ drawing, queue }: Kept) {
+  if (drawing?.about.sketch) queue.draw(drawing.strokes.length)
+}
+
+/* ---- a sketch, and its next stroke ---- */
+
+/**
+ * A sketch as one more stroke finds it: its strokes where its frame is now, in whatever page
+ * or tab they were drawn. Null when it is no sketch, or takes no other stroke: it is full, its
+ * frame is not on this page, or its author may not change it any more.
+ */
+export function openSketch(kept: Kept, page: PenPage): Drawing | null {
+  const { drawing } = kept
+  const saved = savedOf(kept)?.ink
+  const isAhead = !!drawing && drawing.strokes.length >= (saved?.strokes.length ?? 0)
+  const sketch = isAhead ? drawing.about.sketch : saved?.sketch
+  const frame = page.frames.find((f) => f.id === frameOf(kept))
+  if (!sketch || !frame || frame.hidden || kept.canvasId !== page.canvasId || !mayChange(kept)) return null
+  if (isAhead) return drawing.strokes.length < MAX_STROKES ? drawingNow(drawing, page) : null
+  const strokes = [...inkNow(saved!, frame)]
+  if (strokes.length >= MAX_STROKES) return null
+  return {
+    ...{ id: kept.queue.view().id, page, strokes, bbox: inkBox(strokes), zoom: 1, endedAt: 0 },
+    about: { frame, targets: [], sketch },
+    read: Promise.resolve(),
+  }
+}
+
+/** The same drawing where its frame is now, also once its last stroke was read. */
+function drawingNow(drawing: Drawing, page: PenPage): Drawing {
+  const now = () => {
+    const strokes = [...strokesNow(drawing, page)]
+    return { strokes, bbox: inkBox(strokes), about: drawing.about }
+  }
+  const here: Drawing = { ...drawing, page, ...now(), read: drawing.read.then(() => void Object.assign(here, now())) }
+  return here
+}
+
+/** The box of a sketch, in the px of its frame. */
+export const boxOfSketch = (drawing: Drawing) => {
+  const local = drawingInk(drawing).local
+  return sketchBox(drawing.strokes.map((stroke, i) => ({ ...stroke, points: local?.[i] ?? stroke.points })))
+}
+
+/** A sketch with one more stroke. The request that made it before is not the one to send. */
+export function drawOn(kept: Kept, drawing: Drawing) {
+  own(kept)
+  kept.make = undefined
+  redraw(kept, drawing)
+}
+
+/* who has the window: it goes with the strokes (markWindow.ts) */
+let moved: (from: Kept, to: Kept) => void = () => {}
+export const onStrokesMoved = (listener: typeof moved) => (moved = listener)
+
+/** The strokes after the first `count` are not on this comment. Refused by the server, they
+ *  begin another one, with nothing else in it. */
+function takeBack(kept: Kept, count: number, isRefused: boolean) {
+  const { drawing } = kept
+  if (!drawing) return
+  /* what the server has, without the strokes that this page showed on it */
+  const { id, exists } = kept.queue.view()
+  if (exists) sayUnsent(kept, id, undefined)
+  kept.comment = savedOf(kept)
+  if (kept.comment?.ink) {
+    kept.drawing = undefined
+    kept.make = undefined
+  }
+  if (!isRefused) return
+  const now = penPage()
+  const { frame } = drawing.about
+  const page = now && samePage(now, drawing.page) ? now : { ...drawing.page, frames: frame ? [frame] : [] }
+  const strokes = strokesNow(drawing, page).slice(count)
+  if (!strokes.length) return
+  const next = drawingOf({ page, strokes, bbox: inkBox(strokes), zoom: drawing.zoom }, null)
+  const another = keepDrawing(next)
+  moved(kept, another)
+  another.queue.release()
+}
 
 export const keepClick = (canvasId: string, place: ClickPlace): Kept =>
   keep({ canvasId, pageId: place.pageId, place }, false)
 
 /** One's own comment, to change its words. `at` is where its pin is on its frame now. */
 export function keepComment(comment: ElementComment, pageId: string, at?: Point): Kept {
-  const place = isMark(comment)
+  const place = isOnItsInk(comment)
     ? undefined
     : {
         pageId,
@@ -518,7 +708,7 @@ function entryOf(kept: Kept, tab: string): CommentEntry {
   const { queue, order, canvasId, canvasName, pageId, at, spot, isTold } = kept
   const make = makingOf(kept)
   return {
-    v: ENTRY_VERSION,
+    v: versionOf(queue.state()),
     order,
     tab,
     id: queue.view().id,
@@ -534,8 +724,19 @@ function entryOf(kept: Kept, tab: string): CommentEntry {
   }
 }
 
-/** New words that the server does not have yet are what one reads on the comment here. */
-function sayUnsent({ queue }: Kept, id: string, text: string | undefined) {
+/** New words that the server does not have yet are what one reads on the comment here, and
+ *  its lines and its pin are on the things its author has it on. */
+function sayUnsent({ queue, drawing }: Kept, id: string, text: string | undefined) {
+  const things = text === undefined ? undefined : queue.things()
+  const shown = useStore.getState().comments.find((c) => c.id === id)
+  const now = shown && sayThings(shown, things)
+  if (!shown) holdThings(id, things)
+  if (now !== shown) useStore.setState(({ comments }) => ({ comments: comments.map((c) => (c === shown ? now! : c)) }))
+  const ink = text !== undefined && drawing && queue.lacksStrokes() ? drawingInk(drawing) : undefined
+  if (shown) {
+    const inked = sayInk(now!, ink)
+    if (inked !== now) useStore.setState(({ comments }) => ({ comments: comments.map((c) => (c === now ? inked : c)) }))
+  } else holdInk(id, ink)
   const before = unsentWords.get(id)
   const reads = (words: string) =>
     useStore.setState(({ comments }) => ({ comments: comments.map((c) => (c.id === id ? { ...c, text: words } : c)) }))
@@ -561,6 +762,7 @@ function startOf(entry: CommentEntry): Pick<Kept, 'drawing' | 'place'> {
   const seen = body.frame as NonNullable<ReturnType<typeof drawingBody>['frame']> | undefined
   const snippet = typeof body.snippet === 'string' ? body.snippet : undefined
   const frame = frameId && seen ? { ...seen, id: frameId, name: '' } : undefined
+  const sketch = body.sketch as Sketch | undefined
   return {
     drawing: {
       id,
@@ -569,7 +771,7 @@ function startOf(entry: CommentEntry): Pick<Kept, 'drawing' | 'place'> {
       bbox: boxOf(strokes.flatMap((s) => s.points)),
       zoom: 1,
       endedAt: entry.at,
-      about: { targets, ...(frame ? { frame } : {}), ...(snippet ? { snippet } : {}) },
+      about: { targets, ...(frame ? { frame } : {}), ...(snippet ? { snippet } : {}), ...(sketch ? { sketch } : {}) },
       read: Promise.resolve(),
     },
   }
@@ -584,7 +786,7 @@ function read(key: string, entry: CommentEntry, tab: string | undefined, known?:
   const waiting = known?.waiting ?? Date.now()
   const now = { canvasId, canvasName, pageId, order, at, tab, account: owner, stored: state.want.text, waiting }
   const kept: Kept = Object.assign(
-    known ?? ({ key } as Kept),
+    known ?? ({ key, made: deferred() } as Kept),
     now,
     startOf(entry),
     isTold ? { isTold } : {},
@@ -716,6 +918,7 @@ function forgetAll() {
       kept.queue.dispose()
       leavingComments.delete(id)
       unsentWords.delete(id)
+      holdInk(id, undefined)
     }
   }
   all.clear()
@@ -739,6 +942,9 @@ export function forgetAccount(account: string) {
 /** The ink of a comment, wherever it is known from. */
 export const inkOf = ({ drawing, comment }: Kept): MarkInk | undefined => (drawing ? drawingInk(drawing) : comment?.ink)
 
+/** Whether one writes on a sketch: its ink may be here alone, or only in the room. */
+export const isKeptSketch = (kept: Kept): boolean => isSketch({ ink: inkOf(kept) ?? savedOf(kept)?.ink })
+
 /** Where a comment one writes is now, whether or not the server has it. */
 export function placeOfKept(kept: Kept, byFrame?: Parameters<typeof placeOf>[2]): CommentPlace | null {
   const { canvas, comments } = useStore.getState()
@@ -748,7 +954,7 @@ export function placeOfKept(kept: Kept, byFrame?: Parameters<typeof placeOf>[2])
   /* a page that is gone leaves it on the first one, where it can be read */
   const shownPage = canvasPages(canvas).some((page) => page.id === pageId) ? pageId : canvasPages(canvas)[0]!.id
   /* a frame deleted meanwhile leaves the ink where it was drawn */
-  if (drawing) {
+  if (drawing && !(saved && isPointedAgain(saved))) {
     const ink = drawingInk(drawing)
     const onPage = { ...ink, frameId: undefined, local: undefined, turn: undefined }
     return placeOf(canvas, { pageId, ink }, byFrame) ?? placeOf(canvas, { pageId: shownPage, ink: onPage })
@@ -762,7 +968,7 @@ export function forgetEmpty() {
   for (const kept of all) {
     if (kept.tab !== undefined) continue
     const { exists, gone, saved, text } = kept.queue.view()
-    if (!kept.drawing && !kept.comment && !exists && !gone && !saved && !hasWords(text, lastKnownPeople(kept.canvasId)))
+    if (!kept.drawing && !kept.comment && !exists && !gone && !saved && !hasWords(text, lastKnownNames(kept.canvasId)))
       all.delete(kept)
   }
   show()
@@ -774,6 +980,78 @@ export function writeWords(kept: Kept, text: string, picked?: readonly string[])
   kept.queue.write(text, picked)
 }
 
+/* ---- its things ---- */
+
+/** The comment as this page shows it, when the server has it. */
+const savedOf = (kept: Kept): ElementComment | undefined => {
+  const { id } = kept.queue.view()
+  return useStore.getState().comments.find((c) => c.id === id) ?? kept.comment
+}
+
+/** What a comment is on, for its window: as its author has it, before the server does too. */
+export const targetsOf = (kept: Kept): readonly MarkTarget[] | undefined =>
+  savedOf(kept)?.targets ?? kept.drawing?.about.targets ?? kept.place?.targets
+
+function thingsNow(kept: Kept): MarkTarget[] {
+  const { queue, drawing, place, picked } = kept
+  const waiting = queue.things()
+  if (waiting) return [...waiting]
+  const known = picked ?? drawing?.about.targets ?? place?.targets
+  const saved = savedOf(kept)
+  if (saved) return withPaths(thingsOf(saved), known)
+  return drawing
+    ? thingsOf({ ink: drawingInk(drawing), targets: drawing.about.targets })
+    : thingsOf(place ?? { x: 0, y: 0 })
+}
+
+/** The frame it is about, if it is on one. What this page shows of it comes first: somebody
+ *  may have put it on a thing of another frame since. */
+export function frameOf(kept: Kept): string | undefined {
+  const saved = savedOf(kept)
+  return saved ? commentFrameId(saved) : (kept.drawing?.about.frame?.id ?? kept.place?.frameId)
+}
+
+/** Whether its author may still change it, as far as this page knows. */
+export function mayChange(kept: Kept): boolean {
+  const { failure, id, exists } = kept.queue.view()
+  if (failure?.kind === 'refused' && !mayTryAgain(failure.why)) return failure.why === 'long'
+  const { comments, reviews } = useStore.getState()
+  const saved = exists ? comments.find((c) => c.id === id) : undefined
+  const status = reviews.find((r) => r.id === saved?.reviewId)?.status
+  return !saved || !kept.account || !drawingLock(saved, comments, status, kept.account)
+}
+
+/** Add a thing to a comment, or take it out when it is there. After a stroke that is saved at
+ *  once, after a click with the first word. `last` and `full` are why it did not. */
+export function toggleThing(kept: Kept, thing: MarkTarget): 'done' | 'last' | 'full' {
+  const from = thingsNow(kept)
+  const things = toggled(from, thing)
+  if (!Array.isArray(things)) return things
+  own(kept)
+  const targets = gathered(things, uncounted({ targets: targetsOf(kept) }))
+  const { drawing, make, place } = kept
+  /* the excerpt of a drawing is the one of its first thing */
+  const isFirst = isSameThing(things[0]!, from[0] ?? things[0]!)
+  if (drawing) {
+    const { snippet, ...about } = drawing.about
+    kept.drawing = { ...drawing, about: { ...about, targets, ...(snippet && isFirst ? { snippet } : {}) } }
+    if (make) {
+      const { snippet: like, ...body } = make.body
+      kept.make = { ...make, body: { ...body, targets, ...(like && isFirst ? { snippet: like } : {}) } }
+    }
+  } else if (place) {
+    const at = pinnedOn(things)
+    const { selector } = things[things.length - 1]!
+    kept.place = { pageId: place.pageId, x: place.x, y: place.y, ...at, ...(selector ? { selector } : {}), targets }
+    const frame = useStore.getState().canvas?.frames.find((f) => f.id === kept.place?.frameId)
+    if (frame) kept.spot = frameWorldPoint(kept.place, frame)
+    if (make) kept.make = clickMaking(kept.canvasId, kept.place)
+  }
+  kept.picked = things
+  kept.queue.put(things, from)
+  return 'done'
+}
+
 /** Try again, by hand. */
 export function retry(kept: Kept) {
   own(kept)
@@ -783,7 +1061,11 @@ export function retry(kept: Kept) {
 
 /** The window closed. What another tab sends is finished there. */
 export function finish(kept: Kept) {
-  if (kept.tab === undefined) kept.queue.finish()
+  if (kept.tab !== undefined) return
+  if (!kept.placing) return kept.queue.finish()
+  /* the words leave now, and are finished once it is on its thing: it is not said to have moved */
+  kept.queue.flush()
+  void kept.placing.then(() => kept.queue.finish())
 }
 
 /* ---- the bin and its undo ---- */
@@ -806,7 +1088,7 @@ function showAgain(kept: Kept) {
 export function binComment(kept: Kept) {
   own(kept)
   const { exists, text } = kept.queue.view()
-  const wasThere = exists || !!kept.drawing || hasWords(text, lastKnownPeople(kept.canvasId))
+  const wasThere = exists || !!kept.drawing || hasWords(text, lastKnownNames(kept.canvasId))
   hide(kept)
   kept.queue.remove()
   if (!wasThere) return forgetEmpty()

@@ -129,4 +129,25 @@ describe.skipIf(!findBrowserPath())('the shared pieces in Chromium', { timeout: 
     })
     expect(overlap).toBe(false)
   })
+
+  /* in a dialog Radix gives the pointer back to each layer above it, tips included */
+  it('lets a click through a tip, on a page and in a dialog', async () => {
+    for (const piece of ['tip', 'tipInDialog']) {
+      await show(piece, WIDE)
+      if (piece === 'tipInDialog') await restingBox('[data-slot="modal"]')
+      const more = await buttonBox('More')
+      await page.mouse.click(more.x + more.width / 2, more.y + more.height / 2)
+      await page.waitForSelector('[role="menu"]')
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('[role="menu"]', { hidden: true })
+      const tip = await restingBox('[data-slot="tooltip"]')
+      const under = await buttonBox('Pressed 0')
+      const at = { x: tip.x + tip.width / 2, y: (Math.max(tip.y, under.y) + Math.min(tip.bottom, under.bottom)) / 2 }
+      expect(at.y, `${piece}: the tip lies over the button`).toBeGreaterThan(Math.max(tip.y, under.y))
+      const met = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.textContent, at)
+      expect(met, piece).toBe('Pressed 0')
+      await page.mouse.click(at.x, at.y)
+      await page.waitForFunction(() => document.body.textContent?.includes('Pressed 1'))
+    }
+  })
 })

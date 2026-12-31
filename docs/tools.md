@@ -50,7 +50,7 @@ tests/toolRegistryAccess.test.ts`.
 - `residentOmits` and `residentInput`: parameters a run already knows, and the few a run names its
   own way. Today: `edit_frame_html` takes `find` / `replace`, `set_prototype_start` takes `page_id`,
   `create_frame` asks for `width` and `height`, `find_in_canvas` searches the run's canvas by
-  default, `import_webpage` adds `as_reference`, `reply_to_comment` adds `awaiting_answer`.
+  default, `import_webpage` adds `as_reference`.
 - `RESIDENT_TOOL_ALIASES` (`registry.ts`): MCP tools the resident has under another name, so a
   shared description reads `screenshot_frame` where MCP's says `get_frame_screenshot`.
 - `OUTSIDE_TOOLS` (`server/resident.ts`): MCP tools a shared description names that a run does not

@@ -164,7 +164,7 @@ describe.skipIf(!findBrowserPath())('pins and ink', { timeout: 60_000 }, () => {
 
     /* its row in the list, under the pointer and with the keyboard */
     await page.click(COMMENTS)
-    const row = await page.waitForSelector(`[role=button] ::-p-text(${SAID.drawn})`)
+    const row = await page.waitForSelector(`[data-comment-row] ::-p-text(${SAID.drawn})`)
     await row!.hover()
     await looks('the pointer on its row')
     await away()

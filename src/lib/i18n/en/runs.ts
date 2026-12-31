@@ -132,6 +132,26 @@ export const runs = {
   actionFailed: 'That did not work. Try again.',
   actionUnsent: 'That did not go through. Check your connection and try again.',
 
+  /* an ask on comments */
+  onYours: { one: '{agent} on your comment', other: '{agent} on your comments' },
+  onTheirs: { one: '{agent} on {owner}’s comment', other: '{agent} on {owner}’s comments' },
+  onSome: { one: '{agent} on {count} comment', other: '{agent} on {count} comments' },
+  comments: 'Its comments',
+  askedDone: 'done',
+  askedOn: 'being done',
+  askedNext: 'next',
+  askedAsks: 'asks you',
+  askedNotDone: 'not done',
+  stopTip: { one: 'Stops {agent} on {count} comment', other: 'Stops {agent} on {count} comments' },
+  agentStopped: '{agent} stopped',
+  stoppedByAfter: 'By {name}, {after}.',
+  stoppedBefore: 'before it began',
+  stoppedAtOnce: 'after less than a minute',
+  stoppedMinutes: 'after {count} min',
+  stoppedHours: 'after {count} h',
+  nothingChanged: 'Nothing changed.',
+  askAgain: 'Ask again',
+
   /* who may take a queued card */
   route: 'Who takes it',
   routeAny: 'Anyone',
@@ -146,6 +166,7 @@ export const runs = {
   moreTitle: 'Open every run',
   dismiss: 'Dismiss',
   cardAnswer: 'Answer',
+  cardChoose: 'Choose',
   cardReview: 'Review',
   cardOpen: 'Open',
   cardAtWork: '{agent} is working',
@@ -162,6 +183,8 @@ export const runs = {
   cardDone: 'done',
   cardFailed: 'failed',
   cardStopped: 'stopped',
+  cardGiven: 'now with {agent}',
   cardStoppedBy: 'stopped by {name}',
   desktopAway: 'The desktop app stopped responding. Open it, then retry.',
+  outOfTurns: '{agent} ran out of turns before finishing. Retry when you are ready.',
 } as const

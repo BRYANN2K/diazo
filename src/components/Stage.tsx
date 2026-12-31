@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { roleOf, useStore, type Viewport } from '../lib/store'
-import { shownComments } from '../lib/comments'
+import { linkedComment, sayArrival } from '../lib/commentArrival'
+import { useIsComparing } from '../lib/ideaCard'
+import { useOpenThread } from '../lib/openThread'
 import { usePaper, type Paper } from '../lib/paper'
 import { roleAllows } from '../../shared/canvasRole'
 import { onViewCommand } from '../lib/viewMenu'
@@ -14,9 +16,10 @@ import { type FrameLod } from '../lib/frameLod'
 import { FrameView, HiddenFrameView } from './FrameView'
 import { CommentPins } from './CommentPins'
 import { MarkWindow } from './MarkWindow'
+import { IdeaCard } from './IdeaCard'
 import { ThreadWindow } from './ThreadWindow'
 import { placeOf } from '../lib/pinPlaces'
-import type { CommentPlace } from '../../shared/commentPlace'
+import { inkBox, type CommentPlace } from '../../shared/commentPlace'
 import { elementIdSelector, isElementId } from '../../shared/elementId'
 import { canvasPages, framePageId } from '../../shared/pages'
 import { FlowOverlay } from './FlowOverlay'
@@ -36,6 +39,7 @@ import { MeasureOverlay } from './MeasureOverlay'
 import { SnapGuides } from './SnapGuides'
 import { GuideLines, Rulers } from './Rulers'
 import { useIsMobile } from '../hooks/use-mobile'
+import { usePointAgainPress } from '../hooks/use-point-again'
 import { useFrameLods } from '../hooks/use-frame-lods'
 import { isTypingTarget, MOD_KEY } from '../lib/keys'
 import { cn } from '../lib/utils'
@@ -56,6 +60,8 @@ import { CAMERA_SETTLE_MS, counterZoom, settledLayoutZoom } from '../lib/layoutZ
 import { useWholePixels } from '../lib/wholePixels'
 import { useT } from '../lib/i18n'
 import { NO_INSETS, fitBox, type Camera, type StageInsets } from '../lib/viewFit'
+import { cameraOnDrawing } from '../lib/drawingView'
+import { usePinDrag } from '../lib/pinDrag'
 import { getStageInsets, setStageInsets, stageMiddle, stageRoom } from '../lib/stageRoom'
 import { spaceWouldScroll } from '../lib/spaceScroll'
 import { clampZoom, zoomLimits } from '../lib/zoomLimits'
@@ -203,6 +209,9 @@ export function Stage({
   )
   const drawing = useCanvasDrawing(ref)
   const marking = useMarkTool(ref)
+  const isReading = useOpenThread((s) => s.id !== null)
+  const isComparing = useIsComparing()
+  const onPointAgain = usePointAgainPress()
   const worldRef = useRef<HTMLDivElement>(null)
   const pixelGridRef = useRef<HTMLDivElement>(null)
   const [labelLayer, setLabelLayer] = useState<HTMLDivElement | null>(null)
@@ -228,6 +237,7 @@ export function Stage({
   const showCursors = useStore((s) => s.viewOptions.cursors)
   /* ⌘. — the tool pill and the zoom pill go with the rest of the chrome */
   const uiHidden = useStore((s) => s.uiHidden)
+  const isMovingPin = usePinDrag((s) => s.isHeld)
   /* ⇧R — phones have no room for rulers (nor a keyboard to ask for them) */
   const isMobile = useIsMobile()
   const showRulers = useStore((s) => s.rulers) && !uiHidden && !isMobile
@@ -446,13 +456,14 @@ export function Stage({
 
   const flyTo = useStore((s) => s.flyTo)
 
-  /** where a fly-to lands: a frame fitted with padding, or a bare world
-   *  point centred at the zoom we already have (a peer's cursor) */
+  /** where a fly-to lands: a frame fitted with padding, a bare world point centred
+   *  at the zoom we already have (a peer's cursor), or the whole of a drawing */
   function flyTargetFor(req: NonNullable<typeof flyTo>, el: HTMLDivElement, from: Camera): Camera | undefined {
     if ('point' in req) {
       const middle = stageMiddle(el)
       return { x: middle.x - req.point.x * from.zoom, y: middle.y - req.point.y * from.zoom, zoom: from.zoom }
     }
+    if ('drawing' in req) return cameraOnDrawing(req.drawing, stageRoom(el), from.zoom)
     const f = currentPageCanvas()?.frames.find((x) => x.id === req.frameId)
     return f && fitView(el, f, 1)
   }
@@ -509,18 +520,17 @@ export function Stage({
     [setViewport, select, fitView],
   )
 
-  /* centre the pin of a comment at 100% on its page and open its thread
-     (the link in a comment email) */
+  /* centre the pin of a comment at 100% on its page (the link in a comment email) */
   const focusPin = useCallback(
-    (id: string, { pageId, point }: CommentPlace) => {
+    ({ pageId, point, strokes }: CommentPlace) => {
       const el = ref.current
       if (!el) return
       const s = useStore.getState()
       focusedPage.current = pageId
       s.setActivePage(pageId)
+      if (strokes?.length) return setViewport(cameraOnDrawing(inkBox(strokes), stageRoom(el), 1))
       const middle = stageMiddle(el)
       setViewport({ x: middle.x - point.x, y: middle.y - point.y, zoom: 1 })
-      s.requestOpenThread(id)
     },
     [setViewport],
   )
@@ -570,36 +580,35 @@ export function Stage({
     fitted.current = true
     if (useStore.getState().following) return
     const params = deepLinkHandled.current ? null : new URLSearchParams(linkSearch)
+    /* read once: a later change of page is not this link again */
+    deepLinkHandled.current = true
     /* a thread moved since its link was made is where it is now: the
        linked root's own frame wins over the one the link names */
     const linkedId = params?.get('comment')
-    const linked = linkedId
-      ? shownComments(useStore.getState()).find((c) => c.id === linkedId && !c.parentId)
-      : undefined
+    /* the comments came with the canvas, in one message (src/lib/ws.ts) */
+    const linked = linkedId ? linkedComment(linkedId) : undefined
+    if (linkedId) void sayArrival(linkedId, linked)
+    /* the frame may be on another page, mounting already selected: its thread opens
+       once its page shows. One that is solved opens nothing: the notice leads to it */
+    if (linked && !linked.resolvedAt) useStore.getState().requestOpenThread(linked.id)
     const focusId = linked ? linked.frameId : params?.get('frame')
     const target = focusId ? useStore.getState().canvas?.frames.find((f) => f.id === focusId) : null
     if (target) {
-      deepLinkHandled.current = true
       const element = params?.get('element')
       focusFrame(target, isElementId(element) ? elementIdSelector(element) : null)
-      /* the frame may be on another page, mounting already selected: ask
-         its view to open the thread as well as the ?comment= it reads */
-      if (linked) useStore.getState().requestOpenThread(linked.id)
       return
     }
     /* off every frame, or a drawing: where it is now, on whatever page */
     const { canvas: all } = useStore.getState()
     const place = linked && all && placeOf(all, linked)
     if (place) {
-      deepLinkHandled.current = true
-      focusPin(linked.id, place)
+      focusPin(place)
       return
     }
     const page = params?.get('page')
     const whole = useStore.getState().canvas
     if (page && whole && page !== activePageId && canvasPages(whole).some((p) => p.id === page)) {
       /* the page switch re-runs this effect, which then fits that page */
-      deepLinkHandled.current = true
       useStore.getState().setActivePage(page)
       return
     }
@@ -721,13 +730,23 @@ export function Stage({
         return
       }
       prev = null
+      /* with the pen, what one finger left over does nothing: nothing is drawn and nothing
+         is clicked until every finger is up */
+      const isHeld = [...e.touches].some((touch) => el!.contains(touch.target as Node))
+      if (isHeld && useStore.getState().tool === 'mark') return
       gesture.pinching = false
     }
+    /* a first finger starts anew. The finger whose element left the page never says it lifted */
+    function onFirstFinger(e: PointerEvent) {
+      if (e.pointerType === 'touch' && e.isPrimary) gesture.pinching = false
+    }
+    window.addEventListener('pointerdown', onFirstFinger, true)
     el.addEventListener('touchstart', onStart, { passive: false })
     el.addEventListener('touchmove', onMove, { passive: false })
     el.addEventListener('touchend', onEnd)
     el.addEventListener('touchcancel', onEnd)
     return () => {
+      window.removeEventListener('pointerdown', onFirstFinger, true)
       el.removeEventListener('touchstart', onStart)
       el.removeEventListener('touchmove', onMove)
       el.removeEventListener('touchend', onEnd)
@@ -1098,7 +1117,8 @@ export function Stage({
   return (
     <>
       <ContextMenu>
-        <ContextMenuTrigger asChild>
+        {/* off for a reader: a finger opens the menu on a timer, with no event to stop */}
+        <ContextMenuTrigger asChild disabled={readOnly}>
           <div
             ref={ref}
             /* `stage` is a behaviour hook, not a style: frameClipboard.ts queries
@@ -1128,10 +1148,17 @@ export function Stage({
             data-page-colour={paper.background ? '' : undefined}
             style={paperStyle(paper)}
             onPointerDownCapture={(e) => {
+              if (onPointAgain(e)) return
               marking.onPointerDown(e)
               drawing.onPointerDown(e)
             }}
             onDoubleClickCapture={drawing.onDoubleClick}
+            /* a finger held still with the pen is a dot, or nothing: it opens no menu */
+            onContextMenuCapture={(e) => {
+              if (tool !== 'mark' || (e.nativeEvent as globalThis.PointerEvent).pointerType !== 'touch') return
+              e.preventDefault()
+              e.stopPropagation()
+            }}
             onTouchStartCapture={drawing.onTouchStart}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
@@ -1194,8 +1221,10 @@ export function Stage({
             <div className="contents" ref={guidesLayerRef}>
               {showRulers && <Rulers stage={ref} left={edges.left} />}
             </div>
-            <MarkWindow stage={ref} />
-            <ThreadWindow stage={ref} />
+            {/* on a phone they are in its foot (PhoneFoot) */}
+            {!isMobile && <MarkWindow stage={ref} />}
+            {!isMobile && <ThreadWindow stage={ref} />}
+            {!isMobile && <IdeaCard stage={ref} />}
           </div>
         </ContextMenuTrigger>
         <FollowFrame edges={edges} insets={insets} heads={!!zoomSlot} />
@@ -1205,6 +1234,8 @@ export function Stage({
         {toolSlot && <ToolLineSaid tool={hasToolLine(tool) && !uiHidden ? tool : null} />}
         {toolSlot &&
           hasToolLine(tool) &&
+          !isMovingPin &&
+          !isComparing &&
           createPortal(
             <ToolLine
               tool={tool}
@@ -1252,7 +1283,8 @@ export function Stage({
 
         <ZoomControls
           labelRef={zoomLabelRef}
-          hidden={uiHidden}
+          /* nothing floats over the page a phone marks, or reads a thread on */
+          hidden={uiHidden || (isMobile && (tool === 'mark' || isReading))}
           onZoomIn={() => ref.current && zoomCentered(ref.current, useStore.getState().viewport.zoom * 1.25)}
           onZoomOut={() => ref.current && zoomCentered(ref.current, useStore.getState().viewport.zoom / 1.25)}
           onZoomTo={(zoom) => ref.current && zoomCentered(ref.current, zoom)}

@@ -2,15 +2,17 @@ import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, use
 import { createPortal, flushSync } from 'react-dom'
 import type { Frame } from '../../shared/types'
 import { canEditOpenCanvas, pickedSelectors, useStore } from '../lib/store'
+import { useSolvedPins } from '../lib/solvedPins'
 import { isCanvasElement } from '../lib/drawing'
 import { isGithubPlaceholder } from '../lib/github'
 import { isLayerLocked, setFrameHidden, standaloneSelector } from '../lib/layerEdits'
 import { useAskBeside } from '../lib/askBeside'
 import { layerAt, layerName } from '../lib/layers'
 import { backdropTone, type Backdrop } from '../lib/backdrop'
+import { withBothChanges } from '../lib/pageMerge'
 import type { ResolvedTheme } from '../lib/theme'
 import { usePaper } from '../lib/paper'
-import { MOD_KEY } from '../lib/keys'
+import { MOD_KEY, SHIFT_KEY } from '../lib/keys'
 import { drawingDropFrame, moveDrawing, type DrawingHit } from '../lib/drawingMove'
 import { useElementMove } from './ElementMove'
 import { FrameLabelLayer } from './FrameLabelLayer'
@@ -73,10 +75,12 @@ import { CodePanel } from './CodePanel'
 import { TextFormatToolbar } from './TextFormatToolbar'
 import type { TextFormatState } from '../lib/richText'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from './ui/context-menu'
+import { usePinDrag } from '../lib/pinDrag'
 import { posthog } from '../lib/posthog'
 import { clickedOn } from '../lib/frameThings'
 import { keepClick, type Kept } from '../lib/keptComments'
 import { setThings } from '../lib/pinPlaces'
+import { isShownAnotherPage, pageIsDrawn, pageShownIn, usePageShown } from '../lib/pageShown'
 import { toolTakesEscape } from '../lib/escapeTurn'
 import { mayWrite, openWindow, useMarkWindow } from '../lib/markWindow'
 import { PixelGrid } from './PixelGrid'
@@ -208,7 +212,7 @@ function HiddenFramePlace({ frame }: { frame: Frame }) {
             onClick={() => setFrameHidden(frame, false)}
           >
             {t('stage.showFrame')}
-            <Kbd className="bg-transparent">{`${MOD_KEY}⇧H`}</Kbd>
+            <Kbd className="bg-transparent">{`${MOD_KEY}${SHIFT_KEY}H`}</Kbd>
           </Button>
         )}
       </div>
@@ -391,7 +395,9 @@ export const FrameView = memo(function FrameView({
   const [suspendPost, setSuspendPost] = useState(false)
   /* an edit talks to the document, so it holds the frame live whatever the
      Stage decided; otherwise the frame shows the server's image of it */
-  const live = lod === 'live' || editing || suspendPost || pathEdit !== null
+  /* another page shown here for as long as somebody looks (src/lib/pageShown.ts) */
+  const instead = usePageShown((s) => pageShownIn(s.shown, frame.id))
+  const live = lod === 'live' || editing || suspendPost || pathEdit !== null || typeof instead === 'string'
 
   /* one throttle per frame, so a group drag broadcasts every member —
      a single throttle would keep only the last frame written each tick */
@@ -1083,6 +1089,10 @@ export const FrameView = memo(function FrameView({
   const localHtml = useRef<string | null>(null)
   /* what the live document holds, or will once it has read its messages */
   const documentHtml = useRef<string | null>(null)
+  /* what the document last said that it holds, and the page posted to it that
+     it has not answered for yet: what it says meanwhile is from before that page */
+  const heldHtml = useRef<string | null>(null)
+  const unansweredPost = useRef(0)
   // A posted document is not ready for hit testing until the iframe has
   // acknowledged it. Inline edits already live there and set this on save.
   const htmlRequest = useRef(0)
@@ -1139,8 +1149,8 @@ export const FrameView = memo(function FrameView({
   useEffect(() => {
     if (mounted) return
     /* nothing of the old document survives: the next one gets the full HTML */
-    localHtml.current = null
-    documentHtml.current = null
+    localHtml.current = heldHtml.current = documentHtml.current = null
+    unansweredPost.current = 0
     noteFrameDocument(frame.id, null)
   }, [mounted, frame.id])
   useEffect(() => {
@@ -1176,8 +1186,8 @@ export const FrameView = memo(function FrameView({
       const win = iframeRef.current?.contentWindow
       if (ev.data?.type === 'doop:frame-ready' && win && ev.source === win) {
         /* a fresh document has shown nothing yet, whatever an earlier one did */
-        localHtml.current = null
-        documentHtml.current = null
+        localHtml.current = heldHtml.current = documentHtml.current = null
+        unansweredPost.current = 0
         /* once per document: the ready signal arrives before the design's
            HTML, so only the runtime can be listening for the port */
         if (!keyPort.current) {
@@ -1203,8 +1213,29 @@ export const FrameView = memo(function FrameView({
     registerFrameWindow(frame.id, win)
     return () => unregisterFrameWindow(frame.id, win)
   }, [runtimeReady, frame.id])
+  /* the document is told the other page and nothing here notes it, so that what checks, pins and
+     thumbnails read stays the page of now. The effect after it brings that one back. */
   useEffect(() => {
-    if (!runtimeReady || html !== frame.html || html === localHtml.current) return
+    if (!runtimeReady || typeof instead !== 'string') return
+    documentHtml.current = null
+    localHtml.current = heldHtml.current = null
+    htmlRequest.current++
+    noteFrameDocument(frame.id, null)
+    let isShown = true
+    void requestFrame(frame.id, 'doop:html', { html: instead }).then(
+      (reply) => reply && isShown && pageIsDrawn(frame.id, instead),
+    )
+    return () => {
+      isShown = false
+      pageIsDrawn(frame.id, undefined)
+    }
+  }, [runtimeReady, instead, frame.id])
+  useEffect(() => {
+    if (!runtimeReady || typeof instead === 'string' || html !== frame.html || html === localHtml.current) return
+    /* a setting saved between this drawing and its effects has made a newer
+       page: this one would take the document back, and its own drawing follows */
+    const stored = useStore.getState().canvas?.frames.find((f) => f.id === frame.id)
+    if (stored && stored.html !== html) return
     const holds = documentHtml.current
     if (editing || suspendPost) {
       /* a text is being edited: the HTML waits, but not the value of a slider
@@ -1219,6 +1250,7 @@ export const FrameView = memo(function FrameView({
     }
     localHtml.current = null
     const request = ++htmlRequest.current
+    unansweredPost.current = request
     noteFrameDocument(frame.id, null)
     let cancelled = false
     /* only sliders have changed, whoever did it: the document gets these alone,
@@ -1233,7 +1265,9 @@ export const FrameView = memo(function FrameView({
         : requestFrame(frame.id, 'doop:html', { html })
     documentHtml.current = html
     void post.then((reply) => {
+      if (unansweredPost.current === request) unansweredPost.current = 0
       if (!reply) return
+      heldHtml.current = html
       /* the runtime shows documents in the order they were posted: a resized
          image's stand-in follows each one, even one a newer post overtakes */
       setShownHtml(html)
@@ -1245,7 +1279,7 @@ export const FrameView = memo(function FrameView({
     return () => {
       cancelled = true
     }
-  }, [runtimeReady, html, frame.html, frame.id, editing, suspendPost])
+  }, [runtimeReady, html, frame.html, frame.id, editing, suspendPost, instead])
 
   /* the anti-slop lint runs on the settled document the runtime confirmed:
      streams re-arm it per chunk, edits per save */
@@ -1257,11 +1291,16 @@ export const FrameView = memo(function FrameView({
   }, [runtimeDocument, frame, streaming, editing])
 
   /* ---- element comments ---- */
-  /* the things here that an open comment is on: the document says where each one is
-     and says it again when it moves, and the pins stand on it (CommentPins.tsx) */
+  /* the things here that a pin stands on, of an open comment or a solved one that waits to be
+     seen: the document says where each one is and says it again when it moves (CommentPins.tsx) */
+  const solved = useSolvedPins((s) => s.ids)
   const commented = useStore((s) =>
     s.comments
-      .flatMap((c) => (c.frameId === frame.id && c.elementId && !c.parentId && !c.resolvedAt ? [c.elementId] : []))
+      .flatMap((c) =>
+        c.frameId === frame.id && c.elementId && !c.parentId && (!c.resolvedAt || solved.has(c.id))
+          ? [c.elementId]
+          : [],
+      )
       .sort()
       .join(' '),
   )
@@ -1305,12 +1344,15 @@ export const FrameView = memo(function FrameView({
   /* Mark over the frame's name: the whole frame is outlined,
      as an element under the pointer is */
   const [nameHovered, setNameHovered] = useState(false)
+  /* or a pin that is dragged would be on all of it */
+  const isUnderPin = usePinDrag((s) => s.frameId === frame.id)
+  const isPinHeld = usePinDrag((s) => s.isHeld)
+  const frameCommentHover = (nameHovered && tool === 'mark') || isUnderPin
   /* the pointer is on it, name included, while it is locked */
   const [lockHovered, setLockHovered] = useState(false)
   const seeLock = (e: React.PointerEvent) => {
     if (frame.locked && e.pointerType !== 'touch') setLockHovered(true)
   }
-  const frameCommentHover = nameHovered && tool === 'mark'
   const probeReq = useRef(0)
   const probeTimer = useRef<number | null>(null)
   /* what the pending probe is for: the element toolbar, or (⇧-click)
@@ -1624,6 +1666,7 @@ export const FrameView = memo(function FrameView({
   const hoverOnSelected =
     !!hover &&
     selected &&
+    !isPinHeld &&
     (picked.includes(hover.selector) || probe?.selector === hover.selector || hover.selector === shellSel)
   const [pickRects, setPickRects] = useState<Record<string, Pick<ProbeHit, 'rect' | 'backdrop'> | null>>({})
   /* the name Layers gives what is under the pointer: a component's own name, a
@@ -1687,6 +1730,8 @@ export const FrameView = memo(function FrameView({
   useEffect(() => {
     function onMsg(ev: MessageEvent) {
       if (ev.source !== iframeRef.current?.contentWindow) return
+      /* what a page shown for a moment says of itself is not this frame's */
+      if (isShownAnotherPage(frame.id)) return
       if (ev.data?.type === 'doop:probe-result' && ev.data.reqId === probeReq.current) {
         const probed = (ev.data.hit ?? null) as ProbeHit | null
         /* Mark was taken since that click: it picks nothing */
@@ -1938,6 +1983,8 @@ export const FrameView = memo(function FrameView({
   useEffect(() => {
     function onMsg(ev: MessageEvent) {
       if (ev.source !== iframeRef.current?.contentWindow) return
+      /* what a page shown for a moment says of itself is not this frame's */
+      if (isShownAnotherPage(frame.id)) return
       if (ev.data?.type === 'doop:edited' && typeof ev.data.html === 'string') {
         /* A script inside the frame can post this message too (the runtime's
            own guard only filters messages going INTO the frame), and the save
@@ -1953,7 +2000,10 @@ export const FrameView = memo(function FrameView({
         if (hasExecutableContent(stored) || hasExecutableContent(ev.data.html)) return
         // The runtime already has this document. Echoing it through the HTML
         // throttle can overwrite a newer style edit still waiting to save.
-        localHtml.current = ev.data.html
+        // A page on its way there replaces it, so what follows is posted too.
+        localHtml.current = unansweredPost.current ? null : ev.data.html
+        const base = heldHtml.current
+        heldHtml.current = ev.data.html
         documentHtml.current = ev.data.html
         setRuntimeDocument({ html: ev.data.html, request: ++htmlRequest.current })
         setShownHtml(ev.data.html)
@@ -1964,9 +2014,13 @@ export const FrameView = memo(function FrameView({
            it back in and the face loads at once */
         const library = canvasFonts()
         const canvas = useStore.getState().canvas
+        /* somebody else's page that the document did not have yet: keep both changes. The
+           end of a text says the same page again: it is there for the words to stay */
+        const isNew = base !== null && base !== ev.data.html
+        const both = isNew && stored !== base ? withBothChanges(base, ev.data.html, stored) : null
         /* tokens first, so a family named through a font token is seen by the font scan */
         const withTokens = withTokenBlock(
-          withKeptSliders(frame.id, ev.data.html),
+          withKeptSliders(frame.id, both ?? ev.data.html),
           canvas?.tokens ?? [],
           canvas?.tokenThemes ?? [],
         )
@@ -2064,6 +2118,8 @@ export const FrameView = memo(function FrameView({
               /* selected, the frame's parts take its place in the stack one by
                  one, so its selection chrome can rise above the whole page */
               zIndex: selected ? undefined : stack,
+              /* a frame that was not there, in the page shown for a moment */
+              visibility: instead === null ? 'hidden' : undefined,
             } as React.CSSProperties
           }
           /* stop the event here so the Stage's background menu — whose trigger

@@ -161,12 +161,12 @@ describe('connecting from the desktop app', () => {
         )
       })
     })
-    await new Promise<void>((resolve) => slack.listen(0, resolve))
+    await new Promise<void>((resolve) => slack.listen(0, '127.0.0.1', resolve))
     server = await startServer({
       SLACK_CLIENT_ID: 'slack-client',
       SLACK_CLIENT_SECRET: 'slack-secret',
       SLACK_SIGNING_SECRET: 'signing-secret',
-      SLACK_API_URL: `http://localhost:${(slack.address() as AddressInfo).port}`,
+      SLACK_API_URL: `http://127.0.0.1:${(slack.address() as AddressInfo).port}`,
     })
     app = await new Client(server).signUp('desktop-app@test.dev', 'App')
     otherAccount = await new Client(server).signUp('desktop-browser@test.dev', 'Browser')

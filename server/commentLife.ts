@@ -1,3 +1,5 @@
+import { isResident, isSameAgent } from '../shared/asks.ts'
+
 /**
  * The life of a comment whose words may still change: a stroke, or a comment
  * that came with the sign that its words are not finished (`done: false`).
@@ -26,12 +28,17 @@ export interface CommentLife {
   readonly created: boolean
   /** the people who were told that it names them */
   readonly told: readonly string[]
-  /** who its author picked in the list of names, for a name several people share */
+  /** who its author picked in the list of names, for a name that several share */
   readonly picked: readonly string[]
   /** which words these are: one more at each change */
   readonly change: number
   /** words from before this life was followed: whoever they name counts as told */
   readonly before?: string
+  /** the agent that these words asked last: only another name asks again */
+  readonly asked?: string
+  /** the change whose words were there when the comment was solved, then opened again: they
+   *  ask nobody, also when their names are still being read */
+  readonly closedAt?: number
 }
 
 /** A comment that comes with the sign that its words are not finished. */
@@ -60,6 +67,9 @@ export const changed = (life: CommentLife, picked: readonly string[] = life.pick
   picked,
   change: life.change + 1,
 })
+
+/** Whether these are still the words that a comment had when it was solved. */
+export const areClosed = (life: CommentLife): boolean => life.closedAt === life.change
 
 export interface Leaves {
   /** `comment.created`, with the line of the activity */
@@ -90,21 +100,24 @@ export function interrupted(life: CommentLife): { life: CommentLife; leaves: Lea
   return { life: { ...life, waiting: false, created: true }, leaves: { created: !life.created, people: [] } }
 }
 
-/** What becomes of the request to a role once the words are finished. A role is
- *  asked once: another name after that changes who it is for. */
+/** What becomes of the request of a comment once its words are finished. An agent is
+ *  asked once: only another name after that asks again, and one role of Diazo in the
+ *  place of another changes who the same request is for. */
 export function requestAfter(state: {
-  /** the words name a role, and their author may ask it */
-  role: boolean
-  /** the comment is a request already */
-  asked: boolean
-  /** a task was there to spend */
-  paid: boolean
+  /** the agent that the words name first, when their author may ask it */
+  agent?: string
+  /** the one that they asked before (`CommentLife.asked`) */
+  before?: string
+  /** the request that they made still stands: nobody else asked an agent since */
+  stands: boolean
   /** it is solved, or an agent is on it */
   closed: boolean
 }): 'ask' | 'rename' | 'withdraw' | undefined {
-  if (state.closed) return undefined
-  if (state.role) return state.asked ? 'rename' : state.paid ? 'ask' : undefined
-  return state.asked ? 'withdraw' : undefined
+  const { agent, before, stands, closed } = state
+  if (closed) return undefined
+  if (agent === undefined) return stands ? 'withdraw' : undefined
+  if (isSameAgent(agent, before)) return undefined
+  return stands && isResident(agent) && isResident(before) ? 'rename' : 'ask'
 }
 
 /* What the row of a comment keeps of its life, so that a restart tells nobody a
@@ -115,7 +128,7 @@ export function requestAfter(state: {
 const NOTE = 'life:'
 
 export function toNote(life: CommentLife): string {
-  const { change: _change, ...kept } = life
+  const { change: _change, closedAt: _closedAt, ...kept } = life
   return NOTE + JSON.stringify(kept)
 }
 
@@ -133,6 +146,7 @@ export function fromNote(note: string | null): CommentLife | undefined {
       picked: strings(kept.picked),
       change: 0,
       ...(typeof kept.before === 'string' ? { before: kept.before } : {}),
+      ...(typeof kept.asked === 'string' ? { asked: kept.asked } : {}),
     }
   } catch {
     return undefined

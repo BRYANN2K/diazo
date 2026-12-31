@@ -207,8 +207,12 @@ describe.skipIf(!findBrowserPath())('in a small window', { timeout: 60_000 }, ()
     /* where one clicked, as near as a px of the screen says it */
     expect(Math.abs(body.x - 330)).toBeLessThanOrEqual(1 / zoom)
     expect(Math.abs(body.y - 325)).toBeLessThanOrEqual(1 / zoom)
-    /* a frame that is a picture has the comment on it as a whole */
-    expect(body.elementId).toBe(zoom < 1 ? undefined : 'low')
+    /* a frame that is a picture is woken: what is there comes with the comment when it has
+       answered by then, else right after */
+    if (zoom === 1) expect(body.elementId).toBe('low')
+    const placed = () =>
+      sent.filter(({ path }) => /\/(comments|anchor)$/.test(path)).map((request) => JSON.parse(request.body).elementId)
+    await expect.poll(() => placed().at(-1)).toBe('low')
   })
 
   it('does not wait for the HTML of a frame that has none yet, and a plain click picks the frame', async () => {

@@ -33,13 +33,13 @@ beforeAll(async () => {
       )
     })
   })
-  await new Promise<void>((resolve) => slack.listen(0, resolve))
+  await new Promise<void>((resolve) => slack.listen(0, '127.0.0.1', resolve))
   const slackPort = (slack.address() as AddressInfo).port
   server = await startServer({
     SLACK_CLIENT_ID: 'slack-client',
     SLACK_CLIENT_SECRET: 'slack-secret',
     SLACK_SIGNING_SECRET: 'signing-secret',
-    SLACK_API_URL: `http://localhost:${slackPort}`,
+    SLACK_API_URL: `http://127.0.0.1:${slackPort}`,
   })
   owner = await new Client(server).signUp('slack-owner@test.dev', 'Owner')
   stranger = await new Client(server).signUp('slack-stranger@test.dev', 'Stranger')

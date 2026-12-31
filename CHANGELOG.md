@@ -9,10 +9,33 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 
 ## [Unreleased]
 
+- A tip no longer takes a click meant for the button under it. On a phone, a long press on the empty canvas opens
+  nothing for somebody who cannot edit. Inserting a template that is a whole frame says that it is on the page.
+- Press ⌘Z three times quickly and three things are undone, also on a slow connection. ⌘Z no longer puts an older
+  design over what somebody else drew in the meantime, and a frame that you undo, then redo, comes back with
+  everything that was drawn in it.
+- Change several settings of a layer quickly and each one is kept, also on a slow connection or while an agent
+  writes in the same frame. One ⌘Z takes back one of them.
+- A dialog that is open stays open when the window becomes narrow or wide, across the 900px where the editor changes
+  its layout. What you typed, what was on its way and its place in the text are still there. No panel opens by itself
+  when the window changes width.
+- On a phone, "Getting started" can be read and opened: it is under the name of the canvas, no longer behind it. A
+  menu row that is off says why in the row, and a long menu scrolls. On Windows and Linux, every shortcut is written
+  with Ctrl, Alt and Shift, also in a sentence.
+- Help & docs opens the README of Diazo, and an address that does not exist says so, with a button back to your
+  canvases. Both opened Home, without a word.
+- Leaving an automation with changes that are not saved asks first: save and leave, leave without them, or stay.
+  Closing or reloading the tab brings the browser's own question.
+- The desktop app asks the same before it quits, closes its window or restarts to update. What you write in an
+  automation while it saves is kept, its name stops at 80 letters, and the time of its next run is on the clock
+  of its schedule, with the time zone when it is not yours.
 - Claude Code, Devin and Grok go on working while the window of the desktop app is hidden, in the Dock or under another
   app. Before, their runs failed after a while. The app does not need an update: the server brings it.
 - When the desktop app is gone, the card says so: "The desktop app stopped responding. Open it, then retry." When Claude
   Code says why it failed, the card gives its reason in one sentence, without a key or the path of a file.
+- When Claude Code on your computer stops at its limit of turns, the card and the conversation say so, as they do with a
+  connected account: "Diazo ran out of turns before finishing. Retry when you are ready." What it drew stays. Before, they
+  said that Diazo hit a snag. This needs the next version of the desktop app. The sentence is in Portuguese too.
 - The settings at the right are now called Design. It is the first of the two tabs, before Agent, and the one a canvas opens
   on, so the settings of what you pick are in view at once. A canvas that you start with a prompt on Home still opens on
   Agent, the first time.
@@ -26,6 +49,97 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   changes nothing.
 - Pull a corner of a new group of freely placed things, and what it holds grows and shrinks with it. The size of the
   letters stays. Groups made before keep what they do today.
+- Read the comments in one clean list. Each line has the pin of its author, who, when, the words, then the thing and its frame.
+  Two tabs say how many are open and how many are solved on the page.
+- Answer and solve from the list, under a comment that somebody answered. What you typed waits there and in the thread, also when
+  the list was closed or when somebody solves the comment meanwhile.
+- A right click on a comment, on its line or on its pin, has Open, Copy the link and Solve.
+- A solved comment unfolds in its place: its answers, "Open again", and "Go to it", which goes there and opens nothing.
+- "Resolve" is "Solve" everywhere on the screen. The API, the webhooks and the tools of the agents keep their names.
+- While you drag a pin, the thing under it has a line and its name. Esc puts the pin back.
+- Going to a comment that was drawn shows the whole drawing, and the view zooms out when it has to.
+- When Solve or Retry does not go through, the list and the thread say why, and the next press works.
+- A comment says who changed its thing since: "Inès changed it 5 min ago", in the list and in its thread, with Solve beside it.
+  You look, then you close it. When the thing is again what it was, after ⌘Z or an older version, the line goes by itself. It
+  is about the thing and what is in it: a style written elsewhere in the page does not count. Agents read it too.
+- An agent can ask you about a comment before it changes anything: "Only this title, or all four?" The answers are buttons
+  under its question, in the list and in the thread. Press one, or write your own. The agent goes on, and it costs no task.
+  While the question waits, nobody is on the comment, and its run says that it needs you.
+- What an agent did stays in sight until you have seen it. The pin of a comment it solved turns black with a tick, for who
+  wrote it and who asked. Under the pointer it says who, when and what was done; its thread has "Open again". Once opened
+  and closed it goes, or by itself after seven days.
+- When an agent ends what you asked, one notice says it: "Claude Code solved your comment in 23 seconds", or how many, and
+  how many are still open.
+- An agent says what it did when it solves a comment, in one sentence that the thread keeps.
+- Ask an agent for ideas about one thing and it gives you two, A and B, without changing the page. Take one with a press, or
+  ask for two others. "Put it back" lets you choose again.
+- Compare two ideas on the page. The pin of such a comment says "A B": click it, and a small card shows the page as it was,
+  with idea A or with idea B, to you alone. Tab goes from one to the next and Enter takes it.
+- Ask an agent from your phone. "Ask an agent", at the head of the comments, opens a page with the agents, and one press asks. A
+  black line over the bar then says "Claude Code is on 1 of 3", also while you draw, and "See them" opens the comments, where Stop is.
+- Not happy with what an agent did? Click the black pin: "Do it another way" asks the same agent again in one press, and "Say
+  one more thing" opens the field to add your words. With no task left, the comment stays solved.
+- A note that an agent solves goes to Memory also when the agent did not take it first.
+- Look at the page as it was before a comment that an agent did: press "Look at before" in the menu of its pin or of its line
+  in Solved, for as long as you want to look. "Put it back" gives that page back to everybody and opens the comment again,
+  and "Undo" does so in the notice. When that takes away what somebody changed since, it says who and asks first. ⌘Z brings
+  the work of the agent back. For a sketch, the menu says "Look at my sketch" and
+  "Back to my sketch".
+- An agent can say that it did not do a comment, and why. The list says "Claude Code did not do it" in red with the reason,
+  which is its answer in the thread. The comment stays open, and the agent goes on with the others. "Say it again" opens the
+  thread with the name of the agent in the field: add a word, or send the name alone.
+- Give a comment that waits to Diazo. While your own agent has not taken it, "Give it to Diazo" is under the comment, in the
+  list and in its thread, for who can edit. Diazo starts at once, for one task of whoever presses. If the other agent comes back,
+  it reads who has the comment and leaves it alone.
+- After ten minutes with nobody on it, a request says so: "Claude Code has not looked yet", and how long your comments have
+  waited. When its connection is taken away in the settings while it has comments, it says "Claude Code was disconnected" at
+  once, and the comments wait again.
+- The comments you ask an agent to do are one run, from the moment you ask. The card above the bar says "Claude Code on your
+  comments", then the comment it is on and how far it is: "A softer title, 2 of 3". In Runs you see each comment: done, being
+  done, next.
+- Stop an agent on your comments from the run, the list or the thread. What is solved stays solved, and nobody is asked for
+  the others any more. The thread says who stopped it, after how long, and "Nothing changed." when it wrote nothing. "Ask
+  again" is right there.
+- When you tell your own agent in its own window to do comments, that is a run too, and it is yours.
+- Your own agent does one thing at a time on a canvas, a card or an ask. After ten minutes without a sign of it, its comments
+  wait for it again. They stay with it when the server restarts; before, a restart stopped them all.
+- A comment says when its thing left the page: "Button, not here any more", in the list and in its thread. Its pin stays
+  where you had clicked. When the thing comes back, after ⌘Z or an older version, the line goes by itself.
+- "Point at it again", beside it, moves the comment to the thing you click next, with its words and its answers. Esc leaves
+  it as it is.
+- An agent that writes a page whole and leaves out the ids of its things no longer loses the comments on them. The server
+  finds each thing again before the page is saved, when there is no doubt which one it is.
+- Each comment that an agent does keeps the page as it was just before it, as a version in the history of the frame. An ask
+  of twenty comments on one frame takes twenty of the fifty versions a frame keeps, so the oldest ones leave sooner.
+- See who is on a comment. A small square at the corner of its pin is white when an agent was asked, cyan when it is on it and
+  red when it did not finish. The list and the thread say it in one line: "Waiting for Claude Code", "Claude Code is on it",
+  "Next". The ring and the "!" of before are gone.
+- An agent is on one comment at a time, and everybody sees the drawing of that one on the page.
+- Diazo does your comments one by one, the oldest first. It says in each thread what it changed, then solves that comment. Before,
+  it solved them all when it ended. One it leaves open says "Diazo did not finish" and why, with Retry.
+- A thread says how long a request has waited: "Asked 9 min ago, not picked up yet."
+- A name in a comment is a small tag in the colour of who it is: yellow is you, pink is somebody else, cyan is an agent. So
+  you find the sentence that speaks to you, in the window, a thread and the list, and already while somebody types it.
+- "Open again" brings back a solved comment, from its line in the Comments list or from its thread, for whoever can comment.
+  Its answers and its pin come back with it, for everybody. An answer that was solved by itself before stays solved. No agent
+  is asked, no email and no webhook leaves, and the status of the frame does not move. A comment whose frame or page is
+  deleted stays solved, and Diazo says so.
+- A link to a solved comment opens the canvas on its place and says "This comment is solved". "Show it" opens the list on
+  its line. When the comment is deleted, or was solved long ago, the link opens its frame or its page and says "This comment
+  is not here any more." Before, nothing was said.
+- A link no longer takes you back to its page when you go to another one.
+- Talk about several things in one comment. With the window for two words open, hold Shift and click another thing of the
+  same frame: it is in the comment too, with a thin line round it, and the window says "2 buttons, one comment for both".
+  Click it again with Shift to take it out. Twelve things at most.
+- An agent reads every thing of such a comment, each by its name and with its code.
+- Call an agent by its name in a comment. Type @ in the window for two words, in a thread or in the list: one list has the
+  people, your agents, then Diazo and its roles. It says who is here now, which agent drew the page, and when each of the
+  others was last here. It scrolls, so every name can be reached; before, it stopped at six.
+- Your own agent, named in a comment, is asked for that comment once you are done writing, for no task. With several
+  names, the first one has it. The status of the frame does not move.
+- A name in an answer asks for the comment itself, with its whole thread, also for Diazo: once done, the comment is
+  solved. The task is the one of whoever wrote the name. Name another agent later and the comment goes to that one. The
+  first one is told, and leaves it alone.
 - "Ask an agent", at the head of the Comments list, gives the open comments that nobody has to the agent you choose: the
   one that drew the page, Diazo, or another agent that has worked on this canvas. The menu says who is here now, when
   each of the others was last here, and who connected it. It is for who can edit, on a computer.
@@ -41,6 +155,17 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
   in a version you have already, and `diazo wait --agent "Claude Code"` wakes for that agent alone.
 - The `review.sent` webhook leaves again, once for each of these asks, with the name of the agent in `review.agent`.
 - Retry on a comment that your own agent could not finish asks that agent again, and costs nothing. Before, it went to Diazo.
+- Draw a sketch where the page has nothing yet: a box, then what goes in it. It is one comment. While its window is open,
+  each stroke that starts in the box, or close to it, joins it, however long you wait. Each one is saved as it comes.
+- The window says what a sketch looks like: "Looks like a photo, two lines and a button." The pin, the list and the thread
+  say it in short when you wrote no word.
+- An agent reads what a sketch looks like, its size in the frame, and what is just above and just below it.
+- Mark on a phone. With the pen on, a head says "Mark" and the foot holds the words: draw with one finger, move with two.
+  Tap a thing to comment on it. After a stroke the field comes to the foot, with a microphone, and takes the keyboard only
+  when you touch it. The page goes up so that what you drew stays in sight, also over the keyboard. A pin opens its thread
+  in the foot, and the count in the head opens the list.
+- A click or a drawing on a frame shown as a picture, on a phone or a crowded computer screen, is saved at once. The frame
+  is woken, and the comment takes the name of the thing when it answers.
 - Draw and write without a network. The window and the list say "Saved on this computer", you go on, and nothing asks you
   to wait. A closed tab, a reload or a crash loses nothing. When the network is back each comment leaves on its own, once,
   in the order you made them, from any page. Whoever you named is told then.
@@ -232,6 +357,10 @@ Diazo started on 2026-11-12 from doop 0.14.0. Versions up to 0.14.0 are doop's o
 - "Skills", beside the "+" of the line, opens the list of your skills. Each one says when to use it, and "New skill" makes
   one without leaving your words.
 - Until you have opened that line once, picking something shows its key above the bar.
+- Layers and the canvas agree. ⌫ in Layers deletes all that is picked, the row you click or touch stays where it is,
+  and an arrow answers the first click after a drag. A double-click with nothing typed changes nothing. A screen
+  reader hears what the checks found. The editor answers your keys at once while an agent draws a frame of a thousand
+  elements with its layers open.
 - Nothing covers that line any more: with a thing low on the page, the cards of the agents and the line of a tool
   leave it its place.
 - A file that is not an image says so when you attach it to a request. It was left out without a word.

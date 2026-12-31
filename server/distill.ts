@@ -63,7 +63,9 @@ Rewrite it as ONE short, general style preference for this project's design memo
     .trim()
     .replace(/^["“]+|["”.]+$/g, '')
     .slice(0, 120)
-  if (summary) {
+  /* its comment may have been solved again meanwhile, with more words */
+  const isSame = actions.getDecisions(canvasId).some((d) => d.id === decisionId && d.text === decision.text)
+  if (summary && isSame) {
     actions.setDecisionSummary(canvasId, decisionId, summary)
     console.log(`[distill] summarized canvas=${canvasId} "${decision.text.slice(0, 40)}…" -> "${summary}"`)
   }

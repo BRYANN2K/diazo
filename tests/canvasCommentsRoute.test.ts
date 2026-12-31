@@ -392,6 +392,98 @@ describe('PATCH /api/comments/:id/anchor', () => {
     })
   })
 
+  describe('of a comment whose thing left', () => {
+    const BUY = '<button data-doop-id="buy001">Buy</button>'
+    const TITLE = '<h1 data-doop-id="tea001">Tea</h1>'
+    const box = { x: 5, y: 5, width: 20, height: 10 }
+    const json = async (answer: Promise<Response>) => {
+      const res = await answer
+      return { status: res.status, body: await res.json() }
+    }
+    const makeFrame = async (html = TITLE + BUY) =>
+      (await json(owner.post(`/api/canvases/${canvasId}/frames`, { name: 'Shop', width: 400, height: 300, html }))).body
+        .id as string
+    const draw = async (frameId: string): Promise<ElementComment> => {
+      const target = { frameId, kind: 'element', relation: 'encloses', elementId: 'buy001', bbox: box }
+      const strokes = [{ kind: 'pen', points: [{ x: 5, y: 5 }, { x: 25, y: 15 }] }] // prettier-ignore
+      return (
+        await json(owner.post(`/api/canvases/${canvasId}/marks`, { pageId, frameId, strokes, targets: [target] }))
+      ).body
+    }
+    const onTitle = (frameId: string) => ({ frameId, elementId: 'tea001', selector: 'h1', snippet: TITLE, x: 7, y: 8 })
+    const point = (id: string, anchor: object, by = owner) => json(by.patch(`/api/comments/${id}/anchor`, anchor))
+    const empty = (frameId: string) => owner.patch(`/api/frames/${frameId}`, { html: TITLE })
+
+    it('puts a drawing on another thing once its own left, and not before', async () => {
+      const frameId = await makeFrame()
+      const drawn = await draw(frameId)
+      expect(drawn.targets).toMatchObject([{ elementId: 'buy001' }])
+      expect((await point(drawn.id, onTitle(frameId))).status).toBe(400)
+      const answer = (await json(owner.post(`/api/comments/${drawn.id}/replies`, { text: 'Which?' }))).body
+      /* an answer is no way round it */
+      expect((await point(answer.id, onTitle(frameId))).status).toBe(400)
+      await empty(frameId)
+      /* never off its frames: its ink is the only place it has there */
+      expect((await point(drawn.id, { pageId, x: 1, y: 2 })).status).toBe(400)
+      const { status, body } = await point(drawn.id, onTitle(frameId))
+      expect(status, JSON.stringify(body)).toBe(200)
+      expect(body).toMatchObject({
+        id: drawn.id,
+        from: 'Owner',
+        frameId,
+        elementId: 'tea001',
+        x: 7,
+        y: 8,
+        ink: drawn.ink,
+      })
+      /* from then on it is moved as a click is, and stays on a frame */
+      expect((await point(drawn.id, { ...onTitle(frameId), x: 9 })).body).toMatchObject({ x: 9 })
+      expect((await point(drawn.id, { pageId, x: 1, y: 2 })).status).toBe(400)
+    })
+
+    it('lets whoever may comment do it, and nobody else', async () => {
+      const frameId = await makeFrame()
+      const drawn = await draw(frameId)
+      await empty(frameId)
+      const access = async (linkAccess: string) =>
+        expect((await owner.patch(`/api/canvases/${canvasId}`, { linkAccess })).status).toBe(200)
+      expect((await point(drawn.id, onTitle(frameId), stranger)).status).toBe(403)
+      await access('view')
+      expect((await point(drawn.id, onTitle(frameId), stranger)).status).toBe(403)
+      expect((await point(drawn.id, onTitle(frameId), new Client(server))).status).toBe(401)
+      await access('comment')
+      const { status, body } = await point(drawn.id, onTitle(frameId), stranger)
+      expect([status, body.from, body.elementId]).toEqual([200, 'Owner', 'tea001'])
+      await access('none')
+    })
+
+    it('ends on one thing, the same for everybody, when two people point at once', async () => {
+      const frameId = await makeFrame()
+      const drawn = await draw(frameId)
+      const other = await makeFrame('<p data-doop-id="new001">New</p>')
+      await empty(frameId)
+      const room = await listen(owner)
+      const onOther = { frameId: other, elementId: 'new001', selector: 'p', snippet: '<p>New</p>', x: 1, y: 2 }
+      const answers = await Promise.all([point(drawn.id, onTitle(frameId)), point(drawn.id, onOther)])
+      expect(answers.map(({ status }) => status)).toEqual([200, 200])
+      const heard = () =>
+        room.messages.flatMap((m) => (m.type === 'comment' ? [m.comment as ElementComment] : [])).filter((c) => c.id === drawn.id) // prettier-ignore
+      await until(() => heard().length >= 2)
+      room.close()
+      const last = heard().at(-1)!
+      /* its frame, its thing and its point are those of one request */
+      const [one, two] = [onTitle(frameId), onOther].map(({ frameId, elementId, x, y }) => ({
+        frameId,
+        elementId,
+        x,
+        y,
+      }))
+      expect([one, two]).toContainEqual({ frameId: last.frameId, elementId: last.elementId, x: last.x, y: last.y })
+      const later = (await json(owner.post(`/api/comments/${drawn.id}/replies`, { text: 'Here' }))).body
+      expect([later.frameId, later.elementId]).toEqual([last.frameId, last.elementId])
+    })
+  })
+
   it('refuses a bad anchor, a frame of another canvas, a missing page and strangers', async () => {
     const frame = await (
       await owner.post(`/api/canvases/${canvasId}/frames`, { name: 'Here', width: 100, height: 100, html: '<p>Hi</p>' })

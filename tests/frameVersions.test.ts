@@ -156,7 +156,7 @@ describe('frame version history', () => {
       const left = await frameWith(card('Pro', id), '<i>x</i>')
       await edit(left, '<i>x</i>')
       await drawOn(left, id, 'Pro')
-      expect(await read(left)).toContain('It is not in the frame any more')
+      expect(await read(left)).toContain('It is not on the page any more')
     })
 
     it.each(['card', 'button'])('has the second drawing on one of %s follow the first', async (id) => {

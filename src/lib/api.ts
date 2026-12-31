@@ -5,9 +5,12 @@ import type { FavoriteModel, LastPick, ModelPreferences } from '../../shared/mod
 import { useStore } from './store'
 import type { InstanceSettings, InstanceSettingsPatch } from '../../shared/instanceSettings'
 import { beginFrameSave } from './frameSaves'
+import { savePage } from './pageSaves'
 import type { StackWrite } from '../../shared/frameStack'
 import type { UsageReport } from '../../shared/agentRuns'
 import type { RollbackResult, RunTimeline } from '../../shared/runReplay'
+import type { PutBackFacts } from '../../shared/putBack'
+import type { IdeaName } from '../../shared/questions'
 import type { DuelView, ModelDuel } from '../../shared/duel'
 import type { ClaudeCatalogModel, LocalAgentPreference, LocalAgentJob, LocalAgentResult } from '../../shared/localAgent'
 import type { AcpAgent, AcpAgentPreference, AcpCatalogModel } from '../../shared/acpAgent'
@@ -43,6 +46,7 @@ import type {
 } from '../../shared/library'
 import type { TurnedRect } from '../../shared/frameRotation'
 import type { InkStroke, MarkRef, MarkTarget } from '../../shared/reviewInk'
+import type { Sketch } from '../../shared/sketch'
 import type { RulePresetName } from '../../shared/libraryRules'
 import type { DuplicateMatch } from '../../shared/libraryProvenance'
 import type { CurationEdit, CurationJobView, CurationPlanView, CurationSample } from '../../shared/libraryCuration'
@@ -489,6 +493,8 @@ export interface DrawingPost {
   refs: MarkRef[]
   /** the excerpt of the first thing under the ink */
   snippet?: string
+  /** what it looks like and where it goes, when it is a sketch */
+  sketch?: Sketch
   /** its words may still change; the ones it has go with it */
   done?: false
   note?: string
@@ -876,11 +882,14 @@ export const api = {
   ) => {
     const finish = ['html', 'width', 'height'].some((key) => key in patch) ? beginFrameSave(frameId) : () => {}
     try {
-      return await req<Frame>('/api/frames/' + frameId, {
-        ...init,
-        method: 'PATCH',
-        body: JSON.stringify({ ...patch, expectedUpdatedAt, givenBack, actor: actor() }),
-      })
+      const send = () =>
+        req<Frame>('/api/frames/' + frameId, {
+          ...init,
+          method: 'PATCH',
+          body: JSON.stringify({ ...patch, expectedUpdatedAt, givenBack, actor: actor() }),
+        })
+      /* a page that closes cannot wait for the save before this one */
+      return await ('html' in patch && !init.keepalive ? savePage(frameId, send) : send())
     } finally {
       finish()
     }
@@ -981,6 +990,16 @@ export const api = {
   /* design history: the states earlier edits replaced, newest first (no HTML) */
   frame: (frameId: string) => req<Frame>(`/api/frames/${frameId}`),
   frameVersions: (frameId: string) => req<FrameVersionInfo[]>(`/api/frames/${frameId}/versions`),
+  /* "Look at before" and "Put it back" (server/putBack.ts) */
+  putBackFacts: (canvasId: string, commentIds: readonly string[]) =>
+    req<{ facts: PutBackFacts | null }>(
+      `/api/canvases/${canvasId}/put-back?${new URLSearchParams(commentIds.map((id) => ['comment', id]))}`,
+    ),
+  putBack: (canvasId: string, commentIds: readonly string[], told: string) =>
+    req<RollbackResult>(`/api/canvases/${canvasId}/put-back`, {
+      method: 'POST',
+      body: JSON.stringify({ commentIds, told, actor: actor() }),
+    }),
   frameVersion: (frameId: string, versionId: string) =>
     req<FrameVersion>(`/api/frames/${frameId}/versions/${versionId}`),
   /* `replaced` is the complete state the server swapped out — the undo copy */
@@ -1124,22 +1143,65 @@ export const api = {
   /** `mentions`: the people picked from the @ list, for names several share */
   replyComment: (commentId: string, text: string, mentions: string[] = []) =>
     req(`/api/comments/${commentId}/replies`, { method: 'POST', body: JSON.stringify({ text, mentions }) }),
+  /** press one of the answers under a question: `question` is the answer that asked */
+  answerQuestion: (commentId: string, choice: string, question: string) =>
+    req(`/api/comments/${commentId}/replies`, { method: 'POST', body: JSON.stringify({ text: choice, question }) }),
+  /** the two ideas under a question: put one on the page, or ask the same agent for two others */
+  takeIdea: (commentId: string, question: string, take: IdeaName, isSure: boolean) =>
+    req<ElementComment>(`/api/comments/${commentId}/ideas`, {
+      method: 'POST',
+      body: JSON.stringify({ question, take, isSure }),
+    }),
+  askTwoOthers: (commentId: string, question: string) =>
+    req<ElementComment>(`/api/comments/${commentId}/ideas`, { method: 'POST', body: JSON.stringify({ question }) }),
   resolveComment: (commentId: string) => req(`/api/comments/${commentId}/resolve`, { method: 'POST' }),
+  /** a solved comment, with the answers that closed with it (src/lib/openAgain.ts) */
+  openCommentAgain: (commentId: string) =>
+    req<ElementComment>(`/api/comments/${commentId}/open-again`, { method: 'POST' }),
+  /** what an agent solved opens again, and that agent is asked with these words, or to do it
+   *  another way: all of it or nothing */
+  askOnceMore: (commentId: string, text?: string, mentions?: string[]) =>
+    req<ElementComment>(`/api/comments/${commentId}/once-more`, {
+      method: 'POST',
+      body: JSON.stringify({ text, mentions }),
+    }),
   /** who a comment on this canvas may @mention: owner, members, workspace members */
   canvasPeople: (canvasId: string) => req<CanvasPerson[]>(`/api/canvases/${canvasId}/people`),
   /** re-pin a thread (its root or any reply names it) where its pin was dropped */
   moveComment: (commentId: string, anchor: CommentAnchorInput) =>
     req<ElementComment>(`/api/comments/${commentId}/anchor`, { method: 'PATCH', body: JSON.stringify(anchor) }),
   retryComment: (commentId: string) => req(`/api/comments/${commentId}/retry`, { method: 'POST' }),
-  /** ask one agent, by its name, to do these comments; the answer says which it has */
-  askAgent: (canvasId: string, agent: string, commentIds: readonly string[]) =>
-    req<AskAnswer>(`/api/canvases/${canvasId}/asks`, { method: 'POST', body: JSON.stringify({ agent, commentIds }) }),
+  /** ask one agent, by its name, to do these comments; the answer says which it has. `insteadOf` is
+   *  the outside agent that they may wait for until now */
+  askAgent: (canvasId: string, agent: string, commentIds: readonly string[], insteadOf?: string) =>
+    req<AskAnswer>(`/api/canvases/${canvasId}/asks`, {
+      method: 'POST',
+      body: JSON.stringify({ agent, commentIds, insteadOf }),
+    }),
   /** the runs that say which outside agents have worked here; an editor's */
   outsideAgents: (canvasId: string) => req<{ runs: AgentRun[] }>(`/api/canvases/${canvasId}/outside-agents`),
-  /** new words for one's own comment, drawn or clicked, and whether they are finished; that alone without `note` */
+  /** what a drawing is on, from a frame that answered after the drawing was saved */
+  nameDrawing: (
+    id: string,
+    { targets, snippet, sketch, refs }: Pick<DrawingPost, 'targets' | 'snippet' | 'sketch' | 'refs'>,
+    account: string | null,
+  ) =>
+    req<ElementComment>(`/api/comments/${id}/mark`, {
+      method: 'PATCH',
+      body: JSON.stringify({ targets, snippet, sketch, refs, read: true, done: false }),
+      headers: ofAccount(account),
+    }),
+  /** new words for one's own comment, drawn or clicked, all the things it is on now, and whether its words are
+   *  finished; that alone without `note` and `targets`. `ink` is all the strokes of a sketch */
   rewordComment: (
     id: string,
-    words: { note?: string; done: boolean; mentions?: readonly string[] },
+    words: {
+      note?: string
+      done: boolean
+      mentions?: readonly string[]
+      targets?: readonly MarkTarget[]
+      ink?: Readonly<Record<string, unknown>>
+    },
     account: string | null,
     outlive = false,
   ) =>

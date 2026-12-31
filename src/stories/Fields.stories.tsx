@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { NameTags, NamedTextarea } from '@/components/NameTags'
+import type { TaggedPiece } from '@/lib/nameTags'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Radio } from '@/components/ui/radio'
@@ -187,6 +189,38 @@ export const InspectorFields: Story = {
         </div>
         <NumberField label="Disabled position" prefix="Y" value={0} unit="" disabled onCommit={() => {}} />
         <ColorField label="Fill color" value={color} onCommit={setColor} />
+      </div>
+    )
+  },
+}
+
+const NAMED: TaggedPiece[] = [
+  { text: '@Maya', who: 'you' },
+  { text: ' or ' },
+  { text: '@Noé', who: 'others' },
+  { text: ', ask ' },
+  { text: '@Claude Code', who: 'agent' },
+  { text: ' and @Nobody' },
+]
+
+/** The names in a comment: in the words one reads, and behind a field, where no letter moves. */
+export const Names: Story = {
+  render: function Names() {
+    const field = useRef<HTMLTextAreaElement>(null)
+    return (
+      <div className="flex max-w-[300px] flex-col gap-4 text-body text-ink">
+        <p className="m-0">
+          <NameTags pieces={NAMED} />
+        </p>
+        <NamedTextarea
+          fieldRef={field}
+          pieces={NAMED}
+          readOnly
+          rows={2}
+          className="block"
+          aria-label="A comment"
+          value={NAMED.map(({ text }) => text).join('')}
+        />
       </div>
     )
   },

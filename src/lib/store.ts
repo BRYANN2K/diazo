@@ -4,9 +4,9 @@ import { create } from 'zustand'
 import { canvasPages, framePageId } from '../../shared/pages'
 import { sortByStack } from '../../shared/frameStack'
 import { keptComments } from '../../shared/comments'
-import { leavingComments, unsentWords } from './leavingComments'
+import { leavingComments, unsentWords, withUnsentInk, withUnsentThings } from './leavingComments'
 import { withKnownTrial } from '../../shared/sliderTrial'
-import type { Review } from '../../shared/reviewInk'
+import type { InkBox, Review } from '../../shared/reviewInk'
 import type { DesignToken } from '../../shared/designTokens'
 import type { FrameStatus } from '../../shared/frameStatuses'
 import type {
@@ -209,11 +209,15 @@ export interface State {
   allowanceVersion: number
   /** a request for the Stage to glide the camera to a frame — the prompt bar
    *  raises it so a first deliverable streams in on-screen, never off-canvas */
-  flyTo: { frameId: string; at: number } | { point: { x: number; y: number }; at: number } | null
+  flyTo:
+    | { frameId: string; at: number }
+    | { point: { x: number; y: number }; at: number }
+    | { drawing: InkBox; at: number }
+    | null
   /** a request to open the thread of this comment once its page shows: a link or a
    *  row of the list raises it, the pins consume it (src/components/CommentPins.tsx).
    *  `from` takes the focus back when the thread closes */
-  threadRequest: { id: string; at: number; from?: HTMLElement; byKeyboard?: boolean } | null
+  threadRequest: { id: string; at: number; from?: HTMLElement; byKeyboard?: boolean; naming?: string } | null
   /** when the Ask field was last asked to take the keyboard (⌘/) — a
    *  timestamp, so a field that mounts long after an old request does not
    *  grab it */
@@ -282,8 +286,9 @@ export interface State {
   markPendingFrame(mark: PendingMark): void
   upsertFrame(f: Frame): void
   /** a frame the page held when it asked, as the reply brings it: left out when the room
-   *  brought a newer one meanwhile, or took the frame away */
-  refreshFrame(f: Frame): void
+   *  brought a newer one meanwhile, or took the frame away. Says whether it went in: undo
+   *  gets a step that writes a design back only when it did */
+  refreshFrame(f: Frame): boolean
   patchFrameLocal(frameId: string, patch: Partial<Frame>): void
   /** the HTML of frames that arrived deferred; a frame already holding its own is left alone */
   mergeFrameHtml(frames: FrameHtml[]): void
@@ -310,15 +315,21 @@ export interface State {
   upsertProposal(proposal: MemoryProposal): void
   setAskView(view: AskView): void
   /** show `text` as a toast for a few seconds — or, with `busy`, with a
-   *  spinner until the next notice replaces it */
-  pushNotice(text: string, options?: { busy?: boolean; action?: NoticeAction }): void
+   *  spinner until the next notice replaces it, or, with `long`, for as long as one
+   *  with a word to press. `undo` are the comments that its "Undo" puts back (UndoWord.tsx) */
+  pushNotice(
+    text: string,
+    options?: { busy?: boolean; long?: boolean; action?: NoticeAction; undo?: readonly string[] },
+  ): void
   setLimitWall(v: boolean): void
   allowanceChanged(): void
   requestFlyTo(frameId: string): void
   /** glide the camera to a world point at the current zoom (a peer's cursor) */
   requestFlyToPoint(x: number, y: number): void
+  /** glide the camera to the whole of a drawing, further out when it has to (drawingView.ts) */
+  requestFlyToDrawing(box: InkBox): void
   /** open the pin of this comment thread on its frame (the Comments panel) */
-  requestOpenThread(commentId: string, by?: { from: HTMLElement; byKeyboard: boolean }): void
+  requestOpenThread(commentId: string, by?: { from: HTMLElement; byKeyboard: boolean; naming?: string }): void
   /** the owning frame has opened the thread */
   clearThreadRequest(): void
   /** put the keyboard in the Ask field (the page opens the panel on it first) */
@@ -401,6 +412,7 @@ interface Notice {
   at: number
   busy?: boolean
   action?: NoticeAction
+  undo?: readonly string[]
 }
 
 /** The list with one more: a comment that comes back, by itself or with its frame, has the place it had. */
@@ -410,8 +422,9 @@ function newestFirst(c: ElementComment, comments: readonly ElementComment[]): El
   return [...comments.slice(0, place), c, ...comments.slice(place)]
 }
 
-/** A comment that the room says, with the new words its author has here. */
-function withUnsentWords(c: ElementComment): ElementComment {
+/** A comment that the room says, with the new words and the things its author has here. */
+function withUnsent(said: ElementComment): ElementComment {
+  const c = withUnsentInk(withUnsentThings(said))
   const unsent = unsentWords.get(c.id)
   if (!unsent) return c
   unsent.saved = c.text
@@ -685,10 +698,10 @@ export const useStore = create<State>((set, get) => ({
     }),
   setFeedback: (feedback) => set({ feedback }),
   setUnfinishedComments: (unfinishedComments) => set({ unfinishedComments }),
-  setComments: (comments) => set({ comments: comments.filter((c) => !leavingComments.has(c.id)).map(withUnsentWords) }),
+  setComments: (comments) => set({ comments: comments.filter((c) => !leavingComments.has(c.id)).map(withUnsent) }),
   upsertComment: (sent) => {
     if (leavingComments.has(sent.id)) return
-    const c = withUnsentWords(sent)
+    const c = withUnsent(sent)
     set((s) => {
       const comments = s.comments.some((x) => x.id === c.id)
         ? s.comments.map((x) => (x.id === c.id ? c : x))
@@ -746,7 +759,9 @@ export const useStore = create<State>((set, get) => ({
     }),
   refreshFrame: (f) => {
     const held = get().canvas?.frames.find((x) => x.id === f.id)
-    if (held && held.updatedAt <= f.updatedAt) get().upsertFrame(f)
+    const newest = !!held && held.updatedAt <= f.updatedAt
+    if (newest) get().upsertFrame(f)
+    return newest
   },
   patchFrameLocal: (frameId, patch) =>
     set((s) => {
@@ -833,10 +848,10 @@ export const useStore = create<State>((set, get) => ({
     set((s) => {
       /* upsert by id — the summarizer re-broadcasts the same decision with
          its generalized summary attached a moment after capture */
-      const decisions = s.decisions.some((d) => d.id === decision.id)
-        ? s.decisions.map((d) => (d.id === decision.id ? decision : d))
-        : [decision, ...s.decisions].slice(0, 100)
-      return { decisions }
+      if (s.decisions.some((d) => d.id === decision.id && d.at === decision.at))
+        return { decisions: s.decisions.map((d) => (d.id === decision.id ? decision : d)) }
+      /* a comment solved again has more words: its one decision is the newest */
+      return { decisions: [decision, ...s.decisions.filter((d) => d.id !== decision.id)].slice(0, 100) }
     }),
   setProposals: (proposals) => set({ proposals }),
   upsertProposal: (proposal) =>
@@ -851,7 +866,8 @@ export const useStore = create<State>((set, get) => ({
     const busy = options?.busy === true
     const action = options?.action
     const at = Date.now()
-    set({ notice: { text, at, busy, ...(action ? { action } : {}) } })
+    const undo = options?.undo
+    set({ notice: { text, at, busy, ...(action ? { action } : {}), ...(undo ? { undo } : {}) } })
     if (busy) {
       /* a backstop for a request that never settles (a stalled Canva
          export) — normally the outcome replaces a busy notice long before */
@@ -864,11 +880,11 @@ export const useStore = create<State>((set, get) => ({
       /* only clear our own notice — a newer one restarts the clock */
       if (get().notice?.at !== at) return
       /* somebody is about to press its word */
-      if (action && document.querySelector('[data-notice-action]:is(:hover, :focus-within)')) {
+      if ((action || undo) && document.querySelector('[data-notice-action]:is(:hover, :focus-within)')) {
         setTimeout(leave, 1000)
       } else set({ notice: null })
     }
-    setTimeout(leave, action ? ACTION_NOTICE_MS : 5000)
+    setTimeout(leave, action || options?.long ? ACTION_NOTICE_MS : 5000)
   },
   setLimitWall: (limitWall) => set({ limitWall }),
   allowanceChanged: () => set((s) => ({ allowanceVersion: s.allowanceVersion + 1 })),
@@ -879,6 +895,7 @@ export const useStore = create<State>((set, get) => ({
     set({ flyTo: { frameId, at: Date.now() } })
   },
   requestFlyToPoint: (x, y) => set({ flyTo: { point: { x, y }, at: Date.now() } }),
+  requestFlyToDrawing: (drawing) => set({ flyTo: { drawing, at: Date.now() } }),
   requestOpenThread: (id, by) => set({ threadRequest: { id, at: Date.now(), ...by } }),
   clearThreadRequest: () => set({ threadRequest: null }),
   requestComposerFocus: () => set({ composerFocusAt: Date.now() }),

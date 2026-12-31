@@ -2,6 +2,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Run, RunEvent, RunEventBody, RunPage } from '../shared/runs.ts'
 import { DESKTOP_AWAY_REASON } from '../shared/localAgent.ts'
+import { outOfTurnsReason } from '../shared/outOfTurns.ts'
+import { failureWords } from '../src/lib/failureWords.ts'
 import { setLocale, t as say } from '../src/lib/i18n/index.ts'
 import { runLines } from '../src/lib/runLines.ts'
 import { RunStory } from '../src/lib/runStory.ts'
@@ -176,15 +178,21 @@ describe('the timeline', () => {
     expect(now.at(-1)!.detail).toBeUndefined()
   })
 
-  it('says once that the desktop app was gone, in the reader’s language, also after a Retry', () => {
-    const reason = DESKTOP_AWAY_REASON
+  it.each([
+    ['the desktop app was gone', DESKTOP_AWAY_REASON, 'O app de desktop parou de responder. Abra-o e tente de novo.'],
+    [
+      'it ran out of turns',
+      outOfTurnsReason('Diazo'),
+      'Diazo ficou sem turnos antes de terminar. Tente de novo quando quiser.',
+    ],
+  ])('says once that %s, in the reader’s language, also after a Retry', (_what, reason, words) => {
+    expect(failureWords(reason, say)).toBe(reason)
     const failed: RunEventBody[] = [
       opened,
       started,
       { type: 'error', payload: { reason, retryable: true } },
       { type: 'state', payload: { from: 'running', to: 'failed', reason } },
     ]
-    const words = 'O app de desktop parou de responder. Abra-o e tente de novo.'
     setLocale('pt-BR')
     try {
       const now = told(failed, { state: 'failed', error: reason })
@@ -193,6 +201,17 @@ describe('the timeline', () => {
       const retried = told([...failed, { type: 'state', payload: { from: 'failed', to: 'queued', by: 'Ann' } }])
       expect(retried.filter((line) => `${line.text} ${line.detail}`.includes(words))).toHaveLength(1)
       expect(JSON.stringify([now, retried])).not.toContain(reason)
+    } finally {
+      setLocale('en')
+    }
+  })
+
+  it('translates out of turns for each of our agents, and never what a person wrote', () => {
+    setLocale('pt-BR')
+    try {
+      expect(failureWords(outOfTurnsReason('UX Lead'), say)).toMatch(/^UX Lead ficou sem turnos/)
+      for (const quote of [outOfTurnsReason('Ann says Diazo'), `${outOfTurnsReason('Diazo')} Why?`])
+        expect(failureWords(quote, say)).toBe(quote)
     } finally {
       setLocale('en')
     }
@@ -226,7 +245,7 @@ describe('a run in a row’s words', () => {
     expect(frameWords(run({ frameIds: ['f1', 'gone', 'f2'] }), names, say)).toBe('3 frames')
     expect(frameWords(run({ frameIds: ['gone'] }), names, say)).toBe('a deleted frame')
     expect(frameWords(run({ frameIds: [] }), names, say)).toBe('')
-    expect(runTitle(run({ title: '  ' }), say)).toBe('Untitled run')
+    expect(runTitle(run({ title: '  ' }), ben, say)).toBe('Untitled run')
   })
 
   it('says "3 of 5" only while the agent is on a step it said, and never a model it was not told', () => {

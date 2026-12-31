@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Canvas, ElementComment, Frame, ServerMessage } from '../shared/types.ts'
 import type { CanvasEvent } from '../server/events.ts'
 import { isCanvasComment } from '../shared/comments.ts'
+import { gathered } from '../shared/commentThings.ts'
+import type { MarkTarget } from '../shared/reviewInk.ts'
 
 /**
  * Comments anywhere on the canvas: a comment pinned to a world point on a
@@ -10,6 +12,7 @@ import { isCanvasComment } from '../shared/comments.ts'
  * resident agent's kickoff text) runs for real.
  */
 
+const database = vi.hoisted(() => ({ isDown: false }))
 vi.mock('../server/db/persist.ts', () => ({
   saveFrame: () => {},
   saveFrameNow: async () => {},
@@ -17,7 +20,9 @@ vi.mock('../server/db/persist.ts', () => ({
   saveTask: () => {},
   saveFeedback: () => {},
   saveComment: () => {},
-  saveCommentNow: async () => {},
+  saveCommentNow: async () => {
+    if (database.isDown) throw new Error('down')
+  },
   saveActivity: () => {},
   saveDecision: () => {},
   saveProposal: () => {},
@@ -26,6 +31,8 @@ vi.mock('../server/distill.ts', () => ({ onDecision: () => {} }))
 
 const actions = await import('../server/actions.ts')
 const events = await import('../server/events.ts')
+const { saveThings } = await import('../server/commentWrites.ts')
+const { parseTogether } = await import('../server/reviewInput.ts')
 const { commentLink } = await import('../server/links.ts')
 const { createFrameInput, describeCommentAnchor, placeBeside, placementFor } = await import('../server/resident.ts')
 const { store } = await import('../server/store.ts')
@@ -261,9 +268,110 @@ describe('where a canvas comment leads', () => {
     expect(describeCommentAnchor(c, CANVAS)).toBe(
       `on frame f1 "Hero", the element with data-doop-id="${c.elementId}"\n  element HTML at comment time: <h1>Hi</h1>`,
     )
-    /* the element lost its id (an agent rewrote the frame): the snippet is what is left */
-    expect(describeCommentAnchor({ ...c, elementId: undefined }, CANVAS)).toBe(
-      'on frame f1 "Hero", an element that is no longer in the frame\n  element HTML at comment time: <h1>Hi</h1>',
+    /* one that never had an id may be the one that is there: nobody says that it left */
+    const { elementId: _id, ...unnamed } = c
+    expect(describeCommentAnchor(unnamed, CANVAS)).toBe(
+      'on frame f1 "Hero", an element that has no id\n  element HTML at comment time: <h1>Hi</h1>',
     )
+    expect(describeCommentAnchor({ ...c, elementId: 'gone01' }, CANVAS)).toBe(
+      'on frame f1 "Hero", an element that is not on the page any more\n  its HTML when it was commented on:\n```html\n<h1>Hi</h1>\n```',
+    )
+    const gone = { ...unnamed, snippet: '<h1>Bye</h1>', targets: undefined }
+    expect(describeCommentAnchor(gone, CANVAS)).toContain('not on the page any more')
+  })
+})
+
+describe('a comment on several things of a frame', () => {
+  const DESIGN = '<body><button>Buy</button><button>Sell</button><p>Free</p></body>'
+  const button = (n: number, text: string): MarkTarget => ({
+    ...{ frameId: HERO.id, kind: 'element', relation: 'points', selector: `body > button:nth-of-type(${n})` },
+    ...{ tag: 'button', text, bbox: { x: 100 * n, y: 0, width: 80, height: 30 } },
+    alone: { does: 'point', thing: { kind: 'button', text } },
+    click: { x: 100 * n + 5, y: 9, origin: { x: 100 * n, y: 0 }, snippet: `<button>${text}</button>` },
+  })
+  const free: MarkTarget = {
+    ...{ frameId: HERO.id, kind: 'element', relation: 'points', selector: 'body > p', tag: 'p', text: 'Free' },
+    bbox: { x: 0, y: 60, width: 80, height: 20 },
+    alone: { does: 'point', thing: { kind: 'smallLine', text: 'Free' } },
+    click: { x: 4, y: 64, origin: { x: 0, y: 60 }, snippet: '<p>Free</p>' },
+  }
+  const now = (id: string) => actions.getComments(CANVAS.id).find((c) => c.id === id)!
+  /** As its browser sends it: what was picked before the first word goes with it. */
+  const say = async (things: MarkTarget[]): Promise<ElementComment> => {
+    const targets = parseTogether(gathered(things), store.getFrame(HERO.id))!
+    const words = { text: 'Same size', unfinished: { picked: [] } }
+    return (await actions.addElementComment(HERO.id, { snippet: '', targets, ...words }, 'Alice', 'alice'))!
+  }
+
+  beforeEach(() => {
+    HERO.html = DESIGN
+  })
+  afterEach(() => {
+    HERO.html = '<h1>Hi</h1><p/>'
+  })
+
+  it('is one comment on three things, each with its id, and still one with a thing taken out', async () => {
+    const made = await say([button(1, 'Buy'), button(2, 'Sell')])
+    expect(await saveThings(made, [button(1, 'Buy'), button(2, 'Sell'), free], 'Alice', 'alice')).toBeUndefined()
+    const three = now(made.id)
+    const ids = three.targets!.map(({ elementId }) => elementId!)
+    expect(new Set(ids.filter(Boolean)).size).toBe(3)
+    expect(HERO.html).toBe(
+      `<body><button data-doop-id="${ids[0]}">Buy</button><button data-doop-id="${ids[1]}">Sell</button><p data-doop-id="${ids[2]}">Free</p></body>`,
+    )
+    expect(three.targets![0]!.facts).toMatchObject({ does: 'many', count: 3, together: true })
+    /* the pin is on the last one, and goes back when that one is taken out */
+    expect(three).toMatchObject({ elementId: ids[2], x: 4, y: 64, snippet: '<p>Free</p>' })
+    const html = HERO.html
+    expect(await saveThings(three, three.targets!.slice(0, 2), 'Alice', 'alice')).toBeUndefined()
+    const two = now(made.id)
+    expect(two.targets!.map(({ elementId }) => elementId)).toEqual(ids.slice(0, 2))
+    expect(two).toMatchObject({ text: 'Same size', elementId: ids[1], x: 205, y: 9 })
+    /* a thing that was taken out keeps its id: something else may be on it */
+    expect(HERO.html).toBe(html)
+    expect(actions.getComments(CANVAS.id)).toHaveLength(1)
+    /* everybody sees the pin where it is now */
+    expect(broadcast).toHaveBeenLastCalledWith(CANVAS.id, { type: 'comment', comment: two })
+  })
+
+  it('stays as it is for a second person, and for its author once somebody answered', async () => {
+    const made = await say([button(1, 'Buy'), button(2, 'Sell')])
+    expect(await saveThings(made, [button(1, 'Buy')], 'Bob', 'bob')).toBe('author')
+    expect(now(made.id).targets).toEqual(made.targets)
+    actions.replyToComment(made.id, 'Agreed', 'bob', 'bob')
+    expect(await saveThings(now(made.id), [button(1, 'Buy')], 'Alice', 'alice')).toBe('answered')
+    expect(now(made.id).targets).toEqual(made.targets)
+  })
+
+  it('changes for nobody when the database refuses it', async () => {
+    const made = await say([button(1, 'Buy'), button(2, 'Sell')])
+    broadcast.mockClear()
+    database.isDown = true
+    await expect(saveThings(made, [button(1, 'Buy')], 'Alice', 'alice')).rejects.toThrow('down')
+    database.isDown = false
+    expect(now(made.id).targets).toEqual(made.targets)
+    expect(broadcast.mock.calls.filter(([, { type }]) => type === 'comment')).toEqual([])
+  })
+
+  it('loses nothing that somebody else edits, and gives no id to what took the place of a thing', async () => {
+    const made = await say([button(1, 'Buy')])
+    HERO.html = HERO.html.replace('Free', 'From 12 €').replace('Sell', 'Rent')
+    await saveThings(now(made.id), [button(1, 'Buy'), button(2, 'Sell'), free], 'Alice', 'alice')
+    expect(HERO.html).toContain('From 12 €')
+    expect(HERO.html).toContain('Rent')
+    expect(HERO.html.match(/data-doop-id/g)).toHaveLength(now(made.id).targets!.filter((t) => t.elementId).length)
+    expect(HERO.html).toContain('<button>Rent</button>')
+  })
+
+  it('keeps its other things when its pin is moved onto another one', async () => {
+    const made = await say([button(1, 'Buy'), button(2, 'Sell')])
+    const [buy, sell] = made.targets!.map(({ elementId }) => elementId!)
+    const onto = { frameId: HERO.id, selector: 'body > p', snippet: '<p>Free</p>', x: 1, y: 61 }
+    await actions.moveComment(made.id, { ...onto, targets: gathered([free]) }, 'Alice')
+    const moved = now(made.id)
+    expect(moved.targets!.map(({ text }) => text)).toEqual(['Buy', 'Free'])
+    expect(moved.targets![0]!.elementId).toBe(buy)
+    expect(moved.targets![0]!.facts).toMatchObject({ count: 2, together: true })
+    expect(sell).toBeTruthy()
   })
 })

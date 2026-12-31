@@ -77,6 +77,9 @@ export interface StrokeThing extends InkElement {
   /** it shows a picture and holds nothing: a background image. `img`, `picture`, `svg`,
    *  `video`, `canvas` and `role="img"` need not say it */
   picture?: boolean
+  /** it stays at its place on the screen when the page scrolls (`position: fixed`).
+   *  Missing: it is in the flow of the page */
+  fixed?: boolean
   /** how many shown elements are directly in it, in the list or not. Missing: whether
    *  the list has them all is not known, so nothing moves in it */
   holds?: number
@@ -138,8 +141,9 @@ export type Deed =
   | { does: 'point'; thing: ThingFacts }
   /** a loop round a thing, or round a few words of it */
   | { does: 'circle'; thing: ThingFacts; words?: string }
-  /** a loop round several; no `kind` when they are not all the same */
-  | { does: 'many'; count: number; kind?: ThingKind }
+  /** a loop round several, or things put `together` one by one (shared/commentThings.ts);
+   *  no `kind` when they are not all the same */
+  | { does: 'many'; count: number; kind?: ThingKind; together?: true }
   /** a line through a thing, or a cross over it */
   | { does: 'strike'; thing: ThingFacts }
   | { does: 'move'; thing: ThingFacts; where: 'top' | 'bottom' }
@@ -176,7 +180,7 @@ const MAX_QUOTE = 24
 /* ---- the limits ---- */
 
 /** How far a hand trembles, screen px. */
-const HAND = 3
+export const HAND = 3
 /** How far it goes before it trembles another way, screen px. */
 const SWING = 24
 /** Where a line under a text begins: at the feet of its letters. */
@@ -229,9 +233,10 @@ export const holds = (b: InkBox, p: InkPoint) => p.x >= b.x && p.x <= right(b) &
 const distance = (a: InkPoint, b: InkPoint) => Math.hypot(b.x - a.x, b.y - a.y)
 const shared = (from: number, to: number, from2: number, to2: number) =>
   Math.max(0, Math.min(to, to2) - Math.max(from, from2))
-const sharedWidth = (a: InkBox, b: InkBox) => shared(a.x, right(a), b.x, right(b))
+export const sharedWidth = (a: InkBox, b: InkBox) => shared(a.x, right(a), b.x, right(b))
 const sharedHeight = (a: InkBox, b: InkBox) => shared(a.y, bottom(a), b.y, bottom(b))
-const contains = (a: InkBox, b: InkBox) => b.x >= a.x && b.y >= a.y && right(b) <= right(a) && bottom(b) <= bottom(a)
+export const contains = (a: InkBox, b: InkBox) =>
+  b.x >= a.x && b.y >= a.y && right(b) <= right(a) && bottom(b) <= bottom(a)
 const within = (value: number, [from, to]: readonly [number, number]) => value >= from && value <= to
 
 export function lengthOf(points: readonly InkPoint[]): number {
@@ -285,7 +290,7 @@ function turnsOf(values: readonly number[], least: number): number[] {
 }
 
 /** Whether a loop goes round `p`, however many times it was drawn over. */
-function goesRound(loop: readonly InkPoint[], p: InkPoint): boolean {
+export function goesRound(loop: readonly InkPoint[], p: InkPoint): boolean {
   let turns = 0
   for (let i = 0, j = loop.length - 1; i < loop.length; j = i++) {
     const a = loop[j]!
@@ -489,7 +494,7 @@ const memo = <T>(make: (i: number) => T) => {
 }
 
 /** The things of a frame, what each one is, and which one holds which. */
-class Things {
+export class Things {
   readonly children: number[][]
   readonly parent: number[]
   private readonly list: readonly StrokeThing[]
@@ -1205,7 +1210,7 @@ const isKind = (value: unknown): value is ThingKind => THING_KINDS.some((kind) =
 
 const textIn = (value: unknown): string => (typeof value === 'string' ? short(value) : '')
 
-function parseThing(value: unknown): ThingFacts | undefined {
+export function parseThing(value: unknown): ThingFacts | undefined {
   if (!isRecord(value)) return undefined
   const name = textIn(value.name)
   const component = textIn(value.component)
@@ -1224,9 +1229,13 @@ function parseDeed(value: Record<string, unknown>): Deed | null {
     case 'page':
       return { does: 'page' }
     case 'many': {
-      const { count, kind } = value
+      const { count, kind, together } = value
       if (typeof count !== 'number' || !Number.isInteger(count) || count < 2 || count > 1500) return null
-      return { does: 'many', count, ...(isKind(kind) ? { kind } : {}) }
+      return {
+        ...{ does: 'many', count },
+        ...(isKind(kind) ? { kind } : {}),
+        ...(together === true ? { together } : {}),
+      }
     }
     case 'line':
       return {
@@ -1291,6 +1300,8 @@ export interface Phrases {
   toBottom: string
   /** a thing that is only called by its kind, after "above" and "below" */
   ofKind: (of: Noun) => string
+  /** the same at the start of a sentence: "The title" */
+  theKind: (of: Noun) => string
   /** one that has a name, or whose words are quoted: these are never translated */
   ofName: (name: string) => string
   above: (it: string) => string
@@ -1325,6 +1336,7 @@ export const PHRASES: Record<Locale, Phrases> = {
     toTop: 'moves to the top',
     toBottom: 'moves to the bottom',
     ofKind: (of) => of.one,
+    theKind: (of) => `The ${of.one.toLowerCase()}`,
     ofName: (name) => name,
     above: (it) => `moves above ${it}`,
     below: (it) => `moves below ${it}`,
@@ -1353,6 +1365,7 @@ export const PHRASES: Record<Locale, Phrases> = {
     toTop: 'vai para o topo',
     toBottom: 'vai para o final',
     ofKind: (of) => `${of.feminine ? 'da' : 'do'} ${of.one.toLowerCase()}`,
+    theKind: (of) => `${of.feminine ? 'A' : 'O'} ${of.one.toLowerCase()}`,
     ofName: (name) => `de ${name}`,
     above: (it) => `fica acima ${it}`,
     below: (it) => `fica abaixo ${it}`,
@@ -1387,9 +1400,12 @@ function firstWords(text: string): string {
 
 /** What a thing is called, when it has more than its kind. What one presses or fills is
  *  called by what it says before its component: "Start free", and not "Button". */
-function ownName({ kind, name, component, text }: ThingFacts): string | undefined {
+export function ownName({ kind, name, component, text }: ThingFacts): string | undefined {
   return name || (isPressedKind(kind) ? text : undefined) || component
 }
+
+/** What sort of thing it is, for an agent: "small line". */
+export const nounOf = ({ kind }: ThingFacts): string => PHRASES.en.kinds[kind].one.toLowerCase()
 
 /** The name of a thing. A button, a link or a field then says what it is. */
 function nameOf(thing: ThingFacts, phrases: Phrases): StrokeWords {
@@ -1439,6 +1455,14 @@ export function personWords(facts: StrokeFacts, locale: Locale): StrokeWords {
   }
 }
 
+/** The one thing of a comment at the start of a sentence: "The title", or its own name in quotes. */
+export function thingInSentence(facts: StrokeFacts, locale: Locale): string | undefined {
+  if (facts.does === 'page' || facts.does === 'many' || !facts.thing) return undefined
+  const phrases = PHRASES[locale]
+  const own = ownName(facts.thing)
+  return own ? `“${own}”` : phrases.theKind(phrases.kinds[facts.thing.kind])
+}
+
 /** What an agent reads: which thing and on which frame, then what was done and what it
  *  means. The words of the person come after, and are not here. */
 export function agentWords(facts: StrokeFacts): Required<StrokeWords> {
@@ -1452,7 +1476,8 @@ export function agentWords(facts: StrokeFacts): Required<StrokeWords> {
     return { name: facts.frame ?? phrases.page, says: 'the whole page: the comment is about all of it' }
   if (facts.does === 'many') {
     const { name } = personWords(facts, 'en')
-    return { name: on(name), says: `circled together: one comment for ${facts.count === 2 ? 'both' : 'all of them'}` }
+    const how = facts.together ? 'shown' : 'circled'
+    return { name: on(name), says: `${how} together: one comment for ${facts.count === 2 ? 'both' : 'all of them'}` }
   }
   const name = on(facts.thing ? called(facts.thing) : phrases.drawing)
   switch (facts.does) {

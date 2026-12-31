@@ -3,8 +3,18 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as actions from '../server/actions.ts'
 import * as allowance from '../server/allowance.ts'
+import { createComponentFromHtml } from '../server/componentActions.ts'
+import * as commentWords from '../server/commentWords.ts'
+import { onCanvasEvent, type CanvasEvent } from '../server/events.ts'
+import { takeIdea } from '../server/ideaChoice.ts'
+import { MAX_IDEA_CHARS } from '../server/ideas.ts'
+import { canvasImageHtml } from '../shared/canvasImage.ts'
+import { imageRegionTarget } from '../shared/reviewInk.ts'
 import { buildMcpServer } from '../server/mcp.ts'
+import * as runs from '../server/runs.ts'
 import { store } from '../server/store.ts'
+import { agentsWords, isSolvedByAgent, MAX_DONE } from '../shared/solved.ts'
+import type { MarkTarget } from '../shared/reviewInk.ts'
 import type { Canvas, ElementComment, Frame } from '../shared/types.ts'
 
 /* One file, two levels of isolation. The contract/guard/meter tests spy the
@@ -19,9 +29,16 @@ vi.mock('../server/db/persist.ts', () => ({
   saveFeedback: () => {},
   saveComment: () => {},
   saveCommentNow: async () => {},
+  saveAsk: async () => [],
+  saveReview: () => {},
+  forgetAsk: () => {},
+  commentStored: async () => {},
   saveActivity: () => {},
   saveDecision: () => {},
   saveProposal: () => {},
+  saveComponent: () => {},
+  saveFrameVersion: () => {},
+  frameIdIsTaken: async () => false,
 }))
 vi.mock('../server/resident.ts', () => ({ onFeedback: () => {} }))
 vi.mock('../server/distill.ts', () => ({ onDecision: () => {} }))
@@ -172,10 +189,15 @@ describe('element-comment write MCP tools', () => {
       expect(parsed).toEqual(reply)
       /* the 4th arg is who pays, the 5th the actor kind: an agent reply must not log as a human;
          the 6th is the people the text @mentions (none here) */
-      expect(replySpy).toHaveBeenCalledWith('m1', '  Done  ', 'Claude', OWNER_ID, 'agent', {
-        ids: [],
-        roleText: 'Done',
-      })
+      expect(replySpy).toHaveBeenCalledWith(
+        'm1',
+        'Done',
+        'Claude',
+        OWNER_ID,
+        'agent',
+        { ids: [], agents: [] },
+        undefined,
+      )
       expect(heartbeat).toHaveBeenCalledTimes(1)
     } finally {
       await close()
@@ -207,6 +229,7 @@ describe('element-comment write MCP tools', () => {
         'mate-1',
         'agent',
         expect.objectContaining({ ids: [] }),
+        'Diazo',
       )
     } finally {
       await close()
@@ -269,7 +292,7 @@ describe('element-comment write MCP tools', () => {
     vi.spyOn(actions, 'findComment').mockReturnValue(root)
     vi.spyOn(actions, 'openThread').mockReturnValue({ root, frame: FRAME })
     const consume = vi.spyOn(allowance, 'consumeResidentTask').mockResolvedValue(gate())
-    const refund = vi.spyOn(allowance, 'refundResidentTask').mockResolvedValue(undefined)
+    const refund = vi.spyOn(allowance, 'giveBackResidentTask').mockResolvedValue(undefined)
     const replySpy = vi.spyOn(actions, 'replyToComment').mockReturnValue(comment({ id: 'm2', parentId: 'm1' }))
     const { client, close } = await connect()
     try {
@@ -295,7 +318,7 @@ describe('element-comment write MCP tools', () => {
       })
       expect(failed.isError).toBe(true)
       expect(refund).toHaveBeenCalledTimes(1)
-      expect(refund).toHaveBeenCalledWith(expect.objectContaining({ ok: true }), OWNER_ID)
+      expect(refund).toHaveBeenCalledWith(OWNER_ID)
     } finally {
       await close()
     }
@@ -540,17 +563,564 @@ describe('MCP comment write tools over real action state', () => {
     }
   })
 
-  it('records no decision for a plain human thread', async () => {
+  it('records no decision for a plain human thread that a person solves', async () => {
     const root = await seedRoot('Nit: align the icon')
+    actions.resolveComment(root.id, 'alice', { user: { id: OWNER_ID, name: 'alice' } })
+    expect(actions.findComment(root.id)!.resolvedAt).toEqual(expect.any(Number))
+    expect(actions.getDecisions(CANVAS.id)).toEqual([])
+  })
+
+  it('records the same decision for a plain note that an agent solves at once, as after a claim', async () => {
+    const [claimed, atOnce] = [await seedRoot('Align the icon'), await seedRoot('Align the icon')]
+    actions.takeInHand(CANVAS.id, [claimed], { name: 'Claude', account: OWNER_ID }, 'Test Owner')
+    const { client, close } = await connect()
+    const solve = (id: string) =>
+      call(client, 'resolve_comment', { canvas_id: CANVAS.id, comment_id: id, agent_name: 'Claude' })
+    const kept = () => actions.getDecisions(CANVAS.id).map(({ id: _id, at: _at, ...decision }) => decision)
+    const askedBy = (id: string) =>
+      actions.getReviews(CANVAS.id).find((r) => r.id === actions.findComment(id)!.reviewId)?.authorUserId
+    try {
+      await solve(claimed.id)
+      const [afterClaim] = kept()
+      await solve(atOnce.id)
+      await solve(atOnce.id)
+      expect(kept()).toEqual([afterClaim, afterClaim])
+      expect(afterClaim).toMatchObject({ text: 'Align the icon', from: 'alice', agentName: 'Claude' })
+      expect([askedBy(claimed.id), askedBy(atOnce.id)]).toEqual([OWNER_ID, OWNER_ID])
+    } finally {
+      await close()
+    }
+  })
+
+  describe('a question that the agent asks about a comment', () => {
+    const WORDS = 'Only this title, or all four?'
+    beforeEach(() => {
+      runs._resetRuns()
+      runs.runDeps.saveRun = async () => {}
+      runs.runDeps.saveEvent = async () => {}
+    })
+
+    async function tool(name: string, args: Record<string, unknown>, agent_name = 'Claude') {
+      const { client, close } = await connect()
+      try {
+        return await call(client, name, { canvas_id: CANVAS.id, agent_name, ...args })
+      } finally {
+        await close()
+      }
+    }
+    const asks = (id: string, choices: string[]) => tool('reply_to_comment', { comment_id: id, text: WORDS, choices })
+    const take = (ids: string[], agent_name = 'Claude') =>
+      tool('get_review', { claim: true, comment_ids: ids, include_images: false }, agent_name)
+    const root = (id: string) => actions.findComment(id)!
+    const thread = (id: string) => actions.commentThread(root(id))
+    const runOf = (id: string) => runs.runOfAsk(root(id).reviewId!)!
+    /** Comments that the agent took, as one ask. */
+    async function taken(...texts: string[]) {
+      const made: ElementComment[] = []
+      for (const text of texts) made.push(await seedRoot(text))
+      await take(made.map((c) => c.id))
+      for (const c of made) expect(root(c.id).claimedBy).toBe('Claude')
+      return made.map((c) => c.id) as [string, ...string[]]
+    }
+
+    it.each([
+      ['no answer to press', []],
+      ['two answers', ['Only this', 'Both']],
+      ['four answers, one of 40 letters', ['One', 'Two', 'Three', 'a'.repeat(40)]],
+    ])('is posted with %s, and nobody is on the comment', async (_what, choices) => {
+      const [id] = await taken('Make the title softer')
+      expect((await asks(id, choices)).isError).toBeFalsy()
+      expect(thread(id).at(-1)).toMatchObject({ from: 'Claude', text: WORDS, question: { kind: 'words', choices } })
+      expect(root(id)).toMatchObject({ targetAgent: 'Claude', questionId: thread(id).at(-1)!.id })
+      expect([root(id).claimedBy, root(id).forAgent, root(id).failedAt]).toEqual([undefined, undefined, undefined])
+      expect(runOf(id).state).toBe('needs_input')
+    })
+
+    it.each([
+      ['one answer', ['Both'], '2 to 4'],
+      ['five answers', ['1', '2', '3', '4', '5'], '2 to 4'],
+      ['41 letters', ['Both', 'a'.repeat(41)], '40 characters'],
+      ['an empty one', ['Both', ' '], 'empty'],
+      ['the same one twice', ['Both', 'both'], 'same'],
+      ['two lines', ['Both', 'One\nTwo'], 'one line'],
+      ['a name to call', ['Both', '@Diazo'], '@'],
+      ['a tag', ['Both', '<b>'], '<'],
+    ])('is refused with %s, says why, and nothing changes', async (_what, choices, why) => {
+      const [id] = await taken('Make the title softer')
+      const { raw, isError } = await asks(id, choices)
+      expect(isError).toBe(true)
+      expect(raw).toContain(why)
+      expect(raw).toContain('Nothing was posted')
+      expect(thread(id)).toHaveLength(1)
+      expect(root(id).claimedBy).toBe('Claude')
+    })
+
+    it('leaves a comment that no agent takes or solves, the one that asked included', async () => {
+      const [id] = await taken('Make the title softer')
+      await asks(id, ['Only this', 'Both'])
+      for (const name of ['Claude', 'Codex']) {
+        await take([id], name)
+        expect(root(id).claimedBy).toBeUndefined()
+        for (const more of [{}, { not_done: 'No.' }])
+          expect((await tool('resolve_comment', { comment_id: id, ...more }, name)).isError).toBe(true)
+      }
+      expect((await asks(id, [])).raw).toContain('A question waits already')
+      expect(root(id).resolvedAt).toBeUndefined()
+      expect(thread(id)).toHaveLength(2)
+    })
+
+    it('lets the agent go on, and says "needs you" once only questions are left, for as long as it takes', async () => {
+      const [first, second] = (await taken('Make the title softer', 'Less air')) as [string, string]
+      await asks(first, ['Only this', 'Both'])
+      expect(runOf(first).state).toBe('running')
+      expect(root(second).claimedBy).toBe('Claude')
+      await tool('reply_to_comment', { comment_id: second, text: 'The air is 12px.' })
+      await tool('resolve_comment', { comment_id: second })
+      expect(runOf(first).state).toBe('needs_input')
+      expect(runOf(first).asked!.comments.find((c) => c.id === first)).toMatchObject({ is: 'next', asks: true })
+
+      /* more than the ten minutes of a silent claim: nothing is given up, nothing goes back */
+      actions.releaseIdleClaims(Date.now() + 11 * 60_000)
+      expect(runOf(first).state).toBe('needs_input')
+      expect(root(first).questionId).toBeDefined()
+      const [other] = await taken('Rounder corners')
+      expect(root(other).claimedBy).toBe('Claude')
+    })
+
+    it('counts past a question in the middle: done, asked about, being done', async () => {
+      const [first, second, third] = (await taken('A softer title', 'Less air', 'Rounder')) as [string, string, string]
+      await tool('resolve_comment', { comment_id: first })
+      await asks(second, [])
+      const stands = new Map(runOf(second).asked!.comments.map((c) => [c.id, [c.is, c.asks ?? false]]))
+      expect([first, second, third].map((id) => stands.get(id))).toEqual([
+        ['done', false],
+        ['next', true],
+        ['on', false],
+      ])
+      expect(runOf(second).state).toBe('running')
+    })
+
+    it('gives the answer back to the agent that asked, with what one could choose', async () => {
+      const [id] = await taken('Make the title softer')
+      await asks(id, ['Only this', 'Both'])
+      const question = thread(id).at(-1)!
+      const by = { id: OWNER_ID, name: 'alice' }
+      const answered = await commentWords.answer({
+        canvas: CANVAS,
+        to: root(id),
+        text: 'Both',
+        by,
+        question: question.id,
+      })
+      expect(answered.reply).toMatchObject({ text: 'Both', from: 'alice' })
+      expect(root(id)).toMatchObject({ forAgent: true, targetAgent: 'Claude' })
+      expect(question.question!.ended).toEqual({ answer: answered.reply!.id })
+      const read = await tool('get_review', { review_id: root(id).reviewId, include_images: false })
+      for (const words of [WORDS, 'Only this', 'Both']) expect(read.raw).toContain(words)
+      await take([id])
+      expect(root(id).claimedBy).toBe('Claude')
+      expect(runOf(id).state).toBe('running')
+    })
+
+    it('goes to the emails and the webhooks as one reply, and so does its answer, never twice', async () => {
+      const [id] = await taken('Make the title softer')
+      const sent: CanvasEvent[] = []
+      const stop = onCanvasEvent((_canvas, event) => sent.push(event))
+      try {
+        await asks(id, ['Only this', 'Both'])
+        const question = thread(id).at(-1)!
+        expect(sent.map((e) => e.type)).toEqual(['comment.replied'])
+        const press = () =>
+          commentWords.answer({
+            canvas: CANVAS,
+            to: root(id),
+            text: 'Both',
+            by: { id: OWNER_ID, name: 'alice' },
+            question: question.id,
+          })
+        await press()
+        await press()
+        expect(sent.map((e) => e.type)).toEqual(['comment.replied', 'comment.replied'])
+      } finally {
+        stop()
+      }
+    })
+  })
+
+  it('records nothing for one answer that asked nobody, solved alone', async () => {
+    const root = await seedRoot('Align the icon')
+    const answer = actions.replyToComment(root.id, 'Which one?', 'alice')!
     const { client, close } = await connect()
     try {
-      const { isError } = await call(client, 'resolve_comment', {
-        canvas_id: CANVAS.id,
-        comment_id: root.id,
-        agent_name: 'Claude',
-      })
+      const args = { canvas_id: CANVAS.id, comment_id: answer.id, agent_name: 'Claude', done: 'Aligned it.' }
+      expect((await call(client, 'resolve_comment', args)).isError).toBeFalsy()
+    } finally {
+      await close()
+    }
+    expect(actions.getDecisions(CANVAS.id)).toEqual([])
+    expect(actions.findComment(root.id)).not.toHaveProperty('claimedBy')
+    expect(actions.commentThread(actions.findComment(root.id)!)).toHaveLength(2)
+  })
+
+  describe('what the agent says it did', () => {
+    const SAID = 'Made the title bigger.'
+    const solves = async (id: string, done?: string) => {
+      const { client, close } = await connect()
+      try {
+        const args = { canvas_id: CANVAS.id, comment_id: id, agent_name: 'Claude' }
+        return await call(client, 'resolve_comment', done === undefined ? args : { ...args, done })
+      } finally {
+        await close()
+      }
+    }
+    const thread = (id: string) => actions.commentThread(actions.findComment(id)!).map((c) => `${c.from}: ${c.text}`)
+    const words = (id: string) => agentsWords(actions.findComment(id)!, actions.getComments(CANVAS.id))
+
+    it('is written as its answer, then the comment is solved: both told once, however often it is called', async () => {
+      const root = await seedRoot('Too small')
+      const events: string[] = []
+      const stop = onCanvasEvent((_canvasId, event) => events.push(event.type))
+      try {
+        const { parsed, isError } = await solves(root.id, `  ${SAID} `)
+        expect(isError).toBeFalsy()
+        expect(parsed).toMatchObject({ ok: true, alreadyResolved: false, answerId: expect.any(String) })
+        expect((await solves(root.id, SAID)).parsed).toMatchObject({ ok: true, alreadyResolved: true })
+      } finally {
+        stop()
+      }
+      expect(thread(root.id)).toEqual(['alice: Too small', `Claude: ${SAID}`])
+      const [first, answer] = actions.commentThread(actions.findComment(root.id)!)
+      expect(answer!.resolvedAt).toBe(first!.resolvedAt)
+      expect(events.filter((type) => type === 'comment.replied')).toHaveLength(1)
+      expect(events.filter((type) => type === 'comment.resolved')).toHaveLength(1)
+    })
+
+    it('takes a comment that no agent had, so the canvas knows who did it and for whom', async () => {
+      const root = await seedRoot('Too small')
+      await solves(root.id, SAID)
+      const solved = actions.findComment(root.id)!
+      expect(solved).toMatchObject({ claimedBy: 'Claude', targetAgent: 'Claude', resolvedBy: 'Claude' })
+      expect(isSolvedByAgent(solved)).toBe(true)
+      const ask = actions.getReviews(CANVAS.id).find((r) => r.id === solved.reviewId)
+      expect(ask).toMatchObject({ authorUserId: OWNER_ID, status: 'done' })
+    })
+
+    it('takes it beside the one it has in hand', async () => {
+      const [first, second] = [await seedRoot('One'), await seedRoot('Two')]
+      actions.takeInHand(CANVAS.id, [first], { name: 'Claude', account: OWNER_ID }, 'Test Owner')
+      await solves(second.id, SAID)
+      const solved = actions.findComment(second.id)!
+      expect(isSolvedByAgent(solved)).toBe(true)
+      expect(solved.reviewId).not.toBe(actions.findComment(first.id)!.reviewId)
+      expect(actions.findComment(first.id)!.resolvedAt).toBeUndefined()
+    })
+
+    it('stands for its last answer when it sends none, and says nothing when it said nothing', async () => {
+      const [answered, silent] = [await seedRoot('Too small'), await seedRoot('Too dark')]
+      const { client, close } = await connect()
+      try {
+        const args = { canvas_id: CANVAS.id, comment_id: answered.id, agent_name: 'Claude', text: 'Bumped to 48px' }
+        await call(client, 'reply_to_comment', args)
+      } finally {
+        await close()
+      }
+      await solves(answered.id)
+      await solves(silent.id)
+      expect(words(answered.id)).toBe('Bumped to 48px')
+      expect(words(silent.id)).toBeUndefined()
+      expect(thread(silent.id)).toEqual(['alice: Too dark'])
+    })
+
+    it('is not said twice when it is what the agent has just answered', async () => {
+      const root = await seedRoot('Too small')
+      const { client, close } = await connect()
+      try {
+        const args = { canvas_id: CANVAS.id, comment_id: root.id, agent_name: 'Claude', text: SAID }
+        await call(client, 'reply_to_comment', args)
+      } finally {
+        await close()
+      }
+      await solves(root.id, SAID)
+      expect(thread(root.id)).toHaveLength(2)
+    })
+
+    it(`is cut at ${MAX_DONE} letters, and the comment is solved`, async () => {
+      const root = await seedRoot('Too small')
+      expect((await solves(root.id, '🙂a'.repeat(MAX_DONE))).isError).toBeFalsy()
+      const said = words(root.id)!
+      expect(Array.from(said)).toHaveLength(MAX_DONE)
+      expect(said.endsWith('…')).toBe(true)
+    })
+
+    it.each([' ', '.'])('is nothing as %j, and the comment is solved', async (done) => {
+      const root = await seedRoot('Too small')
+      expect((await solves(root.id, done)).isError).toBeFalsy()
+      expect(thread(root.id)).toHaveLength(1)
+      expect(actions.findComment(root.id)!.resolvedAt).toEqual(expect.any(Number))
+    })
+
+    it('solves nothing when it cannot be written in the thread', async () => {
+      const root = await seedRoot('Too small')
+      vi.spyOn(store, 'getFrame').mockReturnValue(undefined)
+      const { isError, raw } = await solves(root.id, SAID)
+      expect(isError).toBe(true)
+      expect(raw).toContain('nothing was changed')
+      expect(actions.findComment(root.id)!.resolvedAt).toBeUndefined()
+      expect(actions.findComment(root.id)!.claimedBy).toBeUndefined()
+      expect(thread(root.id)).toHaveLength(1)
+    })
+  })
+
+  describe('a comment that the agent did not do', () => {
+    const REASON = 'The photo is not on this canvas.'
+    const ends = async (id: string, not_done: string, agent_name = 'Claude', owner = OWNER_ID) => {
+      const { client, close } = await connect(owner)
+      try {
+        return await call(client, 'resolve_comment', { canvas_id: CANVAS.id, comment_id: id, not_done, agent_name })
+      } finally {
+        await close()
+      }
+    }
+    const thread = (id: string) => actions.commentThread(actions.findComment(id)!).map((c) => `${c.from}: ${c.text}`)
+    async function taken() {
+      const root = await seedRoot('Use the photo of the shop')
+      expect(actions.takeComments([root], { name: 'Claude', account: OWNER_ID })).toHaveLength(1)
+      return root
+    }
+
+    it('stays open, with the reason as an answer of the agent, said once', async () => {
+      const root = await taken()
+      const { parsed, isError } = await ends(root.id, `  ${REASON} `)
       expect(isError).toBeFalsy()
+      expect(parsed).toMatchObject({ ok: true, id: root.id, notDone: true, answerId: expect.any(String) })
+      expect(thread(root.id)).toEqual(['alice: Use the photo of the shop', `Claude: ${REASON}`])
+      expect(actions.findComment(root.id)).toMatchObject({ claimedBy: 'Claude', failedAt: expect.any(Number) })
+      expect(actions.findComment(root.id)!.resolvedAt).toBeUndefined()
       expect(actions.getDecisions(CANVAS.id)).toEqual([])
+
+      expect((await ends(root.id, 'Again')).parsed).toMatchObject({ ok: true, alreadyNotDone: true })
+      expect(thread(root.id)).toHaveLength(2)
+    })
+
+    it.each([
+      ['nothing', '', 'not_done is the reason'],
+      ['one space', ' ', 'not_done is the reason'],
+      ['a dot', '.', 'not_done is the reason'],
+      ['ten thousand letters', 'a'.repeat(10_000), '1000 at most'],
+    ])('is refused with %s for a reason, and nothing changes', async (_what, reason, says) => {
+      const root = await taken()
+      const { raw, isError } = await ends(root.id, reason)
+      expect(isError).toBe(true)
+      expect(raw).toContain(says)
+      expect(thread(root.id)).toHaveLength(1)
+      expect(actions.findComment(root.id)!.failedAt).toBeUndefined()
+    })
+
+    it('is refused to an agent that does not have it, which reads who has', async () => {
+      const root = await taken()
+      expect((await ends(root.id, REASON, 'Codex')).raw).toBe('Error: “Claude” has this comment. Leave it.')
+      stubCanvas({ ...CANVAS, linkAccess: 'edit' })
+      expect((await ends(root.id, REASON, 'Claude', 'owner-2')).raw).toBe(
+        'Error: An agent of your name, which works for another account, has this comment. Leave it.',
+      )
+      const free = await seedRoot('Nobody took this one')
+      expect((await ends(free.id, REASON)).raw).toContain('Take it first')
+      actions.resolveComment(root.id, 'alice')
+      expect((await ends(root.id, REASON)).raw).toContain('solved already')
+      expect([thread(root.id), thread(free.id)].map((t) => t.length)).toEqual([1, 1])
+    })
+  })
+})
+
+describe('two ideas for the thing of a comment', () => {
+  const BIG = '<h1 style="font-size:64px">Tea</h1>'
+  const SMALL = '<h1 style="font-size:24px">Tea</h1>'
+  const WORDS = 'A is loud, B is quiet.'
+  const PAGE =
+    '<!doctype html><html><head></head><body><h1>Tea</h1><img src="/a.png" alt=""><p>Open all day</p></body></html>'
+  const alice = { id: OWNER_ID, name: 'alice' }
+  let canvas: Canvas
+  let frame: Frame
+
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    runs._resetRuns()
+    runs.runDeps.saveRun = async () => {}
+    runs.runDeps.saveEvent = async () => {}
+    canvas = store.createCanvas('Ideas', OWNER_ID)
+    const person = actions.resolveActor({ name: 'alice', kind: 'user' })
+    frame = actions.createFrame(canvas.id, { name: 'Home', html: PAGE }, person)!
+  })
+
+  const html = () => store.getFrame(frame.id)!.html
+  const root = (id: string) => actions.findComment(id)!
+  const thread = (id: string) => actions.commentThread(root(id))
+  async function tool(name: string, args: Record<string, unknown>) {
+    const { client, close } = await connect()
+    try {
+      return await call(client, name, { canvas_id: canvas.id, agent_name: 'Claude', ...args })
+    } finally {
+      await close()
+    }
+  }
+  async function taken(anchor: { selector?: string; targets?: ElementComment['targets'] } = { selector: 'body > h1' }) {
+    const made = await actions.addElementComment(frame.id, { ...anchor, text: 'Show me two ideas' }, 'alice', OWNER_ID)
+    await tool('get_review', { claim: true, comment_ids: [made!.id], include_images: false })
+    expect(root(made!.id).claimedBy).toBe('Claude')
+    return made!.id
+  }
+  const gives = (id: string, ideas: string[], more = {}) =>
+    tool('reply_to_comment', { comment_id: id, text: WORDS, ideas, ...more })
+
+  it('are kept in the thread with the id of the thing, and neither the page nor anybody is on it', async () => {
+    const id = await taken()
+    const before = html()
+    expect((await gives(id, [BIG, SMALL])).isError).toBeFalsy()
+    expect(html()).toBe(before)
+    const answer = thread(id).at(-1)!
+    const { elementId } = root(id)
+    expect(elementId).toBeTruthy()
+    expect(answer).toMatchObject({ from: 'Claude', text: WORDS, question: { kind: 'ideas', place: elementId } })
+    const { ideas } = answer.question as { ideas: { html: string }[] }
+    expect(ideas.map((idea) => idea.html)).toEqual(
+      [BIG, SMALL].map((one) => one.replace('>Tea', ` data-doop-id="${elementId}">Tea`)),
+    )
+    expect(root(id)).toMatchObject({ targetAgent: 'Claude', questionId: answer.id })
+    expect(root(id).claimedBy).toBeUndefined()
+    expect(runs.runOfAsk(root(id).reviewId!)!.state).toBe('needs_input')
+    /* an agent that reads the thread has the code of both */
+    const read = await tool('get_review', { comment_ids: [id], include_images: false })
+    for (const size of ['64px', '24px']) expect(read.raw).toContain(size)
+  })
+
+  it.each([
+    ['one', [BIG], 'no more and no fewer'],
+    ['three', [BIG, SMALL, '<h1>Coffee</h1>'], 'no more and no fewer'],
+    ['none', [], 'no more and no fewer'],
+    ['two elements in one', [BIG, SMALL + SMALL], 'Idea B: it is one element'],
+    ['words beside the element', [`Loud ${BIG}`, SMALL], 'Idea A: it is one element'],
+    ['nothing but words', ['Loud', SMALL], 'Idea A: it is one element'],
+    ['a style sheet', [BIG, '<div><style>h1{}</style></div>'], 'no <style>'],
+    ['a script', ['<div><p><script>1</script></p></div>', SMALL], 'no <script>'],
+    ['a link to a sheet', [BIG, '<div><link rel="stylesheet" href="/a.css"></div>'], 'no <link>'],
+    ['a script in a template', [BIG, '<div><template><script>1</script></template></div>'], 'no <script>'],
+    ['too many characters', [BIG, `<p>${'a'.repeat(MAX_IDEA_CHARS)}</p>`], `${MAX_IDEA_CHARS} at most`],
+    ['the same twice', [BIG, BIG.replace('<h1', '<h1 data-doop-id="another"')], 'the same'],
+  ])('are refused with %s: it says why, and nothing changes', async (_what, ideas, why) => {
+    const id = await taken()
+    const before = html()
+    const { raw, isError } = await gives(id, ideas)
+    expect([isError, thread(id).length, root(id).claimedBy, html()]).toEqual([true, 1, 'Claude', before])
+    expect(raw).toContain(why)
+    expect(raw).toContain('Nothing was posted')
+  })
+
+  it('are refused beside words to press', async () => {
+    const id = await taken()
+    expect((await gives(id, [BIG, SMALL], { choices: ['One', 'Two'] })).raw).toContain('not both')
+    expect(thread(id)).toHaveLength(1)
+  })
+
+  const thing = (selector: string, facts?: object) =>
+    ({
+      ...{
+        frameId: frame.id,
+        kind: 'element',
+        relation: 'points',
+        selector,
+        bbox: { x: 0, y: 0, width: 9, height: 9 },
+      },
+      ...(facts ? { facts } : {}),
+    }) as MarkTarget
+  const TOGETHER = { does: 'many', count: 2, together: true }
+  it.each([
+    ['several things', () => ({ targets: [thing('body > h1', TOGETHER), thing('body > p')] }), 'several things'],
+    ['a whole frame', () => ({ selector: 'body' }), 'whole frame'],
+  ])('are refused for %s, and the agent is told to say them in words', async (_what, anchor, why) => {
+    const id = await taken(anchor() as Parameters<typeof taken>[0])
+    const { raw, isError } = await gives(id, [BIG, SMALL])
+    expect(isError).toBe(true)
+    expect(raw).toContain(why)
+    expect(raw).toContain('Say your ideas in words')
+    expect(thread(id)).toHaveLength(1)
+  })
+
+  /** A drawing on an image pasted on the canvas: it is about the part that the ink covers. */
+  async function drawnOn(image: Frame) {
+    const points = [20, 80].map((x) => ({ x, y: 40 }))
+    const bbox = { x: 20, y: 40, width: 60, height: 1 }
+    const ink = { strokes: [{ kind: 'pen' as const, points }], bbox, frameId: image.id, frameVersion: image.updatedAt }
+    const targets = [imageRegionTarget(image.id, ink.strokes, image)!]
+    const made = await actions.addDrawnComment(canvas.id, { ink, targets, refs: [] }, 'alice', OWNER_ID)
+    expect(made!.targets).toMatchObject([{ kind: 'image-region' }])
+    return made
+  }
+  const clickedOn = (selector: string) => (image: Frame) =>
+    actions.addElementComment(image.id, { selector, text: 'Show me two ideas' }, 'alice', OWNER_ID)
+  it.each([
+    ['clicked', clickedOn('body > img')],
+    ['taken whole', clickedOn('body')],
+    ['drawn on', drawnOn],
+  ])('are refused for an image pasted on the canvas, %s', async (_how, comments) => {
+    const person = actions.resolveActor({ name: 'alice', kind: 'user' })
+    frame = actions.createFrame(canvas.id, { name: 'Shot', html: canvasImageHtml('/a.png', 'Shot') }, person)!
+    const { id } = (await comments(frame))!
+    await tool('get_review', { claim: true, comment_ids: [id], include_images: false })
+    const before = html()
+    const { raw, isError } = await gives(id, [BIG, SMALL])
+    expect([isError, thread(id).length, root(id).claimedBy, html()]).toEqual([true, 1, 'Claude', before])
+    expect(raw).toContain('This comment is on an image, and an idea is for one thing of a page. Nothing was posted.')
+    expect(raw).toContain('Say your ideas in words')
+  })
+
+  it('are taken for an image in a page, which is one thing of it', async () => {
+    const id = await taken({ selector: 'body > img' })
+    const given = await gives(id, ['<img src="/b.png" alt="">', '<img src="/c.png" alt="">'])
+    expect(given.isError, given.raw).toBeFalsy()
+    expect(thread(id).at(-1)!.question).toMatchObject({ kind: 'ideas' })
+  })
+
+  it('are refused for a comment on the canvas, in words too', async () => {
+    const pageId = store.getCanvas(canvas.id)!.pages![0]!.id
+    const made = await actions.addCanvasComment(canvas.id, { pageId, x: 5, y: 5, text: 'Ideas?' }, 'alice', OWNER_ID)
+    await tool('get_review', { claim: true, comment_ids: [made!.id], include_images: false })
+    expect((await gives(made!.id, [BIG, SMALL])).raw).toMatch(/on the canvas.*Say your ideas in words/)
+  })
+
+  it('write a component another way without changing it: only the instance has what one takes', async () => {
+    const person = actions.resolveActor({ name: 'alice', kind: 'user' })
+    const cta = createComponentFromHtml(canvas.id, { name: 'Cta', html: '<button class="cta">Buy</button>' }, person)
+    const two = '<doop-use component="Cta"></doop-use>'
+    actions.updateFrame(frame.id, { html: PAGE.replace('<h1>Tea</h1>', two + two) }, person)
+    const id = await taken({ selector: 'body > button:nth-of-type(1)' })
+    const component = () => JSON.stringify(store.getCanvas(canvas.id)!.components!.find((c) => c.id === cta.id))
+    const [was, page] = [component(), html()]
+    const given = await gives(id, [
+      '<div style="padding:8px"><doop-use component="Cta"></doop-use></div>',
+      '<a href="/buy">Buy now</a>',
+    ])
+    expect(given.isError, given.raw).toBeFalsy()
+    expect([component(), html()]).toEqual([was, page])
+    const { question } = thread(id).at(-1)! as { question: { ideas: { look?: { html: string } }[] } }
+    expect(question.ideas[0]!.look!.html).toContain('<button')
+    expect(question.ideas[1]!.look).toBeUndefined()
+
+    const taking = await takeIdea({ commentId: id, question: thread(id).at(-1)!.id, name: 'B', by: alice })
+    expect(taking).toMatchObject({ solved: { id, resolvedBy: 'Claude' } })
+    expect(component()).toBe(was)
+    expect(html().match(/<button/g)).toHaveLength(1)
+    expect(html()).toContain('Buy now</a>')
+  })
+
+  it('the guide and the tool say that a person asked for them first', async () => {
+    const { client, close } = await connect()
+    try {
+      const { tools } = await client.listTools()
+      const { ideas } = tools.find((t) => t.name === 'reply_to_comment')!.inputSchema.properties as {
+        ideas: { description: string }
+      }
+      expect(ideas.description).toMatch(/Only when a person asked for ideas, or for a choice.*never on your own/)
+      expect((await call(client, 'get_guide', { topic: 'diazo-instructions' })).raw).toMatch(/two ideas/i)
     } finally {
       await close()
     }

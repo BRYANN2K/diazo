@@ -1,6 +1,8 @@
 /** What one draws with the Mark tool, and the window for two words (src/components/MarkWindow.tsx). */
 export const ink = {
   drawing: 'Drawing',
+  /* what one draws where the page has nothing yet */
+  sketch: 'Sketch',
   /* the window for two words, on what one drew or clicked */
   window: 'Write on it',
   inFrame: 'in {name}',
@@ -45,6 +47,7 @@ export const ink = {
   whyPage: 'Its page is gone.',
   whyDeleted: 'This comment was deleted.',
   whyLong: 'These words are too long.',
+  fullOfThings: 'Twelve things at most.',
   whyOther: 'The server did not take it.',
   /* why it is nowhere but on this page */
   whyNoAnswer: 'The server does not answer, and this browser cannot keep it.',
@@ -58,4 +61,11 @@ export const ink = {
   intentKeep: 'Keep',
   intentIdea: 'Idea',
   imageRegion: 'image region',
+  /* the head and the foot of a phone while the pen is on */
+  oneFinger: 'Draw with one finger',
+  commentOnly: 'Comment only',
+  putAway: 'Put Mark away',
+  drawHint: 'Draw on the page. Two fingers move it.',
+  canComment: 'You can draw and comment.',
+  pointTap: 'Tap the thing this comment is about.',
 } as const

@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { create } from 'zustand'
 import { canBeAsked, MAX_ASKED, whoHas, type AskAnswer } from '../../shared/asks'
-import { outsideAgents, type AgentRun, type OutsideAgent } from '../../shared/outsideAgents'
+import { outsideAgents, type OutsideAgent } from '../../shared/outsideAgents'
 import type { ElementComment } from '../../shared/types'
 import { isResidentLimit } from '../components/TeamAllowance'
 import { reportLimit } from './agentUi'
@@ -9,6 +9,7 @@ import { api } from './api'
 import { pageThreads, threadState, type ThreadState } from './comments'
 import { getLocale, t, type Translate } from './i18n'
 import { isNotSent } from './keptComments'
+import { useStoredAgentRuns } from './knownNames'
 import { dayWords } from './runWords'
 import { useStore, type State } from './store'
 import { timeAgo } from './time'
@@ -51,27 +52,12 @@ export function frameOfMost(comments: readonly ElementComment[], frameOf: (c: El
 
 /* ---- the agents ---- */
 
-/** The outside agents of the canvas, kept current by the room. `refresh` reads again those
- *  that the room does not send: it has the latest runs alone. `isKnown` once they are read. */
+/** The outside agents of the canvas, kept current by the room and by what was read last.
+ *  `isKnown` once they are read. */
 export function useOutsideAgents(canvasId: string, frameId?: string) {
-  const [read, setRead] = useState<{ canvasId: string; runs: readonly AgentRun[] }>()
-  const [asked, setAsked] = useState(0)
+  const known = useStoredAgentRuns((s) => (s.canvasId === canvasId ? s.runs : undefined))
   const runs = useStore((s) => s.runs)
   const presences = useStore((s) => s.presences)
-  useEffect(() => {
-    let isOver = false
-    api.outsideAgents(canvasId).then(
-      ({ runs = [] }) => {
-        if (!isOver) setRead({ canvasId, runs })
-      },
-      /* those of the room are there, and the next opening asks again */
-      () => {},
-    )
-    return () => {
-      isOver = true
-    }
-  }, [canvasId, asked])
-  const known = read?.canvasId === canvasId ? read.runs : undefined
   const agents = useMemo<OutsideAgent[]>(
     () =>
       outsideAgents([...runs, ...(known ?? [])], {
@@ -80,7 +66,7 @@ export function useOutsideAgents(canvasId: string, frameId?: string) {
       }),
     [runs, known, presences, frameId],
   )
-  return { agents, isKnown: !!known, refresh: () => setAsked((times) => times + 1) }
+  return { agents, isKnown: !!known }
 }
 
 /** When an agent was last here: "3h ago" today, then "yesterday", then its date. */
@@ -102,13 +88,19 @@ function toldOf({ asked, notFree }: AskAnswer): string {
   return notFree.length ? `${done} ${t('stage.askNotFree', { count: notFree.length })}` : done
 }
 
-/** Ask this agent for these comments, and say what came of it. One request at a time. */
-export async function askForComments(canvasId: string, agent: string, commentIds: readonly string[]): Promise<void> {
+/** Ask this agent for these comments, and say what came of it. One request at a time. `insteadOf`
+ *  is the outside agent that they wait for, when they are taken from it. */
+export async function askForComments(
+  canvasId: string,
+  agent: string,
+  commentIds: readonly string[],
+  insteadOf?: string,
+): Promise<void> {
   if (useAsking.getState().agent !== null || !commentIds.length) return
   useAsking.setState({ agent })
   const { pushNotice } = useStore.getState()
   try {
-    pushNotice(toldOf(await api.askAgent(canvasId, agent, commentIds)))
+    pushNotice(toldOf(await api.askAgent(canvasId, agent, commentIds, ...(insteadOf === undefined ? [] : [insteadOf]))))
   } catch (err) {
     reportLimit(err)
     if (!isResidentLimit(err)) pushNotice(t('stage.askFailed'))

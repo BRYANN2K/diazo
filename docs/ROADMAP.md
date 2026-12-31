@@ -46,14 +46,35 @@ Every screen of Diazo is rebuilt, lot by lot ([DIA-83]). In the editor, the laye
 | [DIA-140] | A click or a stroke says in a few words what it shows.                 | now   |
 | [DIA-141] | A thin line shows what an open comment is about, on the page.          | now   |
 | [DIA-142] | One tool, Mark, to click a thing or to draw on it.                     | now   |
+| [DIA-143] | One reads the comments in one clean list, the solved ones apart.       | now   |
+| [DIA-144] | One calls an agent by its name in a comment.                           | now   |
+| [DIA-145] | One sees who is on a comment, and an agent does them one by one.       | now   |
+| [DIA-146] | An agent can say that it did not do a comment, and why.                | now   |
+| [DIA-147] | What an agent did waits on a black pin until one has seen it.          | now   |
+| [DIA-148] | One looks at the page before a comment was done, and puts it back.     | now   |
 | [DIA-151] | One draws without a network, and the comments leave when it is back.   | now   |
+| [DIA-152] | A comment says that its thing left the page, and is put on it again.   | now   |
+| [DIA-153] | One marks with a finger on a phone.                                    | now   |
 | [DIA-168] | One agent is asked to do some comments, and that one only is told.     | now   |
 | [DIA-74]  | One chooses the agent that does the open comments, from their list.    | now   |
+| [DIA-166] | One comment is about several things, added with Shift and a click.     | now   |
+| [DIA-150] | A sketch is one comment, which says what it looks like.                | now   |
+| [DIA-167] | One opens a solved comment again, and a link to one says it is solved. | now   |
+| [DIA-169] | A name in a comment is a tag, in the colour of who it is.              | now   |
+| [DIA-170] | One follows the comments an agent does as one run, and stops it.       | now   |
+| [DIA-171] | A comment that waits for an agent can be given to Diazo.               | now   |
+| [DIA-172] | The page is kept as it was before each comment an agent does.          | now   |
+| [DIA-173] | An agent asks about a comment, and one answers with one press.         | now   |
+| [DIA-174] | One asks an agent again from the pin of what it solved.                | now   |
+| [DIA-175] | An agent gives two ideas, and one takes one.                           | now   |
 | [DIA-176] | The program knows what a sketch is made of: a photo, a line.           | now   |
 | [DIA-177] | A comment that arrives late is taken once, and in its place.           | now   |
+| [DIA-178] | A comment says who changed its thing since, with Solve beside it.      | now   |
+| [DIA-149] | One compares two ideas on the page, and nobody else sees it.           | now   |
+| [DIA-179] | One asks an agent from a phone, and follows it on one line.            | now   |
 | [DIA-180] | A canvas opens on the agent, and shows a page of twelve wide frames.   | now   |
 
-The first eight are the look, the next twelve the shell of the editor. [DIA-130] to [DIA-142], with [DIA-151], [DIA-168], [DIA-74], [DIA-176] and [DIA-177], are the first steps of the new Mark, where a stroke is a comment at once. Each half is tried on `staging` before the next one starts.
+The first eight are the look, the next twelve the shell of the editor. [DIA-130] to [DIA-148], with [DIA-150], [DIA-151], [DIA-152], [DIA-153], [DIA-166], [DIA-167], [DIA-168], [DIA-169], [DIA-170], [DIA-171], [DIA-172], [DIA-173], [DIA-74], [DIA-174], [DIA-175], [DIA-176], [DIA-177], [DIA-178] and [DIA-179], are the first steps of the new Mark, where a stroke is a comment at once. Each half is tried on `staging` before the next one starts.
 
 The first piece of the sliders is under way. An agent leaves a few of them in its drawing, and the hand says how much.
 
@@ -108,7 +129,7 @@ Every screen follows the same rules, in dark and in light ([DIA-15]). The design
 | [DIA-32] | The shared pieces and the last dialogs follow the design.        | done  |
 | [DIA-33] | Review marks show in review mode only.                           | done  |
 | [DIA-17] | The README shows what Diazo looks like.                          | next  |
-| [DIA-34] | The small gaps left after the redesign are fixed.                | next  |
+| [DIA-34] | The small gaps left after the redesign are fixed.                | now   |
 | [DIA-18] | Each colour role has one name in the code.                       | later |
 
 ## The release
@@ -171,6 +192,8 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 [DIA-33]: https://linear.app/bryann2k/issue/DIA-33
 [DIA-34]: https://linear.app/bryann2k/issue/DIA-34
 [DIA-74]: https://linear.app/bryann2k/issue/DIA-74
+[DIA-150]: https://linear.app/bryann2k/issue/DIA-150
+[DIA-166]: https://linear.app/bryann2k/issue/DIA-166
 [DIA-83]: https://linear.app/bryann2k/issue/DIA-83
 [DIA-84]: https://linear.app/bryann2k/issue/DIA-84
 [DIA-85]: https://linear.app/bryann2k/issue/DIA-85
@@ -205,7 +228,16 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 [DIA-140]: https://linear.app/bryann2k/issue/DIA-140
 [DIA-141]: https://linear.app/bryann2k/issue/DIA-141
 [DIA-142]: https://linear.app/bryann2k/issue/DIA-142
+[DIA-143]: https://linear.app/bryann2k/issue/DIA-143
+[DIA-144]: https://linear.app/bryann2k/issue/DIA-144
+[DIA-145]: https://linear.app/bryann2k/issue/DIA-145
+[DIA-146]: https://linear.app/bryann2k/issue/DIA-146
+[DIA-147]: https://linear.app/bryann2k/issue/DIA-147
+[DIA-148]: https://linear.app/bryann2k/issue/DIA-148
+[DIA-149]: https://linear.app/bryann2k/issue/DIA-149
 [DIA-151]: https://linear.app/bryann2k/issue/DIA-151
+[DIA-152]: https://linear.app/bryann2k/issue/DIA-152
+[DIA-153]: https://linear.app/bryann2k/issue/DIA-153
 [DIA-154]: https://linear.app/bryann2k/issue/DIA-154
 [DIA-155]: https://linear.app/bryann2k/issue/DIA-155
 [DIA-156]: https://linear.app/bryann2k/issue/DIA-156
@@ -218,7 +250,17 @@ New to the team? Start with [DIA-1], then take an issue that has no assignee.
 [DIA-163]: https://linear.app/bryann2k/issue/DIA-163
 [DIA-164]: https://linear.app/bryann2k/issue/DIA-164
 [DIA-165]: https://linear.app/bryann2k/issue/DIA-165
+[DIA-167]: https://linear.app/bryann2k/issue/DIA-167
 [DIA-168]: https://linear.app/bryann2k/issue/DIA-168
+[DIA-169]: https://linear.app/bryann2k/issue/DIA-169
+[DIA-170]: https://linear.app/bryann2k/issue/DIA-170
+[DIA-171]: https://linear.app/bryann2k/issue/DIA-171
+[DIA-172]: https://linear.app/bryann2k/issue/DIA-172
+[DIA-173]: https://linear.app/bryann2k/issue/DIA-173
+[DIA-174]: https://linear.app/bryann2k/issue/DIA-174
+[DIA-175]: https://linear.app/bryann2k/issue/DIA-175
 [DIA-176]: https://linear.app/bryann2k/issue/DIA-176
 [DIA-177]: https://linear.app/bryann2k/issue/DIA-177
+[DIA-178]: https://linear.app/bryann2k/issue/DIA-178
+[DIA-179]: https://linear.app/bryann2k/issue/DIA-179
 [DIA-180]: https://linear.app/bryann2k/issue/DIA-180

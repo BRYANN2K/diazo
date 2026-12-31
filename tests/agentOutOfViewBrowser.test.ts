@@ -162,9 +162,9 @@ describe.skipIf(!findBrowserPath())('while the tab Agent is out of view', { time
       await head.open({ width: 390, height: 800 })
       const opens = '::-p-xpath(//button[starts-with(normalize-space(.),"Getting started")])'
       const { x, y, width, height } = (await (await page.waitForSelector(opens))!.boundingBox())!
-      expect([x, y]).toEqual([12, 12])
-      /* its end: the island with the name of the canvas lies over its start */
-      await page.mouse.click(x + width - 12, y + height / 2)
+      /* under the island with the name of the canvas, clear of it */
+      expect([x, y]).toEqual([8, 64])
+      await page.mouse.click(x + width / 2, y + height / 2)
       const sheet = (await page.waitForSelector('[role="dialog"]', { visible: true }))!
       expect(await sheet.evaluate((el) => el.textContent)).toContain('Two steps to bring your own agent')
       await page.locator('::-p-xpath(//button[normalize-space(.)="Dismiss checklist"])').click()

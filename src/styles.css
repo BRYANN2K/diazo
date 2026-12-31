@@ -589,6 +589,45 @@
   }
 }
 
+/* A name in the words of a comment, on the colour of who it is (src/components/NameTags.tsx).
+   The ground goes 2px past the letters where a space is beside them, and takes no room, so
+   no letter moves. A name on two lines has it on both. */
+@utility name-tag {
+  color: var(--on-mark);
+  background: var(--name-ground);
+  box-shadow:
+    calc(-1 * var(--name-before, 0px)) 0 0 var(--name-ground),
+    var(--name-after, 0px) 0 0 var(--name-ground);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  forced-color-adjust: none;
+  /* what is selected looks as it does beside the name: a see-through grey is lost on yellow */
+  &::selection {
+    color: var(--ink);
+    background: color-mix(in srgb, var(--ink) 18%, var(--paper));
+  }
+}
+/* A field whose letters are drawn behind it: its own are there and not seen, but for the caret
+   and what is selected. A word that the browser finds misspelt keeps its line alone. */
+@utility letters-behind {
+  -webkit-text-fill-color: transparent;
+  &::spelling-error {
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+  }
+  &::grammar-error {
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+  }
+  &::selection {
+    color: var(--ink);
+    -webkit-text-fill-color: var(--ink);
+    background: color-mix(in srgb, var(--ink) 18%, var(--paper));
+  }
+  @media (forced-colors: active) {
+    -webkit-text-fill-color: currentcolor;
+  }
+}
 /* the pin of a comment, 24px: round, but for the corner that points at its thing */
 @utility pin-shape {
   border-radius: 12px 12px 12px 3px;
@@ -792,6 +831,12 @@
   --status-color: var(--trace);
 }
 
+/* In dark, --fix has 2.94:1 on the fill of a row that is picked: the shape of
+   "Changes requested" takes the light red there. */
+.dark [role='treeitem'][aria-selected='true'] [data-row-status] {
+  --fix: var(--danger);
+}
+
 /* The head of a closed column, at the left or at the right, over a page with a
    colour of its own: it is painted with that colour, and everything in it is
    black or white. */
@@ -919,6 +964,14 @@
    easing after it, so a growing panel never slides over a neighbour. */
 body[data-panel-resizing] * {
   transition-duration: 0s !important;
+}
+
+/* A tip never takes the pointer: what is under it does. Radix puts the tip in a
+   box of its own, which would take it too, and gives the pointer back inline to
+   a tip opened over a dialog, hence the !important. */
+[data-radix-popper-content-wrapper]:has(> [data-slot='tooltip']),
+[data-slot='tooltip'] {
+  pointer-events: none !important;
 }
 
 /* Keyframes: the one thing utilities cannot express. Components reference

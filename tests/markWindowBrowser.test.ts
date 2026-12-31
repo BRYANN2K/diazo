@@ -367,9 +367,9 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     expect(await focused(page)).toBe('Your words TEXTAREA')
     /* Escape closes the list of names first */
     await page.keyboard.type(' @')
-    await page.waitForSelector(`${WINDOW} [role="listbox"]`)
+    await page.waitForSelector('[data-mention-list]')
     await page.keyboard.press('Escape')
-    await page.waitForSelector(`${WINDOW} [role="listbox"]`, { hidden: true })
+    await page.waitForSelector('[data-mention-list]', { hidden: true })
     expect(await page.$(WINDOW)).not.toBeNull()
     await page.keyboard.press('Escape')
     await isClosed(page)
@@ -381,7 +381,7 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     const { page, frame } = await open(ann, on)
     await begin(page, frame, 'click')
     await page.keyboard.type('@Be')
-    await page.waitForSelector(`${WINDOW} [role="option"]`)
+    await page.waitForSelector('[data-mention-option]')
     await page.evaluate(() => {
       window.requestAnimationFrame = (paint) => window.setTimeout(() => paint(performance.now()), 300)
     })
@@ -599,7 +599,7 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     const mentions = () => post.mails.filter((m) => /mentioned[ _]you/.test(m.subject) && m.text.includes(on.id))
     const pickBen = async () => {
       await page.keyboard.type('@Be')
-      await page.waitForSelector(`${WINDOW} [role="option"]`)
+      await page.waitForSelector('[data-mention-option]')
       await page.keyboard.press('Enter')
     }
     /* erased */
@@ -708,14 +708,14 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     await begin(page, frame, 'click')
     expect(await page.$eval(FIELD, (el) => el.placeholder)).toBe('Two words, or @ to name somebody')
     await page.keyboard.type('@')
-    await page.waitForSelector(`${WINDOW} [role="option"]`)
-    expect(await text(page, `${WINDOW} [role="listbox"]`)).not.toMatch(/Diazo|UX/)
+    await page.waitForSelector('[data-mention-option]')
+    expect(await text(page, '[data-mention-list]')).not.toMatch(/Diazo|UX/)
     const { page: own, frame: at } = await open(ann, on)
     await begin(own, at, 'click')
     expect(await own.$eval(FIELD, (el) => el.placeholder)).toBe('Two words, or @ to ask an agent')
     await own.keyboard.type('@')
-    await own.waitForSelector(`${WINDOW} [role="option"]`)
-    expect(await text(own, `${WINDOW} [role="listbox"]`)).toMatch(/Diazo/)
+    await own.waitForSelector('[data-mention-option]')
+    expect(await text(own, '[data-mention-list]')).toMatch(/Diazo/)
   })
 
   /** A page with something of each kind on it. */
@@ -938,13 +938,23 @@ describe.skipIf(!findBrowserPath())('the window for two words', { timeout: 60_00
     expect(await page.$(ROUND)).toBeNull()
   })
 
-  it.each([900, 390])('opens in the same place of the page at %ipx, whole on the screen', async (width) => {
+  /* under 901px it is the foot, and the keyboard comes when one touches the field */
+  it.each([900, 390])('is the foot of a %ipx screen, whole on it, and takes no keyboard by itself', async (width) => {
     const on = await board()
     const { page, frame } = await open(ann, on, { width, height: 844 })
+    const spot = { x: frame.x + frame.width * 0.3, y: frame.y + frame.height * 0.25 }
     for (const kind of kinds) {
-      await begin(page, frame, kind)
+      await pick(page)
+      if (kind === 'stroke') await stroke(page, spot)
+      else await page.mouse.click(spot.x, spot.y)
+      await page.waitForSelector(`[data-phone-foot] ${FIELD}`, { visible: true })
+      expect(await focused(page)).toMatch(/ BODY$/)
+      const foot = await boxOf(page, '[data-phone-foot]')
+      expect(foot).toMatchObject({ x: Math.max(0, (width - 560) / 2), width: Math.min(width, 560) })
+      expect(foot.y + foot.height).toBe(844)
       const box = await boxOf(page, WINDOW)
       expect(box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height <= 844).toBe(true)
+      await page.click(FIELD)
       await page.keyboard.type(kind)
       await page.keyboard.press('Enter')
       await isClosed(page)

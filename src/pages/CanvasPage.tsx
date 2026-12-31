@@ -25,6 +25,7 @@ import {
 import { navigate } from '../App'
 import { DiazoMark } from '../components/Logo'
 import { EditorTopBar } from '../components/editor/EditorTopBar'
+import { PhoneFoot, useFootTaken } from '../components/editor/PhoneFoot'
 import { RightColumn } from '../components/editor/RightColumn'
 import { firstRightTab, FIRST_RIGHT_TAB, forgetPrompted } from '../lib/rightTab'
 import { rightShown, viewOfPicked } from '../lib/rightView'
@@ -32,6 +33,7 @@ import { RightHead } from '../components/editor/RightHead'
 import { EditorBar } from '../components/editor/EditorBar'
 import { RunCardStack } from '../components/editor/RunCardStack'
 import { ensureTab, openExternal } from '../lib/desktop'
+import { HELP_URL } from '../lib/siteLinks'
 import { Stage } from '../components/Stage'
 import { COMPONENT_DRAG_TYPE, dropComponent } from '../lib/components'
 import { Inspector } from '../components/Inspector'
@@ -45,7 +47,7 @@ import { LayersPanel } from '../components/LayersPanel'
 import { GettingStartedSheet } from '../components/GettingStarted'
 import { AccessBanner } from '../components/AccessBanner'
 import { AccessNote, AccessNoteSaid, useLimitedTo } from '../components/editor/AccessNote'
-import { CommentLine, GuideLine } from '../components/editor/ToolLine'
+import { CommentLine, GuideLine, IdeasLine, PinLine } from '../components/editor/ToolLine'
 import { AskSliderLine, TuneLine, TuneLineSaid } from '../components/editor/TuneLine'
 import { SliderAskSaid } from '../components/tune/TuneAsks'
 import { ShareModal } from '../components/ShareModal'
@@ -69,6 +71,7 @@ import { AskHint, AskHintSaid, useAskHint } from '../components/ask/AskHint'
 import { InsertedBlockBox } from '../components/InsertedBlockBox'
 import { pickInsertedBlock } from '../lib/insertedBox'
 import { LinkDialog } from '../components/LinkDialog'
+import { PutBackAsk } from '../components/PutBackAsk'
 import { FrameHistoryModal } from '../components/FrameHistoryModal'
 import { getIdentity, setName } from '../lib/identity'
 import {
@@ -113,12 +116,17 @@ import { Sheet, SheetContent, SheetTitle } from '../components/ui/sheet'
 import { PageStateScreen } from '../components/ui/page'
 import { BrainIcon, CopyIcon, GithubIcon, XIcon } from '../components/ui/icons'
 import { SelectionBar, SelectionBarAction } from '../components/ui/selection-bar'
+import { KeepsDialogs } from '../components/ui/keeps-dialogs'
 import { Input } from '../components/ui/input'
 import { Field } from '../components/ui/field'
 import { MOTION_TIMELINE_H, MotionTimeline } from '../components/motion/MotionTimeline'
 import { FailureLine } from '../components/FailureLine'
 import { Checkbox, CheckboxCard } from '../components/ui/checkbox'
 import { NoticeWord } from '../components/StoreNotice'
+import { UndoWord } from '../components/UndoWord'
+import { useAskNotice } from '../hooks/use-ask-notice'
+import { useSolvedPinsWatch } from '../hooks/use-solved-pins'
+import { isSaidByNotice } from '../lib/askNotice'
 import { LeaveUnsaved } from '../components/LeaveUnsaved'
 import { ControlScale } from '../components/ui/control-scale'
 import { Toast, ToastAction, ToastSpinner, ToastStack } from '../components/ui/toast'
@@ -132,6 +140,8 @@ import { readColumnWidth, saveColumnWidth } from '../lib/panelWidths'
 import { useOpenShell } from '../lib/stageRoom'
 import { ABOVE_BAR, BAR_BOTTOM, EDGE, HEAD_H, editorShell } from '../lib/editorShell'
 import { barLine } from '../lib/barLine'
+import { useIsComparing } from '../lib/ideaCard'
+import { usePinDrag } from '../lib/pinDrag'
 import { useSliderHand } from '../lib/sliderHand'
 import { SLIDER_AGENT, placeKey } from '../lib/askForSlider'
 import { inField, useSliderAsks, watchSliderAsks } from '../lib/sliderAsks'
@@ -379,14 +389,13 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
       /* the next canvas opens on its settings, not on this one's conversation or Memory */
       useStore.getState().setAskView('ask')
       useStore.getState().setRightTab(FIRST_RIGHT_TAB)
+      useStore.getState().setAskSheetOpen(false)
       useStore.getState().setRightList(null)
       useStore.getState().setReaderShows('comments')
       forgetKept()
       clearHistory()
     }
   }, [canvasId, guest, select])
-  /* a phone's sheet closes when the window grows out of it, and stays closed */
-  useEffect(() => () => useStore.getState().setAskSheetOpen(false), [canvasId, isMobile])
 
   /* the font library, again when the canvas moves between workspaces (its
      library is the workspace's) and on return to the tab, so a font
@@ -650,7 +659,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
       goToFiles: () => navigate('/'),
       openDocs: () => {
         /* the desktop shell drops window.open, so it hands the page to the system browser */
-        if (!openExternal(`${location.origin}/docs`)) window.open('/docs', '_blank', 'noopener,noreferrer')
+        if (!openExternal(HELP_URL)) window.open(HELP_URL, '_blank', 'noopener,noreferrer')
       },
       contactSupport: () => void openSupportChat(),
       openFind: (mode) => setFind((open) => (open === 'replace' ? open : mode)),
@@ -693,6 +702,15 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
   })
   useEffect(() => () => setActionHost(null), [])
 
+  /* the face's photo comes from the account, not the room: our own presence
+     is never in the roster */
+  const { data: session } = authClient.useSession()
+  /* the pins that an agent turned black, and what an ask ended with: on a computer, for an
+     account. At 900px and under, a solved comment goes as before */
+  const account = guest || isMobile ? undefined : session?.user.id
+  useSolvedPinsWatch(account)
+  useAskNotice(account)
+
   /* a pending Memory suggestion gets its own toast beside the side panel;
      clicking it opens Memory, ✕ mutes it for this session. Both this and the
      decision below are for people who can edit: the others have no Memory */
@@ -711,13 +729,16 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
   const decisionToastTimer = useRef<number | null>(null)
   useEffect(() => {
     if (!loadedAt.current) loadedAt.current = Date.now()
+    /* the notice of the ask says it to the person who asked (useAskNotice) */
+    const { comments, reviews } = useStore.getState()
+    if (latestDecision && account && isSaidByNotice(latestDecision, comments, { me: account, reviews })) return
     if (latestDecision && latestDecision.at > loadedAt.current) {
       const line = latestDecision.summary ?? latestDecision.text
       setDecisionToast(line.length > 64 ? line.slice(0, 61) + '…' : line)
       if (decisionToastTimer.current) window.clearTimeout(decisionToastTimer.current)
       decisionToastTimer.current = window.setTimeout(() => setDecisionToast(null), 6000)
     }
-  }, [latestDecision])
+  }, [latestDecision, account])
 
   async function addFrame() {
     if (readOnly) return
@@ -727,9 +748,6 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
   }
 
   const me = getIdentity()
-  /* the face's photo comes from the account, not the room: our own presence
-     is never in the roster */
-  const { data: session } = authClient.useSession()
   const others = useMemo(
     () => Object.values(presences).filter((p) => p.clientId !== me.clientId),
     [presences, me.clientId],
@@ -744,12 +762,16 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
   const phoneSettings = useStore((s) => ['frame', 'element'].includes(viewOfPicked(s).of)) && !readOnly && !deferPanel
   const columnOpen = useStore((s) => s.columnOpen)
   const layersOpen = useLayersOpen()
+  /* a phone's sheets, also while they wait out of sight for a dialog opened from them */
+  const layersSheetOpen = useStore((s) => s.layersSheetOpen)
+  const askSheetOpen = useStore((s) => s.askSheetOpen) && !guest
   /* ⌘. — the canvas view with nothing over it; the board and PresentMode keep their chrome */
   const uiHidden = useStore((s) => s.uiHidden) && hideUiActive
   /* docked: the columns lie on the window's edges, and the canvas is between them */
   const docked = usePanelLayout() === 'docked' && !isMobile
   /* what the column at the right holds, or nothing while it is folded */
-  const rightShows = useStore((s) => (guest || isMobile ? null : rightShown(s)))
+  const rightHolds = useStore((s) => (guest ? null : rightShown(s)))
+  const rightShows = isMobile ? null : rightHolds
   const memoryShown = isMobile ? askShown && askView === 'memory' : rightShows === 'memory'
   /* ⇧R puts the rulers on the canvas's top and left edges; the floating
      chrome steps in past them (the same test Stage draws them by) */
@@ -758,6 +780,9 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
   const rulersShown = rulers && !chromeHidden && !isMobile
   const hasSelection = useStore((s) => s.selectedIds.length > 0)
   const tool = useStore((s) => s.tool)
+  /* with the pen on, or a thread open, a phone has its foot in the place of its bar */
+  const footTaken = useFootTaken() && isMobile
+  const [stripSlot, setStripSlot] = useState<HTMLElement | null>(null)
 
   /* the desktop shell's View menu: its toggles act here, and it mirrors
      their state; leaving the canvas disables its canvas items */
@@ -784,7 +809,8 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
     })
   }, [rulers, uiHidden, hideUiActive, layersOpen, askShown, hasSelection])
   useEffect(() => () => syncViewMenu(NO_CANVAS), [])
-  const timelineShown = motionOpen && !!activePageId && !readOnly && !isMobile
+  const timelineOpen = motionOpen && !readOnly
+  const timelineShown = timelineOpen && !!activePageId && !isMobile
   /* what the Motion timeline takes off the bottom of the canvas area: the
      bar, the toasts and the stage's fit area sit above it */
   const chromeBottom = timelineShown && !uiHidden ? MOTION_TIMELINE_H + TIMELINE_GAP : 0
@@ -827,7 +853,11 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
     field === null ? null : (asks.find((ask) => inField(ask) && placeKey(ask.place) === field)?.words ?? null),
   )
   /* the one black line above the bar */
+  const isMovingPin = usePinDrag((s) => s.isHeld)
+  const isComparing = useIsComparing()
   const line = barLine({
+    isMovingPin,
+    isComparing,
     tool,
     isGuiding,
     isPulling: !!held,
@@ -942,7 +972,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
           with display:none rather than unmounting it, so what it holds — a
           composer draft, the expanded layers, a scroll position — is exactly
           as it was when ⌘. brings it back. */}
-      {!isMobile && (
+      <KeepsDialogs shown={!isMobile}>
         <LeftColumn
           guest={guest}
           readOnly={readOnly}
@@ -950,7 +980,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
           connected={connected}
           place={shell.column}
           docked={docked}
-          hidden={uiHidden}
+          hidden={uiHidden || isMobile}
           menu={
             <ColumnMenu
               canvasId={canvasId}
@@ -971,7 +1001,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
           onSignUp={onSignUp}
           onSignIn={onSignIn}
         />
-      )}
+      </KeepsDialogs>
       {isMobile ? (
         <EditorTopBar
           guest={guest}
@@ -1005,23 +1035,25 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
           onShare={() => setShowShare(true)}
         />
       )}
-      {rightShows && (
-        <RightColumn
-          canvasId={canvasId}
-          place={shell.rightColumn}
-          docked={docked}
-          hidden={uiHidden}
-          shown={rightShows}
-          agent={
-            <AskPanel
-              canvasId={canvasId}
-              host={readOnly ? { in: 'column', onClose: closeRight } : { in: 'column' }}
-              {...(readOnly ? {} : { onConnect: openConnect })}
-            />
-          }
-          onConnect={openConnect}
-        />
-      )}
+      <KeepsDialogs shown={!isMobile}>
+        {rightHolds && (
+          <RightColumn
+            canvasId={canvasId}
+            place={shell.rightColumn}
+            docked={docked}
+            hidden={uiHidden || isMobile}
+            shown={rightHolds}
+            agent={
+              <AskPanel
+                canvasId={canvasId}
+                host={readOnly ? { in: 'column', onClose: closeRight } : { in: 'column' }}
+                {...(readOnly ? {} : { onConnect: openConnect })}
+              />
+            }
+            onConnect={openConnect}
+          />
+        )}
+      </KeepsDialogs>
 
       {/* the canvas fills the window, whatever lies over it; the floating chrome
           gets its own layer, so every offset below is measured from the window */}
@@ -1039,13 +1071,17 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
         {lineFits && <AskBeside shell={shell} onConnect={openConnect} connecting={showConnect} />}
         <div
           data-chrome-layer=""
-          className={cn('pointer-events-none absolute inset-0', uiHidden && 'hidden')}
+          className={cn('group/chrome pointer-events-none absolute inset-0', uiHidden && 'hidden')}
           /* moving this layer past the rulers moves every panel with it */
           style={isMobile ? undefined : layerStart}
         >
-          {/* Memory's suggestions and decisions, top right under the head */}
+          {/* Memory's suggestions and decisions, top right under the head; on a phone, under
+              "Getting started" while that is there */}
           <div
-            className="pointer-events-none absolute right-(--chrome-right) z-30 flex flex-col items-end gap-2 transition-[right] duration-slow ease-abyss [&>*]:pointer-events-auto max-md:right-2 max-md:left-2"
+            className={cn(
+              'pointer-events-none absolute right-(--chrome-right) z-30 flex flex-col items-end gap-2 transition-[right] duration-slow ease-abyss [&>*]:pointer-events-auto max-md:right-2 max-md:left-2 max-md:group-has-[[data-getting-started]]/chrome:pt-12',
+              isMobile && tool === 'mark' && 'hidden',
+            )}
             style={
               isMobile
                 ? { top: PHONE_TOP + 8 }
@@ -1094,17 +1130,23 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
               </Pressable>
             )}
           </div>
-          {timelineShown && activePageId && (
-            <MotionTimeline
-              canvasId={canvasId}
-              pageId={activePageId}
-              pageName={activePageName}
-              onClose={() => setMotionOpen(false)}
-              onToast={showToast}
-              style={{ left: shell.sides.left - shell.step, right: shell.sides.right, bottom: TIMELINE_GAP }}
-            />
+          <KeepsDialogs shown={!isMobile}>
+            {timelineOpen && activePageId && (
+              <MotionTimeline
+                canvasId={canvasId}
+                pageId={activePageId}
+                pageName={activePageName}
+                onClose={() => setMotionOpen(false)}
+                onToast={showToast}
+                className={cn(isMobile && 'hidden')}
+                style={{ left: shell.sides.left - shell.step, right: shell.sides.right, bottom: TIMELINE_GAP }}
+              />
+            )}
+          </KeepsDialogs>
+          {isMobile && !readOnly && tool !== 'mark' && (
+            <GettingStartedSheet canvasId={canvasId} onConnect={() => setShowConnect(true)} />
           )}
-          {isMobile && !readOnly && <GettingStartedSheet canvasId={canvasId} onConnect={() => setShowConnect(true)} />}
+          {isMobile && <PhoneFoot hidden={uiHidden} stripRef={setStripSlot} />}
           {!isMobile && <AccessNoteSaid guest={guest} />}
           {!isMobile && <TuneLineSaid words={tuneWords} />}
           {!isMobile && !readOnly && <SliderAskSaid />}
@@ -1118,6 +1160,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
             className={cn(
               'pointer-events-none absolute left-1/2 z-40 flex -translate-x-1/2 flex-col items-center max-md:bottom-[calc(8px+env(safe-area-inset-bottom))]',
               isMobile ? 'gap-2' : 'gap-3',
+              footTaken && 'hidden',
             )}
             style={isMobile ? undefined : { bottom: chromeBottom + BAR_BOTTOM, left: shell.bar.middle - shell.step }}
           >
@@ -1128,9 +1171,12 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
                 /* what an agent does is read in the conversation; the pen keeps the room
                    for the page */
                 hidden={askShown || tool === 'mark'}
+                /* a phone has it with the pen too, in the foot */
+                strip={!isMobile || askShown ? null : tool === 'mark' ? stripSlot : 'dock'}
                 onShowAll={() => openView('runs')}
                 onOpenThread={openThread}
                 onOpenRun={openOneRun}
+                {...(readOnly ? {} : { onConnect: openConnect })}
               />
             )}
             {!isMobile && (
@@ -1139,6 +1185,8 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
                 {tuneWords && <TuneLine words={tuneWords} />}
                 {line === 'ask' && askedFor !== null && <AskSliderLine words={askedFor} agent={SLIDER_AGENT} />}
                 {line === 'hint' && toAsk && <AskHint name={toAsk} />}
+                {line === 'pin' && <PinLine />}
+                {line === 'ideas' && <IdeasLine canEdit={!readOnly} />}
                 {line === 'guide' && <GuideLine />}
                 {line === 'comment' && <CommentLine onDismiss={() => setAccessRead(true)} />}
                 {!columnOpen && guest && <AccessNote place="bar" guest onSignUp={onSignUp} onSignIn={onSignIn} />}
@@ -1187,57 +1235,58 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
         </div>
       </div>
 
-      {isMobile && (
-        <>
-          <Sheet open={layersOpen && !uiHidden} onOpenChange={(open) => useStore.getState().setLayersSheetOpen(open)}>
-            <SheetContent
-              side="bottom"
-              showCloseButton={false}
-              /* the first focusable is the panel's close button, whose
+      <KeepsDialogs shown={isMobile} onLeft={closeSheets}>
+        <Sheet
+          open={layersSheetOpen && !uiHidden}
+          onOpenChange={(open) => useStore.getState().setLayersSheetOpen(open)}
+        >
+          <SheetContent
+            side="bottom"
+            showCloseButton={false}
+            /* the first focusable is the panel's close button, whose
                  tooltip would pop on the sheet's auto-focus; the finger is
                  the focus on a phone anyway */
-              onOpenAutoFocus={(e) => e.preventDefault()}
-              className={PHONE_SHEET}
-            >
-              <SheetTitle className="sr-only">{t('canvas.layers')}</SheetTitle>
-              <LayersPanel
-                guest={guest}
-                onAddFrame={addFrame}
-                surface="inline"
-                onClose={() => useStore.getState().setLayersSheetOpen(false)}
-              />
-            </SheetContent>
-          </Sheet>
-          {/* ⌘. closes the sheets (and their backdrops) for the moment only:
+            onOpenAutoFocus={(e) => e.preventDefault()}
+            className={PHONE_SHEET}
+          >
+            <SheetTitle className="sr-only">{t('canvas.layers')}</SheetTitle>
+            <LayersPanel
+              guest={guest}
+              onAddFrame={addFrame}
+              surface="inline"
+              onClose={() => useStore.getState().setLayersSheetOpen(false)}
+            />
+          </SheetContent>
+        </Sheet>
+        {/* ⌘. closes the sheets (and their backdrops) for the moment only:
               the open state they read from is untouched, so they are back
               as they were when ⌘. restores the chrome */}
-          <Sheet
-            open={!readOnly && !!selectedFrame && inspectorOpen && !deferPanel && !uiHidden}
-            onOpenChange={(open) => {
-              if (!open) select(null)
-            }}
-          >
-            <SheetContent side="bottom" showCloseButton={false} className={PHONE_SHEET}>
-              <SheetTitle className="sr-only">{t('canvas.frameInspector')}</SheetTitle>
-              {selectedFrame && (
-                <Panel surface="inline" className="max-md:overflow-y-auto max-md:overscroll-contain">
-                  <Inspector frame={selectedFrame} inSheet />
-                </Panel>
-              )}
-            </SheetContent>
-          </Sheet>
-          <Sheet open={askShown && !uiHidden} onOpenChange={(open) => useStore.getState().setAskSheetOpen(open)}>
-            <SheetContent side="bottom" showCloseButton={false} className={PHONE_SHEET}>
-              <SheetTitle className="sr-only">{t('editor.askHeading')}</SheetTitle>
-              <AskPanel
-                canvasId={canvasId}
-                host={{ in: 'sheet', onClose: () => useStore.getState().setAskSheetOpen(false) }}
-                {...(readOnly ? {} : { onConnect: openConnect })}
-              />
-            </SheetContent>
-          </Sheet>
-        </>
-      )}
+        <Sheet
+          open={!readOnly && !!selectedFrame && inspectorOpen && !deferPanel && !uiHidden}
+          onOpenChange={(open) => {
+            if (!open) select(null)
+          }}
+        >
+          <SheetContent side="bottom" showCloseButton={false} className={PHONE_SHEET}>
+            <SheetTitle className="sr-only">{t('canvas.frameInspector')}</SheetTitle>
+            {selectedFrame && (
+              <Panel surface="inline" className="max-md:overflow-y-auto max-md:overscroll-contain">
+                <Inspector frame={selectedFrame} inSheet />
+              </Panel>
+            )}
+          </SheetContent>
+        </Sheet>
+        <Sheet open={askSheetOpen && !uiHidden} onOpenChange={(open) => useStore.getState().setAskSheetOpen(open)}>
+          <SheetContent side="bottom" showCloseButton={false} className={PHONE_SHEET}>
+            <SheetTitle className="sr-only">{t('editor.askHeading')}</SheetTitle>
+            <AskPanel
+              canvasId={canvasId}
+              host={{ in: 'sheet', onClose: () => useStore.getState().setAskSheetOpen(false) }}
+              {...(readOnly ? {} : { onConnect: openConnect })}
+            />
+          </SheetContent>
+        </Sheet>
+      </KeepsDialogs>
 
       {renaming && <RenameSelfModal current={me.name} onClose={() => setRenaming(false)} />}
       {/* ?connect=1 and ?import=1 can ask for these on any link; only an editor gets them */}
@@ -1258,6 +1307,7 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
       )}
       {shortcutsOpen && <ShortcutsSheet onClose={() => setShortcutsOpen(false)} />}
       {linkOpen && <LinkDialog onClose={() => setLinkOpen(false)} />}
+      <PutBackAsk />
       {historyFrame && <FrameHistoryModal frame={historyFrame} onClose={() => setHistoryFrame(null)} />}
       {linkedDrift && (
         <DriftModal frame={linkedDrift.frame} initial={linkedDrift.comparison} onClose={() => setLinkedDrift(null)} />
@@ -1358,12 +1408,20 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
       {/* every message at once, stacked: the newest in front. Out of the page's
           layers, so a phone's sheet does not cover it */}
       {createPortal(
-        <ToastStack className="sm:max-w-(--float-room)">
+        /* a phone's foot says where its top is, for a notice to stand above it */
+        <ToastStack
+          className={cn(
+            'sm:max-w-(--float-room)',
+            isMobile &&
+              'max-sm:bottom-[var(--float-bottom,calc(76px+var(--strip-room,0px)+env(safe-area-inset-bottom)))]',
+          )}
+        >
           {storeNotice && (
             <Toast key="notice" tone={storeNotice.busy ? 'agent' : undefined}>
               {storeNotice.busy && <ToastSpinner />}
               {storeNotice.text}
               {storeNotice.action && <NoticeWord {...storeNotice.action} />}
+              {storeNotice.undo && <UndoWord commentIds={storeNotice.undo} />}
             </Toast>
           )}
           {toast && <Toast key="toast">{toast}</Toast>}
@@ -1379,6 +1437,15 @@ function CanvasEditor({ canvasId, guest = false, onSignUp, onSignIn }: CanvasPag
       <LeaveUnsaved />
     </div>
   )
+}
+
+/** A phone's sheets close when the window grows out of them. The name of a frame asks for
+ *  its settings on a computer too, where the column has them: that is dropped as well. */
+function closeSheets() {
+  const s = useStore.getState()
+  s.setLayersSheetOpen(false)
+  s.setInspectorOpen(false)
+  s.setAskSheetOpen(false)
 }
 
 function ImportModal({

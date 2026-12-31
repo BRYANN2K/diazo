@@ -1,10 +1,10 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot'
-import { fixtureUrl, pagePerTest } from './browser'
+import { fixtureUrl, frameBarrier, pagePerTest } from './browser'
 import { readSliders } from '../shared/sliders'
 import type { Frame } from '../shared/types'
 import type { ElementInfo, GeometryEdit } from '../src/lib/frameBridge'
@@ -30,7 +30,10 @@ declare global {
   }
 }
 
-describe.skipIf(!findBrowserPath())('element design controls', () => {
+describe.skipIf(!findBrowserPath())('element design controls', { timeout: 15_000 }, () => {
+  /* a poll waits as long as a step of the page does (setDefaultTimeout below): a save follows the frame's
+     answers, and on a busy machine these alone last over the poll's own second */
+  vi.setConfig({ expect: { poll: { timeout: 5_000 } } })
   const pages = pagePerTest()
   let page: Page
   let saved: Frame
@@ -1107,6 +1110,9 @@ describe.skipIf(!findBrowserPath())('element design controls', () => {
     await page.keyboard.press('Escape')
     await page.mouse.up()
     await frame.waitForFunction(() => (document.querySelector('#scrub') as HTMLElement).style.width === '120px')
+    /* the next drag starts from the field, which has its value back only once the panel has the frame's answers */
+    await frameBarrier(page)
+    await page.waitForFunction(() => document.querySelector<HTMLInputElement>('[aria-label="Width"]')?.value === '120')
     await startScrub('Width')
     await page.mouse.move(x + 24, y, { steps: 6 })
     await frame.waitForFunction(() => (document.querySelector('#scrub') as HTMLElement).style.width === '144px')

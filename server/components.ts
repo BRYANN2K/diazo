@@ -324,12 +324,23 @@ function dedupeIssues(issues: ComponentIssue[]): ComponentIssue[] {
  *  full pass moves them where they belong. */
 export function prepareChunk(canvas: Canvas, chunk: string, soFar: string): string {
   if (!chunk.toLowerCase().includes(`<${USE_TAG}`)) return chunk
+  const { html, css } = lookOf(canvas, chunk, soFar)
+  return `${css}${html}`
+}
+
+/** What a piece of a page with `<doop-use>` in it looks like, the styles that `soFar` does not have,
+ *  and what is wrong with it. It is only looked at: no component is saved. */
+export function lookOf(
+  canvas: Canvas,
+  chunk: string,
+  soFar: string,
+): { html: string; css: string; issues: ComponentIssue[] } {
   const ctx = contextFor(canvas.id)
   const expanded = expandUses(chunk, ctx)
   const styles = closureOf(usedComponentIds(expanded), canvas.id)
     .filter((def) => def.css.trim() && !soFar.includes(`${CSS_ATTR}="${def.id}"`))
     .map((def) => `<style ${CSS_ATTR}="${def.id}">\n${cssInFrame(def, soFar + chunk)}\n</style>`)
-  return `${styles.join('\n')}${expanded}`
+  return { html: expanded, css: styles.join('\n'), issues: ctx.issues }
 }
 
 /** A blank component, before its main has been written: the first prepare fills it in. */

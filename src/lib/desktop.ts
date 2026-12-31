@@ -7,6 +7,8 @@
 
 import { create } from 'zustand'
 import { navigate } from '../App'
+import { leavePage } from './navigate'
+import { askBeforeShellLeaves } from './desktopHold'
 import { authClient } from './auth'
 import {
   type DesktopSignInProvider,
@@ -135,13 +137,17 @@ export function closeTab(id: string, currentPath: string) {
 export function closeOtherTabs(id: string, currentPath: string) {
   const keep = useTabs.getState().tabs.find((t) => t.id === id)
   if (!keep) return
-  setTabs([keep])
-  if (currentPath !== `/c/${id}`) navigate(`/c/${id}`)
+  leavePage(() => {
+    setTabs([keep])
+    if (currentPath !== `/c/${id}`) navigate(`/c/${id}`)
+  })
 }
 
 export function closeAllTabs() {
-  setTabs([])
-  navigate('/')
+  leavePage(() => {
+    setTabs([])
+    navigate('/')
+  })
 }
 
 /** Cmd/Ctrl+W. On a canvas it closes that tab. Anywhere else (Home,
@@ -155,7 +161,7 @@ export function closeActiveTab() {
     closeTab(id, path)
     return
   }
-  shellWindow.__TAURI__?.window?.getCurrentWindow?.().close().catch(console.error)
+  leavePage(() => shellWindow.__TAURI__?.window?.getCurrentWindow?.().close().catch(console.error))
 }
 
 /* ---------- sign-in handoff from the system browser ---------- */
@@ -300,6 +306,7 @@ export function initDesktopShell() {
      it as an event — the page never sees the keystroke. Windows has no menu
      bar, so Ctrl+W arrives as a plain keydown. Both close the active tab. */
   shellWindow.__TAURI__?.event?.listen?.('close-tab', closeActiveTab).catch(console.error)
+  askBeforeShellLeaves(leavePage)
   /* the macOS menu bar, built from the action registry (appMenu.ts); a shell
      older than that has only the View menu (view_menu.rs), which a reload
      leaves showing the last canvas until a canvas reports in again, so it
