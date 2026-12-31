@@ -3,8 +3,9 @@ import type { Frame } from '../../shared/types'
 import { backdropTone, type Backdrop } from '../lib/backdrop'
 import { isCanvasElement } from '../lib/drawing'
 import { selectionBox, type Bounds, type Box } from '../lib/elementRotate'
-import { thingIsAt, useIsComparing } from '../lib/ideaCard'
+import { thingIsAt, useComparedId } from '../lib/ideaCard'
 import { useOpenAbout } from '../lib/openAbout'
+import { usePageShown } from '../lib/pageShown'
 
 /**
  * The thin line round what the open comment is about, over its frame, and the dashed one
@@ -55,7 +56,9 @@ export function AboutLines({
     if (!asked) setAt(null)
   }
   const key = useRef(0)
-  const isComparing = useIsComparing()
+  const comparedId = useComparedId()
+  /* asked again once an idea is drawn: the answer is then where the thing is in that page */
+  const drawn = usePageShown((s) => (comparedId ? s.drawn[frame.id] : undefined))
 
   useEffect(() => {
     const doc = iframe.current?.contentWindow
@@ -65,7 +68,7 @@ export function AboutLines({
       if (source !== doc || data?.type !== 'doop:about-at' || data.key !== mine) return
       const now = data.at as AboutAt
       setAt(now)
-      if (isComparing && now.things[0]) thingIsAt(frame.id, now.things[0].rect)
+      if (comparedId) thingIsAt({ askedId: comparedId, frameId: frame.id }, now.things[0]?.rect, drawn)
     }
     window.addEventListener('message', onMessage)
     doc.postMessage({ type: 'doop:about', about: asked, key: mine }, '*')
@@ -73,9 +76,9 @@ export function AboutLines({
       window.removeEventListener('message', onMessage)
       doc.postMessage({ type: 'doop:about', about: null }, '*')
     }
-  }, [asked, iframe, isComparing, frame.id])
+  }, [asked, iframe, comparedId, drawn, frame.id])
 
-  if (!about || isComparing) return null
+  if (!about || comparedId) return null
   const tone = (backdrop: Backdrop, box?: Bounds) =>
     backdropTone(backdrop, { seeThrough: isCanvasElement(frame.html), ...(box ? { box } : {}), frame })
   return (

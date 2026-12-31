@@ -16,6 +16,7 @@ import {
   forgetThingRoom,
   pageWith,
   settleThingRoom,
+  useHasPlace,
   useIsComparing,
   useThingRoom,
   type Compared,
@@ -56,35 +57,51 @@ export function IdeaCard({ stage }: { stage: RefObject<HTMLElement | null> }) {
   return isComparing && here && asked ? <Card key={asked.id} root={here.root} asked={asked} stage={stage} /> : null
 }
 
-function Card({
-  root,
-  asked,
-  stage,
-}: {
+interface CardProps {
   root: ElementComment
   asked: IdeasAnswer
   stage: RefObject<HTMLElement | null>
+}
+
+/** The page shows the idea first, then the card comes, once and at its place. Esc or a press elsewhere ends both. */
+function Card(props: CardProps) {
+  const box = useRef<HTMLDivElement>(null)
+  const onKeyDown = useThreadKeys({ box, stage: props.stage })
+  const [shown, setShown] = useState<Compared>('A')
+  const html = useShownIdea(props.root, props.asked, shown)
+  return useHasPlace(props.asked.id, html) ? <CardBox {...props} {...{ box, onKeyDown, shown, setShown }} /> : null
+}
+
+function CardBox({
+  root,
+  asked,
+  stage,
+  box,
+  onKeyDown,
+  shown,
+  setShown,
+}: CardProps & {
+  box: RefObject<HTMLDivElement | null>
+  onKeyDown: (e: KeyboardEvent) => void
+  shown: Compared
+  setShown: (shown: Compared) => void
 }) {
   const t = useT()
   const { locale } = useLocale()
-  const box = useRef<HTMLDivElement>(null)
   const who = useWhoWrote()(root)
   const canvas = useStore((s) => s.canvas)
-  const [shown, setShown] = useState<Compared>('A')
   /* "Use A" is off on "Before", and keeps its name */
   const [lastIdea, setLastIdea] = useState<IdeaName>('A')
   const [byKeyboard, setByKeyboard] = useState(false)
   const choice = useIdeaChoice(asked, (chosen) => {
     if ((chosen === 'taken' || chosen === 'asked') && isOpenThread(root.id)) closeThread({ giveBack: true })
   })
-  useShownIdea(root, asked, shown)
   const thingRoom = useThingRoom((s) => s.room)
   useWindowPlace({ stage, root: box, width: CARD_W, shape: thingRoom, sides: SIDES }, () => besideThing(root.id))
-  const onKeyDown = useThreadKeys({ box, stage })
 
   useEffect(() => {
     box.current?.querySelector<HTMLElement>('[data-compare="A"]')?.focus({ preventScroll: true })
-  }, [])
+  }, [box])
 
   function look(at: Compared) {
     setShown(at)
@@ -185,8 +202,9 @@ function Card({
   )
 }
 
-/** The page shows what is chosen, made again each time somebody changes the page. */
-function useShownIdea(root: ElementComment, asked: IdeasAnswer, shown: Compared) {
+/** The page shows what is chosen, made again each time somebody changes the page. What it returns is that page,
+ *  or null while it is the one of now. */
+function useShownIdea(root: ElementComment, asked: IdeasAnswer, shown: Compared): string | null {
   const frame = useStore((s) => s.canvas?.frames.find((f) => f.id === commentFrameId(root)))
   const html = useMemo(
     () => (frame && shown !== 'before' ? pageWith(frame, asked, shown) : null),
@@ -198,13 +216,15 @@ function useShownIdea(root: ElementComment, asked: IdeasAnswer, shown: Compared)
     showPages({ pages: { [frameId]: html } })
   }, [frameId, html])
   useEffect(settleThingRoom, [frame?.html])
-  useEffect(
+  /* before the card that takes its place shows its own page, in the same step */
+  useLayoutEffect(
     () => () => {
       showPagesOfNow()
       forgetThingRoom()
     },
     [],
   )
+  return html
 }
 
 /** The thing, as big as the bigger of what was seen of it, with the pin and the ink. */

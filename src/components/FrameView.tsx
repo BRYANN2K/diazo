@@ -80,7 +80,7 @@ import { posthog } from '../lib/posthog'
 import { clickedOn } from '../lib/frameThings'
 import { keepClick, type Kept } from '../lib/keptComments'
 import { setThings } from '../lib/pinPlaces'
-import { isShownAnotherPage, pageShownIn, usePageShown } from '../lib/pageShown'
+import { isShownAnotherPage, pageIsDrawn, pageShownIn, usePageShown } from '../lib/pageShown'
 import { toolTakesEscape } from '../lib/escapeTurn'
 import { mayWrite, openWindow, useMarkWindow } from '../lib/markWindow'
 import { PixelGrid } from './PixelGrid'
@@ -1221,7 +1221,14 @@ export const FrameView = memo(function FrameView({
     localHtml.current = heldHtml.current = null
     htmlRequest.current++
     noteFrameDocument(frame.id, null)
-    void requestFrame(frame.id, 'doop:html', { html: instead })
+    let isShown = true
+    void requestFrame(frame.id, 'doop:html', { html: instead }).then(
+      (reply) => reply && isShown && pageIsDrawn(frame.id, instead),
+    )
+    return () => {
+      isShown = false
+      pageIsDrawn(frame.id, undefined)
+    }
   }, [runtimeReady, instead, frame.id])
   useEffect(() => {
     if (!runtimeReady || typeof instead === 'string' || html !== frame.html || html === localHtml.current) return
